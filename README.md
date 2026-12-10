@@ -81,6 +81,7 @@ These are validation commands, not claims that a particular release or deploymen
 
 CatWorld remains a layered Spring Boot monolith (`controller -> service -> repository -> database`). DTOs and mappers separate HTTP contracts from JPA entities. Flyway manages the schema. In production Nginx serves Angular assets and proxies API requests to Spring Boot on the internal Compose network. MySQL uses a persistent volume. Cloudflare Tunnel and Access protect the administration listener at `admin.catworld.com.ar`. An optional listener serves private intake links at `fichas.catworld.com.ar`.
 
+- [Agent guidance and approved work contracts in Product Context](https://github.com/TheZenithPassage/product-context/blob/main/README.md#find-the-relevant-context)
 - [Architecture and domain contracts](docs/ARCHITECTURE.md)
 - [PlantUML diagrams](docs/uml)
 - [Production operations, release and recovery procedures](docs/OPERATIONS.md)
