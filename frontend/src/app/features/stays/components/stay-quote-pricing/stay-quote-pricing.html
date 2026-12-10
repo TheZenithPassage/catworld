@@ -252,16 +252,25 @@
             matNativeControl
             #adjustmentReason
             id="quote-adjustment-reason"
-            [value]="reasonChoice()"
             (change)="selectReason(adjustmentReason.value)"
           >
-            <option value="">{{ labels.reasonPlaceholder }}</option>
-            <option value="rounding">{{ labels.reasons.rounding }}</option>
-            <option value="special">{{ labels.reasons.special }}</option>
+            <option value="" [selected]="reasonChoice() === ''">
+              {{ labels.reasonPlaceholder }}
+            </option>
+            <option value="rounding" [selected]="reasonChoice() === 'rounding'">
+              {{ labels.reasons.rounding }}
+            </option>
+            <option value="special" [selected]="reasonChoice() === 'special'">
+              {{ labels.reasons.special }}
+            </option>
             @if (adjustment().startsWith('-')) {
-              <option value="discount">{{ labels.reasons.discount }}</option>
+              <option value="discount" [selected]="reasonChoice() === 'discount'">
+                {{ labels.reasons.discount }}
+              </option>
             }
-            <option value="other">{{ labels.reasons.other }}</option>
+            <option value="other" [selected]="reasonChoice() === 'other'">
+              {{ labels.reasons.other }}
+            </option>
           </select>
         </mat-form-field>
         @if (reasonChoice() === 'other') {

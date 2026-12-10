@@ -399,6 +399,12 @@ describe('returning to the original stay quote', () => {
       }
       restored.flush(preview);
       harness.detectChanges();
+      if (action !== 'browser Back after account change') {
+        expect(
+          harness.routeNativeElement?.querySelector<HTMLSelectElement>('#quote-adjustment-reason')
+            ?.value,
+        ).toBe('discount');
+      }
       expect(Boolean(harness.routeNativeElement?.querySelector('#quote-breakdown'))).toBe(
         action !== 'browser Back after account change',
       );
