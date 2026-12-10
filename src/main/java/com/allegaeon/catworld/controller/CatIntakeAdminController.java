@@ -25,6 +25,11 @@ public class CatIntakeAdminController {
         return intake.issue(request);
     }
 
+    @GetMapping("/invitations/eligible")
+    public EligibleCats eligible(@RequestParam UUID ownerId, @RequestParam(required = false) UUID stayId) {
+        return intake.eligible(ownerId, stayId);
+    }
+
     @GetMapping("/invitations/active")
     public ResponseEntity<ActiveInvite> active(@RequestParam UUID ownerId) {
         return intake.active(ownerId).map(ResponseEntity::ok)

@@ -1,0 +1,63 @@
+@let price = captured();
+@let copy = text().stays.pricing;
+@let bookingCopy = bookingText();
+<section [attr.aria-label]="text().stays.pricingPage.breakdown">
+  <h3>{{ text().stays.pricingPage.breakdown }}</h3>
+  <dl>
+    <div>
+      <dt>{{ copy.nights }}</dt>
+      <dd>{{ price.numberOfNights }}</dd>
+    </div>
+    <div>
+      <dt>{{ copy.retainedRate }}</dt>
+      <dd>{{ formatMoney(price.nightlyAmount) }}</dd>
+    </div>
+    <div>
+      <dt>{{ copy.accommodation }}</dt>
+      <dd>{{ formatMoney(price.accommodationAmount) }}</dd>
+    </div>
+    @if (price.arrivalTransferRequired || price.departureTransferRequired) {
+      <div>
+        <dt>{{ price.transferWaived ? copy.transferWaived : copy.transfer }}</dt>
+        <dd>{{ formatMoney(price.transferAmount) }}</dd>
+      </div>
+    }
+    @if (price.litterMode !== 'OMITTED') {
+      <div>
+        <dt>{{ copy.litter.title }}</dt>
+        <dd>
+          {{
+            price.litterMode === 'WAIVED' ? bookingCopy.noCharge : formatMoney(price.litterAmount)
+          }}
+        </dd>
+        @if (price.litterQuantityKg && price.litterRatePerKg) {
+          <dd>
+            {{
+              bookingCopy.litterEstimateCapture(
+                formatQuantity(price.litterQuantityKg),
+                formatMoney(price.litterRatePerKg)
+              )
+            }}
+          </dd>
+        }
+      </div>
+    }
+    @if (price.adjustmentAmount && price.adjustmentAmount !== '0') {
+      <div>
+        <dt>{{ bookingCopy.adjustment }}</dt>
+        <dd>{{ formatMoney(price.adjustmentAmount, true) }}</dd>
+        @if (price.adjustmentReasonCode && price.adjustmentReasonCode !== 'OTHER') {
+          <dd>{{ bookingCopy[price.adjustmentReasonCode] }}</dd>
+        } @else if (price.adjustmentReason) {
+          <dd>{{ price.adjustmentReason }}</dd>
+        }
+      </div>
+    }
+    @if (originalAmount(); as amount) {
+      <div>
+        <dt>{{ bookingCopy.originalAgreement }}</dt>
+        <dd>{{ formatMoney(amount) }}</dd>
+      </div>
+    }
+  </dl>
+</section>

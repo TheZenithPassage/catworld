@@ -6,14 +6,17 @@ Angular frontend for the CatWorld cat boarding management application.
 
 - Authenticated application shell.
 - Owner, cat and vet management screens.
-- Stay creation, editing, cancellation and filtering.
-- Stay detail, backend pricing previews, explicit agreement confirmation,
-  individual payment management and derived payment summaries.
-- Cat profile photo upload and authenticated display; ADMIN-only nightly and
-  transfer rate configuration and sensitive economic activity views.
+- Monthly calendar home with a daily agenda, scheduled stay status and
+  access to upcoming arrivals that need preparation.
+- Stay quotes, reservations with an optional deposit, agreement confirmation
+  and payment management. Stay details and ordinary edits open in dialogs.
+- Internal tasks and administrator-only sensitive activity in the More menu.
+- Private household intake with per-cat requests, staged vaccination evidence
+  and administrator review. Cat profiles and internal galleries remain protected.
+- ADMIN-only configuration of dated nightly rates, transfer rates and litter rates.
 - Paginated operational overviews and complete record details.
-- Monthly FullCalendar integration.
-- Responsive monthly Calendar foundation with daily-label, daily-count and entry/exit modes; status, Owner and Cat filters preserve the selected representation.
+- Responsive FullCalendar with daily-label, daily-count and entry/exit modes.
+  Status, owner and cat filters apply across views.
 - English and Spanish interface.
 - Light/dark mode in the public and authenticated shells, with a local browser preference.
 - Angular Material foundation for interactive UI components and application-wide theming.

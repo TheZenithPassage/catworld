@@ -37,11 +37,8 @@ export const routes: Routes = [
   },
   {
     path: '',
-    canActivate: [authGuard],
-    loadComponent: () =>
-      import('./features/dashboard/pages/dashboard-page/dashboard-page').then(
-        (m) => m.DashboardPage,
-      ),
+    pathMatch: 'full',
+    redirectTo: 'calendar',
   },
   {
     path: 'operations/arrivals',
@@ -58,6 +55,12 @@ export const routes: Routes = [
       import('./features/stays/pages/stays-overview-page/stays-overview-page').then(
         (m) => m.StaysOverviewPage,
       ),
+  },
+  {
+    path: 'stays/quote',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/stays/pages/stay-quote-page/stay-quote-page').then((m) => m.StayQuotePage),
   },
   {
     path: 'stays/new',

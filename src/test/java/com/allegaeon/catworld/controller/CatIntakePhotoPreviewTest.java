@@ -1,5 +1,6 @@
 package com.allegaeon.catworld.controller;
 
+import com.allegaeon.catworld.dto.CatIntakeDtos.CatRequest;
 import com.allegaeon.catworld.dto.CatIntakeDtos.InviteRequest;
 import com.allegaeon.catworld.dto.CatIntakeDtos.IssuedInvite;
 import com.allegaeon.catworld.model.Cat;
@@ -123,10 +124,24 @@ class CatIntakePhotoPreviewTest {
         var owner = tutor();
         var cat = cats.saveAndFlush(Cat.builder().owner(owner).createdBy(owner.getCreatedBy())
                 .name("Scoped Cat").sex(Sex.MALE).birthDate(LocalDate.of(2020, 1, 1)).build());
-        var invite = intake.issue(new InviteRequest(owner.getId(), false, null));
+        var invite = intake.issue(new InviteRequest(owner.getId(), false, null,
+                List.of(new CatRequest(cat.getId(), List.of("profilePhoto")))));
         cat.setDeceased(true);
         cats.saveAndFlush(cat);
 
+        mvc.perform(multipart(PREVIEW).file(image(new byte[] {1, 2, 3}))
+                        .header(HttpHeaders.AUTHORIZATION, authorization(invite.url())))
+                .andExpect(status().isNotFound());
+        verifyNoInteractions(normalizer);
+    }
+
+    @Test
+    void rejectsPhotoPreviewWhenNoPhotoWasRequested() throws Exception {
+        var owner = tutor();
+        var cat = cats.saveAndFlush(Cat.builder().owner(owner).createdBy(owner.getCreatedBy())
+                .name("Scoped Cat").sex(Sex.MALE).birthDate(LocalDate.of(2020, 1, 1)).build());
+        var invite = intake.issue(new InviteRequest(owner.getId(), false, null,
+                List.of(new CatRequest(cat.getId(), List.of("coat")))));
         mvc.perform(multipart(PREVIEW).file(image(new byte[] {1, 2, 3}))
                         .header(HttpHeaders.AUTHORIZATION, authorization(invite.url())))
                 .andExpect(status().isNotFound());
@@ -162,7 +177,7 @@ class CatIntakePhotoPreviewTest {
     }
 
     private IssuedInvite issue() {
-        return intake.issue(new InviteRequest(tutor().getId(), true, null));
+        return intake.issue(new InviteRequest(tutor().getId(), true, null, List.of()));
     }
 
     private Owner tutor() {

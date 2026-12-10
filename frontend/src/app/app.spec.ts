@@ -55,6 +55,21 @@ describe('App', () => {
     expect(compiled.querySelector('.public-language-action .theme-toggle')).not.toBeNull();
   });
 
+  it('identifies Rioplatense Spanish and offers both supported interface languages', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector('.language-toggle') as HTMLButtonElement;
+
+    expect(button.textContent?.trim()).toBe('ES-AR');
+    expect(button.getAttribute('aria-label')).toBe('Cambiar a inglés');
+
+    button.click();
+    fixture.detectChanges();
+
+    expect(button.textContent?.trim()).toBe('EN');
+    expect(button.getAttribute('aria-label')).toBe('Switch to Rioplatense Spanish');
+  });
+
   it('provides a labeled theme toggle with current state in Spanish and English', () => {
     TestBed.inject(ThemeService).setTheme('light');
     const fixture = TestBed.createComponent(App);
@@ -126,7 +141,11 @@ describe('App', () => {
     expect(links.some((link) => link.getAttribute('href') === '/accounts')).toBe(true);
     expect(links.some((link) => link.getAttribute('href') === '/catalogs')).toBe(true);
     expect(links.some((link) => link.getAttribute('href') === '/nightly-rates')).toBe(true);
-    expect(links.some((link) => link.getAttribute('href') === '/sensitive-activity')).toBe(true);
+    expect(links.some((link) => link.getAttribute('href') === '/sensitive-activity')).toBe(false);
+    expect(fixture.componentInstance.moreNavigationItems().map(({ path }) => path)).toEqual([
+      '/operations/tasks',
+      '/sensitive-activity',
+    ]);
   });
 
   it('hides account management navigation from STAFF', () => {
@@ -146,6 +165,9 @@ describe('App', () => {
     expect(links.some((link) => link.getAttribute('href') === '/catalogs')).toBe(false);
     expect(links.some((link) => link.getAttribute('href') === '/nightly-rates')).toBe(true);
     expect(links.some((link) => link.getAttribute('href') === '/sensitive-activity')).toBe(false);
+    expect(fixture.componentInstance.moreNavigationItems().map(({ path }) => path)).toEqual([
+      '/operations/tasks',
+    ]);
   });
 
   it('keeps the public shell while an authenticated session remains on the login route', async () => {

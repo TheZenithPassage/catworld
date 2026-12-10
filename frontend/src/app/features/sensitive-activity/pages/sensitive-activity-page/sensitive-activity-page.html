@@ -316,7 +316,11 @@
                   <p class="summary-actor">{{ event.actor.username }}</p>
                   @if (event.eventType === 'NIGHTLY_RATE_CHANGED') {
                     <p class="summary-context">
-                      {{ categoryLabel(event.category) }} · {{ display(event.previousRate) }} →
+                      {{ categoryLabel(event.category) }} ·
+                      @if (event.effectiveFrom; as effectiveFrom) {
+                        {{ ratePeriodLabel(effectiveFrom) }} ·
+                      }
+                      {{ display(event.previousRate) }} →
                       {{ display(event.newRate) }}
                     </p>
                   } @else {

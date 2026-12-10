@@ -1,6 +1,7 @@
 package com.allegaeon.catworld.dto;
 
 import com.allegaeon.catworld.model.LitterChoice;
+import com.allegaeon.catworld.model.PricingReasonCode;
 import com.allegaeon.catworld.validation.WholeMonetaryAmount;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.AssertTrue;
@@ -32,6 +33,7 @@ public class PricingDecisionRequestDTO {
     @Getter(AccessLevel.NONE)
     private Boolean pricePending;
     private String reason;
+    private PricingReasonCode reasonCode;
     private String expectedPendingPriceVersion;
     private Map<UUID, LitterChoice> litterChoices;
 

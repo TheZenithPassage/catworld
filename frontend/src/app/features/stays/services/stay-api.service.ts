@@ -1,6 +1,6 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../../../core/config/api.config';
 import {
@@ -11,6 +11,7 @@ import {
   CreateStayRequest,
   CreationPricingPreview,
   CreationPricingPreviewRequest,
+  FirstPriceRequest,
   PaymentEditRequest,
   PaymentReasonRequest,
   PaymentRegistrationRequest,
@@ -26,8 +27,9 @@ import {
 } from '../models/stay.model';
 import { OverviewPage } from '../../../shared/pagination/overview-page';
 
-import type { StayActualMovements, StayMovementType } from '../models/stay-movement.model';
+import type { StayQuotePreview, StayQuotePreviewRequest } from '../models/stay-quote.model';
 import { StayDateFilters } from '../utils/stay-search-filter.util';
+import { stayStatusRefreshDelay } from '../utils/stay-status.util';
 
 function dateParams(filters: StayDateFilters): Record<string, string> {
   if (!filters.dateFrom && !filters.dateTo) return {};
@@ -36,6 +38,15 @@ function dateParams(filters: StayDateFilters): Record<string, string> {
     ...(filters.dateTo ? { dateTo: filters.dateTo } : {}),
     dateMatchMode: filters.dateMatchMode ?? 'OVERLAPS',
   };
+}
+
+type ScheduledResponse<T> = T & { statusRefreshDelay?: number };
+export type ScheduledStayDetail = ScheduledResponse<StayDetailResponse>;
+
+function withStayStatusRefresh<T>({ body, headers }: HttpResponse<T>): ScheduledResponse<T> {
+  if (!body) throw new Error('Stay response is empty');
+  const statusRefreshDelay = stayStatusRefreshDelay(headers);
+  return statusRefreshDelay === undefined ? body : { ...body, statusRefreshDelay };
 }
 
 export interface StayOverviewFilters extends StayDateFilters {
@@ -51,8 +62,11 @@ export class StayApiService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${API_BASE_URL}/stays`;
 
-  getStays(filters: StayDateFilters = {}): Observable<Stay[]> {
-    return this.http.get<Stay[]>(this.baseUrl, { params: dateParams(filters) });
+  getStays(filters: StayDateFilters = {}): Observable<HttpResponse<Stay[]>> {
+    return this.http.get<Stay[]>(this.baseUrl, {
+      observe: 'response',
+      params: dateParams(filters),
+    });
   }
 
   getStayOverview(
@@ -70,37 +84,16 @@ export class StayApiService {
     });
   }
 
-  getStayById(id: string): Observable<Stay> {
-    return this.http.get<Stay>(`${this.baseUrl}/${id}`);
+  getStayById(id: string): Observable<ScheduledResponse<Stay>> {
+    return this.http
+      .get<Stay>(`${this.baseUrl}/${id}`, { observe: 'response' })
+      .pipe(map(withStayStatusRefresh));
   }
 
-  getStayDetail(id: string): Observable<StayDetailResponse> {
-    return this.http.get<StayDetailResponse>(`${this.baseUrl}/${id}/detail`);
-  }
-
-  getActualMovements(id: string): Observable<StayActualMovements> {
-    return this.http.get<StayActualMovements>(`${this.baseUrl}/${id}/actual-movements`);
-  }
-
-  saveActualMovement(
-    id: string,
-    type: StayMovementType,
-    expectedRevision: number,
-    occurredAt: string | null,
-  ): Observable<StayActualMovements> {
-    return this.http.put<StayActualMovements>(`${this.baseUrl}/${id}/actual-movements/${type}`, {
-      expectedRevision,
-      occurredAt,
-    });
-  }
-
-  resetActualArrival(id: string, expectedRevision: number): Observable<StayActualMovements> {
-    return this.http.post<StayActualMovements>(
-      `${this.baseUrl}/${id}/actual-movements/ARRIVAL/reset`,
-      {
-        expectedRevision,
-      },
-    );
+  getStayDetail(id: string): Observable<ScheduledStayDetail> {
+    return this.http
+      .get<StayDetailResponse>(`${this.baseUrl}/${id}/detail`, { observe: 'response' })
+      .pipe(map(withStayStatusRefresh));
   }
 
   getStayCats(id: string, page = 0): Observable<CatRelationshipPage> {
@@ -115,6 +108,10 @@ export class StayApiService {
     request: CreationPricingPreviewRequest,
   ): Observable<CreationPricingPreview> {
     return this.http.post<CreationPricingPreview>(`${this.baseUrl}/pricing-preview`, request);
+  }
+
+  previewQuote(request: StayQuotePreviewRequest): Observable<StayQuotePreview> {
+    return this.http.post<StayQuotePreview>(`${this.baseUrl}/quote-preview`, request);
   }
 
   previewDateChangePricing(
@@ -136,6 +133,14 @@ export class StayApiService {
     return request
       ? this.http.post<PendingPricePreview>(url, request)
       : this.http.get<PendingPricePreview>(url);
+  }
+
+  previewFirstPrice(id: string, request: StayQuotePreviewRequest): Observable<StayQuotePreview> {
+    return this.http.post<StayQuotePreview>(`${this.baseUrl}/${id}/first-price-preview`, request);
+  }
+
+  agreeFirstPrice(id: string, request: FirstPriceRequest): Observable<Stay> {
+    return this.http.patch<Stay>(`${this.baseUrl}/${id}/first-price`, request);
   }
 
   correctAgreedAmount(id: string, request: PricingDecision): Observable<Stay> {

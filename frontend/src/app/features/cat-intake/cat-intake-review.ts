@@ -1,7 +1,7 @@
 import type { CatPhotoFrame } from '../cats/models/cat.model';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, TemplateRef, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import {
   MatDialog,
@@ -39,7 +39,9 @@ import {
   catLitterLabel,
   catOwnLitterDetail,
 } from '../cats/utils/cat-litter-label';
+import { calendarReturnUrl } from '../stays/utils/stay-return-url';
 import { CatIntakeApi } from './cat-intake-api';
+import { catIntakeFieldLabel } from './cat-intake-field-label';
 import {
   CAT_INTAKE_FIELDS,
   CatIntakeApproval,
@@ -47,6 +49,7 @@ import {
   CatIntakeFieldKey,
   CatIntakeFields,
   CatIntakeReviewDetail,
+  CatIntakeReviewField,
   CatIntakeReviewItem,
   CatIntakeReviewVersion,
 } from './cat-intake-models';
@@ -107,6 +110,9 @@ export class CatIntakeReview {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly queryParams = toSignal(this.route.queryParamMap, {
+    initialValue: this.route.snapshot.queryParamMap,
+  });
   private detailRequests = new Subscription();
   private photoDialog?: MatDialogRef<unknown>;
   private adjustment?: AdjustmentSnapshot;
@@ -119,10 +125,16 @@ export class CatIntakeReview {
   readonly litterDetail = signal<string | undefined>(undefined);
   readonly catalogSelection = signal<CatCatalogSelection>({});
   readonly coatLengths = CAT_COAT_LENGTHS;
+  readonly returnUrl = computed(() =>
+    calendarReturnUrl(this.router, this.queryParams().get('returnUrl')),
+  );
   readonly pending = signal<CatIntakeReviewItem[]>([]);
   readonly groups = computed(() => {
+    const ownerId = this.queryParams().get('ownerId');
+    const catId = this.queryParams().get('catId');
     const groups = new Map<string, ReviewGroup>();
     for (const item of this.pending()) {
+      if ((ownerId && item.ownerId !== ownerId) || (catId && item.catId !== catId)) continue;
       let group = groups.get(item.ownerId);
       if (!group) {
         group = { ownerId: item.ownerId, ownerName: item.ownerName, items: [] };
@@ -338,6 +350,33 @@ export class CatIntakeReview {
         queryParamsHandling: 'merge',
         replaceUrl: true,
       });
+    }
+  }
+
+  leave(): void {
+    if (this.saving() || this.discardDialog) return;
+    const adjustment = this.adjustment;
+    if (!adjustment || !this.hasAdjustmentChanges(adjustment)) {
+      this.returnToOrigin();
+      return;
+    }
+    const dialog = openDiscardChangesDialog(this.dialog);
+    this.discardDialog = dialog;
+    dialog
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((discard) => {
+        if (this.discardDialog === dialog) this.discardDialog = undefined;
+        if (discard && this.adjustment === adjustment) this.returnToOrigin();
+      });
+  }
+
+  private returnToOrigin(): void {
+    const url = this.returnUrl();
+    if (url) {
+      void this.router.navigateByUrl(url, { replaceUrl: true });
+    } else {
+      this.back();
     }
   }
 
@@ -570,20 +609,8 @@ export class CatIntakeReview {
     return 'maxLength' in field ? field.maxLength : null;
   }
 
-  fieldLabel(key: CatIntakeFieldKey | 'profilePhoto' | 'litterDetail'): string {
-    switch (key) {
-      case 'profilePhoto':
-        return this.text().cats.photo.label;
-      case 'litterDetail':
-        return this.text().cats.form.catalogNames.litterDetail;
-      case 'birthDate':
-      case 'birthYear':
-        return this.copy().birth;
-      case 'foodDetail':
-        return this.copy().foodDetail;
-      default:
-        return this.catCopy().form[key];
-    }
+  fieldLabel(key: CatIntakeReviewField): string {
+    return catIntakeFieldLabel(key, this.catCopy(), this.copy());
   }
 
   private hasCurrentValue(key: CatIntakeField['key'], current: CatIntakeFields | null): boolean {
@@ -687,7 +714,7 @@ export class CatIntakeReview {
       .subscribe({
         next: () => {
           this.saving.set(null);
-          this.back();
+          this.returnToOrigin();
           this.notice.set(action === 'approve' ? 'approved' : 'dismissed');
         },
         error: (error: unknown) => {

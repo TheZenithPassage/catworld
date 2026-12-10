@@ -11,6 +11,7 @@ import {
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
+import { nightlyRatePeriodLabel } from '../../../nightly-rates/models/nightly-reference-rate.model';
 import { NightlyReferenceRateKey } from '../../../nightly-rates/models/nightly-reference-rate.model';
 import {
   SensitiveEconomicActivityEvent,
@@ -51,6 +52,14 @@ export class SensitiveActivityDetailDialog {
 
   formatPaymentDate(value: string): string {
     return formatLocalDate(value, this.i18n.dateLocale());
+  }
+
+  ratePeriodLabel(value: string): string {
+    return nightlyRatePeriodLabel(
+      value,
+      this.text().nightlyRates.periods.initial,
+      this.i18n.dateLocale(),
+    );
   }
 
   formatStayDateTime(value: string): string {

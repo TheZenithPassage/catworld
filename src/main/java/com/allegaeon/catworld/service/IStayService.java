@@ -16,8 +16,12 @@ import com.allegaeon.catworld.dto.StayCreationPricingPreviewRequestDTO;
 import com.allegaeon.catworld.dto.StayDatePricingPreviewRequestDTO;
 import com.allegaeon.catworld.dto.StayPricingPreviewResponseDTO;
 import com.allegaeon.catworld.dto.StayDatePricingPreviewResponseDTO;
+import com.allegaeon.catworld.dto.StayQuoteCommitRequestDTO;
+import com.allegaeon.catworld.dto.StayQuoteRequestDTO;
+import com.allegaeon.catworld.dto.StayQuoteResponseDTO;
 
 import java.util.List;
+import java.util.OptionalLong;
 import com.allegaeon.catworld.dto.StayDateFilter;
 import java.util.UUID;
 import com.allegaeon.catworld.dto.relationship.CatRelationshipItem;
@@ -32,11 +36,11 @@ public interface IStayService {
     LookupPage<StayLookupItem> searchStays(UUID ownerId, UUID catId, StayDateFilter dates, int page);
     StayLookupItem getStayLookup(UUID id);
 
-    default List<StayResponseDTO> getAllStays() {
-        return getAllStays(new StayDateFilter(null, null, null));
-    }
+    List<StayResponseDTO> getAllStays();
 
     List<StayResponseDTO> getAllStays(StayDateFilter dates);
+    OptionalLong nextScheduledRefreshDelayMillis(List<StayResponseDTO> stays);
+    OptionalLong nextScheduledRefreshDelayMillis(StayDetailResponse stay);
     OverviewPage<StayOverviewItem> getStayOverview(int page, Set<StayStatus> statuses,
             UUID ownerId, UUID catId, StayDateFilter dates);
 
@@ -56,6 +60,8 @@ public interface IStayService {
     StayResponseDTO updateStay(UUID stayId, StayUpdateDTO stayUpdateDTO);
     PendingPricePreviewDTO previewPendingPrice(UUID stayId);
     PendingPricePreviewDTO previewPendingPrice(UUID stayId, PendingPricePreviewRequestDTO request);
+    StayQuoteResponseDTO previewFirstPrice(UUID stayId, StayQuoteRequestDTO quote);
+    StayResponseDTO agreeFirstPrice(UUID stayId, StayQuoteCommitRequestDTO request);
     StayResponseDTO correctAgreedAmount(
             UUID stayId,
             PricingDecisionRequestDTO pricingDecision);

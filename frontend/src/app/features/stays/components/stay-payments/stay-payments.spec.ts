@@ -58,7 +58,7 @@ describe('StayPayments', () => {
     annulPayment: vi.fn(),
     removePayment: vi.fn(),
   };
-  let role: 'ADMIN' | 'STAFF';
+  let role: 'ADMIN' | 'STAFF' | 'OWNER';
   let closed: Subject<unknown>;
   const dialog = { open: vi.fn() };
   beforeEach(async () => {
@@ -140,6 +140,24 @@ describe('StayPayments', () => {
     });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[data-payment-action="register"]')).toBeNull();
+  });
+  it('shows payment writes only to staff with an open backend state and to administrators', () => {
+    role = 'OWNER';
+    const fixture = create();
+    fixture.componentRef.setInput('stay', { ...stay, status: 'CHECKED_IN' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-payment-action="register"]')).toBeNull();
+    fixture.componentInstance.startRegister();
+    expect(dialog.open).not.toHaveBeenCalled();
+
+    role = 'STAFF';
+    const staffFixture = create();
+    expect(staffFixture.nativeElement.querySelector('[data-payment-action="register"]')).toBeNull();
+    staffFixture.componentRef.setInput('stay', { ...stay, status: 'CHECKED_IN' });
+    staffFixture.detectChanges();
+    expect(
+      staffFixture.nativeElement.querySelector('[data-payment-action="register"]'),
+    ).not.toBeNull();
   });
   it('uses confirmed checkout even when the scheduled departure is ahead', () => {
     role = 'STAFF';

@@ -2677,8 +2677,8 @@ public class StayServiceTest {
         void cancelsAnOpenStayAtTheBusinessLocalTimeEvenAfterUtcMidnight() {
             LocalDateTime businessNow = LocalDateTime.parse("2026-08-31T22:30:00");
             Stay stay = Stay.builder().id(UUID.randomUUID())
-                    .startAt(businessNow.minusHours(1))
-                    .endAt(businessNow.plusHours(1)).build();
+                    .startAt(businessNow.plusHours(1))
+                    .endAt(businessNow.plusHours(2)).build();
             lenient().when(clock.instant()).thenReturn(Instant.parse("2026-09-01T01:30:00Z"));
             lenient().when(clock.getZone()).thenReturn(java.time.ZoneId.of("America/Argentina/Buenos_Aires"));
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay));

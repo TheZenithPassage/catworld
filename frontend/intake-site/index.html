@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>Ficha de gatos · CatWorld</title>
+    <title data-copy="pageTitle">CatWorld</title>
     <link rel="stylesheet" href="/selection-colors.css" />
     <link rel="stylesheet" href="/intake.css" />
     <script type="module" src="/intake.js"></script>
@@ -14,35 +14,30 @@
     <main class="page">
       <header class="page-header">
         <p class="brand">CatWorld</p>
-        <h1>Ficha de gatos</h1>
-        <p>Completá los datos que conozcas. Los campos con * son obligatorios.</p>
+        <h1 data-copy="heading"></h1>
+        <p data-copy="instructions"></p>
       </header>
 
-      <p class="notice" id="demo-data-notice" hidden>
-        Esta ficha es de la demo de CatWorld. Usá solo datos ficticios.
-      </p>
-      <p id="status" class="notice" role="status" tabindex="-1">Cargando la ficha…</p>
-      <button id="retry" type="button" class="secondary" hidden>Reintentar</button>
+      <p class="notice" data-copy="demoNotice" id="demo-data-notice" hidden></p>
+      <p id="status" class="notice" role="status" tabindex="-1" data-copy="loading"></p>
+      <button id="retry" type="button" class="secondary" data-copy="retry" hidden></button>
       <noscript>Activá JavaScript y volvé a abrir el enlace para completar la ficha.</noscript>
 
       <form id="intake" autocomplete="off" novalidate hidden>
         <fieldset id="editable">
-          <p id="existing-hint" class="hint" hidden>
-            Completá los datos que te pidió CatWorld. Para gatos registrados, dejar un campo en
-            blanco conserva el dato de su ficha.
-          </p>
+          <p id="existing-hint" class="hint" data-copy="existingHint" hidden></p>
           <div id="cats"></div>
           <div class="actions">
-            <button id="add-cat" type="button" class="secondary" hidden>Agregar otro gato</button>
-            <button id="submit" type="submit">Enviar ficha</button>
+            <button id="add-cat" type="button" class="secondary" data-copy="addCat" hidden></button>
+            <button id="submit" type="submit" data-copy="send"></button>
           </div>
         </fieldset>
         <p id="error" class="notice error" role="alert" tabindex="-1" hidden></p>
       </form>
       <dialog class="photo-viewer" aria-labelledby="photo-viewer-title">
         <header>
-          <h2 id="photo-viewer-title">Comprobante</h2>
-          <button type="button" class="secondary photo-viewer-close" aria-label="Cerrar imagen">
+          <h2 id="photo-viewer-title" data-copy="evidence"></h2>
+          <button type="button" class="secondary photo-viewer-close" data-copy-aria="closeImage">
             ×
           </button>
         </header>
@@ -54,14 +49,18 @@
         aria-labelledby="partial-title"
         aria-describedby="partial-hint"
       >
-        <h2 id="partial-title">Quedan datos pendientes</h2>
-        <p id="partial-hint">Podés completar estos datos ahora o enviar lo que ya cargaste.</p>
-        <ul id="partial-cats" aria-label="Datos pendientes por gato" tabindex="0"></ul>
+        <h2 id="partial-title" data-copy="partialTitle"></h2>
+        <p id="partial-hint" data-copy="partialHint"></p>
+        <ul id="partial-cats" data-copy-aria="partialCats" tabindex="0"></ul>
         <div class="actions">
-          <button id="complete-partial" type="button" class="secondary" autofocus>
-            Volver y completar
-          </button>
-          <button id="send-partial" type="button">Enviar igual</button>
+          <button
+            id="complete-partial"
+            type="button"
+            class="secondary"
+            data-copy="completePartial"
+            autofocus
+          ></button>
+          <button id="send-partial" type="button" data-copy="sendPartial"></button>
         </div>
       </dialog>
     </main>

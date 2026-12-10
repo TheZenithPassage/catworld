@@ -1,3 +1,4 @@
+import type { HttpHeaders } from '@angular/common/http';
 import { Stay, StayOverviewStatus } from '../models/stay.model';
 
 export type StayStatus = 'cancelled' | 'checked-out' | 'checked-in' | 'reserved';
@@ -40,6 +41,11 @@ export function canModifyStay(stay: StayDates, businessNow: string): boolean {
   const status = getStayStatus(stay, businessNow);
 
   return status !== 'cancelled' && status !== 'checked-out';
+}
+
+export function stayStatusRefreshDelay(headers: HttpHeaders): number | undefined {
+  const delay = Number(headers.get('X-Stays-Refresh-After-Ms'));
+  return Number.isFinite(delay) && delay > 0 ? Math.min(delay, 2 ** 31 - 1) : undefined;
 }
 
 export type StayStatusVisibility = Record<StayStatus, boolean>;

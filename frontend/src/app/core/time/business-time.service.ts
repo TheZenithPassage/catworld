@@ -42,6 +42,15 @@ export class BusinessTimeService {
     }).format(new Date(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute)));
   }
 
+  formatLocalTime(value: string, locale: string): string {
+    const { hour, minute } = this.parseLocalDateTime(value);
+    return new Intl.DateTimeFormat(locale, {
+      timeStyle: 'short',
+      hourCycle: 'h23',
+      timeZone: 'UTC',
+    }).format(new Date(Date.UTC(2000, 0, 1, hour, minute)));
+  }
+
   localDateTimeToInstant(value: string): string {
     const resolution = this.resolveLocalDateTime(value);
     if (!resolution.valid) throw new RangeError(`Invalid business local date-time: ${value}`);

@@ -1,17 +1,29 @@
-'use strict';
+import { copy } from './intake.es-AR.js';
+
+document.documentElement.lang = copy.locale;
+for (const item of document.querySelectorAll('[data-copy]')) {
+  item.textContent = copy[item.dataset.copy];
+}
+for (const item of document.querySelectorAll('[data-copy-aria]')) {
+  item.setAttribute('aria-label', copy[item.dataset.copyAria]);
+}
 
 const MAX_CATS = 20;
 const MAX_PHOTOS_PER_CAT = 5;
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 const MAX_TOTAL_MIB = document.querySelector('#demo-data-notice')?.hidden === false ? 8 : 32;
 const MAX_TOTAL_BYTES = MAX_TOTAL_MIB * 1024 * 1024;
-const TOTAL_PHOTO_ERROR = `Las fotos nuevas del envío superan los ${MAX_TOTAL_MIB} MiB. Quitá alguna foto o elegí archivos más chicos.`;
+const TOTAL_PHOTO_ERROR = copy.totalPhotoLimit(MAX_TOTAL_MIB);
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 const PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif'];
 const MIN_BIRTH_YEAR = 1000;
-const SHARED_LITTER = 'Usa las de CatWorld';
-const OWN_LITTER = 'Trae sus propias piedritas';
-const COAT_LENGTHS = ['Corto', 'Largo', 'Sin pelo'];
+const dateFormat = new Intl.DateTimeFormat(copy.locale, {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const COAT_OPTIONS = Object.entries(copy.coats);
 const VACCINES = ['lastTripleFelineDate', 'lastRabiesDate'];
 const CATALOG_FIELDS = new Set([
   'breed',
@@ -21,23 +33,22 @@ const CATALOG_FIELDS = new Set([
   'lastExternalDewormerName',
 ]);
 const FIELDS = [
-  ['name', 'Nombre', 'text', true, 100],
-  ['birthDate', 'Fecha de nacimiento', 'birth', true],
-  ['sex', 'Sexo', 'select', true],
-  ['breed', 'Raza', 'text', true, 100, 'Por ejemplo, Común.'],
-  ['coat', 'Largo del pelo', 'coat', true],
-  ['color', 'Color y marcas', 'text', true, 100],
-  ['personality', 'Personalidad', 'text', true, 255],
-  ['foodBrand', 'Marca de comida', 'text', true, 100, 'Por ejemplo, Royal Canin.'],
-  ['foodDetail', 'Variedad del alimento', 'text', true, 255, 'Por ejemplo, Kitten o Senior.'],
-  ['litterBrand', 'Piedritas', 'litter', true],
-  ['careInstructions', 'Indicaciones extra', 'textarea', false, 2000],
-  ['lastTripleFelineDate', 'Fecha de aplicación de la triple felina', 'date', true],
-  ['lastRabiesDate', 'Fecha de aplicación de la antirrábica', 'date', true],
-  ['lastInternalDewormerName', 'Último desparasitante interno', 'text', false, 100],
-  ['lastInternalDewormingDate', 'Fecha de desparasitación interna', 'date'],
-  ['lastExternalDewormerName', 'Última pipeta antipulgas', 'text', false, 100],
-  ['lastExternalDewormingDate', 'Fecha de la última pipeta antipulgas', 'date'],
+  ['name', copy.fields.name, 'text', true, 100],
+  ['birthDate', copy.fields.birthDate, 'birth', true],
+  ['sex', copy.fields.sex, 'select', true],
+  ['breed', copy.fields.breed, 'text', true, 100, copy.breedExample],
+  ['coat', copy.fields.coat, 'coat', true],
+  ['color', copy.fields.color, 'text', true, 100],
+  ['personality', copy.fields.personality, 'text', true, 255],
+  ['foodBrand', copy.fields.foodBrand, 'text', true, 100, copy.foodBrandExample],
+  ['foodDetail', copy.fields.foodDetail, 'text', true, 255, copy.foodDetailExample],
+  ['careInstructions', copy.fields.careInstructions, 'textarea', false, 2000],
+  ['lastTripleFelineDate', copy.fields.lastTripleFelineDate, 'date', true],
+  ['lastRabiesDate', copy.fields.lastRabiesDate, 'date', true],
+  ['lastInternalDewormerName', copy.fields.lastInternalDewormerName, 'text', false, 100],
+  ['lastInternalDewormingDate', copy.fields.lastInternalDewormingDate, 'date'],
+  ['lastExternalDewormerName', copy.fields.lastExternalDewormerName, 'text', false, 100],
+  ['lastExternalDewormingDate', copy.fields.lastExternalDewormingDate, 'date'],
 ];
 
 const form = document.querySelector('#intake');
@@ -61,15 +72,10 @@ const partialDialog = document.querySelector('#partial-submission');
 const partialCats = document.querySelector('#partial-cats');
 const cards = [];
 const validationErrors = new Map();
-const validationAdvisory = element(
-  'span',
-  'validation-advisory',
-  'Revisá los campos marcados antes de enviar la ficha.',
-);
+const validationAdvisory = element('span', 'validation-advisory', copy.validationAdvisory);
 validationAdvisory.setAttribute('role', 'alert');
 let catalogOptions = {};
 let foodVarieties = [];
-let litterRatePerKg = null;
 let vaccineDateRange;
 let allowNewCats = false;
 let newCatNumber = 0;
@@ -92,8 +98,6 @@ window.addEventListener('hashchange', () => {
   if (location.hash) location.reload();
 });
 
-const unavailable = 'Este enlace no está disponible. Pedile a CatWorld que te comparta uno nuevo.';
-
 function element(tag, className, label) {
   const item = document.createElement(tag);
   if (className) item.className = className;
@@ -114,6 +118,46 @@ function fieldLabel(title, input, hint) {
     label.append(description);
   }
   return label;
+}
+
+function educationalHelp(id, title, explanation) {
+  const key = 'catworld.intake.help.' + id;
+  const help = element('div', 'educational-help');
+  help.dataset.help = id;
+  const details = element('div', 'help-explanation');
+  details.id = 'help-' + ++labelNumber;
+  details.append(element('strong', '', title), element('p', '', explanation));
+  const toggle = element('button', 'secondary help-toggle');
+  toggle.type = 'button';
+  toggle.setAttribute('aria-controls', details.id);
+  help.append(details, toggle);
+  function render(expanded) {
+    details.hidden = !expanded;
+    toggle.textContent = expanded ? '×' : '?';
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.setAttribute('aria-label', copy.toggleHelp(title, expanded));
+  }
+  help.addEventListener('help-change', (event) => render(event.detail));
+  try {
+    render(localStorage.getItem(key) !== 'closed');
+  } catch {
+    render(true);
+  }
+  toggle.addEventListener('click', () => {
+    const expanded = details.hidden;
+    try {
+      if (expanded) localStorage.removeItem(key);
+      else localStorage.setItem(key, 'closed');
+    } catch {
+      // The visible control still works when storage is disabled.
+    }
+    for (const panel of form.querySelectorAll('[data-help]')) {
+      if (panel.dataset.help === id) {
+        panel.dispatchEvent(new CustomEvent('help-change', { detail: expanded }));
+      }
+    }
+  });
+  return help;
 }
 
 function showStatus(message) {
@@ -188,7 +232,7 @@ function endAccess() {
   const wasOpen = !form.hidden;
   token = null;
   history.replaceState(null, '', location.pathname + location.search);
-  closeForm(unavailable);
+  closeForm(copy.unavailable);
   if (wasOpen) status.focus();
 }
 
@@ -242,13 +286,13 @@ function createCatalogField(
   const clear = element('button', 'catalog-clear', '×');
   clear.type = 'button';
   clear.tabIndex = -1;
-  clear.setAttribute('aria-label', 'Limpiar ' + title);
+  clear.setAttribute('aria-label', copy.clearField(title));
   suffix.append(check, clear);
   control.append(input, suffix);
   const suggestions = element('ul', 'catalog-suggestions');
   suggestions.hidden = true;
   suggestions.id = input.id + '-suggestions';
-  suggestions.setAttribute('aria-label', 'Opciones para ' + title);
+  suggestions.setAttribute('aria-label', copy.fieldOptions(title));
   input.setAttribute('aria-controls', suggestions.id);
   const selection = element('p', 'sr-only');
   selection.setAttribute('role', 'status');
@@ -261,7 +305,7 @@ function createCatalogField(
 
   function updateSelection(option) {
     selected = option;
-    const announcement = selected ? 'Seleccionado: ' + selected.name : '';
+    const announcement = selected ? copy.selectedOption(selected.name) : '';
     if (selection.textContent !== announcement) selection.textContent = announcement;
     check.hidden = !selected;
     clear.hidden = !input.value;
@@ -301,9 +345,7 @@ function createCatalogField(
     }
     suggestions.hidden = matches.length === 0;
     results.textContent = '';
-    if (matches.length)
-      results.textContent =
-        matches.length === 1 ? 'Una opción disponible.' : `${matches.length} opciones disponibles.`;
+    if (matches.length) results.textContent = copy.optionCount(matches.length);
   }
 
   input.addEventListener('input', () => {
@@ -362,69 +404,6 @@ function createCatalogField(
   };
 }
 
-function ownLitterDetail({ litterBrand, litterDetail }) {
-  if (!litterBrand || litterBrand === SHARED_LITTER) return '';
-  return (litterDetail ?? (litterBrand === OWN_LITTER ? '' : litterBrand)).trim();
-}
-
-function createLitterField(title, initialValue, initialDetail, required, catalog) {
-  const field = element('div', 'field');
-  const choice = element('select');
-  choice.add(new Option('Por confirmar', ''));
-  choice.add(new Option(SHARED_LITTER, 'shared'));
-  choice.add(new Option(OWN_LITTER, 'own'));
-  choice.required = required;
-  const hasRate = litterRatePerKg !== null;
-  const rate = hasRate ? new Intl.NumberFormat('es-AR').format(BigInt(litterRatePerKg)) : '';
-  const expectation = hasRate
-    ? `La tarifa actual es de ${rate} pesos por kg.`
-    : 'La tarifa todavía no está disponible.';
-  const choiceLabel = fieldLabel(
-    title,
-    choice,
-    `El consumo habitual es de ½ kg por gato por día. ${expectation}`,
-  );
-  const sharedHint = choiceLabel.querySelector('.hint');
-
-  const own = element('input');
-  own.name = 'litterBrand';
-  own.maxLength = 100;
-  own.value = ownLitterDetail({ litterBrand: initialValue, litterDetail: initialDetail });
-  choice.value = initialValue === SHARED_LITTER ? 'shared' : initialValue.trim() ? 'own' : '';
-  const ownTitle = 'Marca o tipo de piedritas';
-  const detail = createCatalogField(ownTitle, ownTitle, own, catalog.options, catalog.id, true);
-  function updateChoice() {
-    detail.control.hidden = choice.value !== 'own';
-    own.disabled = detail.control.hidden;
-    sharedHint.hidden = choice.value !== 'shared';
-    if (sharedHint.hidden) choice.removeAttribute('aria-describedby');
-    else choice.setAttribute('aria-describedby', sharedHint.id);
-  }
-  updateChoice();
-  choice.addEventListener('change', updateChoice);
-
-  field.append(choiceLabel, detail.control);
-  return {
-    control: field,
-    hasEnteredValue: () => Boolean(choice.value || own.value.trim()),
-    get input() {
-      return choice.value === 'own' && own.value.trim() ? own : choice;
-    },
-    get option() {
-      return choice.value === 'own' ? detail.option : undefined;
-    },
-    requiresChoice: () => choice.value === 'own' && detail.requiresChoice(),
-    readLitterDetail: () => (choice.value === 'own' ? own.value.trim() : ''),
-    refreshOptions: () => detail.refreshOptions(),
-    read: () => {
-      if (choice.value === 'shared') return SHARED_LITTER;
-      if (choice.value !== 'own') return '';
-      const value = own.value.trim();
-      return value && value !== SHARED_LITTER ? value : OWN_LITTER;
-    },
-  };
-}
-
 function dateLimits(input) {
   if (VACCINES.includes(input.name)) {
     input.min = vaccineDateRange?.min ?? '';
@@ -450,13 +429,13 @@ function createBirthField(title, initial, required) {
   year.pattern = '[0-9]{4}';
   year.maxLength = 4;
   year.value = initial.birthYear ?? '';
-  const yearLabel = fieldLabel(required ? 'Año de nacimiento *' : 'Año de nacimiento', year);
+  const yearLabel = fieldLabel(copy.fieldLabel(copy.birthYear, required), year);
 
   const onlyYear = element('input');
   onlyYear.type = 'checkbox';
   onlyYear.checked = Boolean(initial.birthYear);
   const toggle = element('label', 'birth-toggle');
-  toggle.append(onlyYear, element('span', '', 'Solo sé el año'));
+  toggle.append(onlyYear, element('span', '', copy.onlyYear));
   function updatePrecision() {
     dateLabel.hidden = date.disabled = onlyYear.checked;
     yearLabel.hidden = year.disabled = !onlyYear.checked;
@@ -481,25 +460,22 @@ function createBirthField(title, initial, required) {
 
 function createField([key, title, type, requiredForNew, maxLength, hint], initial, isNew, catalog) {
   const required = Boolean(isNew && requiredForNew);
-  const labelText = required ? title + ' *' : title;
+  const labelText = copy.fieldLabel(title, required);
   const initialValue = initial[key] ?? '';
   if (type === 'birth') return createBirthField(labelText, initial, required);
-  if (type === 'litter') {
-    return createLitterField(labelText, initialValue, initial.litterDetail, required, catalog);
-  }
   const input = element(
     type === 'coat' ? 'select' : ['select', 'textarea'].includes(type) ? type : 'input',
   );
   if (type === 'coat') {
-    input.add(new Option('Seleccioná una opción', ''));
-    for (const length of COAT_LENGTHS) input.add(new Option(length, length));
-    if (initialValue && !COAT_LENGTHS.includes(initialValue)) {
+    input.add(new Option(copy.chooseOption, ''));
+    for (const [value, label] of COAT_OPTIONS) input.add(new Option(label, value));
+    if (initialValue && !Object.hasOwn(copy.coats, initialValue)) {
       input.add(new Option(initialValue, initialValue));
     }
   } else if (type === 'select') {
-    input.add(new Option('Seleccioná una opción', ''));
-    input.add(new Option('Hembra', 'FEMALE'));
-    input.add(new Option('Macho', 'MALE'));
+    input.add(new Option(copy.chooseOption, ''));
+    input.add(new Option(copy.female, 'FEMALE'));
+    input.add(new Option(copy.male, 'MALE'));
   } else {
     if (type !== 'textarea') input.type = type;
     if (maxLength) input.maxLength = maxLength;
@@ -524,8 +500,10 @@ function createField([key, title, type, requiredForNew, maxLength, hint], initia
 
 function refreshActions() {
   addCat.hidden = !allowNewCats;
+  addCat.textContent = cards.length ? copy.addAnotherCat : copy.addCat;
   addCat.disabled = cards.length >= MAX_CATS || stale;
-  send.disabled = cards.length === 0 || stale;
+  send.hidden = cards.length === 0;
+  send.disabled = stale;
 }
 
 function closePhotoViewer(restoreFocus = false) {
@@ -577,7 +555,7 @@ window.addEventListener('pagehide', (event) => {
 function photoThumbnail(image, title) {
   const button = element('button', 'photo-enlarge');
   button.type = 'button';
-  button.setAttribute('aria-label', 'Ampliar ' + title);
+  button.setAttribute('aria-label', copy.enlargePhoto(title));
   button.setAttribute('aria-haspopup', 'dialog');
   button.append(image);
   button.addEventListener('click', () => {
@@ -615,7 +593,7 @@ async function showRetainedPhoto(photo, preview, title, signal) {
     );
     preview.replaceChildren(thumbnail);
   } catch {
-    if (!signal.aborted) preview.textContent = 'No se pudo mostrar este comprobante.';
+    if (!signal.aborted) preview.textContent = copy.evidencePreviewUnavailable;
   }
 }
 
@@ -625,7 +603,7 @@ function selectedPhotoPreview(file, signal) {
   item.append(caption);
 
   const image = element('img');
-  image.alt = 'Vista previa de ' + file.name;
+  image.alt = copy.photoPreview(file.name);
   const thumbnail = photoThumbnail(image, file.name);
   let url;
   function releaseUrl() {
@@ -640,7 +618,7 @@ function selectedPhotoPreview(file, signal) {
   function unavailablePreview() {
     releaseUrl();
     thumbnail.remove();
-    caption.textContent = file.name + ' · Vista previa no disponible';
+    caption.textContent = copy.unavailablePhotoPreview(file.name);
   }
   signal.addEventListener('abort', releaseUrl, { once: true });
   image.addEventListener(
@@ -684,10 +662,10 @@ function selectedPhotoPreview(file, signal) {
 
 function photoLimitError(files, retainedCount) {
   if (files.length + retainedCount > MAX_PHOTOS_PER_CAT) {
-    return 'Elegí hasta cinco fotos por gato, incluidas las que quieras conservar.';
+    return copy.evidenceLimit;
   }
   if (files.some((file) => file.size > MAX_PHOTO_BYTES)) {
-    return 'Cada foto puede pesar hasta 8 MiB. Elegí un archivo más chico.';
+    return copy.photoSizeLimit;
   }
   return '';
 }
@@ -716,8 +694,20 @@ function attachFilePicker(input, buttonText) {
   return status;
 }
 
-function createAttachments(photos, required) {
+function newUploadBytes() {
+  return cards.reduce((total, card) => {
+    const proofBytes = card.newFiles().reduce((bytes, file) => bytes + file.size, 0);
+    return total + proofBytes + (card.portrait?.file()?.size ?? 0);
+  }, 0);
+}
+
+function createAttachments(photos, required, canUpload) {
   const attachments = element('div', 'attachments');
+  if (canUpload) {
+    attachments.append(educationalHelp('vaccines', copy.vaccineHelpTitle, copy.vaccineHelpBody));
+  } else {
+    attachments.append(element('p', 'hint', copy.evidenceLabel));
+  }
   const selected = element('ul', 'selected-photos');
   const newPhotos = [];
   const fileInput = element('input');
@@ -725,21 +715,15 @@ function createAttachments(photos, required) {
   fileInput.accept = [...PHOTO_TYPES, ...PHOTO_EXTENSIONS].join(',');
   fileInput.multiple = true;
   const fileLabel = fieldLabel(
-    required ? 'Fotos de comprobantes *' : 'Fotos de comprobantes',
+    copy.fieldLabel(copy.evidenceLabel, required),
     fileInput,
-    'Para informar una vacuna, adjuntá el comprobante de este gato.',
+    copy.evidenceHint,
   );
-  const fileStatus = attachFilePicker(fileInput, 'Elegir archivos');
+  const fileStatus = attachFilePicker(fileInput, copy.chooseFiles);
   const retainedCount = () => photos.filter((photo) => photo.keep).length;
 
   function updateFileStatus() {
-    const count = retainedCount() + newPhotos.length;
-    fileStatus.textContent =
-      count === 0
-        ? 'Sin archivos adjuntos'
-        : count === 1
-          ? '1 archivo adjunto'
-          : `${count} archivos adjuntos`;
+    fileStatus.textContent = copy.attachmentCount(retainedCount() + newPhotos.length);
   }
 
   function notifyChange() {
@@ -751,14 +735,14 @@ function createAttachments(photos, required) {
   if (photos.length) {
     const saved = element('ul', 'retained-photos');
     for (const photo of photos) {
-      const title = 'comprobante ' + photo.number;
+      const title = copy.evidenceNumber(photo.number);
       const item = element('li', 'photo-preview');
-      const remove = photoRemovalButton('Quitar ' + title);
-      const restore = element('button', 'secondary', 'Restaurar ' + title);
+      const remove = photoRemovalButton(copy.removeEvidence(title));
+      const restore = element('button', 'secondary', copy.restoreEvidence(title));
       restore.type = 'button';
 
       function renderRetained() {
-        const preview = element('div', '', 'Cargando ' + title + '…');
+        const preview = element('div', '', copy.loadingEvidence(title));
         item.replaceChildren(preview, remove);
         photo.request = new AbortController();
         void showRetainedPhoto(photo, preview, title, photo.request.signal);
@@ -792,7 +776,7 @@ function createAttachments(photos, required) {
     attachments.append(saved);
   }
   updateFileStatus();
-  attachments.append(fileLabel, selected);
+  if (canUpload) attachments.append(fileLabel, selected);
   fileInput.addEventListener('change', () => {
     const files = Array.from(fileInput.files);
     fileInput.value = '';
@@ -801,12 +785,7 @@ function createAttachments(photos, required) {
       [...newPhotos.map(({ file }) => file), ...files],
       retainedCount(),
     );
-    const totalBytes = cards.reduce(
-      (total, card) => {
-        return total + card.newFiles().reduce((bytes, file) => bytes + file.size, 0);
-      },
-      files.reduce((bytes, file) => bytes + file.size, 0),
-    );
+    const totalBytes = newUploadBytes() + files.reduce((bytes, file) => bytes + file.size, 0);
     if (message || totalBytes > MAX_TOTAL_BYTES) {
       showError(message || TOTAL_PHOTO_ERROR, fileInput);
       return;
@@ -815,7 +794,7 @@ function createAttachments(photos, required) {
     for (const file of files) {
       const photo = { file, request: new AbortController() };
       const item = selectedPhotoPreview(file, photo.request.signal);
-      const remove = photoRemovalButton('Quitar foto ' + file.name);
+      const remove = photoRemovalButton(copy.removePhoto(file.name));
       remove.addEventListener('click', () => {
         photo.request.abort();
         newPhotos.splice(newPhotos.indexOf(photo), 1);
@@ -833,7 +812,7 @@ function createAttachments(photos, required) {
 
   return {
     attachments,
-    fileInput,
+    fileInput: canUpload ? fileInput : undefined,
     newFiles: () => newPhotos.map(({ file }) => file),
     releasePhotos() {
       for (const photo of [...photos, ...newPhotos]) photo.request.abort();
@@ -849,24 +828,24 @@ const OPTIONAL_FIELDS = new Set([
   'lastExternalDewormingDate',
 ]);
 
-function createPortrait(saved, required) {
+function createPortrait(saved, required, canUpload) {
   const control = element('section', 'profile-photo');
   const input = element('input');
   input.type = 'file';
   input.name = 'profilePhoto';
   input.accept = [...PHOTO_TYPES, ...PHOTO_EXTENSIONS].join(',');
-  const label = fieldLabel(required ? 'Foto de perfil *' : 'Foto de perfil', input);
-  const fileStatus = attachFilePicker(input, 'Elegir foto');
+  const label = fieldLabel(copy.fieldLabel(copy.portraitLabel, required), input);
+  const fileStatus = attachFilePicker(input, copy.choosePortrait);
   const preview = element('div', 'profile-photo-preview');
   const image = element('img');
-  image.alt = 'Foto de perfil';
-  const thumbnail = photoThumbnail(image, 'foto de perfil');
+  image.alt = copy.portraitLabel;
+  const thumbnail = photoThumbnail(image, copy.portraitThumbnail);
   preview.append(thumbnail);
   const framing = element('div', 'profile-photo-controls');
   const ranges = [
-    ['frameX', 'Posición horizontal', 0, 100, 50],
-    ['frameY', 'Posición vertical', 0, 100, 50],
-    ['frameZoom', 'Zoom', 100, 300, 100],
+    ['frameX', copy.frameX, 0, 100, 50],
+    ['frameY', copy.frameY, 0, 100, 50],
+    ['frameZoom', copy.frameZoom, 100, 300, 100],
   ].map(([key, text, min, max, fallback]) => {
     const field = element('label', '', text);
     const slider = element('input');
@@ -887,10 +866,13 @@ function createPortrait(saved, required) {
     image.style.transformOrigin = position;
     image.style.transform = 'scale(' + frameZoom / 100 + ')';
   }
-  const remove = photoRemovalButton('Quitar foto nueva');
+  const remove = photoRemovalButton(copy.removeNewPortrait);
   const photo = element('div', 'profile-photo-image');
   photo.append(preview, remove);
   const feedback = element('p', 'hint');
+  const restore = element('button', 'secondary portrait-restore', copy.restorePortrait);
+  restore.type = 'button';
+  let keepSaved = Boolean(saved);
   let file;
   let url;
   let pending;
@@ -904,10 +886,12 @@ function createPortrait(saved, required) {
     release();
     preview.hidden = true;
     framing.hidden = !file;
-    remove.hidden = !file;
-    fileStatus.textContent = file?.name ?? (saved ? 'Foto adjunta' : 'Sin foto adjunta');
+    remove.hidden = !file && !keepSaved;
+    remove.setAttribute('aria-label', file ? copy.removeNewPortrait : copy.removeSavedPortrait);
+    restore.hidden = !saved || keepSaved || Boolean(file);
+    fileStatus.textContent = file?.name ?? (keepSaved ? copy.portraitAttached : copy.noPortrait);
     feedback.textContent = '';
-    if (!file && !saved) return;
+    if (!file && !keepSaved) return;
     const controller = new AbortController();
     pending = controller;
     try {
@@ -935,14 +919,16 @@ function createPortrait(saved, required) {
       paint();
       preview.hidden = false;
     } catch {
-      if (!controller.signal.aborted) feedback.textContent = 'Vista previa no disponible.';
+      if (!controller.signal.aborted) feedback.textContent = copy.previewUnavailable;
     }
   }
   input.addEventListener('change', () => {
     const next = input.files?.[0];
     input.value = '';
     if (!next) return;
-    const problem = photoLimitError([next], 0);
+    const problem =
+      photoLimitError([next], 0) ||
+      (newUploadBytes() - (file?.size ?? 0) + next.size > MAX_TOTAL_BYTES ? TOTAL_PHOTO_ERROR : '');
     if (problem) {
       showError(problem, input);
       return;
@@ -953,16 +939,39 @@ function createPortrait(saved, required) {
     void show();
   });
   remove.addEventListener('click', () => {
+    if (!file) keepSaved = false;
     file = undefined;
     for (const { key, slider, fallback } of ranges) slider.value = saved?.frame[key] ?? fallback;
     void show();
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    input.focus({ preventScroll: true });
+    (canUpload ? input : restore).focus({ preventScroll: true });
+  });
+  restore.addEventListener('click', () => {
+    keepSaved = true;
+    void show();
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    remove.focus({ preventScroll: true });
   });
   for (const { slider } of ranges) slider.addEventListener('input', paint);
-  control.append(label, photo, framing, feedback);
+  control.append(
+    canUpload ? label : element('p', 'hint', copy.portraitLabel),
+    photo,
+    framing,
+    restore,
+    feedback,
+  );
   void show();
-  return { control, input, file: () => file, frame, saved, release };
+  return {
+    control,
+    input: canUpload ? input : undefined,
+    file: () => file,
+    frame,
+    release,
+    get saved() {
+      return keepSaved ? saved : undefined;
+    },
+    removed: () => Boolean(saved && !keepSaved && !file),
+  };
 }
 
 function addCard(
@@ -970,6 +979,9 @@ function addCard(
     catId,
     fields = {},
     requestedFields = [],
+    optionalFields = [],
+    outstandingFields,
+    status: catStatus,
     draftId,
     revision = 0,
     proposedFields = {},
@@ -981,79 +993,113 @@ function addCard(
   const initial = { ...fields, ...proposedFields };
   if (proposedFields.birthDate) delete initial.birthYear;
   if (proposedFields.birthYear) delete initial.birthDate;
-  if (
-    Object.hasOwn(proposedFields, 'litterBrand') &&
-    !Object.hasOwn(proposedFields, 'litterDetail')
-  ) {
-    delete initial.litterDetail;
-  }
   const card = element('div', 'cat-card');
+  const requested = new Set(
+    requestedFields.map((key) => (key === 'birthYear' ? 'birthDate' : key)),
+  );
+  const optional = new Set(
+    optionalFields
+      .map((key) => (key === 'birthYear' ? 'birthDate' : key))
+      .filter((key) => !isNew && !requested.has(key)),
+  );
+  const canEdit = (key) => isNew || requested.has(key) || optional.has(key);
+  const hasOptionalFields =
+    FIELDS.some(([key]) => optional.has(key)) ||
+    optional.has('profilePhoto') ||
+    optional.has('vaccineEvidence');
+  const hasPublicFields =
+    FIELDS.some(([key]) => canEdit(key)) ||
+    canEdit('profilePhoto') ||
+    canEdit('vaccineEvidence') ||
+    savedPhotos.length;
+  if (catStatus === 'CLOSED' || (!isNew && !hasPublicFields)) {
+    const header = element('h2', 'closed-card');
+    header.append(
+      element('span', '', fields.name || copy.catDetails),
+      ' ',
+      element(
+        'span',
+        'cat-state cat-state--complete',
+        catStatus === 'CLOSED' ? copy.closed : copy.noOutstanding,
+      ),
+    );
+    card.append(header);
+    cats.append(card);
+    return;
+  }
   const disclosure = element('details');
-  const fallbackTitle = isNew ? 'Gato nuevo ' + ++newCatNumber : 'Datos del gato';
+  const fallbackTitle = isNew ? copy.newCatTitle(++newCatNumber) : copy.catDetails;
   const summary = element('summary');
   const title = element('span', '', initial.name || fallbackTitle);
   summary.append(title);
-  const hasPending = isNew
-    ? revision === 0
-    : requestedFields.some((key) => {
-        if (key === 'profilePhoto') return !savedPhotos.some(({ frame }) => frame);
-        if (key === 'birthDate' && proposedFields.birthYear) return false;
-        if (key === 'litterDetail' && proposedFields.litterBrand === SHARED_LITTER) return false;
-        return !proposedFields[key];
-      });
-  if (hasPending) {
-    summary.append(' ', element('span', 'cat-state cat-state--pending', 'Datos pendientes'));
-  }
-  const savedBadge =
-    revision > 0
-      ? element('span', 'cat-state cat-state--submitted', 'Enviado a CatWorld')
-      : hasPending
-        ? null
-        : element('span', 'cat-state cat-state--complete', 'Sin datos pendientes');
-  const unsentBadge = element('span', 'cat-state cat-state--dirty', 'Cambios sin enviar');
   const draftState = element('span');
   draftState.setAttribute('aria-live', 'polite');
-  summary.append(' ', draftState);
   const content = element('div', 'cat-content');
   const primaryFields = element('div', 'fields');
-  const other = element('details', 'other-fields');
-  const otherFields = element('div', 'fields');
-  other.append(element('summary', '', 'Modificar otros datos de este gato'), otherFields);
+  const other = hasOptionalFields ? element('details', 'optional-fields') : undefined;
+  const otherFields = other && element('div', 'fields');
+  const sectionFor = (key) => (optional.has(key) ? otherFields : primaryFields);
   const inputs = new Map();
-  const foodFields = element('div', 'fields food-fields');
+  const foodGroups = new Map();
+  let foodBrandContext;
 
   for (const field of FIELDS) {
     const key = field[0];
-    const catalogField = key === 'litterBrand' ? 'litterDetail' : key;
-    const isCatalog = CATALOG_FIELDS.has(key) || key === 'litterBrand';
+    if (!canEdit(key)) continue;
     const options = () => {
-      if (key !== 'foodDetail') return catalogOptions[catalogField] ?? [];
-      const brandId = inputs.get('foodBrand').option?.id;
+      if (key !== 'foodDetail') return catalogOptions[key] ?? [];
+      const brand = inputs.get('foodBrand');
+      const brandId = brand ? brand.option?.id : optionIds.foodBrand;
       return foodVarieties.filter((variety) => variety.brandId === brandId);
     };
-    const catalog = isCatalog ? { options, id: optionIds?.[catalogField] } : undefined;
+    const catalog = CATALOG_FIELDS.has(key) ? { options, id: optionIds[key] } : undefined;
     const ui = createField(field, initial, isNew, catalog);
-    const requested =
-      requestedFields.includes(key) ||
-      (key === 'litterBrand' && requestedFields.includes('litterDetail'));
-    const container = isNew || requested ? primaryFields : otherFields;
-    if (key === 'foodBrand') {
-      (requestedFields.includes('foodDetail') ? primaryFields : container).append(foodFields);
+    const section = sectionFor(key);
+    if (key === 'foodBrand' || key === 'foodDetail') {
+      let foodFields = foodGroups.get(section);
+      if (!foodFields) {
+        foodFields = element('div', 'fields food-fields');
+        foodGroups.set(section, foodFields);
+        section.append(foodFields);
+      }
+      const brandInput = inputs.get('foodBrand');
+      if (
+        key === 'foodDetail' &&
+        brandInput?.control.parentElement !== foodFields &&
+        (initial.foodBrand || brandInput)
+      ) {
+        const brandLabel = element('p', 'hint food-context', copy.currentFoodBrand);
+        foodBrandContext = element('strong', '', initial.foodBrand);
+        brandLabel.hidden = !initial.foodBrand;
+        brandLabel.append(foodBrandContext);
+        foodFields.append(brandLabel);
+      }
+      foodFields.append(ui.control);
+    } else {
+      section.append(ui.control);
     }
-    (key === 'foodBrand' || key === 'foodDetail' ? foodFields : container).append(ui.control);
     inputs.set(key, ui);
   }
   const brand = inputs.get('foodBrand');
   const variety = inputs.get('foodDetail');
-  const initialBrand = catalogKey(brand.read());
-  const initialBrandId = brand.option?.id;
-  const initialVariety = { value: variety.read(), id: variety.option?.id };
-  let lastBrand = initialBrand;
-  let lastBrandId = initialBrandId;
-  function updateVariety() {
-    const nextBrand = catalogKey(brand.read());
-    const nextBrandId = brand.option?.id;
-    if (lastBrand !== nextBrand || lastBrandId !== nextBrandId) {
+  if (brand && variety) {
+    const initialBrand = catalogKey(brand.read());
+    const initialBrandId = brand.option?.id;
+    const initialVariety = { value: variety.read(), id: variety.option?.id };
+    let lastBrand = initialBrand;
+    let lastBrandId = initialBrandId;
+    function updateVariety() {
+      if (foodBrandContext) {
+        const name = brand.read().trim() || fields.foodBrand || '';
+        foodBrandContext.textContent = name;
+        foodBrandContext.parentElement.hidden = !name;
+      }
+      const nextBrand = catalogKey(brand.read());
+      const nextBrandId = brand.option?.id;
+      if (lastBrand === nextBrand && lastBrandId === nextBrandId) {
+        variety.refreshOptions();
+        return;
+      }
       lastBrand = nextBrand;
       lastBrandId = nextBrandId;
       if (nextBrand === initialBrand && (!initialBrandId || initialBrandId === nextBrandId)) {
@@ -1061,58 +1107,74 @@ function addCard(
       } else {
         variety.restore('');
       }
-    } else {
-      variety.refreshOptions();
     }
+    brand.input.addEventListener('input', updateVariety);
+    brand.input.addEventListener('change', updateVariety);
   }
-  brand.input.addEventListener('input', updateVariety);
-  brand.input.addEventListener('change', updateVariety);
-  inputs.get('name').input.addEventListener('input', ({ target }) => {
-    title.textContent = target.value.trim() || fallbackTitle;
+  inputs.get('name')?.input.addEventListener('input', ({ target }) => {
+    title.textContent = target.value.trim() || fields.name || fallbackTitle;
   });
 
-  const portrait = createPortrait(
-    savedPhotos.find(({ frame }) => frame),
-    isNew,
-  );
+  const savedPortrait = savedPhotos.find(({ frame }) => frame);
+  const portrait =
+    canEdit('profilePhoto') || savedPortrait
+      ? createPortrait(savedPortrait, isNew, canEdit('profilePhoto'))
+      : undefined;
   const photos = savedPhotos
     .filter(({ frame }) => !frame)
     .map(({ id }, index) => ({ id, number: index + 1, keep: true }));
-  const { attachments, fileInput, newFiles, releasePhotos } = createAttachments(photos, isNew);
-  (isNew || requestedFields.includes('profilePhoto') || portrait.saved
-    ? primaryFields
-    : otherFields
-  ).append(portrait.control);
-  content.append(primaryFields);
-  if (isNew || photos.length || VACCINES.some((key) => requestedFields.includes(key))) {
-    content.append(attachments);
-  } else {
-    other.append(attachments);
+  const proofRequested =
+    requested.has('vaccineEvidence') || VACCINES.some((key) => requested.has(key));
+  const canUploadProof = proofRequested || canEdit('vaccineEvidence');
+  const evidence =
+    canUploadProof || photos.length ? createAttachments(photos, isNew, canUploadProof) : undefined;
+  if (portrait) sectionFor('profilePhoto').append(portrait.control);
+  if (primaryFields.hasChildNodes()) content.append(primaryFields);
+  if (evidence && !optional.has('vaccineEvidence')) content.append(evidence.attachments);
+  if (other) {
+    other.append(element('summary', '', copy.optionalFields), otherFields);
+    if (evidence && optional.has('vaccineEvidence')) other.append(evidence.attachments);
+    other.open =
+      Object.keys(proposedFields).some((key) =>
+        optional.has(key === 'birthYear' ? 'birthDate' : key),
+      ) ||
+      Boolean(savedPortrait && optional.has('profilePhoto')) ||
+      (photos.length > 0 && optional.has('vaccineEvidence'));
+    content.append(other);
   }
-  if (!isNew && !hasPending) {
-    content.append(element('p', 'hint', 'Podés actualizar lo que haya cambiado.'));
-  }
-  if (!isNew) content.append(other);
 
   const entry = {
     catId,
     draftId: isNew ? (draftId ?? crypto.randomUUID()) : undefined,
     revision,
-    requestedFields,
+    requested,
+    proofRequested,
     fields,
     initial,
     optionIds,
     title,
     inputs,
     photos,
-    fileInput,
-    newFiles,
+    fileInput: evidence?.fileInput,
+    newFiles: evidence?.newFiles ?? (() => []),
     portrait,
     releasePhotos: () => {
-      releasePhotos();
-      portrait.release();
+      evidence?.releasePhotos();
+      portrait?.release();
     },
   };
+  const hasPending = (outstandingFields ?? missingFor(submissionCard(entry)).fields).length > 0;
+  if (hasPending) {
+    summary.append(' ', element('span', 'cat-state cat-state--pending', copy.outstanding));
+  }
+  summary.append(' ', draftState);
+  const savedBadge =
+    catStatus === 'SUBMITTED' || revision > 0
+      ? element('span', 'cat-state cat-state--submitted', copy.underReview)
+      : hasPending
+        ? null
+        : element('span', 'cat-state cat-state--complete', copy.noOutstanding);
+  const unsentBadge = element('span', 'cat-state cat-state--dirty', copy.unsent);
   function refreshDraftState() {
     const dirty =
       submissionCard(entry).changed ||
@@ -1125,15 +1187,19 @@ function addCard(
   refreshDraftState();
   content.addEventListener('input', refreshDraftState);
   content.addEventListener('change', refreshDraftState);
-  disclosure.open = isNew || hasPending;
+  disclosure.open =
+    hasPending ||
+    (isNew && revision === 0) ||
+    Boolean(other?.open) ||
+    (catStatus === 'NO_REQUESTS' && hasOptionalFields);
   disclosure.append(summary, content);
   card.append(disclosure);
   if (isNew && revision === 0) {
-    const remove = element('button', 'secondary remove-cat', 'Quitar este gato');
+    const remove = element('button', 'secondary remove-cat', copy.removeCat);
     remove.type = 'button';
     function refreshRemoval() {
       remove.hidden =
-        newFiles().length > 0 ||
+        entry.newFiles().length > 0 ||
         !!portrait.file() ||
         [...inputs.values()].some(
           (field) =>
@@ -1176,17 +1242,20 @@ function setCatalogOptions(invitation) {
 function setVaccineDateRange(range) {
   vaccineDateRange = range;
   for (const card of cards) {
-    for (const key of VACCINES) dateLimits(card.inputs.get(key).input);
+    for (const key of VACCINES) {
+      const field = card.inputs.get(key);
+      if (field) dateLimits(field.input);
+    }
   }
 }
 
 function displayDate(isoDate) {
-  return isoDate.split('-').reverse().join('/');
+  return dateFormat.format(new Date(isoDate + 'T00:00:00Z'));
 }
 
 function vaccineDateError() {
   const { min, max } = vaccineDateRange;
-  return `Ingresá una fecha de aplicación entre el ${displayDate(min)} y el ${displayDate(max)}.`;
+  return copy.invalidVaccineDate(displayDate(min), displayDate(max));
 }
 
 function changedVaccines({ card, fields }) {
@@ -1211,7 +1280,7 @@ async function load() {
     return;
   }
   retry.hidden = true;
-  showStatus('Cargando la ficha…');
+  showStatus(copy.loading);
   try {
     const response = await request('/api/intake/request');
     if (unavailableStatus(response.status)) {
@@ -1226,17 +1295,20 @@ async function load() {
     stale = false;
     allowNewCats = invitation.allowNewCats === true;
     setCatalogOptions(invitation);
-    litterRatePerKg = invitation.litterRatePerKg ?? null;
     setVaccineDateRange(invitation.vaccineDateRange);
-    existingHint.hidden = !invitation.cats.some((cat) => cat.catId);
+    const existing = invitation.cats.filter((cat) => cat.catId && cat.status !== 'CLOSED');
+    existingHint.hidden = !existing.length;
+    existingHint.textContent = existing.some((cat) => cat.requestedFields?.length)
+      ? copy.existingHint
+      : copy.optionalExistingHint;
     for (const cat of invitation.cats) addCard(cat);
     if (cards.length === 0 && allowNewCats) addCard();
     refreshActions();
     showStatus('');
     form.hidden = false;
   } catch {
-    showStatus('No se pudo cargar la ficha. Podés volver a intentar.');
-    retry.textContent = 'Reintentar';
+    showStatus(copy.loadError);
+    retry.textContent = copy.retry;
     retry.hidden = false;
   }
 }
@@ -1259,28 +1331,6 @@ function submissionCard(card) {
       }
       continue;
     }
-    if (key === 'litterBrand') {
-      const original = card.fields.litterBrand?.trim() ?? '';
-      const initial = card.initial.litterBrand?.trim() ?? '';
-      const entered = field.read().trim();
-      const value = entered || original;
-      const originalDetail = ownLitterDetail(card.fields);
-      const text = entered ? field.readLitterDetail() : originalDetail;
-      const optionId = field.option?.id;
-      const matchesInitial = value === initial && text === ownLitterDetail(card.initial);
-      const newSelection = optionId && optionId !== card.initialLitterOptionId;
-      if (!matchesInitial || newSelection || (entered && card.initialLitterOptionId && !optionId)) {
-        changed = true;
-      }
-      if (value !== original || text !== originalDetail || newSelection) {
-        fields.litterBrand = value;
-        if (text && (!matchesInitial || Object.hasOwn(card.initial, 'litterDetail') || optionId)) {
-          fields.litterDetail = field.option?.name ?? text;
-        }
-        if (optionId) optionIds.litterDetail = optionId;
-      }
-      continue;
-    }
     const original = card.fields[key]?.trim() ?? '';
     const entered = field.read().trim();
     const value = entered || original;
@@ -1300,6 +1350,7 @@ function submissionCard(card) {
     }
   }
   const files = card.newFiles();
+  const removePortrait = card.portrait?.removed();
   const retainedPhotoIds = card.photos.filter((photo) => photo.keep).map((photo) => photo.id);
   return {
     card,
@@ -1307,9 +1358,11 @@ function submissionCard(card) {
     optionIds,
     files,
     retainedPhotoIds,
+    removePortrait,
     changed:
       changed ||
-      !!card.portrait.file() ||
+      !!card.portrait?.file() ||
+      removePortrait ||
       files.length > 0 ||
       retainedPhotoIds.length !== card.photos.length,
   };
@@ -1327,11 +1380,11 @@ function validationIssues(drafts) {
       const value = field.read().trim();
       const { badInput, rangeUnderflow, rangeOverflow, valid } = input.validity;
       if (badInput) {
-        issues.set(input, 'Ingresá una fecha completa y válida.');
+        issues.set(input, copy.invalidDate);
         continue;
       }
       if (required && input.required && !value) {
-        issues.set(input, 'Completá este campo obligatorio.');
+        issues.set(input, copy.required);
         continue;
       }
       if (!changed && !required) continue;
@@ -1342,7 +1395,7 @@ function validationIssues(drafts) {
           Number(value) < MIN_BIRTH_YEAR ||
           Number(value) > Number(localToday().slice(0, 4)))
       ) {
-        issues.set(input, 'Ingresá un año de nacimiento válido.');
+        issues.set(input, copy.invalidBirthYear);
         continue;
       }
       if (vaccineDateRange && vaccines.includes(key) && (rangeUnderflow || rangeOverflow)) {
@@ -1352,8 +1405,8 @@ function validationIssues(drafts) {
       if (value && !VACCINES.includes(key) && !valid) {
         const message =
           rangeUnderflow || rangeOverflow
-            ? `Ingresá una fecha entre el ${displayDate(input.min)} y el ${displayDate(input.max)}.`
-            : 'Revisá este dato antes de enviar la ficha.';
+            ? copy.invalidDateRange(displayDate(input.min), displayDate(input.max))
+            : copy.invalidField;
         issues.set(input, message);
         continue;
       }
@@ -1361,32 +1414,31 @@ function validationIssues(drafts) {
         key === 'foodDetail' &&
         !sameFieldValue(
           'foodBrand',
-          card.inputs.get('foodBrand').read() || card.fields.foodBrand || '',
+          card.inputs.get('foodBrand')?.read() || card.fields.foodBrand || '',
           card.initial.foodBrand || '',
         );
       if (
         fields[key] &&
         field.requiresChoice?.() &&
-        (varietyBrandChanged ||
-          (key === 'litterBrand' && field.readLitterDetail() !== ownLitterDetail(card.initial)) ||
-          !sameFieldValue(key, value, card.initial[key] ?? ''))
+        (varietyBrandChanged || !sameFieldValue(key, value, card.initial[key] ?? ''))
       ) {
-        issues.set(input, 'Elegí una de las opciones para este dato.');
+        issues.set(input, copy.selectMatchingOption);
       }
     }
-    const brand = card.inputs.get('foodBrand').input;
+    const brand = card.inputs.get('foodBrand')?.input;
     if (
+      brand &&
       (changed || required) &&
       fields.foodDetail &&
       !fields.foodBrand &&
       !card.fields.foodBrand &&
       !issues.has(brand)
     ) {
-      issues.set(brand, 'Ingresá la marca para indicar la variedad.');
+      issues.set(brand, copy.brandNeeded);
     }
-    const portrait = card.portrait.file();
-    if (required && !portrait && !card.portrait.saved) {
-      issues.set(card.portrait.input, 'Adjuntá la foto de perfil obligatoria.');
+    const portrait = card.portrait?.file();
+    if (required && !portrait && !card.portrait?.saved) {
+      issues.set(card.portrait.input, copy.portraitNeeded);
     }
     if (!changed && !required) continue;
     if (portrait) {
@@ -1398,11 +1450,8 @@ function validationIssues(drafts) {
     totalBytes += files.reduce((bytes, file) => bytes + file.size, 0);
     if (photoError) {
       issues.set(card.fileInput, photoError);
-    } else if ((required || VACCINES.some((key) => fields[key])) && count === 0) {
-      issues.set(
-        card.fileInput,
-        'Adjuntá al menos una foto del comprobante de la vacuna de este gato.',
-      );
+    } else if (card.fileInput && (required || VACCINES.some((key) => fields[key])) && count === 0) {
+      issues.set(card.fileInput, copy.evidenceNeeded);
     } else if (files.length && totalBytes > MAX_TOTAL_BYTES) {
       issues.set(card.fileInput, TOTAL_PHOTO_ERROR);
     }
@@ -1448,63 +1497,57 @@ form.addEventListener('change', refreshMarkedFields);
 
 function hasProposal({ card, fields, files, retainedPhotoIds }) {
   return (
-    !!card.portrait.file() ||
-    !!card.portrait.saved ||
+    !!card.portrait?.file() ||
+    !!card.portrait?.saved ||
     Object.keys(fields).length > 0 ||
     files.length > 0 ||
     retainedPhotoIds.length > 0
   );
 }
 
-function missingFor({ card, fields }) {
+function missingFor({ card, fields, files, retainedPhotoIds }) {
   const missing = [];
   const isNew = card.catId === null;
   for (const [key, label] of FIELDS) {
-    if (card.requestedFields.includes(key) || (isNew && OPTIONAL_FIELDS.has(key))) {
+    if (card.requested.has(key) || (isNew && OPTIONAL_FIELDS.has(key))) {
       const answered = fields[key] || (key === 'birthDate' && fields.birthYear);
       if (!answered) missing.push([key, label]);
     }
   }
-  if (
-    card.requestedFields.includes('profilePhoto') &&
-    !card.portrait.file() &&
-    !card.portrait.saved
-  ) {
-    missing.push(['profilePhoto', 'Foto de perfil']);
+  if (card.requested.has('profilePhoto') && !card.portrait?.file() && !card.portrait?.saved) {
+    missing.push(['profilePhoto', copy.portraitLabel]);
   }
-  const litter = card.inputs.get('litterBrand');
-  if (
-    (isNew || card.requestedFields.includes('litterDetail')) &&
-    litter.read()?.startsWith(OWN_LITTER) &&
-    !litter.readLitterDetail()
-  ) {
-    missing.push(['litterBrand', 'Marca o tipo de piedritas']);
+  if (card.proofRequested && files.length + retainedPhotoIds.length === 0) {
+    missing.push(['vaccineEvidence', copy.evidenceLabel]);
   }
   return { card, fields: missing };
 }
 
 function multipart(entries) {
   const body = new FormData();
-  const updates = entries.map(({ card, fields, optionIds, files, retainedPhotoIds }, index) => {
-    const photoKeys = files.map((photo, position) => {
-      const key = 'photo-' + index + '-' + position;
-      body.append(key, photo);
-      return key;
-    });
-    const portrait = card.portrait.file();
-    const portraitKey = portrait && 'portrait-' + index;
-    if (portrait) body.append(portraitKey, portrait);
-    return {
-      catId: card.catId,
-      draftId: card.draftId,
-      revision: card.revision,
-      fields,
-      ...(Object.keys(optionIds).length ? { optionIds } : {}),
-      retainedPhotoIds,
-      photoKeys,
-      ...(portrait ? { portraitKey, portraitFrame: card.portrait.frame() } : {}),
-    };
-  });
+  const updates = entries.map(
+    ({ card, fields, optionIds, files, retainedPhotoIds, removePortrait }, index) => {
+      const photoKeys = files.map((photo, position) => {
+        const key = 'photo-' + index + '-' + position;
+        body.append(key, photo);
+        return key;
+      });
+      const portrait = card.portrait?.file();
+      const portraitKey = portrait && 'portrait-' + index;
+      if (portrait) body.append(portraitKey, portrait);
+      return {
+        catId: card.catId,
+        draftId: card.draftId,
+        revision: card.revision,
+        fields,
+        ...(Object.keys(optionIds).length ? { optionIds } : {}),
+        retainedPhotoIds,
+        photoKeys,
+        ...(portrait ? { portraitKey, portraitFrame: card.portrait.frame() } : {}),
+        ...(removePortrait ? { removePortrait: true } : {}),
+      };
+    },
+  );
   body.append(
     'submission',
     new Blob([JSON.stringify({ cats: updates })], { type: 'application/json' }),
@@ -1526,7 +1569,7 @@ async function refreshCatalogConflict(response, entries) {
     for (const card of cards) {
       for (const field of card.inputs.values()) field.refreshOptions?.();
     }
-    const fieldKey = conflict.field === 'litterDetail' ? 'litterBrand' : conflict.field;
+    const fieldKey = conflict.field;
     const affected = entries.filter(({ fields }) => Object.hasOwn(fields, fieldKey));
     const entry =
       affected.find(({ card, optionIds }) => {
@@ -1534,12 +1577,9 @@ async function refreshCatalogConflict(response, entries) {
         return field?.requiresChoice?.() || (optionIds[conflict.field] && !field?.option);
       }) ?? affected[0];
     editable.disabled = false;
-    showError(
-      'Las opciones de este dato cambiaron. Revisalo antes de enviar.',
-      entry?.card.inputs.get(fieldKey)?.input,
-    );
+    showError(copy.catalogChanged, entry?.card.inputs.get(fieldKey)?.input);
   } catch {
-    showError('No se pudieron actualizar las opciones. Volvé a intentar.');
+    showError(copy.catalogRefreshError);
   }
   return true;
 }
@@ -1562,7 +1602,10 @@ function showPartialSubmission(missing, body, entries) {
   partialSubmission = {
     body,
     entries,
-    firstPending: card.inputs.get(fields[0][0])?.input ?? card.portrait.input,
+    firstPending:
+      card.inputs.get(fields[0][0])?.input ??
+      (fields[0][0] === 'vaccineEvidence' ? card.fileInput : card.portrait?.input) ??
+      send,
   };
   partialDialog.showModal();
 }
@@ -1604,7 +1647,7 @@ form.addEventListener('submit', async (event) => {
     try {
       if (!(await refreshVaccineDateRange(drafts))) return;
     } catch {
-      showError('No se pudieron actualizar las fechas de vacunación. Volvé a intentar.');
+      showError(copy.vaccineRangeRefreshError);
       return;
     } finally {
       sending = false;
@@ -1616,7 +1659,7 @@ form.addEventListener('submit', async (event) => {
   if (issues.size) return;
   const entries = drafts.filter(({ changed }) => changed);
   if (!entries.length) {
-    showError('No hay datos nuevos para enviar.');
+    showError(copy.noNewData);
     return;
   }
   const proposals = entries.filter(hasProposal);
@@ -1632,7 +1675,7 @@ form.addEventListener('submit', async (event) => {
 async function submitDraft(body, entries, { hasProposals, recheckVaccineDates = false }) {
   sending = true;
   editable.disabled = true;
-  send.textContent = 'Enviando…';
+  send.textContent = copy.sending;
   try {
     if (recheckVaccineDates) {
       if (!(await refreshVaccineDateRange(entries))) return;
@@ -1648,9 +1691,11 @@ async function submitDraft(body, entries, { hasProposals, recheckVaccineDates = 
     if (response.ok) {
       closeForm(
         hasProposals
-          ? 'Ficha recibida. CatWorld va a revisar los datos.'
-          : 'Se retiraron los cambios de la ficha.',
-        'Volver a la ficha',
+          ? entries.length === 1
+            ? copy.catReceipt(entries[0].card.title.textContent)
+            : copy.receipt
+          : copy.withdrawn,
+        copy.backToForm,
       );
       retry.focus();
     } else if (unavailableStatus(response.status)) {
@@ -1658,15 +1703,15 @@ async function submitDraft(body, entries, { hasProposals, recheckVaccineDates = 
     } else if (response.status === 409) {
       if (!(await refreshCatalogConflict(response, entries))) {
         stale = true;
-        showStatus('La ficha cambió. Cargá la versión actual antes de volver a hacer tus cambios.');
-        retry.textContent = 'Cargar versión actual';
+        showStatus(copy.stale);
+        retry.textContent = copy.loadLatest;
         retry.hidden = false;
         retry.focus();
       }
     } else if (response.status === 413) {
-      showError('Las fotos son demasiado grandes. Elegí archivos más chicos y volvé a enviar.');
+      showError(copy.payloadTooLarge);
     } else if (response.status === 429) {
-      showError('Se alcanzó el límite de solicitudes. Volvé a intentarlo más tarde.');
+      showError(copy.rateLimited);
     } else if (response.status === 400 || response.status === 415 || response.status === 422) {
       const problem = await response.json().catch(() => null);
       if (problem?.code === 'CAT_INTAKE_VACCINE_DATE_OUT_OF_RANGE') {
@@ -1678,19 +1723,17 @@ async function submitDraft(body, entries, { hasProposals, recheckVaccineDates = 
         if (issues.size) updateValidationErrors(issues, true);
         else showError(vaccineDateError());
       } else {
-        showError(
-          'Revisá los datos y los comprobantes. Las fotos deben ser JPEG, PNG, WebP, HEIC o HEIF.',
-        );
+        showError(copy.invalidSubmission);
       }
     } else {
-      showError('No se pudo confirmar el envío. Volvé a intentar.');
+      showError(copy.submissionError);
     }
   } catch {
-    showError('No se pudo confirmar el envío. Volvé a intentar.');
+    showError(copy.submissionError);
   } finally {
     sending = false;
     editable.disabled = false;
-    send.textContent = 'Enviar ficha';
+    send.textContent = copy.send;
     refreshActions();
   }
 }

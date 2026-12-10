@@ -27,7 +27,7 @@ final class CatIntakeCatalog {
     static final String FOOD_DETAIL = "foodDetail";
     private static final String COAT = "coat";
     private static final String COLOR = "color";
-    private static final String FOOD_DETAIL_BRAND_ID = "foodDetailBrand";
+    static final String FOOD_DETAIL_BRAND_ID = "foodDetailBrand";
 
     // Use the same whitespace characters as trim() and /\s+/ in the recipient form.
     private static final Pattern FORM_WHITESPACE = Pattern.compile(

@@ -38,12 +38,17 @@
 .stay-form > app-ui-state,
 .stay-form > .field-with-action,
 .stay-form > .cat-group,
+.stay-form > .quoted-cat-count,
 .stay-form > .date-transfer-row,
 .stay-form > .transfer-options-container,
 .stay-form > .pricing-panel,
 .stay-form > mat-form-field:has(textarea),
 .stay-form > .form-actions {
   grid-column: 1 / -1;
+}
+
+.quoted-cat-count {
+  margin: 0;
 }
 
 .date-transfer-row {

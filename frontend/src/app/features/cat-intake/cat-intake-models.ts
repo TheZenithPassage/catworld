@@ -27,15 +27,42 @@ export const CAT_INTAKE_FIELDS = [
 export type CatIntakeField = (typeof CAT_INTAKE_FIELDS)[number];
 export type CatIntakeFieldKey = CatIntakeField['key'] | 'birthYear';
 export type CatIntakeFields = Partial<Record<CatIntakeFieldKey | 'litterDetail', string | null>>;
+export type CatIntakeRequestField =
+  | Exclude<CatIntakeField['key'], 'litterBrand'>
+  | 'profilePhoto'
+  | 'vaccineEvidence';
+export type CatIntakeReviewField = CatIntakeFieldKey | 'litterDetail' | CatIntakeRequestField;
+
+export const CAT_INTAKE_VACCINE_FIELDS: readonly CatIntakeRequestField[] = [
+  'lastTripleFelineDate',
+  'lastRabiesDate',
+];
+
+export interface CatIntakeCatRequest {
+  catId: string;
+  fields: CatIntakeRequestField[];
+}
+
+export interface CatIntakeEligibleCat {
+  catId: string;
+  catName: string;
+  requestedFields: CatIntakeRequestField[];
+  updateFields: CatIntakeRequestField[];
+  outstandingFields: CatIntakeReviewField[];
+  pendingReviewId?: string | null;
+}
 
 export interface CatIntakeInvitationRequest {
   ownerId: string;
   allowNewCats: boolean;
   stayId?: string;
+  requests: CatIntakeCatRequest[];
 }
 
-export interface ActiveCatIntakeInvitation extends CatIntakeInvitationRequest {
+export interface ActiveCatIntakeInvitation {
   id: string;
+  ownerId: string;
+  allowNewCats: boolean;
   expiresAt: string;
 }
 
@@ -58,7 +85,7 @@ export interface CatIntakeReviewDetail extends CatIntakeReviewItem {
   current: CatIntakeFields | null;
   proposed: CatIntakeFields;
   conflictFields: CatIntakeFieldKey[];
-  unansweredRequestedFields: (CatIntakeFieldKey | 'profilePhoto' | 'litterDetail')[];
+  unansweredRequestedFields: CatIntakeReviewField[];
   proposedFoodDetailBrand?: string | null;
   currentFoodBrandId?: string | null;
   retiredCatalogFields?: CatCatalogSelectionField[];

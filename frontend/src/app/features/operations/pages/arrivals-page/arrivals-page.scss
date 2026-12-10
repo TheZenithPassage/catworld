@@ -20,10 +20,8 @@
 }
 
 .page-heading h2,
-.page-heading p,
 .arrival h3,
 .arrival h4,
-.preparation-complete,
 .arrival dl,
 .arrival dd,
 .cats,
@@ -31,8 +29,6 @@
   margin: 0;
 }
 
-.page-heading p,
-.preparation-complete,
 .arrival dt {
   color: var(--color-text-muted);
 }
@@ -67,14 +63,6 @@
   font: inherit;
 }
 
-.movement-note {
-  margin: 0.35rem 0 0;
-}
-
-.overdue {
-  font-weight: 600;
-}
-
 .days-error {
   flex-basis: 100%;
   margin: 0;
@@ -96,6 +84,7 @@
   min-width: 0;
 }
 
+.page-actions,
 .stay-actions {
   display: flex;
   flex-wrap: wrap;
@@ -109,23 +98,21 @@
 }
 
 .cats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1rem;
+  display: grid;
+  gap: 0.5rem;
   padding: 0;
   list-style: none;
 }
 
-.cats-with-pending {
-  display: grid;
-  gap: 0.75rem;
+.cat {
+  gap: 0.25rem;
+  padding-inline: 0.75rem;
 }
 
-.cats-with-pending .cat {
-  padding: 0.5rem 0.75rem 0.75rem;
+.cat-with-pending {
+  padding-block-end: 0.75rem;
   border-radius: var(--radius-md);
   background: var(--color-surface-container);
-  gap: 0.25rem;
 }
 
 .preparation-warnings {

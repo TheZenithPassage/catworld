@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
@@ -18,8 +18,17 @@ import { MatInput } from '@angular/material/input';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
-import { StayLitter } from '../stay-litter/stay-litter';
+import { CapturedQuoteBreakdown } from '../captured-quote-breakdown/captured-quote-breakdown';
+import { STAY_BOOKING_TRANSLATIONS } from '../../models/stay-booking.translations';
 import {
+  FirstPriceFields,
+  firstPriceRequestDecision,
+} from '../first-price-fields/first-price-fields';
+import { StayLitter } from '../stay-litter/stay-litter';
+import { StayQuotePricing } from '../stay-quote-pricing/stay-quote-pricing';
+import type { StayQuoteDraft, StayQuotePreviewRequest } from '../../models/stay-quote.model';
+import {
+  FirstPriceDecision,
   isStalePricingConfirmationError,
   PendingPricePreview,
   PendingPricePreviewRequest,
@@ -29,6 +38,7 @@ import {
 } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { sameWholeMoney } from '../../utils/stay-money.util';
+import { quoteWithCapturedLitter, stayQuoteBasis } from '../../utils/stay-pricing-preview.util';
 
 type PreviewState =
   | { status: 'loading' | 'error' | 'no-longer-pending' }
@@ -48,7 +58,10 @@ type PreviewState =
     MatFormField,
     MatInput,
     MatLabel,
+    FirstPriceFields,
+    CapturedQuoteBreakdown,
     StayLitter,
+    StayQuotePricing,
     UiStateComponent,
   ],
   templateUrl: './agreed-amount-correction-dialog.html',
@@ -60,7 +73,27 @@ export class AgreedAmountCorrectionDialog {
   readonly stay = inject<Stay>(MAT_DIALOG_DATA);
   private readonly i18n = inject(I18nService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly quotePricing = viewChild(StayQuotePricing);
   readonly text = this.i18n.text;
+  readonly bookingText = computed(
+    () => STAY_BOOKING_TRANSLATIONS[this.i18n.language() === 'en' ? 'en' : 'es'],
+  );
+  readonly firstPrice = this.stay.firstPricePending === true;
+  readonly firstDecision = signal<FirstPriceDecision>({ agreedAmount: '' });
+  private readonly chosenFirstPrice = signal(false);
+  readonly firstQuote = signal<StayQuoteDraft | null>(null);
+  readonly waiveTransfer = signal(Boolean(this.stay.transferWaived));
+  readonly quoteBasis = computed(() => ({
+    ...stayQuoteBasis(this.stay),
+    transferWaived: this.waiveTransfer(),
+  }));
+  readonly correctionSuggestion = signal<string | null>(null);
+  readonly previewFirstPrice = (request: StayQuotePreviewRequest) =>
+    this.api.previewFirstPrice(this.stay.stayId, request);
+  readonly firstRequestDecision = computed(() => {
+    const draft = this.firstQuote();
+    return draft && firstPriceRequestDecision(this.firstDecision(), draft.preview.total);
+  });
   readonly pricePending = signal(false);
   readonly amount = signal(this.stay.agreedAmount ?? '');
   readonly reason = signal('');
@@ -99,7 +132,32 @@ export class AgreedAmountCorrectionDialog {
   };
 
   constructor() {
-    if (this.stay.pricePending) this.loadPreview();
+    if (this.stay.pricePending && !this.firstPrice) this.loadPreview();
+    if (!this.stay.pricePending) {
+      this.api
+        .previewQuote(quoteWithCapturedLitter(this.stay))
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: ({ total }) => {
+            if (total !== null && !sameWholeMoney(total, this.stay.agreedAmount ?? '')) {
+              this.correctionSuggestion.set(total);
+            }
+          },
+          error: () => this.correctionSuggestion.set(null),
+        });
+    }
+  }
+
+  updateFirstQuote(draft: StayQuoteDraft | null): void {
+    this.firstQuote.set(draft);
+    if (draft?.preview.total != null && !this.chosenFirstPrice()) {
+      this.firstDecision.set({ agreedAmount: draft.preview.total });
+    }
+  }
+
+  chooseFirstPrice(decision: FirstPriceDecision): void {
+    this.chosenFirstPrice.set(true);
+    this.firstDecision.set(decision);
   }
 
   loadPreview(): void {
@@ -139,10 +197,14 @@ export class AgreedAmountCorrectionDialog {
   formatAmount(value: string | null): string {
     return value === null
       ? this.text().stays.pricing.unavailable
-      : new Intl.NumberFormat(this.i18n.dateLocale()).format(BigInt(value));
+      : new Intl.NumberFormat(this.i18n.formattingLocale()).format(BigInt(value));
   }
 
   submit(): void {
+    if (this.firstPrice) {
+      this.agreeFirstPrice();
+      return;
+    }
     const preview = this.preview();
     if (this.submitting() || (this.stay.pricePending && (!preview || this.previewRefreshing())))
       return;
@@ -178,6 +240,41 @@ export class AgreedAmountCorrectionDialog {
           if (preview && isStalePricingConfirmationError(error)) {
             this.error.set(this.text().stays.pricing.staleUpdate);
             this.loadPreview();
+            return;
+          }
+          this.error.set(this.errorMessage(error));
+        },
+      });
+  }
+
+  private agreeFirstPrice(): void {
+    const draft = this.firstQuote();
+    const pricingDecision = this.firstRequestDecision();
+    if (this.submitting() || !draft || !pricingDecision) return;
+    this.error.set(null);
+    if (BigInt(pricingDecision.agreedAmount) < BigInt(this.stay.totalPaid)) {
+      this.error.set(this.text().stays.payments.errors.activeFloor);
+      return;
+    }
+    this.submitting.set(true);
+    this.ref.disableClose = true;
+    this.api
+      .agreeFirstPrice(this.stay.stayId, {
+        quote: draft.request,
+        quoteVersion: draft.preview.version,
+        pricingDecision,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (stay) => this.ref.close(stay),
+        error: (error) => {
+          this.submitting.set(false);
+          this.ref.disableClose = false;
+          if (isStalePricingConfirmationError(error)) {
+            this.error.set(this.text().stays.pricing.staleUpdate);
+            this.chosenFirstPrice.set(true);
+            this.firstQuote.set(null);
+            this.quotePricing()?.refresh();
             return;
           }
           this.error.set(this.errorMessage(error));

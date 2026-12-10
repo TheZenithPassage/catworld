@@ -3,7 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCard, MatCardContent, MatCardHeader, MatCardTitle } from '@angular/material/card';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { finalize } from 'rxjs';
 
@@ -12,9 +12,12 @@ import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import {
+  INITIAL_NIGHTLY_RATE_PERIOD,
   NIGHTLY_REFERENCE_RATE_KEYS,
   NightlyReferenceRate,
   NightlyReferenceRateKey,
+  NightlyReferenceRatePeriod,
+  nightlyRatePeriodLabel,
 } from '../../models/nightly-reference-rate.model';
 import { NightlyReferenceRateApiService } from '../../services/nightly-reference-rate-api.service';
 import { LitterRateApiService } from '../../services/litter-rate-api.service';
@@ -22,6 +25,8 @@ import { TransferRateApiService } from '../../services/transfer-rate-api.service
 
 type PendingAction = 'save' | 'clear';
 type ValidationErrorCode = 'required' | 'positiveWhole' | 'tooLong';
+type PeriodErrorCode = 'invalidDate' | 'duplicateDate' | 'atLeastOneRate';
+type RateEntries = Partial<Record<NightlyReferenceRateKey, string>>;
 
 @Component({
   selector: 'app-nightly-rate-management-page',
@@ -33,6 +38,7 @@ type ValidationErrorCode = 'required' | 'positiveWhole' | 'tooLong';
     MatCardHeader,
     MatCardTitle,
     MatFormField,
+    MatHint,
     MatInput,
     MatLabel,
     UiStateComponent,
@@ -48,15 +54,16 @@ export class NightlyRateManagementPage {
   private readonly litterApi = inject(LitterRateApiService);
   readonly text = this.i18n.text;
   readonly keys = NIGHTLY_REFERENCE_RATE_KEYS;
+  readonly periods = signal<NightlyReferenceRatePeriod[]>([]);
+  readonly selectedPeriod = signal(INITIAL_NIGHTLY_RATE_PERIOD);
+  readonly newPeriod = signal<{ effectiveFrom: string; entries: RateEntries } | null>(null);
+  readonly periodPending = signal(false);
+  readonly periodError = signal<PeriodErrorCode | null>(null);
+  readonly newPeriodRateErrors = signal<
+    Partial<Record<NightlyReferenceRateKey, ValidationErrorCode>>
+  >({});
   readonly rates = signal<Partial<Record<NightlyReferenceRateKey, string | null>>>({});
-  readonly entries = signal<Record<NightlyReferenceRateKey, string>>({
-    ONE_CAT: '',
-    ONE_CAT_7_TO_14: '',
-    ONE_CAT_15_TO_29: '',
-    ONE_CAT_30_PLUS: '',
-    TWO_CATS: '',
-    THREE_PLUS_CATS: '',
-  });
+  private readonly editsByPeriod = signal<Record<string, RateEntries>>({});
   readonly validationErrors = signal<Partial<Record<NightlyReferenceRateKey, ValidationErrorCode>>>(
     {},
   );
@@ -194,44 +201,134 @@ export class NightlyRateManagementPage {
   loadRates(afterMutation: NightlyReferenceRateKey | null = null): void {
     this.loading.set(true);
     this.loadError.set(null);
-    this.api.getCurrentRates().subscribe({
-      next: (rates) => {
-        const mapped = this.mapRates(rates);
-        if (!mapped) this.loadError.set(this.text().nightlyRates.loadError);
-        else {
-          this.rates.set(mapped);
-          this.entries.set({
-            ONE_CAT: mapped.ONE_CAT ?? '',
-            ONE_CAT_7_TO_14: mapped.ONE_CAT_7_TO_14 ?? '',
-            ONE_CAT_15_TO_29: mapped.ONE_CAT_15_TO_29 ?? '',
-            ONE_CAT_30_PLUS: mapped.ONE_CAT_30_PLUS ?? '',
-            TWO_CATS: mapped.TWO_CATS ?? '',
-            THREE_PLUS_CATS: mapped.THREE_PLUS_CATS ?? '',
-          });
+    this.api.getPeriods().subscribe({
+      next: (periods) => {
+        const selected = periods.find((period) => period.effectiveFrom === this.selectedPeriod());
+        const current = periods.find((period) => period.current);
+        const next = this.periods().length ? (selected ?? current) : current;
+        if (!next || periods.some((period) => !this.mapRates(period.rates))) {
+          this.handleRateLoadError(afterMutation);
+          return;
         }
+        this.periods.set(periods);
+        this.selectPeriod(next.effectiveFrom);
         this.loading.set(false);
-        if (afterMutation !== null && !mapped) {
-          this.actionError.set(this.text().nightlyRates.errors.refresh);
-          this.focusFeedback();
-        } else if (afterMutation !== null) {
-          this.focusField(afterMutation);
-        }
+        if (afterMutation !== null) this.focusField(afterMutation);
       },
-      error: () => {
-        this.loading.set(false);
-        this.loadError.set(this.text().nightlyRates.loadError);
-        if (afterMutation !== null) {
-          this.actionError.set(this.text().nightlyRates.errors.refresh);
-          this.focusFeedback();
-        }
-      },
+      error: () => this.handleRateLoadError(afterMutation),
     });
   }
+
+  selectPeriod(effectiveFrom: string): void {
+    const period = this.periods().find((item) => item.effectiveFrom === effectiveFrom);
+    if (!period) return;
+    const mapped = this.mapRates(period.rates);
+    if (!mapped) return;
+    this.selectedPeriod.set(effectiveFrom);
+    this.rates.set(mapped);
+    this.validationErrors.set({});
+  }
+
+  periodLabel(period: NightlyReferenceRatePeriod): string {
+    const copy = this.text().nightlyRates.periods;
+    const label = nightlyRatePeriodLabel(
+      period.effectiveFrom,
+      copy.initial,
+      this.i18n.dateLocale(),
+    );
+    return period.current ? `${label} (${copy.current})` : label;
+  }
+
+  startPeriod(): void {
+    if (!this.isAdmin() || this.pending() || this.newPeriod()) return;
+    const entries = Object.fromEntries(this.keys.map((key) => [key, this.rate(key) ?? '']));
+    this.newPeriod.set({ effectiveFrom: '', entries });
+    this.actionError.set(null);
+    setTimeout(() => document.getElementById('nightly-rate-effective-from')?.focus());
+  }
+
+  setEffectiveFrom(effectiveFrom: string): void {
+    this.newPeriod.update((draft) => draft && { ...draft, effectiveFrom });
+    this.periodError.set(null);
+  }
+
+  setNewPeriodRate(key: NightlyReferenceRateKey, amount: string): void {
+    this.newPeriod.update(
+      (draft) => draft && { ...draft, entries: { ...draft.entries, [key]: amount } },
+    );
+    this.newPeriodRateErrors.update((errors) => ({ ...errors, [key]: undefined }));
+    this.periodError.set(null);
+  }
+
+  cancelPeriod(): void {
+    this.newPeriod.set(null);
+    this.periodError.set(null);
+    this.newPeriodRateErrors.set({});
+    setTimeout(() => document.getElementById('nightly-rate-add-period')?.focus());
+  }
+
+  savePeriod(): void {
+    const draft = this.newPeriod();
+    if (!draft || !this.isAdmin() || this.periodPending()) return;
+    const { effectiveFrom, entries } = draft;
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom) ||
+      effectiveFrom <= INITIAL_NIGHTLY_RATE_PERIOD
+    ) {
+      this.periodError.set('invalidDate');
+      return;
+    }
+    if (this.periods().some((period) => period.effectiveFrom === effectiveFrom)) {
+      this.periodError.set('duplicateDate');
+      return;
+    }
+    if (!this.keys.some((key) => entries[key])) {
+      this.periodError.set('atLeastOneRate');
+      return;
+    }
+    const errors: Partial<Record<NightlyReferenceRateKey, ValidationErrorCode>> = {};
+    for (const key of this.keys) {
+      const amount = entries[key];
+      const error = amount ? this.validate(amount) : null;
+      if (error) errors[key] = error;
+    }
+    this.newPeriodRateErrors.set(errors);
+    if (Object.keys(errors).length) return;
+
+    const rates = Object.fromEntries(this.keys.map((key) => [key, entries[key] || null])) as Record<
+      NightlyReferenceRateKey,
+      string | null
+    >;
+    this.actionError.set(null);
+    this.periodPending.set(true);
+    this.api
+      .createPeriod(effectiveFrom, rates)
+      .pipe(finalize(() => this.periodPending.set(false)))
+      .subscribe({
+        next: () => {
+          this.cancelPeriod();
+          this.selectedPeriod.set(effectiveFrom);
+          this.loadRates();
+        },
+        error: (error: unknown) => {
+          if (error instanceof HttpErrorResponse && error.status === 409) {
+            this.periodError.set('duplicateDate');
+          } else {
+            this.handleMutationError(error);
+          }
+        },
+      });
+  }
+
   entry(key: NightlyReferenceRateKey): string {
-    return this.entries()[key];
+    return this.editsByPeriod()[this.selectedPeriod()]?.[key] ?? this.rate(key) ?? '';
   }
   setEntry(key: NightlyReferenceRateKey, value: string): void {
-    this.entries.update((entries) => ({ ...entries, [key]: value }));
+    const period = this.selectedPeriod();
+    this.editsByPeriod.update((edits) => ({
+      ...edits,
+      [period]: { ...edits[period], [key]: value },
+    }));
     this.validationErrors.update((errors) => ({ ...errors, [key]: undefined }));
     this.actionError.set(null);
   }
@@ -240,7 +337,7 @@ export class NightlyRateManagementPage {
   }
 
   save(key: NightlyReferenceRateKey): void {
-    if (!this.isAdmin() || this.pending()) return;
+    if (!this.isAdmin() || this.pending() || this.newPeriod()) return;
     const value = this.entry(key);
     const error = this.validate(value);
     if (error) {
@@ -250,21 +347,21 @@ export class NightlyRateManagementPage {
     }
     this.startMutation(key, 'save');
     this.api
-      .configureRate(key, value)
+      .configureRate(this.selectedPeriod(), key, value)
       .pipe(finalize(() => this.pending.set(null)))
       .subscribe({
-        next: () => this.loadRates(key),
+        next: () => this.refreshChangedRate(key),
         error: (apiError: unknown) => this.handleMutationError(apiError),
       });
   }
   clear(key: NightlyReferenceRateKey): void {
-    if (!this.isAdmin() || this.pending()) return;
+    if (!this.isAdmin() || this.pending() || this.newPeriod()) return;
     this.startMutation(key, 'clear');
     this.api
-      .clearRate(key)
+      .clearRate(this.selectedPeriod(), key)
       .pipe(finalize(() => this.pending.set(null)))
       .subscribe({
-        next: () => this.loadRates(key),
+        next: () => this.refreshChangedRate(key),
         error: (apiError: unknown) => this.handleMutationError(apiError),
       });
   }
@@ -292,6 +389,23 @@ export class NightlyRateManagementPage {
       mapped[rate.key] = rate.nightlyRate;
     }
     return this.keys.every((key) => key in mapped) ? mapped : null;
+  }
+  private refreshChangedRate(key: NightlyReferenceRateKey): void {
+    const period = this.selectedPeriod();
+    this.editsByPeriod.update((edits) => {
+      const currentEdits = { ...edits[period] };
+      delete currentEdits[key];
+      return { ...edits, [period]: currentEdits };
+    });
+    this.loadRates(key);
+  }
+  private handleRateLoadError(afterMutation: NightlyReferenceRateKey | null): void {
+    this.loading.set(false);
+    this.loadError.set(this.text().nightlyRates.loadError);
+    if (afterMutation !== null) {
+      this.actionError.set(this.text().nightlyRates.errors.refresh);
+      this.focusFeedback();
+    }
   }
   private startMutation(key: NightlyReferenceRateKey, action: PendingAction): void {
     this.actionError.set(null);

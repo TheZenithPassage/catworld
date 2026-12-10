@@ -40,7 +40,12 @@ export class App {
   private readonly i18nService = inject(I18nService);
   private readonly themeService = inject(ThemeService);
 
-  readonly language = this.i18nService.language;
+  readonly interfaceLocale = this.i18nService.interfaceLocale;
+  readonly languageSwitchLabel = computed(() =>
+    this.interfaceLocale() === 'en'
+      ? this.text().app.language.switchToSpanish
+      : this.text().app.language.switchToEnglish,
+  );
   readonly text = this.i18nService.text;
   readonly theme = this.themeService.theme;
 
@@ -51,9 +56,8 @@ export class App {
   readonly navigationItems = computed<ShellNavigationItem[]>(() => {
     const nav = this.text().app.nav;
     const items: ShellNavigationItem[] = [
-      { path: '/', label: nav.dashboard, exact: true },
-      { path: '/stays', label: nav.stays, exact: false },
       { path: '/calendar', label: nav.calendar, exact: false },
+      { path: '/stays', label: nav.stays, exact: false },
       { path: '/cats', label: nav.cats, exact: false },
       { path: '/owners', label: nav.owners, exact: false },
       { path: '/vets', label: nav.vets, exact: false },
@@ -64,10 +68,17 @@ export class App {
       items.push({ path: '/cat-intake', label: nav.catIntake, exact: false });
       items.push({ path: '/catalogs', label: nav.catalogs, exact: false });
       items.push({ path: '/payments', label: nav.payments, exact: false });
-      items.push({ path: '/sensitive-activity', label: nav.sensitiveActivity, exact: false });
       items.push({ path: '/accounts', label: nav.accounts, exact: false });
     }
 
+    return items;
+  });
+  readonly moreNavigationItems = computed<ShellNavigationItem[]>(() => {
+    const nav = this.text().app.nav;
+    const items = [{ path: '/operations/tasks', label: nav.operationsTasks, exact: false }];
+    if (this.authenticated()?.role === 'ADMIN') {
+      items.push({ path: '/sensitive-activity', label: nav.sensitiveActivity, exact: false });
+    }
     return items;
   });
 

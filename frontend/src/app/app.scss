@@ -79,7 +79,8 @@
   overflow: hidden;
 }
 
-.app-nav a {
+.app-nav a,
+.app-nav .more-nav-button {
   flex: 0 1 auto;
   min-width: 0;
   padding-inline: 0.7rem;
@@ -91,6 +92,7 @@
 }
 
 .app-nav a:hover,
+.app-nav .more-nav-button:hover,
 .app-nav a.active-link {
   color: var(--color-primary-hover);
   background: var(--color-primary-soft);

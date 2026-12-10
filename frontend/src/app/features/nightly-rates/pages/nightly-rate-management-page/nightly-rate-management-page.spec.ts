@@ -9,6 +9,7 @@ import { I18nService } from '../../../../core/i18n/i18n.service';
 import { NightlyReferenceRateApiService } from '../../services/nightly-reference-rate-api.service';
 import { LitterRateApiService } from '../../services/litter-rate-api.service';
 import { TransferRateApiService } from '../../services/transfer-rate-api.service';
+import { INITIAL_NIGHTLY_RATE_PERIOD } from '../../models/nightly-reference-rate.model';
 import { NightlyRateManagementPage } from './nightly-rate-management-page';
 
 const currentRates = [
@@ -19,12 +20,18 @@ const currentRates = [
   { key: 'TWO_CATS', nightlyRate: '70' },
   { key: 'THREE_PLUS_CATS', nightlyRate: '90' },
 ] as const;
+const currentPeriod = {
+  effectiveFrom: INITIAL_NIGHTLY_RATE_PERIOD,
+  current: true,
+  rates: currentRates,
+};
 
 describe('NightlyRateManagementPage', () => {
   let fixture: ComponentFixture<NightlyRateManagementPage>;
   let component: NightlyRateManagementPage;
   let api: {
-    getCurrentRates: ReturnType<typeof vi.fn>;
+    getPeriods: ReturnType<typeof vi.fn>;
+    createPeriod: ReturnType<typeof vi.fn>;
     configureRate: ReturnType<typeof vi.fn>;
     clearRate: ReturnType<typeof vi.fn>;
   };
@@ -46,7 +53,8 @@ describe('NightlyRateManagementPage', () => {
   ): Promise<void> {
     localStorage.setItem('catworld.language', 'en');
     api = {
-      getCurrentRates: vi.fn().mockReturnValue(of(rates)),
+      getPeriods: vi.fn().mockReturnValue(of([{ ...currentPeriod, rates }])),
+      createPeriod: vi.fn(),
       configureRate: vi.fn().mockReturnValue(of(currentRates[0])),
       clearRate: vi.fn().mockReturnValue(of(undefined)),
     };
@@ -118,6 +126,36 @@ describe('NightlyRateManagementPage', () => {
     expect(root.textContent).toContain('Clear rate');
   });
 
+  it('creates a future period with the edited rates and selects it on refresh', async () => {
+    await create();
+    const effectiveFrom = '2027-01-01';
+    const newRates = currentRates.map((rate) =>
+      rate.key === 'ONE_CAT' ? { ...rate, nightlyRate: '55' } : rate,
+    );
+    const period = { effectiveFrom, current: false, rates: newRates };
+    api.getPeriods.mockReturnValueOnce(of([period, currentPeriod]));
+    api.createPeriod.mockReturnValueOnce(of(period));
+
+    component.startPeriod();
+    component.setEffectiveFrom(effectiveFrom);
+    component.setNewPeriodRate('ONE_CAT', '55');
+    component.savePeriod();
+    fixture.detectChanges();
+
+    expect(api.createPeriod).toHaveBeenCalledWith(effectiveFrom, {
+      ONE_CAT: '55',
+      ONE_CAT_7_TO_14: null,
+      ONE_CAT_15_TO_29: '40',
+      ONE_CAT_30_PLUS: null,
+      TWO_CATS: '70',
+      THREE_PLUS_CATS: '90',
+    });
+    expect(component.selectedPeriod()).toBe(effectiveFrom);
+    expect(component.rate('ONE_CAT')).toBe('55');
+    component.selectPeriod(INITIAL_NIGHTLY_RATE_PERIOD);
+    expect(component.rate('ONE_CAT')).toBe('45');
+  });
+
   it('lets an administrator configure and clear an exact whole-peso litter rate', async () => {
     await create();
     const root = fixture.nativeElement as HTMLElement;
@@ -170,8 +208,12 @@ describe('NightlyRateManagementPage', () => {
     await create();
     component.setEntry('ONE_CAT_15_TO_29', '9999999999999999999');
     component.save('ONE_CAT_15_TO_29');
-    expect(api.configureRate).toHaveBeenCalledWith('ONE_CAT_15_TO_29', '9999999999999999999');
-    expect(api.getCurrentRates).toHaveBeenCalledTimes(2);
+    expect(api.configureRate).toHaveBeenCalledWith(
+      INITIAL_NIGHTLY_RATE_PERIOD,
+      'ONE_CAT_15_TO_29',
+      '9999999999999999999',
+    );
+    expect(api.getPeriods).toHaveBeenCalledTimes(2);
   });
 
   it('updates an active field-validation error when the language changes', async () => {
@@ -194,8 +236,8 @@ describe('NightlyRateManagementPage', () => {
   it('clears one category and reloads the complete set', async () => {
     await create();
     component.clear('ONE_CAT');
-    expect(api.clearRate).toHaveBeenCalledWith('ONE_CAT');
-    expect(api.getCurrentRates).toHaveBeenCalledTimes(2);
+    expect(api.clearRate).toHaveBeenCalledWith(INITIAL_NIGHTLY_RATE_PERIOD, 'ONE_CAT');
+    expect(api.getPeriods).toHaveBeenCalledTimes(2);
   });
 
   it('prevents duplicate mutation while one request is pending', async () => {
@@ -225,15 +267,15 @@ describe('NightlyRateManagementPage', () => {
 
   it('renders load failure and retries', async () => {
     await create();
-    api.getCurrentRates.mockReturnValueOnce(throwError(() => new Error('offline')));
+    api.getPeriods.mockReturnValueOnce(throwError(() => new Error('offline')));
     component.loadRates();
     fixture.detectChanges();
     const retry = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
     ).find((button) => button.textContent?.includes('Retry'));
     expect(retry).toBeDefined();
-    api.getCurrentRates.mockReturnValueOnce(of(currentRates));
+    api.getPeriods.mockReturnValueOnce(of([currentPeriod]));
     retry?.click();
-    expect(api.getCurrentRates).toHaveBeenCalledTimes(3);
+    expect(api.getPeriods).toHaveBeenCalledTimes(3);
   });
 });

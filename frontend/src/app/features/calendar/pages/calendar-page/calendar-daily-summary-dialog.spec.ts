@@ -1,102 +1,170 @@
+import { HttpResponse } from '@angular/common/http';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 
-import { CalendarDailyAggregate } from './calendar-daily-aggregate';
-import { CalendarDailySummaryDialog } from './calendar-daily-summary-dialog';
+import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
+import { UpcomingPreparationService } from '../../../operations/services/upcoming-preparation.service';
+import { Stay } from '../../../stays/models/stay.model';
+import { getCalendarDailyStays } from './calendar-daily-aggregate';
+import {
+  CalendarDailySummaryData,
+  CalendarDailySummaryDialog,
+} from './calendar-daily-summary-dialog';
+
+const date = '2099-01-08';
+const returnUrl = '/calendar?month=2099-01&day=2099-01-08&catId=cat-1';
+
+function stay(stayId: string, startAt: string, endAt: string, fields: Partial<Stay> = {}): Stay {
+  return {
+    stayId,
+    startAt,
+    endAt,
+    numberOfNights: 1,
+    cancelledAt: null,
+    createdAt: startAt,
+    updatedAt: startAt,
+    notes: null,
+    catIds: ['cat-1'],
+    ownerId: 'owner-1',
+    ownerName: 'Ada',
+    cats: [{ catId: 'cat-1', name: 'Milo' }],
+    retainedNightlyRate: null,
+    suggestedAmount: null,
+    agreedAmount: null,
+    totalPaid: '0',
+    remainingAmount: null,
+    paymentCondition: 'NO_PAYMENT',
+    payments: [],
+    ...fields,
+  };
+}
 
 describe('CalendarDailySummaryDialog', () => {
-  const aggregate: CalendarDailyAggregate = {
-    date: '2099-01-08',
-    count: 3,
-    participants: [
-      {
-        catId: 'cat-2',
-        catName: 'Alba',
-        ownerId: 'owner-2',
-        ownerName: 'Beatriz',
-        hasEntry: true,
-        hasExit: true,
-      },
-      {
-        catId: 'cat-1',
-        catName: 'Milo',
-        ownerId: 'owner-1',
-        ownerName: 'Ada',
-        hasEntry: false,
-        hasExit: false,
-      },
-      {
-        catId: 'cat-3',
-        catName: 'Zoe',
-        ownerId: 'owner-3',
-        ownerName: 'Celia',
-        hasEntry: false,
-        hasExit: true,
-      },
-    ],
+  const openStay = vi.fn();
+  const openCat = vi.fn(() => of({ entityType: 'cat', entityId: 'cat-2' }));
+  const onPreparationUpdated = vi.fn();
+  const loadDay = vi.fn(() =>
+    of(
+      new HttpResponse({
+        body: [
+          {
+            id: 'departure',
+            cats: [
+              {
+                id: 'cat-2',
+                name: 'Alba',
+                vaccineWarnings: [
+                  { vaccineType: 'RABIES', reason: 'EXPIRES_DURING_STAY', expiresOn: date },
+                ],
+                pendingReviews: [{ id: 'review-1', submittedAt: '2099-01-07T08:00:00Z' }],
+              },
+            ],
+          },
+          {
+            id: 'another-stay',
+            cats: [
+              {
+                id: 'cat-hidden',
+                name: 'Other',
+                vaccineWarnings: [],
+                pendingReviews: [{ id: 'hidden-review' }],
+              },
+            ],
+          },
+        ],
+      }),
+    ),
+  );
+  const data: CalendarDailySummaryData = {
+    date,
+    returnUrl,
+    count: signal(4),
+    stays: signal(
+      getCalendarDailyStays(
+        [
+          stay('arrival', '2099-01-08T10:30:00', '2099-01-10T09:00:00'),
+          stay('continuing', '2099-01-07T15:15:00', '2099-01-10T09:00:00', {
+            cats: [{ catId: 'cat-4', name: 'Olivia' }],
+          }),
+          stay('departure', '2099-01-07T10:00:00', '2099-01-08T17:15:00', {
+            departureTransferRequired: true,
+            effectiveEndAt: '2099-01-08T14:00:00',
+            ownerName: 'Beatriz',
+            cats: [
+              { catId: 'cat-2', name: 'Alba' },
+              { catId: 'cat-3', name: 'Zoe' },
+            ],
+          }),
+          stay('cancelled', '2099-01-08T11:00:00', '2099-01-09T15:00:00', { status: 'CANCELLED' }),
+        ],
+        date,
+      ),
+    ),
+    openStay,
+    onPreparationUpdated,
   };
-
   let fixture: ComponentFixture<CalendarDailySummaryDialog>;
 
   beforeEach(async () => {
+    vi.clearAllMocks();
     localStorage.clear();
-
     await TestBed.configureTestingModule({
       imports: [CalendarDailySummaryDialog],
-      providers: [provideNoopAnimations(), { provide: MAT_DIALOG_DATA, useValue: aggregate }],
+      providers: [
+        provideNoopAnimations(),
+        provideRouter([]),
+        { provide: MAT_DIALOG_DATA, useValue: data },
+        { provide: UpcomingPreparationService, useValue: { loadDay } },
+        { provide: EntityDetailDialogService, useValue: { open: openCat } },
+      ],
     }).compileComponents();
-
     fixture = TestBed.createComponent(CalendarDailySummaryDialog);
     fixture.detectChanges();
   });
 
-  afterEach(() => {
-    TestBed.resetTestingModule();
-    localStorage.clear();
-  });
-
-  it('shows the local date, total, and every participant in supplied order', () => {
+  it('shows scheduled business times and keeps the cats in a stay together', () => {
     const element = fixture.nativeElement as HTMLElement;
-    const rows = Array.from(element.querySelectorAll('.daily-summary-participant'));
+    const arrival = element.querySelector('[data-movement="arrival"]')!;
+    const departure = element.querySelector('[data-movement="departure"]')!;
+    const continuing = element.querySelector('[data-movement="continuing"]')!;
 
     expect(element.querySelector('.daily-summary-date')?.textContent).toContain('08/01/2099');
-    expect(element.querySelector('.daily-summary-total')?.textContent).toContain('3');
-    expect(
-      rows.map((row) =>
-        row.querySelector('.daily-summary-participant__identity')?.textContent.trim(),
-      ),
-    ).toEqual(['Alba — Beatriz', 'Milo — Ada', 'Zoe — Celia']);
+    expect(element.querySelector('.daily-summary-total')?.textContent).toContain('4');
+    expect(arrival.textContent).toContain('Milo');
+    expect(arrival.querySelector('time')?.textContent).toContain('10:30');
+    expect(arrival.textContent).not.toContain('Traslado');
+    expect(departure.textContent).toContain('Alba, Zoe');
+    expect(departure.textContent).toContain('Beatriz');
+    expect(departure.querySelector('time')?.textContent).toContain('17:15');
+    expect(departure.textContent).toContain('Traslado de salida');
+    expect(continuing.textContent).toContain('Olivia');
+    expect(continuing.querySelector('time')).toBeNull();
+    expect(element.querySelectorAll('.daily-summary-participant')).toHaveLength(3);
+
+    departure.querySelector<HTMLElement>('button')?.click();
+    expect(openStay).toHaveBeenCalledWith('departure');
   });
 
-  it('shows combined movement truth and no movement label for a continuing Cat', () => {
-    const rows = fixture.nativeElement.querySelectorAll(
-      '.daily-summary-participant',
-    ) as NodeListOf<HTMLElement>;
-
-    expect(rows[0].querySelectorAll('.daily-summary-movement')).toHaveLength(2);
-    expect(rows[0].querySelector('.daily-summary-movement--entry')).not.toBeNull();
-    expect(rows[0].querySelector('.daily-summary-movement--exit')).not.toBeNull();
-    expect(rows[1].querySelector('.daily-summary-participant__movements')).toBeNull();
-    expect(rows[2].querySelectorAll('.daily-summary-movement')).toHaveLength(1);
-    expect(rows[2].querySelector('.daily-summary-movement--exit')).not.toBeNull();
-  });
-
-  it('keeps header and close action outside the sole participant content region', () => {
+  it('links visible notices to their resolution and prefills booking actions with the selected date', () => {
     const element = fixture.nativeElement as HTMLElement;
-    const content = element.querySelectorAll('mat-dialog-content');
-    const header = element.querySelector('.daily-summary-header');
-    const actions = element.querySelector('mat-dialog-actions');
-    const close = element.querySelector('mat-dialog-actions button');
-
-    expect(content).toHaveLength(1);
-    expect(content[0].contains(header)).toBe(false);
-    expect(content[0].contains(actions)).toBe(false);
-    expect(content[0].querySelectorAll('.daily-summary-participant')).toHaveLength(3);
-    expect(close?.getAttribute('aria-label')).toBeTruthy();
-    expect(element.querySelector('mat-paginator')).toBeNull();
-    expect(element.querySelector('a')).toBeNull();
-    expect(element.textContent).not.toContain('2099-01-02T10:00:00');
-    expect(element.textContent).not.toContain('RESERVED');
+    const notices = element.querySelector('.daily-summary-notices')!;
+    expect(loadDay).toHaveBeenCalledWith(date);
+    expect(notices.textContent).toContain('08/01/2099');
+    expect(notices.textContent).not.toContain('Other');
+    expect(notices.querySelector('a')?.href).toContain('/cat-intake?reviewId=review-1&returnUrl=');
+    expect(element.querySelector<HTMLAnchorElement>('a[href^="/stays/quote"]')?.href).toContain(
+      `/stays/quote?startAt=${date}&returnUrl=`,
+    );
+    expect(element.querySelector<HTMLAnchorElement>('a[href^="/stays/new"]')?.href).toContain(
+      `/stays/new?startAt=${date}&returnUrl=`,
+    );
+    notices.querySelector<HTMLElement>('button')?.click();
+    expect(openCat).toHaveBeenCalledWith({ entityType: 'cat', entityId: 'cat-2', returnUrl });
+    expect(loadDay).toHaveBeenCalledTimes(2);
+    expect(onPreparationUpdated).toHaveBeenCalledOnce();
   });
 });

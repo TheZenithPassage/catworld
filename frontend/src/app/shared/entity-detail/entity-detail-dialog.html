@@ -295,6 +295,8 @@
         <app-stay-detail
           [entityId]="reference().entityId"
           [editing]="editing()"
+          (editRequested)="enterEdit()"
+          (pricingRequested)="openStayPricing()"
           (cancelRequested)="cancelEdit()"
           (saveCompleted)="leaveEdit()"
           (navigate)="showReference($event)"

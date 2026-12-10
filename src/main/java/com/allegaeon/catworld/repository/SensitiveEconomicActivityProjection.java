@@ -47,7 +47,9 @@ public record SensitiveEconomicActivityProjection(
         Boolean transferWaived,
         BigDecimal retainedTransferRate,
         BigDecimal litterRatePerKg,
-        int litterDailyHalfKilos) {
+        int litterDailyHalfKilos,
+        LocalDate rateEffectiveFrom,
+        BigDecimal quotedSubtotal) {
 
     public record CatProjection(UUID id, String name) {
     }

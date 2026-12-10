@@ -1,0 +1,308 @@
+<section class="quote-pricing">
+  @let labels = copy();
+  @let current = preview();
+  @let latest = latestPreview();
+
+  <div class="quote-options">
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>{{ labels.rate }}</mat-label>
+      <select matNativeControl #rate (change)="selectRate(rate.value)">
+        <option value="" [selected]="!selectedRateEffectiveFrom()">{{ labels.rateDefault }}</option>
+        @for (option of latest?.rateOptions ?? []; track option.effectiveFrom) {
+          <option
+            [value]="option.effectiveFrom"
+            [selected]="selectedRateEffectiveFrom() === option.effectiveFrom"
+          >
+            {{ labels.effectiveFrom }} {{ formatDate(option.effectiveFrom) }} ·
+            {{
+              option.nightlyRate === null ? labels.rateUnavailable : formatMoney(option.nightlyRate)
+            }}
+            · {{ option.nights }}
+            {{ option.nights === 1 ? labels.night : labels.nights }}
+          </option>
+        }
+      </select>
+    </mat-form-field>
+    @if (useSpecialRate()) {
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ labels.specialNightlyAmount }}</mat-label>
+        <input
+          matInput
+          #nightly
+          inputmode="numeric"
+          [value]="specialNightlyAmount()"
+          (change)="specialNightlyAmount.set(nightly.value)"
+        />
+      </mat-form-field>
+      <button mat-button type="button" (click)="useSpecialRate.set(false)">
+        {{ labels.useStandardRate }}
+      </button>
+    } @else {
+      <button mat-button type="button" (click)="useSpecialRate.set(true)">
+        {{ labels.specialRate }}
+      </button>
+    }
+  </div>
+
+  <div class="quote-options">
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>{{ labels.litter }}</mat-label>
+      <select
+        matNativeControl
+        #litter
+        id="quote-litter-mode"
+        [value]="selectedLitterMode()"
+        (change)="selectLitter(litter.value)"
+      >
+        <option value="OMITTED">{{ labels.litterOmitted }}</option>
+        <option value="AMOUNT">{{ labels.litterManual }}</option>
+        <option value="WAIVED">{{ labels.litterWaived }}</option>
+        <option value="ESTIMATE_PENDING">{{ labels.litterEstimate }}</option>
+      </select>
+    </mat-form-field>
+    @if (litterMode() === 'AMOUNT') {
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ labels.litterAmount }}</mat-label>
+        <input
+          matInput
+          #manualLitter
+          id="quote-litter-amount"
+          inputmode="numeric"
+          [value]="litterAmount()"
+          (change)="litterAmount.set(manualLitter.value)"
+        />
+      </mat-form-field>
+    }
+    @if (selectedLitterMode() === 'ESTIMATE_PENDING') {
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ labels.litterQuantity }}</mat-label>
+        <input
+          matInput
+          #quantity
+          id="quote-litter-quantity"
+          inputmode="decimal"
+          [value]="litterQuantity() || latest?.litterEstimate?.quantityKg || ''"
+          (change)="updateLitterQuantity(quantity.value)"
+        />
+      </mat-form-field>
+      @if (current?.litterEstimate; as estimate) {
+        @if (estimate.amount != null && estimate.ratePerKg != null) {
+          <p>
+            {{ formatQuantity(estimate.quantityKg) }} kg × {{ formatMoney(estimate.ratePerKg) }} =
+            <strong>{{ formatMoney(estimate.amount) }}</strong>
+          </p>
+          @if (litterMode() === 'ESTIMATE_PENDING') {
+            <button mat-stroked-button type="button" (click)="acceptEstimate()">
+              {{ labels.litterAcceptEstimate }}
+            </button>
+            <p class="quote-note">
+              {{
+                litterEstimateRepriced()
+                  ? labels.litterEstimateRepriced
+                  : labels.litterEstimatePending
+              }}
+            </p>
+          } @else {
+            <p class="quote-note">{{ labels.litterSettled }}</p>
+          }
+        } @else {
+          <p class="quote-warning">{{ labels.litterEstimateMissing }}</p>
+        }
+      }
+    }
+  </div>
+
+  @if (loading()) {
+    <p class="quote-note" role="status">{{ labels.loading }}</p>
+  }
+  @if (error(); as errorKey) {
+    <app-ui-state
+      kind="error"
+      [message]="labels[errorKey]"
+      [actionLabel]="labels.retry"
+      (actionTriggered)="refresh()"
+    />
+  } @else if (invalidAmounts() || invalidManualTotal()) {
+    <p class="quote-warning" role="alert">{{ labels.invalidAmounts }}</p>
+  }
+
+  @if (current) {
+    @if (current.transferRateUnavailable) {
+      <p class="quote-warning">{{ labels.transferRateMissing }}</p>
+    }
+    @if (rateChoiceRequired()) {
+      <p class="quote-warning">{{ labels.rateTie }}</p>
+    } @else if (current.nightlyAmount === null) {
+      <p class="quote-warning">{{ labels.rateMissing }}</p>
+    }
+    @if (current.subtotal !== null) {
+      <div class="quote-summary">
+        <p>
+          {{ labels.suggestion }} <strong>{{ formatMoney(current.subtotal) }}</strong>
+        </p>
+        <button
+          mat-button
+          type="button"
+          aria-controls="quote-breakdown"
+          [attr.aria-expanded]="showBreakdown()"
+          (click)="showBreakdown.set(!showBreakdown())"
+        >
+          {{ labels.breakdown }}
+        </button>
+      </div>
+      @if (showBreakdown()) {
+        <dl id="quote-breakdown" class="quote-breakdown">
+          @if (current.accommodationAmount !== null && current.nightlyAmount !== null) {
+            <dt>
+              {{ labels.accommodation }} · {{ current.numberOfNights }}
+              {{ current.numberOfNights === 1 ? labels.night : labels.nights }} ×
+              {{ formatMoney(current.nightlyAmount) }}
+            </dt>
+            <dd>{{ formatMoney(current.accommodationAmount) }}</dd>
+          }
+          <dt>{{ labels.transfers }}</dt>
+          <dd>{{ formatMoney(current.transferAmount) }}</dd>
+          <dt>{{ labels.litter }}</dt>
+          <dd>
+            @switch (litterMode()) {
+              @case ('OMITTED') {
+                {{ labels.litterOmitted }}
+              }
+              @case ('WAIVED') {
+                {{ labels.litterWaived }}
+              }
+              @case ('ESTIMATE_PENDING') {
+                {{ labels.litterEstimatePending }}
+              }
+              @case ('AMOUNT') {
+                {{
+                  litterAmount().trim() && current.litterAmount !== null
+                    ? formatMoney(current.litterAmount)
+                    : labels.litterAmountPending
+                }}
+              }
+              @default {
+                @if (current.litterAmount !== null) {
+                  {{ formatMoney(current.litterAmount) }}
+                }
+              }
+            }
+          </dd>
+        </dl>
+      }
+
+      <div class="quote-options">
+        <button mat-stroked-button type="button" (click)="openRounding()">
+          {{ labels.rounding }}
+        </button>
+        @if (!showCustomTotal()) {
+          <button
+            mat-stroked-button
+            type="button"
+            id="quote-custom-total"
+            (click)="showCustomTotal.set(true)"
+          >
+            {{ labels.customTotal }}
+          </button>
+        }
+      </div>
+      @if (showRounding()) {
+        @if (current.rounding?.includesLitterEstimate) {
+          <p class="quote-note">{{ labels.roundingEstimate }}</p>
+        }
+        <div class="quote-options">
+          @for (option of [current.rounding?.lower, current.rounding?.upper]; track $index) {
+            @if (option) {
+              <button
+                mat-stroked-button
+                type="button"
+                (click)="applyRounding(option.adjustmentAmount)"
+              >
+                {{ formatMoney(option.total) }} ({{ formatSigned(option.adjustmentAmount) }})
+              </button>
+            }
+          }
+          <button mat-button type="button" (click)="applyRounding('0')">
+            {{ labels.exactTotal }}
+          </button>
+        </div>
+      }
+    }
+  }
+
+  @if (showCustomTotal() || hasAdjustment()) {
+    <div class="quote-options">
+      @if (showCustomTotal()) {
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>{{ labels.manualTotal }}</mat-label>
+          <input
+            matInput
+            #manualTotal
+            id="quote-manual-total"
+            inputmode="numeric"
+            [value]="latest?.total ?? ''"
+            (change)="updateTotal(manualTotal.value)"
+          />
+        </mat-form-field>
+      }
+      @if (hasAdjustment()) {
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>{{ labels.adjustmentReason }}</mat-label>
+          <select
+            matNativeControl
+            #adjustmentReason
+            id="quote-adjustment-reason"
+            (change)="selectReason(adjustmentReason.value)"
+          >
+            <option value="" [selected]="reasonChoice() === ''">
+              {{ labels.reasonPlaceholder }}
+            </option>
+            <option value="rounding" [selected]="reasonChoice() === 'rounding'">
+              {{ labels.reasons.rounding }}
+            </option>
+            <option value="special" [selected]="reasonChoice() === 'special'">
+              {{ labels.reasons.special }}
+            </option>
+            @if (adjustment().startsWith('-')) {
+              <option value="discount" [selected]="reasonChoice() === 'discount'">
+                {{ labels.reasons.discount }}
+              </option>
+            }
+            <option value="other" [selected]="reasonChoice() === 'other'">
+              {{ labels.reasons.other }}
+            </option>
+          </select>
+        </mat-form-field>
+        @if (reasonChoice() === 'other') {
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>{{ labels.otherReason }}</mat-label>
+            <input
+              matInput
+              #other
+              [value]="otherReason()"
+              (change)="otherReason.set(other.value)"
+            />
+          </mat-form-field>
+        }
+        <button mat-button type="button" (click)="clearAdjustment()">
+          {{ labels.clearAdjustment }}
+        </button>
+      }
+    </div>
+  }
+  @if (current && current.total !== null) {
+    <div class="quote-total" aria-live="polite">
+      @if (hasAdjustment()) {
+        <p class="quote-note">
+          {{ labels.adjustment }} {{ formatSigned(adjustment()) }}
+          @if (reason()) {
+            · {{ reason() }}
+          }
+        </p>
+      }
+      <p>
+        {{ labels.total }} <strong>{{ formatMoney(current.total) }}</strong>
+      </p>
+    </div>
+  }
+</section>

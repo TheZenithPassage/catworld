@@ -17,33 +17,27 @@ import { ErrorStateMatcher } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
-import { MatProgressSpinner } from '@angular/material/progress-spinner';
 
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
-import { TransferRateApiService } from '../../../nightly-rates/services/transfer-rate-api.service';
-import { StayLitter } from '../stay-litter/stay-litter';
+import { STAY_BOOKING_TRANSLATIONS } from '../../models/stay-booking.translations';
+import type { StayQuotePreview } from '../../models/stay-quote.model';
 import {
   VaccineConflictDialog,
   VaccineConflictDialogData,
 } from '../../components/vaccine-conflict-dialog/vaccine-conflict-dialog';
 import {
   isVaccineConflictError,
-  isStalePricingConfirmationError,
   Stay,
-  StayDatePricingPreview,
-  StayLitterChoice,
-  StayLitterChoices,
   UpdateStayRequest,
   VaccineConflictResponse,
 } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { calculateStayNights } from '../../utils/stay-nights.util';
 import { canModifyStay } from '../../utils/stay-status.util';
-import { isValidWholeMoney, sameWholeMoney } from '../../utils/stay-money.util';
+import { quoteWithCapturedLitter } from '../../utils/stay-pricing-preview.util';
 
 @Component({
   selector: 'app-stay-editor',
@@ -55,8 +49,6 @@ import { isValidWholeMoney, sameWholeMoney } from '../../utils/stay-money.util';
     MatFormField,
     MatInput,
     MatLabel,
-    MatProgressSpinner,
-    StayLitter,
     UiStateComponent,
   ],
   templateUrl: './stay-editor.html',
@@ -64,14 +56,17 @@ import { isValidWholeMoney, sameWholeMoney } from '../../utils/stay-money.util';
 })
 export class StayEditor {
   private readonly stayApiService = inject(StayApiService);
-  private readonly transferRateApiService = inject(TransferRateApiService);
   private readonly i18nService = inject(I18nService);
   private readonly businessTime = inject(BusinessTimeService);
   private readonly authSessionService = inject(AuthSessionService);
   private readonly dialog = inject(MatDialog);
 
   readonly text = this.i18nService.text;
+  readonly bookingText = computed(
+    () => STAY_BOOKING_TRANSLATIONS[this.i18nService.language() === 'en' ? 'en' : 'es'],
+  );
   readonly entity = input.required<Stay>();
+  readonly editAllowed = input(true);
   readonly showCancel = input(false);
   readonly saved = output<Stay>();
   readonly cancelled = output<void>();
@@ -84,55 +79,20 @@ export class StayEditor {
   readonly endAt = signal('');
   readonly endBeforeActualArrival = signal(false);
   readonly notes = signal('');
-  readonly agreedAmount = signal('');
-  readonly pricingReason = signal('');
   readonly transferAssistanceActive = signal(false);
   readonly arrivalTransferRequired = signal(false);
   readonly departureTransferRequired = signal(false);
   readonly transferWaived = signal(false);
-  readonly litterChoices = signal<StayLitterChoices>({});
-  readonly pricingReasonContext = signal<'untouched' | 'manual' | 'suggested'>('untouched');
-  readonly pricingPreview = signal<StayDatePricingPreview | null>(null);
-  readonly currentTransferRate = signal<string | null>(null);
-  readonly displayedTransferRate = computed(() => {
-    const preview = this.pricingPreview();
-
-    if (!preview) return null;
-
-    if (preview.retainedTransferRate !== null && preview.retainedTransferRate !== undefined) {
-      return preview.retainedTransferRate;
-    }
-
-    return !preview.arrivalTransferRequired && !preview.departureTransferRequired
-      ? this.currentTransferRate()
-      : null;
-  });
-  readonly workingRetainedNightlyRate = signal<string | null>(null);
-  readonly selectedNightlyRate = signal<string | null>(null);
-  readonly selectedTransferRate = signal<string | null>(null);
+  readonly pricingRequested = signal(false);
+  readonly pricingPreview = signal<StayQuotePreview | null>(null);
   readonly previewLoading = signal(false);
   readonly previewError = createLanguageResetError(this.i18nService.language);
-  readonly pricingConfirmed = signal(false);
-  readonly stalePricing = signal(false);
-  readonly pricingConfirmationRequired = computed(() => {
-    const preview = this.pricingPreview();
-    return preview?.pricingDecisionRequired === true && !preview.currentPricePending;
-  });
-  readonly numberOfNights = computed(() => calculateStayNights(this.startAt(), this.endAt()));
-  readonly nightCountLabel = computed(() => {
-    const numberOfNights = this.numberOfNights();
-
-    if (numberOfNights === null) {
-      return '';
-    }
-
-    const unit =
-      numberOfNights === 1 ? this.text().stays.nights.singular : this.text().stays.nights.plural;
-
-    return `${numberOfNights} ${unit}`;
-  });
-
-  readonly loading = signal(false);
+  readonly datesValid = computed(
+    () =>
+      Boolean(this.startAt() && this.endAt()) &&
+      Date.parse(this.endAt() + 'Z') > Date.parse(this.startAt() + 'Z') &&
+      !this.arrivalDayChanged(),
+  );
   readonly submitting = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
   readonly notesError = createLanguageResetError(this.i18nService.language);
@@ -158,149 +118,25 @@ export class StayEditor {
     const day = this.lockedArrivalDay();
     return day !== null && !!this.startAt() && this.startAt().slice(0, 10) !== day;
   });
-  readonly isAdmin = computed(() => this.authSessionService.hasRole('ADMIN'));
   readonly saveDisabled = computed(
     () =>
-      this.loading() ||
       !this.canEditStay() ||
+      !this.editAllowed() ||
       this.submitting() ||
-      this.previewLoading() ||
-      this.endBeforeActualArrival() ||
-      (this.pricingPreview()?.pricingDecisionRequired === true && !this.isAdmin()) ||
-      (this.pricingConfirmationRequired() && !this.pricingConfirmed()),
+      !this.datesValid() ||
+      this.endBeforeActualArrival(),
   );
-  readonly applicableCurrentRate = computed(() => {
-    const preview = this.pricingPreview();
-    const currentRate = preview?.currentApplicableNightlyRate ?? null;
-
-    if (
-      !preview?.pricingDecisionRequired ||
-      preview.currentNumberOfNights === preview.numberOfNights ||
-      currentRate === null ||
-      !isValidWholeMoney(currentRate) ||
-      /^0+$/.test(currentRate) ||
-      (this.stay()?.retainedNightlyRate != null &&
-        sameWholeMoney(currentRate, this.stay()!.retainedNightlyRate!))
-    ) {
-      return null;
-    }
-
-    return currentRate;
-  });
-  readonly applicableCurrentTransferRate = computed(() => {
-    const preview = this.pricingPreview();
-    const stay = this.stay();
-    const currentRate = this.currentTransferRate();
-
-    if (!preview?.pricingDecisionRequired || stay === null || currentRate === null) {
-      return null;
-    }
-
-    const existingLegs =
-      (stay.arrivalTransferRequired ? 1 : 0) + (stay.departureTransferRequired ? 1 : 0);
-    const requestedLegs =
-      (this.arrivalTransferRequired() ? 1 : 0) + (this.departureTransferRequired() ? 1 : 0);
-    const transferChanged =
-      this.arrivalTransferRequired() !== Boolean(stay.arrivalTransferRequired) ||
-      this.departureTransferRequired() !== Boolean(stay.departureTransferRequired) ||
-      this.transferWaived() !== Boolean(stay.transferWaived);
-    const previousTransferSuggestion = stay.transferSuggestedAmount ?? '0';
-
-    if (
-      existingLegs === 0 ||
-      requestedLegs === 0 ||
-      !transferChanged ||
-      !isValidWholeMoney(currentRate) ||
-      /^0+$/.test(currentRate) ||
-      (stay.retainedTransferRate !== null &&
-        stay.retainedTransferRate !== undefined &&
-        sameWholeMoney(currentRate, stay.retainedTransferRate)) ||
-      (this.selectedTransferRate() === null &&
-        sameWholeMoney(preview.transferSuggestedAmount, previousTransferSuggestion))
-    ) {
-      return null;
-    }
-
-    return currentRate;
-  });
-  readonly workingSuggestedAmount = computed(() => {
-    const preview = this.pricingPreview();
-    return preview?.suggestedAmount ?? null;
-  });
-  readonly retainedRateActionLabel = computed(() => {
-    const current = this.applicableCurrentRate();
-    if (current === null) return null;
-    const original = this.stay()?.retainedNightlyRate ?? null;
-    const working = this.workingRetainedNightlyRate();
-    if (working === null || !sameWholeMoney(working, current)) {
-      return this.text().stays.pricing.useCurrentRate;
-    }
-    return original === null
-      ? this.text().stays.pricing.returnWithoutRate
-      : this.text().stays.pricing.useOriginalRate;
-  });
-  readonly transferRateActionLabel = computed(() => {
-    const current = this.applicableCurrentTransferRate();
-    if (current === null) return null;
-    return this.selectedTransferRate() !== null
-      ? this.text().stays.pricing.useCapturedTransferRate
-      : this.text().stays.pricing.useCurrentTransferRate;
-  });
-  readonly reasonRequired = computed(() => {
-    const suggestion = this.workingSuggestedAmount();
-    return (
-      suggestion !== null &&
-      suggestion !== undefined &&
-      !sameWholeMoney(this.agreedAmount(), suggestion)
-    );
-  });
-  readonly decisionValid = computed(
-    () =>
-      isValidWholeMoney(this.agreedAmount()) &&
-      (!this.reasonRequired() || !!this.pricingReason().trim()),
-  );
-  readonly amountValid = computed(() => isValidWholeMoney(this.agreedAmount()));
-  readonly pricingReasonPlaceholder = computed(() => {
-    if (this.pricingReasonContext() === 'suggested') {
-      return this.text().stays.pricing.reasonSuggestedPlaceholder;
-    }
-    if (this.pricingReasonContext() === 'manual') {
-      return this.text().stays.pricing.reasonDifferentPlaceholder;
-    }
-    return '';
-  });
 
   private get stayId(): string {
     return this.entity().stayId;
   }
   private previewRequestSequence = 0;
-  private vaccineOverrideRecoveryBasis: string | null = null;
-  private agreedAmountBeforeCurrentRate: string | null = null;
-  private lastKnownPricePending = false;
 
   constructor() {
-    this.loadCurrentTransferRate();
     effect(() => {
       const entity = this.entity();
       untracked(() => this.setFormValues(entity));
     });
-  }
-
-  private loadCurrentTransferRate(onSettled?: () => void): void {
-    this.transferRateApiService.getCurrentRate().subscribe({
-      next: ({ transferRate }) => {
-        this.currentTransferRate.set(transferRate);
-        onSettled?.();
-      },
-      error: () => {
-        this.currentTransferRate.set(null);
-        onSettled?.();
-      },
-    });
-  }
-
-  private reloadCurrentPricingRates(onSettled: () => void): void {
-    this.loadCurrentTransferRate(onSettled);
   }
 
   submit(): void {
@@ -318,7 +154,7 @@ export class StayEditor {
       return;
     }
 
-    if (!this.canEditStay()) {
+    if (!this.canEditStay() || !this.editAllowed()) {
       this.showError(this.text().stays.edit.errors.closedCannotBeModified);
       return;
     }
@@ -344,50 +180,23 @@ export class StayEditor {
     }
 
     if (this.endBeforeActualArrival()) return;
-    const preview = this.pricingPreview();
-    if (this.previewLoading() || !preview) {
-      this.showError(this.text().stays.pricing.errors.previewRequired);
-      return;
-    }
-
-    if (preview.pricingDecisionRequired && !this.isAdmin()) {
-      this.showError(this.text().stays.pricing.errors.adminRequired);
-      return;
-    }
-
-    if (this.pricingConfirmationRequired() && (!this.pricingConfirmed() || !this.decisionValid())) {
-      this.showError(this.text().stays.pricing.errors.confirmationRequired);
-      return;
-    }
-
-    const basis = this.currentPreviewBasis();
-    const overrideVaccineConflicts = this.vaccineOverrideRecoveryBasis === basis;
     const request: UpdateStayRequest = {
       startAt: this.startAt(),
       endAt: this.endAt(),
       notes: this.notes().trim() || null,
-      overrideVaccineConflicts,
+      overrideVaccineConflicts: false,
       ...this.transferInputs(),
-      ...this.litterInputs(),
-      ...(preview.pricingDecisionRequired
-        ? {
-            ...(preview.currentPricePending
-              ? {}
-              : {
-                  pricingDecision: {
-                    agreedAmount: this.agreedAmount(),
-                    reason: this.pricingReason().trim() || null,
-                  },
-                }),
-            confirmation: preview.confirmation,
-          }
-        : {}),
+      keepAgreedPrice: true,
     };
 
-    this.saveStay(request, !overrideVaccineConflicts, basis);
+    this.saveStay(request, true, this.currentEditBasis());
   }
 
   private saveStay(request: UpdateStayRequest, showVaccineConflict: boolean, basis: string): void {
+    if (!this.editAllowed()) {
+      this.showError(this.text().stays.edit.errors.closedCannotBeModified);
+      return;
+    }
     if (!this.stayId) {
       this.showError(this.text().stays.edit.errors.stayIdMissing);
       return;
@@ -402,36 +211,19 @@ export class StayEditor {
         this.saved.emit(updated);
       },
       error: (error: unknown) => {
-        if (isStalePricingConfirmationError(error)) {
-          const preserveVaccineOverride = request.overrideVaccineConflicts;
-          this.previewLoading.set(true);
-          this.setSubmitting(false);
-          this.stalePricing.set(true);
-          this.pricingConfirmed.set(false);
-          this.workingRetainedNightlyRate.set(this.stay()?.retainedNightlyRate ?? null);
-          this.selectedNightlyRate.set(null);
-          this.selectedTransferRate.set(null);
-          this.agreedAmountBeforeCurrentRate = null;
-          this.vaccineOverrideRecoveryBasis = preserveVaccineOverride
-            ? this.currentPreviewBasis()
-            : null;
-          this.reloadCurrentPricingRates(() => this.refreshPricingPreview());
-          return;
-        }
         if (showVaccineConflict && isVaccineConflictError(error)) {
           this.setSubmitting(false);
           this.openVaccineConflictDialog(error.error, request, basis);
           return;
         }
 
-        if (request.overrideVaccineConflicts) {
-          this.clearVaccineOverrideRecovery();
-        }
         if (this.isEndBeforeActualArrivalError(error)) {
           this.endBeforeActualArrival.set(true);
         } else {
           this.showError(
-            this.getApiErrorMessage(error, this.text().stays.edit.errors.updateFailed),
+            error instanceof HttpErrorResponse && error.status === 403
+              ? this.text().stays.pricing.errors.adminRequired
+              : this.getApiErrorMessage(error, this.text().stays.edit.errors.updateFailed),
           );
         }
         this.setSubmitting(false);
@@ -458,7 +250,13 @@ export class StayEditor {
       })
       .afterClosed()
       .subscribe((confirmed) => {
-        if (confirmed !== true || !canOverride || !this.authSessionService.hasRole('ADMIN')) {
+        if (
+          confirmed !== true ||
+          !canOverride ||
+          this.submitting() ||
+          !this.authSessionService.hasRole('ADMIN') ||
+          basis !== this.currentEditBasis()
+        ) {
           return;
         }
 
@@ -474,71 +272,32 @@ export class StayEditor {
     this.startAt.set(this.toDateTimeLocalValue(stay.startAt));
     this.endAt.set(this.toDateTimeLocalValue(stay.endAt));
     this.notes.set(stay.notes ?? '');
-    this.agreedAmount.set(stay.agreedAmount ?? '');
-    this.lastKnownPricePending = stay.pricePending === true;
-    this.workingRetainedNightlyRate.set(stay.retainedNightlyRate);
-    this.selectedNightlyRate.set(null);
-    this.selectedTransferRate.set(null);
     this.transferAssistanceActive.set(
       Boolean(stay.arrivalTransferRequired || stay.departureTransferRequired),
     );
     this.arrivalTransferRequired.set(Boolean(stay.arrivalTransferRequired));
     this.departureTransferRequired.set(Boolean(stay.departureTransferRequired));
     this.transferWaived.set(Boolean(stay.transferWaived));
-    this.litterChoices.set({});
-    this.agreedAmountBeforeCurrentRate = null;
-    this.refreshPricingPreview();
-  }
-
-  onStayChanged(stay: Stay): void {
-    this.stay.set(stay);
+    this.pricingRequested.set(false);
+    this.onScheduleChange();
   }
 
   onStartAtChange(value: string): void {
-    this.clearVaccineOverrideRecovery();
     this.startAt.set(value);
-    this.clearNightlySelectionWhenAdoptionIsIneligible();
-    this.refreshPricingPreview(true);
+    this.onScheduleChange();
   }
 
   onEndAtChange(value: string): void {
-    this.clearVaccineOverrideRecovery();
     this.endAt.set(value);
-    this.clearNightlySelectionWhenAdoptionIsIneligible();
-    this.refreshPricingPreview(true);
+    this.onScheduleChange();
   }
 
   onTransferAssistanceChange(active: boolean): void {
     this.transferAssistanceActive.set(active);
-
-    if (active) {
-      const transferStateChanged =
-        !this.arrivalTransferRequired() ||
-        !this.departureTransferRequired() ||
-        this.transferWaived();
-      this.arrivalTransferRequired.set(true);
-      this.departureTransferRequired.set(true);
-      this.transferWaived.set(false);
-      this.selectedTransferRate.set(null);
-
-      if (transferStateChanged) {
-        this.clearVaccineOverrideRecovery();
-        this.refreshPricingPreview();
-      }
-      return;
-    }
-
-    const transferStateChanged =
-      this.arrivalTransferRequired() || this.departureTransferRequired() || this.transferWaived();
-    this.arrivalTransferRequired.set(false);
-    this.departureTransferRequired.set(false);
+    this.arrivalTransferRequired.set(active);
+    this.departureTransferRequired.set(active);
     this.transferWaived.set(false);
-    this.selectedTransferRate.set(null);
-
-    if (transferStateChanged) {
-      this.clearVaccineOverrideRecovery();
-      this.refreshPricingPreview();
-    }
+    this.onScheduleChange();
   }
 
   toggleTransferAssistanceFromPill(event: MouseEvent): void {
@@ -551,20 +310,11 @@ export class StayEditor {
     if (kind === 'arrival') this.arrivalTransferRequired.set(value);
     else if (kind === 'departure') this.departureTransferRequired.set(value);
     else this.transferWaived.set(value);
-    this.selectedTransferRate.set(null);
-    this.clearVaccineOverrideRecovery();
-    this.refreshPricingPreview();
-  }
-
-  changeLitterChoice({ catId, choice }: { catId: string; choice: StayLitterChoice }): void {
-    this.clearVaccineOverrideRecovery();
-    this.litterChoices.update((choices) => ({ ...choices, [catId]: choice }));
-    this.refreshPricingPreview();
+    this.onScheduleChange();
   }
 
   toggleTransferFromPill(event: MouseEvent, kind: 'arrival' | 'departure' | 'waived'): void {
     if (event.target !== event.currentTarget) return;
-
     const currentValue =
       kind === 'arrival'
         ? this.arrivalTransferRequired()
@@ -574,175 +324,48 @@ export class StayEditor {
     this.onTransferChange(kind, !currentValue);
   }
 
-  onPricingDecisionChange(): void {
-    this.pricingConfirmed.set(false);
+  requestCurrentPricing(): void {
+    this.pricingRequested.set(true);
+    this.refreshPricingPreview();
   }
 
-  onAgreedAmountChange(value: string): void {
-    this.agreedAmount.set(value);
-    this.pricingReasonContext.set('manual');
-    this.onPricingDecisionChange();
+  formatMoney(value: string): string {
+    return '$ ' + new Intl.NumberFormat(this.i18nService.formattingLocale()).format(BigInt(value));
   }
 
-  confirmPricing(): void {
-    if (
-      !this.previewLoading() &&
-      this.isAdmin() &&
-      this.pricingConfirmationRequired() &&
-      this.decisionValid()
-    ) {
-      this.pricingConfirmed.set(true);
-      this.stalePricing.set(false);
-    }
-  }
-
-  toggleRetainedRate(): void {
-    const currentRate = this.applicableCurrentRate();
-    const originalRate = this.stay()?.retainedNightlyRate ?? null;
-    const preview = this.pricingPreview();
-    if (
-      this.previewLoading() ||
-      !this.isAdmin() ||
-      currentRate === null ||
-      !preview?.pricingDecisionRequired ||
-      preview.currentNumberOfNights === preview.numberOfNights
-    ) {
-      return;
-    }
-
-    const workingRate = this.workingRetainedNightlyRate();
-    if (workingRate === null || !sameWholeMoney(workingRate, currentRate)) {
-      if (originalRate === null) this.agreedAmountBeforeCurrentRate = this.agreedAmount();
-      this.selectedNightlyRate.set(currentRate);
-      this.workingRetainedNightlyRate.set(currentRate);
-    } else {
-      this.selectedNightlyRate.set(null);
-      this.workingRetainedNightlyRate.set(originalRate);
-    }
-    this.pricingReason.set('');
-    this.refreshPricingPreview(false, true);
-  }
-
-  toggleTransferRate(): void {
-    const currentRate = this.applicableCurrentTransferRate();
-    const preview = this.pricingPreview();
-    if (
-      this.previewLoading() ||
-      !this.isAdmin() ||
-      currentRate === null ||
-      !preview?.pricingDecisionRequired
-    ) {
-      return;
-    }
-
-    this.selectedTransferRate.set(this.selectedTransferRate() === null ? currentRate : null);
-    this.pricingReason.set('');
-    this.refreshPricingPreview(false, true);
-  }
-
-  private refreshPricingPreview(
-    resetAgreementForNightChange = false,
-    synchronizeHelperAgreement = false,
-  ): void {
-    if (this.pricingReasonContext() === 'suggested') this.pricingReasonContext.set('manual');
-    this.pricingConfirmed.set(false);
-    this.previewError.set(null);
+  private onScheduleChange(): void {
     this.endBeforeActualArrival.set(false);
+    this.refreshPricingPreview();
+  }
+
+  private refreshPricingPreview(): void {
     const sequence = ++this.previewRequestSequence;
+    const stay = this.stay();
+    this.pricingPreview.set(null);
+    this.previewError.set(null);
+    this.previewLoading.set(false);
+    if (!stay || !this.pricingRequested() || !this.datesValid()) return;
 
-    if (
-      !this.stayId ||
-      !this.startAt() ||
-      !this.endAt() ||
-      this.arrivalDayChanged() ||
-      Date.parse(this.endAt() + 'Z') <= Date.parse(this.startAt() + 'Z')
-    ) {
-      this.pricingPreview.set(null);
-      this.previewLoading.set(false);
-      return;
-    }
-
-    const basis = this.currentPreviewBasis();
     this.previewLoading.set(true);
     this.stayApiService
-      .previewDateChangePricing(this.stayId, {
-        startAt: this.startAt(),
-        endAt: this.endAt(),
-        ...this.transferInputs(),
-        ...this.litterInputs(),
-        ...(this.selectedNightlyRate() !== null
-          ? { selectedNightlyRate: this.selectedNightlyRate() }
-          : {}),
-        ...(this.selectedTransferRate() !== null
-          ? { selectedTransferRate: this.selectedTransferRate() }
-          : {}),
-      })
+      .previewQuote(
+        quoteWithCapturedLitter(stay, {
+          startAt: this.startAt(),
+          endAt: this.endAt(),
+          catCount: stay.catIds.length,
+          ...this.transferInputs(),
+        }),
+      )
       .subscribe({
         next: (preview) => {
-          if (sequence !== this.previewRequestSequence || basis !== this.currentPreviewBasis())
-            return;
-          const priceStateChanged = preview.currentPricePending !== this.lastKnownPricePending;
-          if (priceStateChanged) {
-            this.lastKnownPricePending = preview.currentPricePending;
-            this.agreedAmount.set(preview.currentAgreedAmount ?? '');
-            this.pricingReason.set('');
-            this.pricingReasonContext.set('untouched');
-            this.agreedAmountBeforeCurrentRate = null;
-            this.stalePricing.set(true);
-          }
-
+          if (sequence !== this.previewRequestSequence) return;
           this.pricingPreview.set(preview);
-          if (this.selectedNightlyRate() === null) {
-            this.workingRetainedNightlyRate.set(preview.retainedNightlyRate);
-          }
-          const canAdjustAgreement =
-            preview.pricingDecisionRequired && !preview.currentPricePending && !priceStateChanged;
-          if (
-            this.selectedNightlyRate() === null &&
-            this.pricingReasonContext() === 'suggested' &&
-            canAdjustAgreement
-          ) {
-            this.agreedAmount.set(preview.suggestedAmount ?? preview.currentAgreedAmount ?? '');
-          }
-          if (!preview.pricingDecisionRequired) {
-            this.selectedNightlyRate.set(null);
-            this.selectedTransferRate.set(null);
-            this.workingRetainedNightlyRate.set(this.stay()?.retainedNightlyRate ?? null);
-            this.agreedAmountBeforeCurrentRate = null;
-          }
-          if (synchronizeHelperAgreement && canAdjustAgreement) {
-            const helperAgreement = preview.suggestedAmount ?? this.agreedAmountBeforeCurrentRate;
-            if (helperAgreement !== null) {
-              this.agreedAmount.set(helperAgreement);
-            }
-            this.pricingReasonContext.set(
-              preview.suggestedAmount === null ? 'manual' : 'suggested',
-            );
-          }
-          if (resetAgreementForNightChange && canAdjustAgreement) {
-            this.agreedAmount.set(preview.suggestedAmount ?? preview.currentAgreedAmount ?? '');
-            this.pricingReasonContext.set(
-              preview.suggestedAmount === null ? 'manual' : 'suggested',
-            );
-            if (this.stay()?.retainedNightlyRate === null) {
-              this.agreedAmountBeforeCurrentRate = preview.currentAgreedAmount ?? '';
-            }
-          }
           this.previewLoading.set(false);
         },
-        error: (error: unknown) => {
+        error: () => {
           if (sequence !== this.previewRequestSequence) return;
-          this.pricingPreview.set(null);
           this.previewLoading.set(false);
-          if (this.isEndBeforeActualArrivalError(error)) {
-            this.endBeforeActualArrival.set(true);
-            return;
-          }
-          this.previewError.set(
-            !this.isAdmin() && error instanceof HttpErrorResponse && error.status === 403
-              ? this.text().stays.pricing.errors.adminRequired
-              : this.text().stays.pricing.errors.previewFailed,
-          );
+          this.previewError.set(this.text().stays.pricing.errors.previewFailed);
         },
       });
   }
@@ -753,17 +376,13 @@ export class StayEditor {
     );
   }
 
-  private currentPreviewBasis(): string {
+  private currentEditBasis(): string {
     return JSON.stringify([
       this.stayId,
       this.startAt(),
       this.endAt(),
-      this.arrivalTransferRequired(),
-      this.departureTransferRequired(),
-      this.transferWaived(),
-      this.selectedNightlyRate(),
-      this.selectedTransferRate(),
-      this.litterChoices(),
+      this.notes(),
+      this.transferInputs(),
     ]);
   }
 
@@ -780,23 +399,6 @@ export class StayEditor {
         ? { transferWaived: this.transferWaived() }
         : {}),
     };
-  }
-
-  private litterInputs(): { litterChoices?: StayLitterChoices } {
-    const litterChoices = this.litterChoices();
-    return Object.keys(litterChoices).length ? { litterChoices } : {};
-  }
-
-  private clearNightlySelectionWhenAdoptionIsIneligible(): void {
-    if (this.numberOfNights() !== this.pricingPreview()?.numberOfNights) {
-      this.selectedNightlyRate.set(null);
-      this.workingRetainedNightlyRate.set(this.stay()?.retainedNightlyRate ?? null);
-      this.agreedAmountBeforeCurrentRate = null;
-    }
-  }
-
-  private clearVaccineOverrideRecovery(): void {
-    this.vaccineOverrideRecoveryBasis = null;
   }
 
   private toDateTimeLocalValue(value: string): string {

@@ -1,0 +1,432 @@
+import { Location } from '@angular/common';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideLocationMocks } from '@angular/common/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import {
+  ActivatedRoute,
+  convertToParamMap,
+  NavigationEnd,
+  provideRouter,
+  Router,
+} from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { filter, firstValueFrom } from 'rxjs';
+
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { I18nService } from '../../../../core/i18n/i18n.service';
+import { OwnerCreatePage } from '../../../owners/pages/owner-create-page/owner-create-page';
+import { StayCreatePage } from '../stay-create-page/stay-create-page';
+import { StayQuotePage } from './stay-quote-page';
+
+describe('StayQuotePage', () => {
+  let fixture: ComponentFixture<StayQuotePage>;
+  let http: HttpTestingController;
+
+  const response = {
+    version: 'v1',
+    numberOfNights: 3,
+    rateOptions: [{ effectiveFrom: '2026-01-01', nights: 3, nightlyRate: '53000' }],
+    rateTie: false,
+    selectedRateEffectiveFrom: '2026-01-01',
+    nightlyAmount: '53000',
+    accommodationAmount: '159000',
+    transferRate: '5000',
+    transferAmount: '0',
+    transferRateUnavailable: false,
+    litterMode: 'OMITTED',
+    litterAmount: '0',
+    litterEstimate: null,
+    adjustmentAmount: '0',
+    adjustmentReason: null,
+    subtotal: '159000',
+    total: '159000',
+    rounding: null,
+  };
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [StayQuotePage],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              queryParamMap: convertToParamMap({ startAt: '2026-12-15', endAt: '2026-12-18' }),
+            },
+          },
+        },
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    }).compileComponents();
+
+    TestBed.inject(I18nService).language.set('es');
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(StayQuotePage);
+    fixture.detectChanges();
+    const first = request();
+    expect(first.request.body).toMatchObject({
+      startAt: '2026-12-15T10:00',
+      endAt: '2026-12-18T10:00',
+      catCount: 1,
+    });
+    first.flush(response);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => http.verify());
+
+  it('recalculates the quote when the displayed dates and times are edited', () => {
+    change('quote-end-date', '2026-12-19');
+    const changedDate = request();
+    expect(changedDate.request.body).toMatchObject({
+      startAt: '2026-12-15T10:00',
+      endAt: '2026-12-19T10:00',
+      catCount: 1,
+    });
+    changedDate.flush({
+      ...response,
+      numberOfNights: 4,
+      accommodationAmount: '212000',
+      subtotal: '212000',
+      total: '212000',
+    });
+    fixture.detectChanges();
+
+    change('quote-end-time', '16:30');
+    const changedTime = request();
+    expect(changedTime.request.body.endAt).toBe('2026-12-19T16:30');
+    changedTime.flush({ ...response, numberOfNights: 4 });
+
+    change('quote-start-date', '2026-12-16');
+    const changedArrival = request();
+    expect(changedArrival.request.body.startAt).toBe('2026-12-16T10:00');
+    changedArrival.flush(response);
+
+    change('quote-start-time', '09:30');
+    const changedArrivalTime = request();
+    expect(changedArrivalTime.request.body.startAt).toBe('2026-12-16T09:30');
+    changedArrivalTime.flush(response);
+  });
+
+  it('keeps the signed discount and reason across litter amount, waiver, estimate and omission', () => {
+    click('quote-custom-total');
+    change('quote-manual-total', '158000');
+    request().flush({ ...response, adjustmentAmount: '-1000', total: '158000' });
+    fixture.detectChanges();
+
+    change('quote-adjustment-reason', 'discount');
+    request().flush(discounted());
+
+    change('quote-litter-mode', 'AMOUNT');
+    request().flush(discounted());
+    change('quote-litter-amount', '10500');
+    const manual = request();
+    expect(manual.request.body).toMatchObject({
+      litterMode: 'AMOUNT',
+      litterAmount: '10500',
+      adjustmentAmount: '-1000',
+      adjustmentReason: 'Descuento',
+    });
+    manual.flush({
+      ...discounted(),
+      litterMode: 'AMOUNT',
+      litterAmount: '10500',
+      subtotal: '169500',
+      total: '168500',
+    });
+    fixture.detectChanges();
+
+    change('quote-litter-mode', 'WAIVED');
+    const waived = request();
+    expect(waived.request.body).toMatchObject({
+      litterMode: 'WAIVED',
+      adjustmentAmount: '-1000',
+      adjustmentReason: 'Descuento',
+    });
+    waived.flush({ ...discounted(), litterMode: 'WAIVED' });
+    fixture.detectChanges();
+
+    change('quote-litter-mode', 'ESTIMATE_PENDING');
+    const estimation = request();
+    expect(estimation.request.body).toMatchObject({
+      litterMode: 'ESTIMATE_PENDING',
+      adjustmentAmount: '-1000',
+      adjustmentReason: 'Descuento',
+    });
+    estimation.flush({
+      ...discounted(),
+      litterMode: 'ESTIMATE_PENDING',
+      litterEstimate: { quantityKg: '1.5', ratePerKg: '7000', amount: '10500' },
+    });
+    fixture.detectChanges();
+    expect(element<HTMLButtonElement>('quote-book').disabled).toBe(true);
+
+    change('quote-litter-mode', 'OMITTED');
+    const omitted = request();
+    expect(omitted.request.body).toMatchObject({
+      litterMode: 'OMITTED',
+      adjustmentAmount: '-1000',
+      adjustmentReason: 'Descuento',
+    });
+    omitted.flush(discounted());
+    fixture.detectChanges();
+    expect(element<HTMLButtonElement>('quote-book').disabled).toBe(false);
+  });
+
+  it('accepts the edited litter estimate and a single rounding adjustment together', () => {
+    change('quote-litter-mode', 'AMOUNT');
+    request().flush(response);
+    fixture.detectChanges();
+
+    clickAction('Redondear');
+    const initialEstimate = request();
+    expect(initialEstimate.request.body.litterMode).toBe('ESTIMATE_PENDING');
+    initialEstimate.flush({
+      ...response,
+      litterMode: 'ESTIMATE_PENDING',
+      litterEstimate: { quantityKg: '1.5', ratePerKg: '5000', amount: '7500' },
+    });
+    fixture.detectChanges();
+
+    change('quote-litter-quantity', '2,1');
+    const editedEstimate = request();
+    expect(editedEstimate.request.body.litterQuantityKg).toBe('2.1');
+    const litterEstimate = { quantityKg: '2.1', ratePerKg: '5000', amount: '10500' };
+    editedEstimate.flush({
+      ...response,
+      litterMode: 'ESTIMATE_PENDING',
+      litterEstimate,
+      rounding: {
+        baseAmount: '169500',
+        includesLitterEstimate: true,
+        lower: { total: '165000', adjustmentAmount: '-4500' },
+        upper: { total: '170000', adjustmentAmount: '500' },
+      },
+    });
+    fixture.detectChanges();
+
+    clickAction('$ 170.000');
+    const rounded = request();
+    expect(rounded.request.body).toMatchObject({
+      litterMode: 'ESTIMATE_ACCEPTED',
+      litterQuantityKg: '2.1',
+      adjustmentAmount: '500',
+      adjustmentReason: 'Redondeo',
+    });
+    rounded.flush({
+      ...response,
+      litterMode: 'ESTIMATE_ACCEPTED',
+      litterAmount: '10500',
+      litterEstimate,
+      adjustmentAmount: '500',
+      adjustmentReason: 'Redondeo',
+      subtotal: '169500',
+      total: '170000',
+    });
+    fixture.detectChanges();
+    expect(element<HTMLButtonElement>('quote-book').disabled).toBe(false);
+  });
+
+  function discounted() {
+    return {
+      ...response,
+      adjustmentAmount: '-1000',
+      adjustmentReason: 'Descuento',
+      total: '158000',
+    };
+  }
+
+  function request() {
+    return http.expectOne({ method: 'POST', url: '/api/stays/quote-preview' });
+  }
+
+  function element<T extends HTMLElement>(id: string): T {
+    return (fixture.nativeElement as HTMLElement).querySelector<T>('#' + id)!;
+  }
+
+  function change(id: string, value: string): void {
+    const field = element<HTMLInputElement | HTMLSelectElement>(id);
+    field.value = value;
+    field.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  }
+
+  function click(id: string): void {
+    element<HTMLButtonElement>(id).click();
+    fixture.detectChanges();
+  }
+
+  function clickAction(label: string): void {
+    const actions = (fixture.nativeElement as HTMLElement).querySelectorAll('button');
+    [...actions].find((button) => button.textContent.trim().startsWith(label))!.click();
+    fixture.detectChanges();
+  }
+});
+
+describe('returning to the original stay quote', () => {
+  it.each([
+    'browser Back through owner registration',
+    'cancel',
+    'browser Back after account change',
+  ] as const)(
+    'restores the original quote only within its session when returning via %s',
+    async (action) => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            { path: 'stays/quote', component: StayQuotePage },
+            { path: 'stays/new', component: StayCreatePage },
+            { path: 'owners/new', component: OwnerCreatePage },
+          ]),
+          provideLocationMocks(),
+          provideHttpClient(),
+          provideHttpClientTesting(),
+        ],
+      });
+
+      const router = TestBed.inject(Router);
+      router.setUpLocationChangeListener();
+      const http = TestBed.inject(HttpTestingController);
+      const auth = TestBed.inject(AuthSessionService);
+      auth.loginDemo({ username: 'operator-a', role: 'ADMIN' }, 'first');
+      const origin = '/stays/quote?startAt=2026-12-15&endAt=2026-12-18';
+      const harness = await RouterTestingHarness.create();
+      const quote = await harness.navigateByUrl(origin, StayQuotePage);
+      http.expectOne('/api/stays/quote-preview').flush({
+        version: 'v1',
+        total: '159000',
+        litterMode: 'OMITTED',
+        rateOptions: [],
+      });
+      quote.startTime.set('08:15');
+      quote.endDate.set('2026-12-20');
+      quote.catCount.set('2');
+      quote.arrivalTransfer.set(true);
+      harness.detectChanges();
+
+      const request = {
+        startAt: '2026-12-15T08:15',
+        endAt: '2026-12-20T10:00',
+        catCount: 2,
+        arrivalTransferRequired: true,
+        departureTransferRequired: false,
+        transferWaived: false,
+        litterMode: 'ESTIMATE_ACCEPTED' as const,
+        litterQuantityKg: '2.1',
+        adjustmentAmount: '-1000',
+        adjustmentReason: 'Descuento',
+      };
+      const preview = {
+        version: 'v2',
+        numberOfNights: 5,
+        rateOptions: [],
+        rateTie: false,
+        selectedRateEffectiveFrom: null,
+        nightlyAmount: '53000',
+        accommodationAmount: '265000',
+        transferRate: '5000',
+        transferAmount: '5000',
+        transferRateUnavailable: false,
+        litterMode: request.litterMode,
+        litterAmount: '10500',
+        litterEstimate: { quantityKg: '2.1', ratePerKg: '5000', amount: '10500' },
+        adjustmentAmount: request.adjustmentAmount,
+        adjustmentReason: request.adjustmentReason,
+        subtotal: '280500',
+        total: '279500',
+        rounding: null,
+      };
+      http.expectOne('/api/stays/quote-preview').flush(preview);
+      harness.detectChanges();
+      harness.routeNativeElement
+        ?.querySelector<HTMLButtonElement>('[aria-controls="quote-breakdown"]')
+        ?.click();
+      harness.detectChanges();
+      expect(harness.routeNativeElement?.querySelector('#quote-breakdown')).not.toBeNull();
+      quote.draft.set({ request, preview });
+
+      const bookingNavigation = nextNavigation();
+      quote.toBooking();
+      const booking = await bookingNavigation;
+      expect(booking.urlAfterRedirects).toMatch(/^\/stays\/new\?creationFlowId=/);
+      harness.detectChanges();
+      flushBookingQuote();
+
+      if (action === 'browser Back through owner registration') {
+        const stay = harness.routeDebugElement!.componentInstance as StayCreatePage;
+        stay.notes.set('Booking draft before registering the owner');
+        const ownerNavigation = nextNavigation();
+        stay.createRelated('owner', new Event('click', { cancelable: true }));
+        expect((await ownerNavigation).urlAfterRedirects).toMatch(/^\/owners\/new\?/);
+
+        const backToBooking = nextNavigation();
+        TestBed.inject(Location).back();
+        expect((await backToBooking).urlAfterRedirects).toBe(booking.urlAfterRedirects);
+        harness.detectChanges();
+        const restoredStay = harness.routeDebugElement!.componentInstance as StayCreatePage;
+        expect(restoredStay.notes()).toBe('Booking draft before registering the owner');
+        flushBookingQuote();
+      }
+
+      const returning = nextNavigation();
+      if (action === 'cancel') {
+        (harness.routeNativeElement?.querySelector('button') as HTMLButtonElement).click();
+      } else {
+        if (action === 'browser Back after account change') {
+          auth.loginDemo({ username: 'operator-b', role: 'STAFF' }, 'second');
+        }
+        TestBed.inject(Location).back();
+      }
+      await returning;
+      harness.detectChanges();
+
+      expect(router.url).toBe(origin);
+      const restored = http.expectOne('/api/stays/quote-preview');
+      if (action === 'browser Back after account change') {
+        expect(restored.request.body).toMatchObject({
+          startAt: '2026-12-15T10:00',
+          endAt: '2026-12-18T10:00',
+          catCount: 1,
+          arrivalTransferRequired: false,
+          litterMode: 'OMITTED',
+        });
+        expect(restored.request.body.adjustmentAmount).toBeUndefined();
+      } else {
+        expect(restored.request.body).toMatchObject(request);
+      }
+      restored.flush(preview);
+      harness.detectChanges();
+      if (action !== 'browser Back after account change') {
+        expect(
+          harness.routeNativeElement?.querySelector<HTMLSelectElement>('#quote-adjustment-reason')
+            ?.value,
+        ).toBe('discount');
+      }
+      expect(Boolean(harness.routeNativeElement?.querySelector('#quote-breakdown'))).toBe(
+        action !== 'browser Back after account change',
+      );
+      http.verify();
+
+      function flushBookingQuote(): void {
+        http.expectOne('/api/stays/quote-preview').flush({
+          ...preview,
+          adjustmentAmount: '0',
+          adjustmentReason: null,
+          total: '280500',
+        });
+        http.expectOne('/api/stays/quote-preview').flush(preview);
+      }
+
+      function nextNavigation() {
+        return firstValueFrom(
+          router.events.pipe(
+            filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+          ),
+        );
+      }
+    },
+  );
+});

@@ -1,4 +1,5 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnDestroy, signal, Signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
@@ -7,21 +8,66 @@ import {
   MatDialogContent,
   MatDialogTitle,
 } from '@angular/material/dialog';
+import { RouterLink } from '@angular/router';
+import { Subscription, timer } from 'rxjs';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
-import { CalendarDailyAggregate } from './calendar-daily-aggregate';
+import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
+import {
+  preparationRefreshDelay,
+  PreparationVaccineWarning,
+  UpcomingPreparationService,
+  UpcomingStay,
+} from '../../../operations/services/upcoming-preparation.service';
+import { vaccineConflictLabels } from '../../../stays/models/vaccine-conflict-label';
+import { CalendarDailyMovement, CalendarDailyMovementKind } from './calendar-daily-aggregate';
+
+export interface CalendarDailySummaryData {
+  date: string;
+  returnUrl: string;
+  count: Signal<number>;
+  stays: Signal<Record<CalendarDailyMovementKind, CalendarDailyMovement[]>>;
+  openStay(stayId: string): void;
+  onPreparationUpdated(): void;
+}
 
 @Component({
   selector: 'app-calendar-daily-summary-dialog',
-  imports: [MatButton, MatDialogActions, MatDialogClose, MatDialogContent, MatDialogTitle],
+  imports: [
+    MatButton,
+    MatDialogActions,
+    MatDialogClose,
+    MatDialogContent,
+    MatDialogTitle,
+    RouterLink,
+  ],
   templateUrl: './calendar-daily-summary-dialog.html',
   styleUrl: './calendar-daily-summary-dialog.scss',
 })
-export class CalendarDailySummaryDialog {
-  readonly data = inject<CalendarDailyAggregate>(MAT_DIALOG_DATA);
+export class CalendarDailySummaryDialog implements OnDestroy {
+  readonly data = inject<CalendarDailySummaryData>(MAT_DIALOG_DATA);
 
   private readonly i18nService = inject(I18nService);
+  private readonly time = inject(BusinessTimeService);
+  private readonly preparation = inject(UpcomingPreparationService);
+  private readonly entityDetails = inject(EntityDetailDialogService);
+  private readonly destroyRef = inject(DestroyRef);
+  private request?: Subscription;
+  private refresh?: Subscription;
+
+  readonly movementKinds = ['arrival', 'departure', 'continuing'] as const;
+  readonly preparationError = signal(false);
+  private readonly preparationRows = signal<UpcomingStay[]>([]);
+  readonly actionableStays = computed(() => {
+    const groups = this.data.stays();
+    const stayIds = new Set(
+      this.movementKinds.flatMap((kind) => groups[kind].map(({ stay }) => stay.stayId)),
+    );
+    return this.preparationRows().filter((stay) => stayIds.has(stay.id));
+  });
+  readonly bookingParams = { startAt: this.data.date, returnUrl: this.data.returnUrl };
 
   readonly text = this.i18nService.text;
   readonly formattedDate = computed(() =>
@@ -29,8 +75,63 @@ export class CalendarDailySummaryDialog {
   );
   readonly totalLabel = computed(() => {
     const translations = this.text().calendar.dailySummary;
-    const template = this.data.count === 1 ? translations.totalSingular : translations.totalPlural;
+    const count = this.data.count();
+    const template = count === 1 ? translations.totalSingular : translations.totalPlural;
 
-    return template.replace('{{count}}', String(this.data.count));
+    return template.replace('{{count}}', String(count));
   });
+
+  constructor() {
+    this.loadPreparation();
+  }
+
+  ngOnDestroy(): void {
+    this.request?.unsubscribe();
+    this.refresh?.unsubscribe();
+  }
+
+  loadPreparation(): void {
+    this.request?.unsubscribe();
+    this.refresh?.unsubscribe();
+    this.preparationError.set(false);
+    this.request = this.preparation.loadDay(this.data.date).subscribe({
+      next: (response) => {
+        this.preparationRows.set(response.body ?? []);
+        const delay = preparationRefreshDelay(response);
+        if (delay !== undefined)
+          this.refresh = timer(delay).subscribe(() => this.loadPreparation());
+      },
+      error: () => {
+        this.preparationRows.set([]);
+        this.preparationError.set(true);
+      },
+    });
+  }
+
+  scheduledTime(value: string): string {
+    return this.time.formatLocalTime(value, this.i18nService.dateLocale());
+  }
+
+  catNames(movement: CalendarDailyMovement): string {
+    return movement.stay.cats.map((cat) => cat.name).join(', ');
+  }
+
+  vaccineLabel(warning: PreparationVaccineWarning): string {
+    const { vaccine, reason } = vaccineConflictLabels(
+      warning,
+      this.text().stays.vaccineConflict,
+      this.i18nService.dateLocale(),
+    );
+    return `${vaccine} · ${reason}`;
+  }
+
+  openCat(catId: string): void {
+    this.entityDetails
+      .open({ entityType: 'cat', entityId: catId, returnUrl: this.data.returnUrl })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.loadPreparation();
+        this.data.onPreparationUpdated();
+      });
+  }
 }

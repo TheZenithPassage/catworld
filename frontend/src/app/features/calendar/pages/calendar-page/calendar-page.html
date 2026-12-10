@@ -3,14 +3,31 @@
     <div>
       <h2>{{ text().calendar.title }}</h2>
       <p>{{ text().calendar.description }}</p>
+      <a
+        routerLink="/operations/arrivals"
+        [queryParams]="{ returnUrl: returnUrl() }"
+        class="preparation-link"
+      >
+        {{ preparationLabel() }}
+      </a>
     </div>
 
     <div class="header-actions">
-      <a mat-stroked-button routerLink="/stays" class="secondary-action">
-        {{ text().calendar.actions.viewStays }}
+      <a
+        mat-stroked-button
+        routerLink="/stays/quote"
+        [queryParams]="{ returnUrl: returnUrl() }"
+        class="secondary-action"
+      >
+        {{ text().calendar.actions.quote }}
       </a>
 
-      <a mat-flat-button routerLink="/stays/new" class="primary-action">
+      <a
+        mat-flat-button
+        routerLink="/stays/new"
+        [queryParams]="{ returnUrl: returnUrl() }"
+        class="primary-action"
+      >
         {{ text().calendar.actions.createStay }}
       </a>
     </div>
@@ -33,6 +50,8 @@
 
   <app-stay-search-filters
     [dateFilters]="draftSearchFilters()"
+    [initialCatId]="searchFilters().catId"
+    [initialOwnerId]="searchFilters().ownerId"
     (filtersChange)="setSearchFilters($event)"
   >
     <button mat-stroked-button class="clear-filters" (click)="clearFilters()">

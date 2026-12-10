@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import {
   afterNextRender,
   Component,
@@ -39,7 +40,6 @@ import { StayRelationshipPage } from './relationship.models';
 import { CatApiService } from '../../features/cats/services/cat-api.service';
 import { CatPhotoViewRequest } from '../../features/cats/models/cat.model';
 import { StayApiService } from '../../features/stays/services/stay-api.service';
-import { StayMovementDialogService } from '../../features/stays/services/stay-movement-dialog.service';
 import { defaultIfEmpty, map, Observable, shareReplay, Subscription, tap } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -90,11 +90,11 @@ export class EntityDetailDialog {
   private readonly vetApi = inject(VetApiService);
   private readonly catApi = inject(CatApiService);
   private readonly stayApi = inject(StayApiService);
-  private readonly movementDialog = inject(StayMovementDialogService);
   private readonly dialogRef = inject(MatDialogRef<EntityDetailDialog>);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
   private readonly element = inject(ElementRef<HTMLElement>);
   private readonly injector = inject(Injector);
   private discardConfirmation?: MatDialogRef<DiscardChangesDialog, boolean>;
@@ -115,6 +115,7 @@ export class EntityDetailDialog {
     () => this.editableDetail()?.editor() ?? this.stayDetail()?.editor(),
   );
   readonly reference = signal(inject<EntityReference>(MAT_DIALOG_DATA));
+  private readonly returnUrl = this.reference().returnUrl;
   readonly history = signal<HistoryEntry[]>([{ kind: 'detail', reference: this.reference() }]);
   readonly entry = signal<HistoryEntry>(this.history()[0]);
   readonly relationshipPage = signal<CatRelationshipPage | StayRelationshipPage | null>(null);
@@ -562,20 +563,6 @@ export class EntityDetailDialog {
       this.contentResolved = true;
     });
   }
-  openInitialMovement(movement: NonNullable<EntityReference['initialMovement']>): void {
-    const stayId = this.reference().entityId;
-    this.movementDialog
-      .open({ stayId, ...movement }, this.dialogRef.beforeClosed())
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((refresh) => {
-        if (this.closing) return;
-        this.focusContent();
-        if (refresh) {
-          this.stayDetail()?.load();
-          this.stayUpdated({ entityType: 'stay', entityId: stayId });
-        }
-      });
-  }
   private captureContentGeometry(): void {
     if (!this.contentResolved) return;
     const height = this.contentRegion()?.nativeElement.getBoundingClientRect().height ?? 0;
@@ -586,7 +573,12 @@ export class EntityDetailDialog {
   openStayPricing(): void {
     if (this.submitting()) return;
     const stayId = this.reference().entityId;
-    const origin = this.router.url;
+    const returnUrl = this.returnUrl;
+    const origin = returnUrl ?? this.router.url;
+    const currentUrl = this.location.path();
+    if (returnUrl && currentUrl !== returnUrl && currentUrl.split(/[?#]/, 1)[0] === '/calendar') {
+      this.location.replaceState(returnUrl, '', this.location.getState());
+    }
     this.dialogRef.close();
     void this.router.navigate(['/stays', stayId, 'pricing'], {
       state: { stayPricingOrigin: origin },

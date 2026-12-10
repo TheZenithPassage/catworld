@@ -4,13 +4,20 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
+import type { StayQuotePreview } from '../../models/stay-quote.model';
 import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { AgreedAmountCorrectionDialog } from './agreed-amount-correction-dialog';
 
 describe('AgreedAmountCorrectionDialog', () => {
-  const stay = { stayId: 's1', agreedAmount: '20' } as Stay;
-  const api = { correctAgreedAmount: vi.fn(), previewPendingPrice: vi.fn() };
+  const stay = { stayId: 's1', agreedAmount: '20', catIds: ['cat-1'], totalPaid: '0' } as Stay;
+  const api = {
+    correctAgreedAmount: vi.fn(),
+    previewPendingPrice: vi.fn(),
+    previewQuote: vi.fn(),
+    previewFirstPrice: vi.fn(),
+    agreeFirstPrice: vi.fn(),
+  };
   const pendingStay = { ...stay, agreedAmount: null, pricePending: true };
   const preview = {
     version: 'preview-1',
@@ -28,6 +35,7 @@ describe('AgreedAmountCorrectionDialog', () => {
   const ref = { close: vi.fn(), disableClose: false };
   beforeEach(async () => {
     vi.resetAllMocks();
+    api.previewQuote.mockReturnValue(of({ total: null }));
     ref.disableClose = false;
     await TestBed.configureTestingModule({
       imports: [AgreedAmountCorrectionDialog],
@@ -63,6 +71,78 @@ describe('AgreedAmountCorrectionDialog', () => {
     expect(ref.disableClose).toBe(true);
     pending.next({ ...stay, agreedAmount: '21' });
     expect(ref.close).toHaveBeenCalledWith(expect.objectContaining({ agreedAmount: '21' }));
+  });
+  it('lets the operator adopt a different current suggestion with a written correction', async () => {
+    api.previewQuote.mockReturnValue(of({ total: '25' }));
+    api.correctAgreedAmount.mockReturnValue(of({ ...stay, agreedAmount: '25' }));
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    const useSuggestion = fixture.nativeElement.querySelector(
+      '.use-suggestion',
+    ) as HTMLButtonElement;
+
+    expect(component.amount()).toBe('20');
+    useSuggestion.click();
+    expect(component.amount()).toBe('25');
+    component.submit();
+    expect(api.correctAgreedAmount).not.toHaveBeenCalled();
+
+    component.reason.set('Changed dates');
+    component.submit();
+    expect(api.correctAgreedAmount).toHaveBeenCalledWith('s1', {
+      agreedAmount: '25',
+      reason: 'Changed dates',
+    });
+  });
+  it('uses a quick reason on the first price after a deposit', async () => {
+    const newPendingStay = {
+      ...pendingStay,
+      firstPricePending: true,
+      startAt: '2027-01-03T10:00:00',
+      endAt: '2027-01-05T10:00:00',
+      totalPaid: '80',
+    };
+    const quote: StayQuotePreview = {
+      version: 'first-price-version',
+      numberOfNights: 2,
+      rateOptions: [],
+      rateTie: false,
+      selectedRateEffectiveFrom: null,
+      nightlyAmount: '50',
+      accommodationAmount: '100',
+      transferRate: null,
+      transferAmount: '0',
+      transferRateUnavailable: false,
+      litterMode: 'OMITTED',
+      litterAmount: '0',
+      litterEstimate: null,
+      adjustmentAmount: '0',
+      adjustmentReason: null,
+      subtotal: '100',
+      total: '100',
+      rounding: null,
+    };
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: newPendingStay });
+    api.previewFirstPrice.mockReturnValue(of(quote));
+    api.agreeFirstPrice.mockReturnValue(of({ ...newPendingStay, agreedAmount: '90' }));
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+
+    component.chooseFirstPrice({ agreedAmount: '70', reasonCode: 'DISCOUNT' });
+    component.submit();
+    expect(api.agreeFirstPrice).not.toHaveBeenCalled();
+    expect(component.error()).toBe(component.text().stays.payments.errors.activeFloor);
+
+    component.chooseFirstPrice({ agreedAmount: '90', reasonCode: 'DISCOUNT' });
+    component.submit();
+    expect(api.previewPendingPrice).not.toHaveBeenCalled();
+    expect(api.agreeFirstPrice).toHaveBeenCalledWith('s1', {
+      quote: expect.objectContaining({ startAt: newPendingStay.startAt, catCount: 1 }),
+      quoteVersion: 'first-price-version',
+      pricingDecision: { agreedAmount: '90', reasonCode: 'DISCOUNT' },
+    });
   });
   it('explains the saved rates and allows accepting the initial suggestion without a reason', async () => {
     TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: pendingStay });

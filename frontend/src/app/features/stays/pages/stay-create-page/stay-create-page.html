@@ -12,7 +12,7 @@
         mat-flat-button
         type="submit"
         form="stay-create-form"
-        [disabled]="submitting() || previewLoading() || !canSubmitPricing()"
+        [disabled]="submitting() || !canSubmitPricing()"
       >
         {{ submitting() ? text().stays.create.submitting : text().stays.create.submit }}
       </button>
@@ -42,6 +42,10 @@
         {{ text().stays.create.createOwner }}
       </a>
     </div>
+
+    @if (expectedCatCount(); as count) {
+      <p class="quoted-cat-count">{{ bookingText().quoteCatCount(count) }}</p>
+    }
 
     @if (selectedOwnerId()) {
       <div class="cat-group">
@@ -155,129 +159,76 @@
     <section class="pricing-panel" aria-live="polite">
       <div class="pricing-panel-heading">
         <h3>{{ text().stays.pricing.title }}</h3>
-        @if (previewLoading() && pricingPreview()) {
-          <mat-spinner
-            [diameter]="18"
-            [attr.aria-label]="text().stays.pricing.loading"
-          ></mat-spinner>
-        }
       </div>
-      @if (previewLoading() && !pricingPreview()) {
-        <app-ui-state kind="loading" [message]="text().stays.pricing.loading"></app-ui-state>
-      } @else if (previewError()) {
-        <app-ui-state kind="error" [message]="previewError() ?? ''"></app-ui-state>
-      } @else if (pricingPreview(); as preview) {
-        <dl class="pricing-summary">
-          <div>
-            <dt>{{ text().stays.pricing.nights }}</dt>
-            <dd>{{ preview.numberOfNights }}</dd>
-          </div>
-          <div>
-            <dt>{{ text().stays.pricing.retainedRate }}</dt>
-            <dd>{{ preview.retainedNightlyRate ?? text().stays.pricing.unavailable }}</dd>
-          </div>
-          <div>
-            <dt>{{ text().stays.pricing.accommodation }}</dt>
-            <dd>{{ preview.accommodationSuggestedAmount ?? text().stays.pricing.unavailable }}</dd>
-          </div>
-          <div>
-            <dt>{{ text().stays.pricing.transferRate }}</dt>
-            <dd>{{ displayedTransferRate() ?? text().stays.pricing.unavailable }}</dd>
-          </div>
-          <div>
-            <dt>{{ text().stays.pricing.transfer }}</dt>
-            <dd>{{ preview.transferSuggestedAmount }}</dd>
-          </div>
-          @if (preview.litter; as litter) {
-            <div>
-              <dt>{{ text().stays.pricing.litter.title }}</dt>
-              <dd>{{ litter.subtotal ?? text().stays.pricing.unavailable }}</dd>
-            </div>
-          }
-          <div>
-            <dt>{{ text().stays.pricing.suggestion }}</dt>
-            <dd>{{ preview.suggestedAmount ?? text().stays.pricing.unavailable }}</dd>
-          </div>
-        </dl>
-        @if (preview.litter; as litter) {
-          <app-stay-litter
-            [litter]="litter"
-            [cats]="selectedCats()"
-            [editable]="true"
-            [disabled]="submitting()"
-            [updating]="previewLoading()"
-            [choices]="litterChoices()"
-            (choiceChange)="changeLitterChoice($event)"
-          />
-        }
-        @if (preview.transferRateUnavailable) {
-          <p class="pricing-warning" role="status">
-            {{ text().stays.pricing.transferUnavailable }}
-          </p>
-        }
+      @if (pricingRequested()) {
         @if (stalePricing()) {
-          <p class="pricing-warning" role="alert">{{ text().stays.pricing.stale }}</p>
+          <p class="pricing-warning" role="status">{{ text().stays.pricing.stale }}</p>
         }
-        <mat-checkbox [checked]="pricePending()" (change)="setPricePending($event.checked)">
-          {{ text().stays.pricing.pricePending }}
-        </mat-checkbox>
-        @if (!pricePending()) {
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>{{ text().stays.pricing.agreement }}</mat-label>
-            <input
-              matInput
-              name="agreedAmount"
-              inputmode="numeric"
-              [ngModel]="agreedAmount()"
-              (ngModelChange)="onAgreedAmountChange($event)"
-            />
-            @if (agreedAmount() && !amountValid()) {
-              <mat-error>{{ text().stays.pricing.errors.invalidAmount }}</mat-error>
-            }
-          </mat-form-field>
-          @if (preview.suggestedAmount !== null) {
-            <button
-              mat-stroked-button
-              type="button"
-              (click)="useSuggestedAmount()"
-              [disabled]="previewLoading()"
-            >
-              {{ text().stays.pricing.useSuggestedAmount }}
-            </button>
-          }
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>{{ text().stays.pricing.reason }}</mat-label>
-            <textarea
-              matInput
-              name="pricingReason"
-              rows="2"
-              [placeholder]="pricingReasonPlaceholder()"
-              [ngModel]="pricingReason()"
-              (ngModelChange)="pricingReason.set($event); onPricingDecisionChange()"
-            ></textarea>
-            @if (reasonRequired() && !pricingReason().trim()) {
-              <mat-error>{{ text().stays.pricing.errors.reasonRequired }}</mat-error>
-            }
-          </mat-form-field>
+        @if (datesValid() && quoteBasis().catCount > 0) {
+          <app-stay-quote-pricing
+            [basis]="quoteBasis()"
+            [initialRequest]="seedQuote()?.request"
+            [initialPreview]="seedQuote()?.preview"
+            [allowNoSuggestion]="true"
+            [previewQuote]="previewQuote"
+            (draftChange)="updateQuote($event)"
+          />
+          <app-first-price-fields
+            [decision]="decision()"
+            (decisionChange)="choosePrice($event)"
+            [suggestion]="suggestion()"
+            [carryQuote]="carryQuote()"
+            [disabled]="submitting()"
+          />
+        } @else {
+          <p>{{ text().stays.pricing.enterInputs }}</p>
+        }
+        @if (!sourceQuote()) {
           <button
-            mat-stroked-button
+            mat-button
             type="button"
-            (click)="confirmPricing()"
-            [disabled]="previewLoading() || !decisionValid() || pricingConfirmed()"
+            [disabled]="submitting()"
+            (click)="setPricingRequested(false)"
           >
-            {{
-              pricingConfirmed()
-                ? text().stays.pricing.confirmed
-                : reasonRequired() && !pricingReason().trim()
-                  ? text().stays.pricing.confirmAfterReason
-                  : text().stays.pricing.confirm
-            }}
+            {{ bookingText().returnToPending }}
           </button>
         }
       } @else {
-        <p>{{ text().stays.pricing.enterInputs }}</p>
+        <p>{{ text().stays.pricing.pricePending }}</p>
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="submitting()"
+          (click)="setPricingRequested(true)"
+        >
+          {{ bookingText().definePrice }}
+        </button>
       }
     </section>
+
+    <mat-form-field appearance="outline">
+      <mat-label>{{ bookingText().deposit }}</mat-label>
+      <input
+        matInput
+        name="depositAmount"
+        inputmode="numeric"
+        [ngModel]="depositAmount()"
+        (ngModelChange)="depositAmount.set($event)"
+      />
+    </mat-form-field>
+    @if (depositAmount()) {
+      <mat-form-field appearance="outline">
+        <mat-label>{{ bookingText().depositDate }}</mat-label>
+        <input
+          matInput
+          type="date"
+          name="depositDate"
+          required
+          [ngModel]="depositDate()"
+          (ngModelChange)="depositDate.set($event)"
+        />
+      </mat-form-field>
+    }
 
     <mat-form-field appearance="outline">
       <mat-label>{{ text().stays.create.notes }}</mat-label>
@@ -302,7 +253,7 @@
         id="create-stay-submit"
         mat-flat-button
         type="submit"
-        [disabled]="submitting() || previewLoading() || !canSubmitPricing()"
+        [disabled]="submitting() || !canSubmitPricing()"
       >
         {{ submitting() ? text().stays.create.submitting : text().stays.create.submit }}
       </button>

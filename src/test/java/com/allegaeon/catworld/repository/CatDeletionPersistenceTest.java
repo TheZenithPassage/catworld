@@ -6,6 +6,7 @@ import com.allegaeon.catworld.model.Owner;
 import com.allegaeon.catworld.model.Sex;
 import com.allegaeon.catworld.model.Stay;
 import com.allegaeon.catworld.model.StayCat;
+import com.allegaeon.catworld.model.StaySchedule;
 import com.allegaeon.catworld.model.StayStatus;
 import com.allegaeon.catworld.model.UserAccount;
 import com.allegaeon.catworld.model.UserRole;
@@ -17,6 +18,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Set;
@@ -168,7 +170,7 @@ class CatDeletionPersistenceTest {
         }
 
         UUID catId = cat.getId();
-        assertEquals(expectedStatus, stay.status());
+        assertEquals(expectedStatus, stay.statusAt(StaySchedule.at(Clock.systemDefaultZone())));
         assertTrue(stayCatRepository.existsByCat_Id(catId));
         assertEquals(1, countStayCatRows(catId));
 
