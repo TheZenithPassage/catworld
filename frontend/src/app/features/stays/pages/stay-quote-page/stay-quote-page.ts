@@ -1,0 +1,130 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { MatButton } from '@angular/material/button';
+import { MatCheckbox } from '@angular/material/checkbox';
+import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
+import { ActivatedRoute, Router } from '@angular/router';
+
+import { CREATION_FLOW_QUERY_PARAM } from '../../../../core/creation-flow/creation-flow.models';
+import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
+import { I18nService } from '../../../../core/i18n/i18n.service';
+import { BusinessTimeService } from '../../../../core/time/business-time.service';
+import { StayQuotePricing } from '../../components/stay-quote-pricing/stay-quote-pricing';
+import { STAY_QUOTE_TRANSLATIONS } from '../../components/stay-quote-pricing/stay-quote.translations';
+import { StayQuoteBasis, StayQuoteDraft } from '../../models/stay-quote.model';
+
+@Component({
+  selector: 'app-stay-quote-page',
+  imports: [MatButton, MatCheckbox, MatFormField, MatInput, MatLabel, StayQuotePricing],
+  templateUrl: './stay-quote-page.html',
+  styleUrl: './stay-quote-page.scss',
+})
+export class StayQuotePage {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly creationFlow = inject(CreationFlowService);
+  private readonly businessTime = inject(BusinessTimeService);
+  private readonly i18n = inject(I18nService);
+
+  private readonly params = this.route.snapshot.queryParamMap;
+  private readonly initialStart = this.dateTimeParam('startAt') ?? this.defaultStart();
+  private readonly initialEnd = this.dateTimeParam('endAt') ?? this.defaultEnd(this.initialStart);
+  private readonly returnUrl = this.calendarReturnUrl();
+
+  readonly copy = computed(() => STAY_QUOTE_TRANSLATIONS[this.i18n.language()]);
+  readonly startDate = signal(this.initialStart.slice(0, 10));
+  readonly startTime = signal(this.initialStart.slice(11));
+  readonly endDate = signal(this.initialEnd.slice(0, 10));
+  readonly endTime = signal(this.initialEnd.slice(11));
+  readonly catCount = signal('1');
+  readonly arrivalTransfer = signal(false);
+  readonly departureTransfer = signal(false);
+  readonly transferWaived = signal(false);
+  readonly hasTransfer = computed(() => this.arrivalTransfer() || this.departureTransfer());
+  readonly draft = signal<StayQuoteDraft | null>(null);
+
+  readonly startAt = computed(() => this.startDate() + 'T' + this.startTime());
+  readonly endAt = computed(() => this.endDate() + 'T' + this.endTime());
+  readonly datesValid = computed(
+    () => Date.parse(this.startAt() + 'Z') < Date.parse(this.endAt() + 'Z'),
+  );
+  readonly catCountValid = computed(() => {
+    const count = Number(this.catCount());
+    return Number.isInteger(count) && count >= 1 && count <= 2_147_483_647;
+  });
+
+  readonly basis = computed<StayQuoteBasis | null>(() =>
+    this.datesValid() && this.catCountValid()
+      ? {
+          startAt: this.startAt(),
+          endAt: this.endAt(),
+          catCount: Number(this.catCount()),
+          arrivalTransferRequired: this.arrivalTransfer(),
+          departureTransferRequired: this.departureTransfer(),
+          transferWaived: this.hasTransfer() && this.transferWaived(),
+        }
+      : null,
+  );
+
+  goBack(): void {
+    void this.router.navigateByUrl(this.returnUrl);
+  }
+
+  toBooking(): void {
+    const draft = this.draft();
+    if (!draft || draft.preview.total === null) return;
+
+    const { request, preview } = draft;
+    const flowId = this.creationFlow.start('stay');
+    const stayDraft = {
+      ownerId: '',
+      catIds: [],
+      startAt: request.startAt,
+      endAt: request.endAt,
+      notes: '',
+      agreedAmount: preview.total ?? '',
+      pricingReason: preview.adjustmentReason ?? '',
+      transferAssistanceActive: this.hasTransfer(),
+      arrivalTransferRequired: request.arrivalTransferRequired,
+      departureTransferRequired: request.departureTransferRequired,
+      transferWaived: request.transferWaived,
+      quote: draft,
+      returnUrl: this.returnUrl,
+    };
+    this.creationFlow.captureStay(flowId, stayDraft);
+    this.creationFlow.expectHop(flowId, '/stays/quote', '/stays/new');
+    void this.router.navigate(['/stays/new'], {
+      queryParams: { [CREATION_FLOW_QUERY_PARAM]: flowId },
+    });
+  }
+
+  private dateTimeParam(name: string): string | null {
+    const value = this.params.get(name);
+    if (!value) return null;
+    const match = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::\d{2})?)?$/.exec(value);
+    if (!match) return null;
+
+    const dateTime = match[1] + 'T' + (match[2] ?? '10:00');
+    const date = new Date(dateTime + 'Z');
+    return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 16) !== dateTime
+      ? null
+      : dateTime;
+  }
+
+  private defaultStart(): string {
+    return this.businessTime.currentLocalDateTime().slice(0, 10) + 'T10:00';
+  }
+
+  private defaultEnd(startAt: string): string {
+    const end = new Date(startAt + 'Z');
+    end.setUTCDate(end.getUTCDate() + 7);
+    return end.toISOString().slice(0, 16);
+  }
+
+  private calendarReturnUrl(): string {
+    const returnUrl = this.params.get('returnUrl');
+    return returnUrl && (returnUrl === '/calendar' || returnUrl.startsWith('/calendar?'))
+      ? returnUrl
+      : '/calendar';
+  }
+}

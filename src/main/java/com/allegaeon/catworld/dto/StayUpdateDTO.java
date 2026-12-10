@@ -25,11 +25,14 @@ public class StayUpdateDTO {
     @Size(max = 10000, message = "Notes must not exceed 10000 characters")
     private String notes;
 
-    private boolean overrideVaccineConflicts;
+    @Getter(AccessLevel.NONE)
+    private Boolean overrideVaccineConflicts;
     private Boolean arrivalTransferRequired;
     private Boolean departureTransferRequired;
     private Boolean transferWaived;
     private Map<UUID, LitterChoice> litterChoices;
+    @Getter(AccessLevel.NONE)
+    private Boolean keepAgreedPrice;
 
     @Valid
     private PricingDecisionRequestDTO pricingDecision;
@@ -37,4 +40,11 @@ public class StayUpdateDTO {
     @Valid
     private ExistingStayPricingConfirmationDTO confirmation;
 
+    public boolean isOverrideVaccineConflicts() {
+        return Boolean.TRUE.equals(overrideVaccineConflicts);
+    }
+
+    public boolean isKeepAgreedPrice() {
+        return Boolean.TRUE.equals(keepAgreedPrice);
+    }
 }

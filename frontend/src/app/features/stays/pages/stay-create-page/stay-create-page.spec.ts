@@ -14,17 +14,15 @@ import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
-import {
-  CREATION_FLOW_QUERY_PARAM,
-  CreationFlowId,
-} from '../../../../core/creation-flow/creation-flow.models';
+import { CREATION_FLOW_QUERY_PARAM } from '../../../../core/creation-flow/creation-flow.models';
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
 import { OwnerLookup } from '../../../owners/models/owner.model';
 import { OwnerApiService } from '../../../owners/services/owner-api.service';
-import { TransferRateApiService } from '../../../nightly-rates/services/transfer-rate-api.service';
-import { CreationPricingPreview, Stay } from '../../models/stay.model';
+import { StayQuotePricing } from '../../components/stay-quote-pricing/stay-quote-pricing';
+import type { StayQuoteDraft, StayQuotePreview } from '../../models/stay-quote.model';
+import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { StayCreatePage } from './stay-create-page';
 
@@ -82,16 +80,13 @@ describe('StayCreatePage', () => {
 
   const stayApiService = {
     createStay: vi.fn(),
-    previewCreationPricing: vi.fn(),
-  };
-
-  const transferRateApiService = {
-    getCurrentRate: vi.fn(),
+    previewQuote: vi.fn(),
   };
 
   const routerEvents = new Subject<NavigationStart>();
   const router = {
     navigate: vi.fn(),
+    navigateByUrl: vi.fn(),
     events: routerEvents,
     parseUrl: (url: string) => new DefaultUrlSerializer().parse(url),
   };
@@ -119,20 +114,53 @@ describe('StayCreatePage', () => {
     ],
   };
 
-  const pricingPreview = {
-    numberOfNights: 7,
-    retainedNightlyRate: '50',
-    suggestedAmount: '100',
-    confirmation: { numberOfNights: 7, retainedNightlyRate: '50', suggestedAmount: '100' },
+  const origin = '/calendar?month=2099-01&day=2099-01-02&ownerId=owner-1';
+  const originalQuote: StayQuoteDraft = {
+    request: {
+      startAt: '2099-01-02T10:00',
+      endAt: '2099-01-09T10:00',
+      catCount: 2,
+      arrivalTransferRequired: true,
+      litterMode: 'AMOUNT',
+      litterAmount: '10500',
+      adjustmentAmount: '500',
+      adjustmentReason: 'Redondeo',
+    },
+    preview: {
+      version: 'old-version',
+      numberOfNights: 7,
+      rateOptions: [],
+      rateTie: false,
+      selectedRateEffectiveFrom: null,
+      nightlyAmount: null,
+      accommodationAmount: '149000',
+      transferRate: '10000',
+      transferAmount: '10000',
+      transferRateUnavailable: false,
+      litterMode: 'AMOUNT',
+      litterAmount: '10500',
+      litterEstimate: null,
+      adjustmentAmount: '500',
+      adjustmentReason: 'Redondeo',
+      subtotal: '169500',
+      rounding: null,
+      total: '170000',
+    },
   };
-  const confirmedPricingRequest = {
-    pricingDecision: { agreedAmount: '100', reason: null },
-    confirmation: pricingPreview.confirmation,
+  const refreshedQuote: StayQuotePreview = {
+    ...originalQuote.preview,
+    version: 'new-version',
+    accommodationAmount: '159500',
+    subtotal: '180000',
+    adjustmentAmount: '0',
+    adjustmentReason: null,
+    total: '180000',
   };
 
   beforeEach(async () => {
     vi.resetAllMocks();
     router.navigate.mockResolvedValue(true);
+    router.navigateByUrl.mockResolvedValue(true);
     authSessionService.hasRole.mockReturnValue(true);
     authSessionService.authenticated.mockReturnValue({ username: 'admin', role: 'ADMIN' });
     dialogClosed = new Subject<boolean | undefined>();
@@ -146,8 +174,7 @@ describe('StayCreatePage', () => {
     ownerApiService.getOwnerLookup.mockImplementation((id: string) =>
       of(owners.find((owner) => owner.id === id) ?? owners[0]),
     );
-    stayApiService.previewCreationPricing.mockReturnValue(of(pricingPreview));
-    transferRateApiService.getCurrentRate.mockReturnValue(of({ transferRate: '25' }));
+    stayApiService.previewQuote.mockReturnValue(of(refreshedQuote));
 
     await TestBed.configureTestingModule({
       imports: [StayCreatePage],
@@ -160,10 +187,6 @@ describe('StayCreatePage', () => {
         {
           provide: StayApiService,
           useValue: stayApiService,
-        },
-        {
-          provide: TransferRateApiService,
-          useValue: transferRateApiService,
         },
         {
           provide: ActivatedRoute,
@@ -201,21 +224,31 @@ describe('StayCreatePage', () => {
     fixture.detectChanges();
   }
 
-  function prepareConfirmedPricing(): void {
-    component.pricingPreview.set(pricingPreview);
-    component.agreedAmount.set('100');
-    component.confirmPricing();
-  }
-
   function selectOwner(owner = owners[0]): void {
     fixture.debugElement.query(By.directive(RemoteEntitySelector)).componentInstance.select(owner);
   }
 
-  function pricingValue(label: string): string | undefined {
-    const row = [
-      ...(fixture.nativeElement as HTMLElement).querySelectorAll('.pricing-summary > div'),
-    ].find((candidate) => candidate.querySelector('dt')?.textContent?.trim() === label);
-    return row?.querySelector('dd')?.textContent?.trim();
+  function arriveFromQuote(draft: StayQuoteDraft): string {
+    const flow = TestBed.inject(CreationFlowService);
+    const id = flow.start('stay');
+    flow.captureStay(id, {
+      ownerId: '',
+      catIds: [],
+      startAt: draft.request.startAt,
+      endAt: draft.request.endAt,
+      notes: '',
+      agreedAmount: draft.preview.total ?? '',
+      pricingReason: draft.preview.adjustmentReason ?? '',
+      quote: draft,
+      arrivalTransferRequired: true,
+      transferAssistanceActive: true,
+      returnUrl: origin,
+    });
+    flow.expectHop(id, '/stays/quote', '/stays/new');
+    queryParams = { [CREATION_FLOW_QUERY_PARAM]: id };
+    routerEvents.next(new NavigationStart(1, `/stays/new?creationFlowId=${id}`, 'imperative'));
+    createComponent();
+    return id;
   }
 
   const stayDraft = {
@@ -261,99 +294,14 @@ describe('StayCreatePage', () => {
     return flowId;
   }
 
-  it('adopts and confirms an available zero suggestion without creating the stay', () => {
-    createComponent();
-    component.pricingPreview.set({
-      ...pricingPreview,
-      suggestedAmount: '0',
-      confirmation: { ...pricingPreview.confirmation, suggestedAmount: '0' },
-    });
-    component.agreedAmount.set('250');
-    component.pricingReason.set('Previous reason');
-    component.stalePricing.set(true);
-    fixture.detectChanges();
-    const scrollIntoView = vi.fn();
-    const submitButton = (fixture.nativeElement as HTMLElement).querySelector(
-      '#create-stay-submit',
-    ) as HTMLElement;
-    submitButton.scrollIntoView = scrollIntoView;
-
-    const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find(
-      (candidate) =>
-        candidate.textContent?.trim() === component.text().stays.pricing.useSuggestedAmount,
-    );
-    button?.click();
-
-    expect(button).toBeDefined();
-    expect(component.agreedAmount()).toBe('0');
-    expect(component.pricingReason()).toBe('');
-    expect(component.pricingConfirmed()).toBe(true);
-    expect(component.stalePricing()).toBe(false);
-    expect(stayApiService.createStay).not.toHaveBeenCalled();
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
-    fixture.detectChanges();
-    const confirmedButton = [
-      ...(fixture.nativeElement as HTMLElement).querySelectorAll('button'),
-    ].find(
-      (candidate) => candidate.textContent?.trim() === component.text().stays.pricing.confirmed,
-    ) as HTMLButtonElement;
-    expect(confirmedButton.disabled).toBe(true);
-    expect(
-      (fixture.nativeElement as HTMLElement)
-        .querySelector('textarea[name="pricingReason"]')
-        ?.getAttribute('placeholder'),
-    ).toBe(component.text().stays.pricing.reasonSuggestedPlaceholder);
-
-    component.onAgreedAmountChange('1');
-    fixture.detectChanges();
-    const reasonRequiredButton = [
-      ...(fixture.nativeElement as HTMLElement).querySelectorAll('button'),
-    ].find(
-      (candidate) =>
-        candidate.textContent?.trim() === component.text().stays.pricing.confirmAfterReason,
-    ) as HTMLButtonElement;
-    expect(reasonRequiredButton.disabled).toBe(true);
-
-    component.pricingReason.set('Different agreement');
-    fixture.detectChanges();
-    expect(component.pricingConfirmed()).toBe(false);
-    const confirmButton = [
-      ...(fixture.nativeElement as HTMLElement).querySelectorAll('button'),
-    ].find(
-      (candidate) => candidate.textContent?.trim() === component.text().stays.pricing.confirm,
-    ) as HTMLButtonElement;
-    expect(confirmButton.disabled).toBe(false);
-    expect(
-      (fixture.nativeElement as HTMLElement)
-        .querySelector('textarea[name="pricingReason"]')
-        ?.getAttribute('placeholder'),
-    ).toBe(component.text().stays.pricing.reasonDifferentPlaceholder);
-    confirmButton.click();
-    expect(scrollIntoView).toHaveBeenCalledTimes(2);
-  });
-
-  it('does not offer suggested amount adoption when creation preview has no suggestion', () => {
-    createComponent();
-    component.pricingPreview.set({ ...pricingPreview, suggestedAmount: null });
-    fixture.detectChanges();
-
-    const actions = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')];
-    expect(
-      actions.some(
-        (candidate) =>
-          candidate.textContent?.trim() === component.text().stays.pricing.useSuggestedAmount,
-      ),
-    ).toBe(false);
-  });
-
   it('renders Material stay create fields, owner select, link and submit action', () => {
     createComponent();
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement as HTMLElement;
 
-    expect(compiled.querySelectorAll('mat-form-field')).toHaveLength(4);
     expect(compiled.querySelectorAll('app-remote-entity-selector')).toHaveLength(1);
+    expect(compiled.querySelector('input[name="depositAmount"]')).not.toBeNull();
     expect(compiled.querySelector('input[name="startAt"]')).not.toBeNull();
     expect(compiled.querySelector('input[name="endAt"]')).not.toBeNull();
     expect(compiled.querySelector('textarea[name="notes"]')).not.toBeNull();
@@ -437,150 +385,6 @@ describe('StayCreatePage', () => {
     expect(compiled.querySelector('.transfer-options')).toBeNull();
   });
 
-  it('shows the configured transfer rate with a zero contribution without submitting a transfer basis', () => {
-    stayApiService.previewCreationPricing.mockReturnValue(
-      of({
-        ...pricingPreview,
-        accommodationSuggestedAmount: '100',
-        retainedTransferRate: null,
-        transferSuggestedAmount: '0',
-        transferRateUnavailable: false,
-      }),
-    );
-    stayApiService.createStay.mockReturnValue(of(createdStay));
-    createComponent();
-    selectOwner();
-    component.onCatToggle('cat-1', true);
-    component.agreedAmount.set('100');
-    component.confirmPricing();
-    fixture.detectChanges();
-
-    const pricingValues = new Map(
-      [...(fixture.nativeElement as HTMLElement).querySelectorAll('.pricing-summary > div')].map(
-        (row) => [
-          row.querySelector('dt')?.textContent?.trim(),
-          row.querySelector('dd')?.textContent?.trim(),
-        ],
-      ),
-    );
-    expect(pricingValues.get(component.text().stays.pricing.transferRate)).toBe('25');
-    expect(pricingValues.get(component.text().stays.pricing.transfer)).toBe('0');
-
-    component.submit();
-
-    const request = stayApiService.createStay.mock.calls[0][0];
-    expect(request).not.toHaveProperty('retainedTransferRate');
-    expect(request).not.toHaveProperty('arrivalTransferRequired');
-    expect(request).not.toHaveProperty('departureTransferRequired');
-    expect(request).not.toHaveProperty('transferWaived');
-    expect(request.confirmation).toBe(pricingPreview.confirmation);
-  });
-
-  it('keeps the rendered no-transfer snapshot coherent while a transfer preview is pending', () => {
-    const initialPreview: CreationPricingPreview = {
-      ...pricingPreview,
-      accommodationSuggestedAmount: '100',
-      arrivalTransferRequired: false,
-      departureTransferRequired: false,
-      transferWaived: false,
-      retainedTransferRate: null,
-      transferSuggestedAmount: '0',
-      transferRateUnavailable: false,
-      confirmation: {
-        ...pricingPreview.confirmation,
-        arrivalTransferRequired: false,
-        departureTransferRequired: false,
-        transferWaived: false,
-        retainedTransferRate: null,
-        transferSuggestedAmount: '0',
-      },
-    };
-    const transferPreview: CreationPricingPreview = {
-      ...initialPreview,
-      departureTransferRequired: true,
-      retainedTransferRate: '20',
-      transferSuggestedAmount: '20',
-      suggestedAmount: '120',
-      confirmation: {
-        ...initialPreview.confirmation,
-        departureTransferRequired: true,
-        retainedTransferRate: '20',
-        transferSuggestedAmount: '20',
-        suggestedAmount: '120',
-      },
-    };
-    const pendingPreview = new Subject<CreationPricingPreview>();
-    stayApiService.previewCreationPricing
-      .mockReturnValueOnce(of(initialPreview))
-      .mockReturnValueOnce(pendingPreview.asObservable());
-    createComponent();
-    selectOwner();
-    component.onCatToggle('cat-1', true);
-    fixture.detectChanges();
-
-    component.onTransferChange('departure', true);
-    fixture.detectChanges();
-
-    expect(component.previewLoading()).toBe(true);
-    expect(component.pricingPreview()).toBe(initialPreview);
-    expect(component.displayedTransferRate()).toBe('25');
-    expect(pricingValue(component.text().stays.pricing.transferRate)).toBe('25');
-    expect(pricingValue(component.text().stays.pricing.transferRate)).not.toBe(
-      component.text().stays.pricing.unavailable,
-    );
-
-    pendingPreview.next(transferPreview);
-    fixture.detectChanges();
-
-    expect(component.previewLoading()).toBe(false);
-    expect(component.pricingPreview()).toBe(transferPreview);
-    expect(pricingValue(component.text().stays.pricing.transferRate)).toBe('20');
-    expect(pricingValue(component.text().stays.pricing.transfer)).toBe('20');
-  });
-
-  it('keeps the unavailable transfer-rate presentation when no rate or leg exists', () => {
-    transferRateApiService.getCurrentRate.mockReturnValue(of({ transferRate: null }));
-    createComponent();
-    component.pricingPreview.set({
-      ...pricingPreview,
-      retainedTransferRate: null,
-      transferSuggestedAmount: '0',
-    });
-    fixture.detectChanges();
-
-    const transferRateRow = [
-      ...(fixture.nativeElement as HTMLElement).querySelectorAll('.pricing-summary > div'),
-    ].find(
-      (row) =>
-        row.querySelector('dt')?.textContent?.trim() ===
-        component.text().stays.pricing.transferRate,
-    );
-    expect(transferRateRow?.querySelector('dd')?.textContent?.trim()).toBe(
-      component.text().stays.pricing.unavailable,
-    );
-  });
-
-  it('preserves a real unavailable rate from a rendered preview that requires a transfer leg', () => {
-    createComponent();
-    component.pricingPreview.set({
-      ...pricingPreview,
-      arrivalTransferRequired: true,
-      departureTransferRequired: false,
-      transferWaived: false,
-      retainedTransferRate: null,
-      transferSuggestedAmount: '0',
-      transferRateUnavailable: true,
-    });
-    fixture.detectChanges();
-
-    expect(pricingValue(component.text().stays.pricing.transferRate)).toBe(
-      component.text().stays.pricing.unavailable,
-    );
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
-      component.text().stays.pricing.transferUnavailable,
-    );
-  });
-
   it('shows a localized Material error and does not create for overlong notes', async () => {
     createComponent();
     fixture.detectChanges();
@@ -613,47 +417,6 @@ describe('StayCreatePage', () => {
     expect(fixture.nativeElement.querySelector('.transfer-options')).toBeNull();
   });
 
-  it('captures the exact Stay frame and uses one flow identity for related creation', () => {
-    createComponent();
-    selectOwner();
-    component.selectedCatIds.set(['cat-2']);
-    component.startAt.set(stayDraft.startAt);
-    component.endAt.set(stayDraft.endAt);
-    component.notes.set(stayDraft.notes);
-    component.agreedAmount.set(stayDraft.agreedAmount);
-    component.pricingReason.set(stayDraft.pricingReason);
-
-    component.createRelated('cat', new Event('click', { cancelable: true }));
-
-    const navigation = router.navigate.mock.calls.at(-1);
-    const flowId = navigation?.[1].queryParams[CREATION_FLOW_QUERY_PARAM] as string;
-    expect(navigation).toEqual([
-      ['/cats/new'],
-      {
-        queryParams: {
-          returnTo: '/stays/new',
-          ownerId: 'owner-1',
-          [CREATION_FLOW_QUERY_PARAM]: flowId,
-        },
-      },
-    ]);
-    routerEvents.next(new NavigationStart(1, `/cats/new?creationFlowId=${flowId}`, 'imperative'));
-    TestBed.inject(CreationFlowService).expectHop(
-      flowId as CreationFlowId,
-      '/cats/new',
-      '/stays/new',
-    );
-    routerEvents.next(new NavigationStart(2, `/stays/new?creationFlowId=${flowId}`, 'imperative'));
-    expect(TestBed.inject(CreationFlowService).consumeStay(flowId)).toEqual({
-      ...stayDraft,
-      catIds: ['cat-2'],
-      transferAssistanceActive: false,
-      arrivalTransferRequired: false,
-      departureTransferRequired: false,
-      transferWaived: false,
-    });
-  });
-
   it('restores Owner success and cancel with fresh relationship authority and scalar state', () => {
     const replacementOwner: OwnerLookup = {
       id: 'owner-new',
@@ -668,17 +431,15 @@ describe('StayCreatePage', () => {
 
     expect(component.selectedOwner()).toEqual(replacementOwner);
     expect(component.selectedCatIds()).toEqual([]);
-    expect(stayApiService.previewCreationPricing).not.toHaveBeenCalled();
+
     expect(component.startAt()).toBe(stayDraft.startAt);
     expect(component.endAt()).toBe(stayDraft.endAt);
     expect(component.notes()).toBe(stayDraft.notes);
-    expect(component.agreedAmount()).toBe(stayDraft.agreedAmount);
-    expect(component.pricingReason()).toBe(stayDraft.pricingReason);
-    expect(component.pricingReasonContext()).toBe('manual');
-    expect(component.pricingConfirmed()).toBe(false);
+    expect(component.decision().agreedAmount).toBe(stayDraft.agreedAmount);
+    expect(component.decision().reason).toBe(stayDraft.pricingReason);
 
     fixture.destroy();
-    stayApiService.previewCreationPricing.mockClear();
+
     ownerApiService.getOwnerLookup.mockReturnValue(
       of({ ...owners[0], currentCats: [{ id: 'cat-2', name: 'Luna current' }] }),
     );
@@ -686,119 +447,20 @@ describe('StayCreatePage', () => {
 
     expect(component.selectedOwnerId()).toBe('owner-1');
     expect(component.selectedCatIds()).toEqual(['cat-2']);
-    expect(stayApiService.previewCreationPricing).toHaveBeenCalledTimes(1);
-    expect(component.pricingPreview()).toEqual(pricingPreview);
-    expect(component.pricingConfirmed()).toBe(false);
   });
 
   it('unions same-Owner Cat success and replaces Cats for a different returned Owner', () => {
     arriveWithStayDraft('/cats/new', { ownerId: 'owner-1', catId: 'cat-2' }, true);
 
     expect(component.selectedCatIds()).toEqual(['cat-1', 'cat-2']);
-    expect(stayApiService.previewCreationPricing).toHaveBeenCalledTimes(1);
 
     fixture.destroy();
-    stayApiService.previewCreationPricing.mockClear();
+
     ownerApiService.getOwnerLookup.mockReturnValue(of(owners[1]));
     arriveWithStayDraft('/cats/new', { ownerId: 'owner-2', catId: 'cat-3' });
 
     expect(component.selectedOwnerId()).toBe('owner-2');
     expect(component.selectedCatIds()).toEqual(['cat-3']);
-    expect(stayApiService.previewCreationPricing).toHaveBeenCalledTimes(1);
-  });
-
-  it('restores Cat cancel, filters invalid Cats, and preserves scalars when Owner is missing', () => {
-    ownerApiService.getOwnerLookup.mockReturnValue(
-      of({ ...owners[0], currentCats: [{ id: 'cat-1', name: 'Milo current' }] }),
-    );
-    arriveWithStayDraft('/cats/new', { ownerId: 'owner-1' });
-
-    expect(component.selectedCatIds()).toEqual(['cat-1']);
-    expect(stayApiService.previewCreationPricing).toHaveBeenCalledTimes(1);
-
-    fixture.destroy();
-    stayApiService.previewCreationPricing.mockClear();
-    ownerApiService.getOwnerLookup.mockReturnValue(throwError(() => new Error('missing')));
-    arriveWithStayDraft('/cats/new', {});
-
-    expect(component.selectedOwner()).toBeNull();
-    expect(component.selectedCatIds()).toEqual([]);
-    expect(component.notes()).toBe(stayDraft.notes);
-    expect(component.agreedAmount()).toBe(stayDraft.agreedAmount);
-    expect(stayApiService.previewCreationPricing).not.toHaveBeenCalled();
-  });
-
-  it('recaptures pending restored relationships and abandons them after Owner input', () => {
-    const pendingResolution = new Subject<OwnerLookup>();
-    ownerApiService.getOwnerLookup.mockReturnValue(pendingResolution);
-    const flowId = arriveWithStayDraft('/owners/new', {});
-
-    component.createRelated('owner', new Event('click', { cancelable: true }));
-    expect(router.navigate).toHaveBeenLastCalledWith(['/owners/new'], {
-      queryParams: {
-        returnTo: '/stays/new',
-        [CREATION_FLOW_QUERY_PARAM]: flowId,
-      },
-    });
-    routerEvents.next(new NavigationStart(5, `/owners/new?creationFlowId=${flowId}`, 'imperative'));
-    TestBed.inject(CreationFlowService).expectHop(
-      flowId as CreationFlowId,
-      '/owners/new',
-      '/stays/new',
-    );
-    fixture.destroy();
-    ownerApiService.getOwnerLookup.mockReturnValue(of(owners[0]));
-    queryParams = { [CREATION_FLOW_QUERY_PARAM]: flowId };
-    routerEvents.next(new NavigationStart(6, `/stays/new?creationFlowId=${flowId}`, 'imperative'));
-    createComponent();
-
-    expect(component.selectedOwnerId()).toBe('owner-1');
-    expect(component.selectedCatIds()).toEqual(['cat-1', 'cat-2']);
-    expect(component.notes()).toBe(stayDraft.notes);
-
-    fixture.destroy();
-    stayApiService.previewCreationPricing.mockClear();
-    ownerApiService.getOwnerLookup.mockReturnValue(pendingResolution);
-    arriveWithStayDraft('/owners/new', {});
-    const selector = fixture.debugElement.query(By.directive(RemoteEntitySelector))
-      .componentInstance as RemoteEntitySelector<OwnerLookup>;
-    component.onOwnerLookupInput();
-    selector.inputChanged({ target: { value: 'Grace' } } as unknown as Event);
-    selector.select(owners[1]);
-    component.createRelated('owner', new Event('click', { cancelable: true }));
-    const secondFlowId = router.navigate.mock.calls.at(-1)?.[1].queryParams[
-      CREATION_FLOW_QUERY_PARAM
-    ] as CreationFlowId;
-    routerEvents.next(
-      new NavigationStart(7, `/owners/new?creationFlowId=${secondFlowId}`, 'imperative'),
-    );
-    TestBed.inject(CreationFlowService).expectHop(secondFlowId, '/owners/new', '/stays/new');
-    fixture.destroy();
-    ownerApiService.getOwnerLookup.mockReturnValue(of(owners[1]));
-    queryParams = { [CREATION_FLOW_QUERY_PARAM]: secondFlowId };
-    routerEvents.next(
-      new NavigationStart(8, `/stays/new?creationFlowId=${secondFlowId}`, 'imperative'),
-    );
-    createComponent();
-
-    expect(component.selectedOwnerId()).toBe('owner-2');
-    expect(component.selectedCatIds()).toEqual([]);
-    expect(stayApiService.previewCreationPricing).not.toHaveBeenCalled();
-  });
-
-  it('restores the draft after nested different-Owner success followed by Cat cancel', () => {
-    ownerApiService.getOwnerLookup.mockReturnValue(
-      of({ ...owners[0], currentCats: [{ id: 'cat-2', name: 'Luna current' }] }),
-    );
-
-    arriveWithStayDraft('/cats/new', {}, true);
-
-    expect(component.selectedOwnerId()).toBe('owner-1');
-    expect(component.selectedCatIds()).toEqual(['cat-2']);
-    expect(component.startAt()).toBe(stayDraft.startAt);
-    expect(component.agreedAmount()).toBe(stayDraft.agreedAmount);
-    expect(stayApiService.previewCreationPricing).toHaveBeenCalledTimes(1);
-    expect(component.pricingConfirmed()).toBe(false);
   });
 
   it('ignores empty and stale flow overlays and clears the root flow on cancel', () => {
@@ -846,7 +508,6 @@ describe('StayCreatePage', () => {
     expect(ownerApiService.getOwnerLookup).toHaveBeenCalledWith('owner-1');
     expect(component.selectedOwner()).toEqual(owners[0]);
     expect(component.selectedCatIds()).toEqual([]);
-    expect(stayApiService.previewCreationPricing).not.toHaveBeenCalled();
   });
 
   it('guards return-query Owner resolution against later lookup interaction', () => {
@@ -881,64 +542,6 @@ describe('StayCreatePage', () => {
     ).toBe(component.text().entityLookup.loadFailed);
   });
 
-  it('fully resets Owner-dependent state while preserving entered values and rejects a late preview', () => {
-    const previewResponse = new Subject<typeof pricingPreview>();
-    stayApiService.previewCreationPricing.mockReturnValue(previewResponse);
-    createComponent();
-    selectOwner();
-    component.startAt.set('2099-01-02T10:00');
-    component.endAt.set('2099-01-09T10:00');
-    component.notes.set('Keep note');
-    component.agreedAmount.set('123');
-    component.pricingReason.set('Keep reason');
-    component.selectedCatIds.set(['cat-1']);
-    component.onCatToggle('cat-2', true);
-    component.pricingPreview.set(pricingPreview);
-    component.pricingConfirmed.set(true);
-    component.stalePricing.set(true);
-    component.error.set('Keep mutation failure');
-
-    selectOwner(owners[1]);
-    previewResponse.next(pricingPreview);
-
-    expect(component.selectedOwner()).toEqual(owners[1]);
-    expect(component.selectedCatIds()).toEqual([]);
-    expect(component.pricingPreview()).toBeNull();
-    expect(component.previewLoading()).toBe(false);
-    expect(component.pricingConfirmed()).toBe(false);
-    expect(component.stalePricing()).toBe(false);
-    expect(component.error()).toBe('Keep mutation failure');
-    expect(component.startAt()).toBe('2099-01-02T10:00');
-    expect(component.endAt()).toBe('2099-01-09T10:00');
-    expect(component.notes()).toBe('Keep note');
-    expect(component.agreedAmount()).toBe('123');
-    expect(component.pricingReason()).toBe('Keep reason');
-  });
-
-  it('ignores late stale-pricing recovery after Owner invalidation', () => {
-    const createResponse = new Subject<Stay>();
-    stayApiService.createStay.mockReturnValue(createResponse);
-    createComponent();
-    selectOwner();
-    component.selectedCatIds.set(['cat-1']);
-    component.startAt.set('2099-01-02T10:00');
-    component.endAt.set('2099-01-09T10:00');
-    prepareConfirmedPricing();
-    component.submit();
-
-    fixture.debugElement.query(By.directive(RemoteEntitySelector)).componentInstance.clear();
-    createResponse.error(
-      new HttpErrorResponse({ status: 409, error: { code: 'STALE_PRICING_CONFIRMATION' } }),
-    );
-
-    expect(component.submitting()).toBe(false);
-    expect(component.stalePricing()).toBe(false);
-    expect(component.pricingConfirmed()).toBe(false);
-    expect(component.pricingPreview()).toBeNull();
-    expect(component.error()).toBeNull();
-    expect(stayApiService.previewCreationPricing).not.toHaveBeenCalled();
-  });
-
   it('does not open a vaccine dialog for a late conflict after Owner invalidation', () => {
     const createResponse = new Subject<Stay>();
     stayApiService.createStay.mockReturnValue(createResponse);
@@ -947,7 +550,7 @@ describe('StayCreatePage', () => {
     component.selectedCatIds.set(['cat-1']);
     component.startAt.set('2099-01-02T10:00');
     component.endAt.set('2099-01-09T10:00');
-    prepareConfirmedPricing();
+
     component.submit();
 
     fixture.debugElement.query(By.directive(RemoteEntitySelector)).componentInstance.clear();
@@ -969,7 +572,7 @@ describe('StayCreatePage', () => {
     component.selectedCatIds.set(['cat-1']);
     component.startAt.set('2099-01-02T10:00');
     component.endAt.set('2099-01-09T10:00');
-    prepareConfirmedPricing();
+
     component.submit();
 
     const selector = fixture.debugElement.query(By.directive(RemoteEntitySelector))
@@ -977,7 +580,7 @@ describe('StayCreatePage', () => {
     selector.clear();
     selector.select(owners[0]);
     component.selectedCatIds.set(['cat-1']);
-    prepareConfirmedPricing();
+
     dialogClosed.next(true);
 
     expect(stayApiService.createStay).toHaveBeenCalledTimes(1);
@@ -998,103 +601,25 @@ describe('StayCreatePage', () => {
     );
   });
 
-  it('creates a stay with an explicitly pending price instead of a placeholder amount', () => {
+  it('creates a direct stay without requesting or committing a rate', () => {
     createComponent();
     stayApiService.createStay.mockReturnValue(of(createdStay));
-    selectOwner();
-    component.selectedCatIds.set(['cat-1']);
-    component.startAt.set('2099-01-02T10:00');
-    component.endAt.set('2099-01-09T10:00');
-    prepareConfirmedPricing();
-
-    component.setPricePending(true);
-    component.submit();
-
-    expect(stayApiService.createStay).toHaveBeenCalledWith(
-      expect.objectContaining({ pricingDecision: { pricePending: true } }),
-    );
-  });
-
-  it('creates a stay with the current payload shape and returns to stays', () => {
-    createComponent();
-    const flowId = TestBed.inject(CreationFlowService).start('stay');
-    queryParams = { [CREATION_FLOW_QUERY_PARAM]: flowId };
-    stayApiService.createStay.mockReturnValue(of(createdStay));
-
-    selectOwner();
-    component.selectedCatIds.set(['cat-1', 'cat-2']);
-    component.startAt.set('2099-01-02T10:00');
-    component.endAt.set('2099-01-09T10:00');
-    component.notes.set('  needs quiet room  ');
-    prepareConfirmedPricing();
-
-    component.submit();
-
-    expect(stayApiService.createStay).toHaveBeenCalledWith({
-      catIds: ['cat-1', 'cat-2'],
-      startAt: '2099-01-02T10:00',
-      endAt: '2099-01-09T10:00',
-      notes: 'needs quiet room',
-      overrideVaccineConflicts: false,
-      ...confirmedPricingRequest,
-    });
-    expect(router.navigate).toHaveBeenCalledWith(['/stays']);
-    expect(component.submitting()).toBe(false);
-    expect(TestBed.inject(CreationFlowService).has(flowId)).toBe(false);
-  });
-
-  it('carries the selected litter allowance into the incomplete quote and pending stay', async () => {
-    const cat = {
-      catId: 'cat-1',
-      choice: 'HALF',
-      kgPerDay: '0.5',
-      totalKg: '3.5',
-      suggestedAmount: null,
-    };
-    const litter = { ratePerKg: null, rateUnavailable: true, subtotal: null, cats: [cat] };
-    const revised = { ...litter, cats: [{ ...cat, choice: 'ONE', kgPerDay: '1', totalKg: '7' }] };
-    const confirmation = { ...pricingPreview.confirmation, suggestedAmount: null, litter: revised };
-    stayApiService.previewCreationPricing
-      .mockReturnValueOnce(of({ ...pricingPreview, suggestedAmount: null, litter }))
-      .mockReturnValueOnce(
-        of({ ...pricingPreview, suggestedAmount: null, litter: revised, confirmation }),
-      );
-    stayApiService.createStay.mockReturnValue(of(createdStay));
-
-    createComponent();
     selectOwner();
     component.onCatToggle('cat-1', true);
-    await fixture.whenStable();
-    const root = fixture.nativeElement as HTMLElement;
-    const choice = root.querySelector<HTMLSelectElement>('[data-litter-cat="cat-1"]')!;
-    expect(choice?.value).toBe('HALF');
-    const i18n = TestBed.inject(I18nService);
-    const previousLanguage = i18n.language();
-    i18n.language.set('es');
-    fixture.detectChanges();
-    expect(root.textContent).toContain('falta la tarifa de piedritas de CatWorld');
-    expect([...choice.options].map(({ textContent }) => textContent?.trim())).toEqual([
-      'Trae sus propias piedritas',
-      'Usa las de CatWorld (½ kg/día)',
-      'Usa las de CatWorld (1 kg/día)',
-    ]);
-    i18n.language.set(previousLanguage);
-    choice.value = 'ONE';
-    choice.dispatchEvent(new Event('change'));
-    await fixture.whenStable();
-
-    expect(stayApiService.previewCreationPricing).toHaveBeenLastCalledWith(
-      expect.objectContaining({ litterChoices: { 'cat-1': 'ONE' } }),
-    );
-    component.setPricePending(true);
+    component.startAt.set('2099-01-02T10:00');
+    component.endAt.set('2099-01-09T10:00');
+    component.depositAmount.set('50000');
+    component.depositDate.set('2099-01-01');
     component.submit();
-    expect(stayApiService.createStay).toHaveBeenCalledWith(
-      expect.objectContaining({
-        litterChoices: { 'cat-1': 'ONE' },
-        pricingDecision: { pricePending: true },
-        confirmation,
-      }),
-    );
+
+    expect(stayApiService.previewQuote).not.toHaveBeenCalled();
+
+    expect(stayApiService.createStay).toHaveBeenCalledOnce();
+    const request = stayApiService.createStay.mock.calls[0][0];
+    expect(request).not.toHaveProperty('pricingDecision');
+    expect(request).not.toHaveProperty('confirmation');
+    expect(request).not.toHaveProperty('quote');
+    expect(request.deposit).toEqual({ amount: '50000', paymentDate: '2099-01-01', note: null });
   });
 
   it('shows backend validation errors through shared Material error state', () => {
@@ -1113,7 +638,6 @@ describe('StayCreatePage', () => {
     component.selectedCatIds.set(['cat-1']);
     component.startAt.set('2099-01-02T10:00');
     component.endAt.set('2099-01-09T10:00');
-    prepareConfirmedPricing();
 
     component.submit();
     fixture.detectChanges();
@@ -1143,7 +667,6 @@ describe('StayCreatePage', () => {
     component.startAt.set('2099-01-02T10:00');
     component.endAt.set('2099-01-09T10:00');
     component.notes.set('  quiet room  ');
-    prepareConfirmedPricing();
 
     component.submit();
 
@@ -1168,12 +691,12 @@ describe('StayCreatePage', () => {
     component.submit();
 
     expect(stayApiService.createStay).toHaveBeenNthCalledWith(2, {
+      ownerId: 'owner-1',
       catIds: ['cat-1'],
       startAt: '2099-01-02T10:00',
       endAt: '2099-01-09T10:00',
       notes: 'quiet room',
       overrideVaccineConflicts: false,
-      ...confirmedPricingRequest,
     });
   });
 
@@ -1196,18 +719,17 @@ describe('StayCreatePage', () => {
     component.startAt.set('2099-01-02T10:00');
     component.endAt.set('2099-01-09T10:00');
     component.notes.set('needs quiet room');
-    prepareConfirmedPricing();
 
     component.submit();
     dialogClosed.next(true);
 
     expect(stayApiService.createStay).toHaveBeenNthCalledWith(2, {
+      ownerId: 'owner-1',
       catIds: ['cat-1', 'cat-2'],
       startAt: '2099-01-02T10:00',
       endAt: '2099-01-09T10:00',
       notes: 'needs quiet room',
       overrideVaccineConflicts: true,
-      ...confirmedPricingRequest,
     });
     expect(stayApiService.createStay).toHaveBeenCalledTimes(2);
     expect(router.navigate).toHaveBeenCalledWith(['/stays']);
@@ -1230,7 +752,6 @@ describe('StayCreatePage', () => {
     component.selectedCatIds.set(['cat-1']);
     component.startAt.set('2099-01-02T10:00');
     component.endAt.set('2099-01-09T10:00');
-    prepareConfirmedPricing();
 
     component.submit();
 
@@ -1276,7 +797,6 @@ describe('StayCreatePage', () => {
     component.selectedCatIds.set(['cat-1']);
     component.startAt.set('2099-01-02T10:00');
     component.endAt.set('2099-01-09T10:00');
-    prepareConfirmedPricing();
 
     component.submit();
     dialogClosed.next(true);
@@ -1293,150 +813,6 @@ describe('StayCreatePage', () => {
     );
   });
 
-  it('preserves an approved override only through stale recovery for the unchanged request', () => {
-    stayApiService.createStay
-      .mockReturnValueOnce(
-        throwError(() => new HttpErrorResponse({ error: vaccineConflict, status: 409 })),
-      )
-      .mockReturnValueOnce(
-        throwError(
-          () =>
-            new HttpErrorResponse({
-              error: { code: 'STALE_PRICING_CONFIRMATION' },
-              status: 409,
-            }),
-        ),
-      )
-      .mockReturnValueOnce(of(createdStay));
-    createComponent();
-    selectOwner();
-    component.selectedCatIds.set(['cat-1']);
-    component.startAt.set('2099-01-02T10:00');
-    component.endAt.set('2099-01-09T10:00');
-    prepareConfirmedPricing();
-
-    component.submit();
-    dialogClosed.next(true);
-    component.confirmPricing();
-    component.submit();
-
-    expect(stayApiService.createStay).toHaveBeenNthCalledWith(
-      3,
-      expect.objectContaining({ overrideVaccineConflicts: true }),
-    );
-  });
-
-  it('clears stale-recovery override approval when the creation request basis changes', () => {
-    stayApiService.createStay
-      .mockReturnValueOnce(
-        throwError(() => new HttpErrorResponse({ error: vaccineConflict, status: 409 })),
-      )
-      .mockReturnValueOnce(
-        throwError(
-          () =>
-            new HttpErrorResponse({
-              error: { code: 'STALE_PRICING_CONFIRMATION' },
-              status: 409,
-            }),
-        ),
-      )
-      .mockReturnValueOnce(of(createdStay));
-    createComponent();
-    selectOwner();
-    component.selectedCatIds.set(['cat-1']);
-    component.startAt.set('2099-01-02T10:00');
-    component.endAt.set('2099-01-09T10:00');
-    prepareConfirmedPricing();
-
-    component.submit();
-    dialogClosed.next(true);
-    component.onCatToggle('cat-2', true);
-    component.confirmPricing();
-    component.submit();
-
-    expect(stayApiService.createStay).toHaveBeenNthCalledWith(
-      3,
-      expect.objectContaining({
-        catIds: ['cat-1', 'cat-2'],
-        overrideVaccineConflicts: false,
-      }),
-    );
-  });
-
-  it('clears an active pricing-preview error when the language changes', () => {
-    stayApiService.previewCreationPricing.mockReturnValue(throwError(() => new Error('offline')));
-    queryParams = { ownerId: 'owner-1', catId: 'cat-1' };
-    createComponent();
-
-    expect(component.previewError()).toBe(component.text().stays.pricing.errors.previewFailed);
-
-    TestBed.inject(I18nService).toggleLanguage();
-    TestBed.flushEffects();
-
-    expect(component.previewError()).toBeNull();
-  });
-
-  it('preserves an exact 19-digit agreement and requires reconfirmation after a stale conflict', () => {
-    queryParams = { ownerId: 'owner-1', catId: 'cat-1' };
-    const exactPreview = {
-      numberOfNights: 0,
-      retainedNightlyRate: '9999999999999999999',
-      suggestedAmount: '0',
-      confirmation: {
-        numberOfNights: 0,
-        retainedNightlyRate: '9999999999999999999',
-        suggestedAmount: '0',
-      },
-    };
-    stayApiService.previewCreationPricing.mockReturnValue(of(exactPreview));
-    stayApiService.createStay.mockReturnValue(
-      throwError(
-        () => new HttpErrorResponse({ status: 409, error: { code: 'STALE_PRICING_CONFIRMATION' } }),
-      ),
-    );
-    createComponent();
-    component.agreedAmount.set('9999999999999999999');
-    component.pricingReason.set('Client agreement');
-    component.confirmPricing();
-
-    component.submit();
-
-    expect(stayApiService.createStay).toHaveBeenCalledWith(
-      expect.objectContaining({
-        pricingDecision: { agreedAmount: '9999999999999999999', reason: 'Client agreement' },
-        confirmation: exactPreview.confirmation,
-      }),
-    );
-    expect(stayApiService.createStay).toHaveBeenCalledTimes(1);
-    expect(component.stalePricing()).toBe(true);
-    expect(component.pricingConfirmed()).toBe(false);
-    expect(component.agreedAmount()).toBe('9999999999999999999');
-    expect(stayApiService.previewCreationPricing).toHaveBeenCalledTimes(2);
-  });
-
-  it('renders equivalent action groups with the shared pricing gate and unique bottom anchor', () => {
-    createComponent();
-    fixture.detectChanges();
-    expect(
-      fixture.nativeElement.querySelectorAll(
-        '.create-page-actions--header, .create-page-actions--bottom',
-      ),
-    ).toHaveLength(2);
-    expect(fixture.nativeElement.querySelectorAll('#create-stay-submit')).toHaveLength(1);
-
-    const submitButtons = () =>
-      [...fixture.nativeElement.querySelectorAll('button[type="submit"]')] as HTMLButtonElement[];
-    expect(submitButtons().every((button) => button.disabled)).toBe(true);
-    selectOwner();
-    component.selectedCatIds.set(['cat-1']);
-    prepareConfirmedPricing();
-    fixture.detectChanges();
-    expect(submitButtons().every((button) => !button.disabled)).toBe(true);
-    component.previewLoading.set(true);
-    fixture.detectChanges();
-    expect(submitButtons().every((button) => button.disabled)).toBe(true);
-  });
-
   it('uses one guarded cancellation path for both rendered buttons', () => {
     createComponent();
     fixture.detectChanges();
@@ -1451,5 +827,188 @@ describe('StayCreatePage', () => {
     component.submitting.set(true);
     component.cancel();
     expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    'converts an updated quote after owner and cat registration (adopt suggestion: %s)',
+    (adoptSuggestion) => {
+      const flow = TestBed.inject(CreationFlowService);
+      const id = arriveFromQuote(originalQuote);
+      function arrive(path: string, params: Record<string, string> = {}): void {
+        queryParams = { [CREATION_FLOW_QUERY_PARAM]: id, ...params };
+        routerEvents.next(
+          new NavigationStart(1, path + '?' + new URLSearchParams(queryParams), 'imperative'),
+        );
+      }
+      function returnFrom(path: string, params: Record<string, string>): void {
+        arrive(path);
+        flow.expectHop(id, path, '/stays/new');
+        arrive('/stays/new', params);
+        fixture.destroy();
+        createComponent();
+      }
+
+      expect(component.expectedCatCount()).toBe(2);
+      expect(component.decision().agreedAmount).toBe('170000');
+      component.createRelated('owner', new Event('click', { cancelable: true }));
+      returnFrom('/owners/new', { ownerId: 'owner-1' });
+
+      component.onCatToggle('cat-1', true);
+      component.createRelated('cat', new Event('click', { cancelable: true }));
+      returnFrom('/cats/new', { ownerId: 'owner-1', catId: 'cat-2' });
+      fixture.detectChanges();
+
+      expect(component.selectedCatIds()).toEqual(['cat-1', 'cat-2']);
+      expect(component.decision().agreedAmount).toBe('170000');
+      expect(component.suggestion()).toBe('180000');
+      if (adoptSuggestion) component.choosePrice({ agreedAmount: '180000' });
+      stayApiService.createStay.mockReturnValue(of(createdStay));
+      component.submit();
+
+      expect(stayApiService.createStay).toHaveBeenCalledWith(
+        expect.objectContaining({
+          startAt: originalQuote.request.startAt,
+          endAt: originalQuote.request.endAt,
+          catIds: ['cat-1', 'cat-2'],
+          arrivalTransferRequired: true,
+          quote: {
+            ...originalQuote.request,
+            adjustmentAmount: undefined,
+            adjustmentReason: undefined,
+          },
+          quoteVersion: 'new-version',
+          pricingDecision: adoptSuggestion
+            ? { agreedAmount: '180000' }
+            : { agreedAmount: '170000', reasonCode: 'QUOTE_CARRIED' },
+        }),
+      );
+      expect(router.navigateByUrl).toHaveBeenCalledWith(origin);
+    },
+  );
+
+  it('keeps the signed adjustment when adding litter to a converted quote', () => {
+    const request = {
+      ...originalQuote.request,
+      litterMode: 'OMITTED' as const,
+      litterAmount: undefined,
+      adjustmentAmount: '-1000',
+      adjustmentReason: 'Descuento',
+    };
+    const preview: StayQuotePreview = {
+      ...originalQuote.preview,
+      litterMode: 'OMITTED',
+      litterAmount: '0',
+      adjustmentAmount: '-1000',
+      adjustmentReason: 'Descuento',
+      subtotal: '159000',
+      total: '158000',
+    };
+    stayApiService.previewQuote.mockImplementation((next: StayQuoteDraft['request']) => {
+      const subtotal = 159000n + BigInt(next.litterAmount ?? '0');
+      return of({
+        ...preview,
+        litterMode: next.litterMode,
+        litterAmount: next.litterAmount ?? '0',
+        adjustmentAmount: next.adjustmentAmount ?? '0',
+        adjustmentReason: next.adjustmentReason ?? null,
+        subtotal: subtotal.toString(),
+        total: (subtotal + BigInt(next.adjustmentAmount ?? '0')).toString(),
+      });
+    });
+    arriveFromQuote({ request, preview });
+    const priceFields = fixture.debugElement.query(By.directive(StayQuotePricing))
+      .componentInstance as StayQuotePricing;
+    priceFields.selectLitter('AMOUNT');
+    priceFields.litterAmount.set('10500');
+    fixture.detectChanges();
+
+    expect(component.suggestion()).toBe('168500');
+    expect(component.decision().agreedAmount).toBe('158000');
+    expect(component.currentQuote()?.request).toMatchObject({
+      litterAmount: '10500',
+      adjustmentAmount: '-1000',
+      adjustmentReason: 'Descuento',
+    });
+  });
+
+  it('keeps the quoted total and waits for acceptance of a changed litter estimate', () => {
+    const request = {
+      ...originalQuote.request,
+      litterMode: 'ESTIMATE_ACCEPTED' as const,
+      litterAmount: undefined,
+      litterQuantityKg: '3.5',
+    };
+    const preview: StayQuotePreview = {
+      ...originalQuote.preview,
+      litterMode: 'ESTIMATE_ACCEPTED',
+      litterEstimate: { quantityKg: '3.5', ratePerKg: '3000', amount: '10500' },
+    };
+    stayApiService.previewQuote.mockImplementation((next: StayQuoteDraft['request']) => {
+      const litterAmount = next.litterMode === 'ESTIMATE_ACCEPTED' ? 21000n : 0n;
+      const subtotal = 159000n + litterAmount;
+      return of({
+        ...preview,
+        litterMode: next.litterMode,
+        litterAmount: litterAmount.toString(),
+        litterEstimate: { quantityKg: '3.5', ratePerKg: '6000', amount: '21000' },
+        adjustmentAmount: next.adjustmentAmount ?? '0',
+        adjustmentReason: next.adjustmentReason ?? null,
+        subtotal: subtotal.toString(),
+        total: (subtotal + BigInt(next.adjustmentAmount ?? '0')).toString(),
+      });
+    });
+    arriveFromQuote({ request, preview });
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    component.onCatToggle('cat-2', true);
+    fixture.detectChanges();
+    const priceFields = fixture.debugElement.query(By.directive(StayQuotePricing))
+      .componentInstance as StayQuotePricing;
+
+    expect(priceFields.litterMode()).toBe('ESTIMATE_PENDING');
+    expect(component.decision().agreedAmount).toBe('170000');
+    component.submit();
+    expect(stayApiService.createStay).not.toHaveBeenCalled();
+
+    priceFields.acceptEstimate();
+    fixture.detectChanges();
+    expect(component.currentQuote()?.preview.litterAmount).toBe('21000');
+    expect(component.decision().agreedAmount).toBe('170000');
+    expect(component.canSubmitPricing()).toBe(true);
+  });
+
+  it('can keep a quoted amount when no current tariff is configured', () => {
+    stayApiService.previewQuote.mockReturnValue(of({
+      ...refreshedQuote,
+      nightlyAmount: null,
+      accommodationAmount: null,
+      subtotal: null,
+      total: null,
+    }));
+    stayApiService.createStay.mockReturnValue(of(createdStay));
+    arriveFromQuote(originalQuote);
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    component.onCatToggle('cat-2', true);
+    fixture.detectChanges();
+
+    expect(component.suggestion()).toBeNull();
+    expect(component.canSubmitPricing()).toBe(true);
+    component.submit();
+    expect(stayApiService.createStay).toHaveBeenCalledWith(expect.objectContaining({
+      quoteVersion: 'new-version',
+      pricingDecision: { agreedAmount: '170000' },
+    }));
+  });
+
+  it('prefills a direct reservation and cancels back to the calendar with its filters', () => {
+    queryParams = { returnUrl: origin, startAt: '2099-01-02', endAt: '2099-01-09T15:30' };
+    createComponent();
+
+    expect(component.startAt()).toBe('2099-01-02T10:00');
+    expect(component.endAt()).toBe('2099-01-09T15:30');
+    expect(component.pricingRequested()).toBe(false);
+    component.cancel();
+    expect(router.navigateByUrl).toHaveBeenCalledWith(origin);
   });
 });

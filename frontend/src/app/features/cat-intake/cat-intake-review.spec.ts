@@ -82,7 +82,10 @@ describe('CatIntakeReview', () => {
       imports: [CatIntakeReview],
       providers: [
         provideNoopAnimations(),
-        provideRouter([{ path: 'cat-intake', component: CatIntakeReview }]),
+        provideRouter([
+          { path: 'cat-intake', component: CatIntakeReview },
+          { path: 'calendar', component: CatIntakeReview },
+        ]),
         { provide: CatIntakeApi, useValue: api },
         {
           provide: CatProfileOptionsService,
@@ -116,6 +119,23 @@ describe('CatIntakeReview', () => {
     expect(page.selectedId()).toBeNull();
   });
 
+  it('returns to the same calendar selection after approving the linked cat', async () => {
+    api.getReview.mockReturnValue(of({ ...conflicting, conflictFields: [] }));
+    api.approve.mockReturnValue(of(undefined));
+    const calendarUrl = '/calendar?month=2026-12&day=2026-12-10&status=CONFIRMED';
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(
+      `/cat-intake?reviewId=${item.id}&returnUrl=${encodeURIComponent(calendarUrl)}`,
+      CatIntakeReview,
+    );
+
+    harness.routeNativeElement?.querySelector<HTMLButtonElement>('button[type=submit]')?.click();
+    await harness.fixture.whenStable();
+
+    expect(api.approve).toHaveBeenCalledWith(item.id, expect.any(Object));
+    expect(TestBed.inject(Router).url).toBe(calendarUrl);
+  });
+
   it('approves a plain comparison without opening the adjustment controls', () => {
     api.getReview.mockReturnValue(
       of({
@@ -131,7 +151,7 @@ describe('CatIntakeReview', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.proof-thumbnail img')).not.toBeNull();
     expect(root.querySelector('.proofs dl')).toBeNull();
-    expect(root.querySelector('.field-grid')?.textContent).toContain('2026');
+    expect(root.querySelector('.field-grid')?.textContent?.match(/2026/g)).toHaveLength(1);
     expect(root.querySelector('fieldset input, fieldset select, fieldset textarea')).toBeNull();
     const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     expect(approve.textContent).toContain('Aprobar cambios');
@@ -186,7 +206,12 @@ describe('CatIntakeReview', () => {
         ...conflicting,
         current: { name: 'Milo' },
         proposed: { foodBrand: 'Proposed Food' },
-        unansweredRequestedFields: ['litterBrand', 'lastRabiesDate', 'lastTripleFelineDate'],
+        unansweredRequestedFields: [
+          'litterBrand',
+          'lastRabiesDate',
+          'lastTripleFelineDate',
+          'vaccineEvidence',
+        ],
         conflictFields: [],
         photos: [],
       }),
@@ -196,7 +221,7 @@ describe('CatIntakeReview', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const pending = root.querySelector('.unanswered-requests')!;
-    expect(pending.textContent).toMatch(/Piedritas.*Antirrábica.*Triple felina/i);
+    expect(pending.textContent).toMatch(/Piedritas.*Antirrábica.*Triple felina.*Comprobante/i);
     expect(pending.closest('form')).toBeNull();
     adjust();
     expect(root.querySelector('[name="decision-foodBrand"]')).toBeNull();

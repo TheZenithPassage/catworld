@@ -9,140 +9,182 @@
   @let copy = text().stays.pricing;
   @let quote = previewState();
   <mat-dialog-content class="dialog-fields">
-    @if (!stay.pricePending) {
-      <mat-checkbox [checked]="pricePending()" (change)="pricePending.set($event.checked)">
-        {{ text().stays.pricing.markPricePending }}
-      </mat-checkbox>
-    }
-    @if (stay.pricePending) {
-      @switch (quote.status) {
-        @case ('loading') {
-          <app-ui-state kind="loading" [message]="copy.loading" />
-        }
-        @case ('error') {
-          <app-ui-state
-            kind="error"
-            [message]="copy.errors.previewFailed"
-            [actionLabel]="text().entityDetail.retry"
-            (actionTriggered)="loadPreview()"
-          />
-        }
-        @case ('no-longer-pending') {
-          <app-ui-state kind="error" [message]="copy.pendingPriceNoLongerPending" />
-        }
-        @case ('loaded') {
-          @let price = quote.price;
-          @let legAmount = price.transferWaived ? '0' : price.retainedTransferRate;
-          @if (previewRefreshing()) {
-            <p role="status">{{ copy.loading }}</p>
+    @if (firstPrice) {
+      @if (stay.arrivalTransferRequired || stay.departureTransferRequired) {
+        <mat-checkbox
+          [checked]="waiveTransfer()"
+          [disabled]="submitting()"
+          (change)="waiveTransfer.set($event.checked)"
+        >
+          {{ copy.transferWaived }}
+        </mat-checkbox>
+      }
+      <app-stay-quote-pricing
+        [basis]="quoteBasis()"
+        [allowNoSuggestion]="true"
+        [previewQuote]="previewFirstPrice"
+        (draftChange)="updateFirstQuote($event)"
+      />
+      <app-first-price-fields
+        [decision]="firstDecision()"
+        (decisionChange)="chooseFirstPrice($event)"
+        [suggestion]="firstQuote()?.preview?.total ?? null"
+        [disabled]="submitting()"
+      />
+    } @else {
+      @if (!stay.pricePending) {
+        <mat-checkbox [checked]="pricePending()" (change)="pricePending.set($event.checked)">
+          {{ text().stays.pricing.markPricePending }}
+        </mat-checkbox>
+      }
+      @if (stay.pricePending) {
+        @switch (quote.status) {
+          @case ('loading') {
+            <app-ui-state kind="loading" [message]="copy.loading" />
           }
-          <dl class="price-breakdown">
-            <div>
-              <dt>{{ copy.nights }}</dt>
-              <dd>{{ price.numberOfNights }}</dd>
-            </div>
-            <div>
-              <dt>{{ copy.retainedRate }}</dt>
-              <dd>{{ formatAmount(price.retainedNightlyRate) }}</dd>
-            </div>
-            <div>
-              <dt>{{ copy.accommodation }}</dt>
-              <dd>{{ formatAmount(price.accommodationSuggestedAmount) }}</dd>
-            </div>
-            @if (price.arrivalTransferRequired) {
-              <div>
-                <dt>{{ copy.arrivalTransfer }}</dt>
-                <dd>{{ formatAmount(legAmount) }}</dd>
-              </div>
-            }
-            @if (price.departureTransferRequired) {
-              <div>
-                <dt>{{ copy.departureTransfer }}</dt>
-                <dd>{{ formatAmount(legAmount) }}</dd>
-              </div>
-            }
-            @if (price.arrivalTransferRequired || price.departureTransferRequired) {
-              <div>
-                <dt>{{ price.transferWaived ? copy.transferWaived : copy.transfer }}</dt>
-                <dd>{{ formatAmount(price.transferSuggestedAmount) }}</dd>
-              </div>
-            }
-            @if (price.litter; as litter) {
-              <div>
-                <dt>{{ copy.litter.title }}</dt>
-                <dd>{{ formatAmount(litter.subtotal) }}</dd>
-              </div>
-            }
-            <div class="price-breakdown-total">
-              <dt>{{ copy.suggestion }}</dt>
-              <dd>{{ formatAmount(price.suggestedAmount) }}</dd>
-            </div>
-          </dl>
-          @if (price.litter; as litter) {
-            <app-stay-litter
-              [litter]="litter"
-              [cats]="stay.cats"
-              [editable]="!price.previouslyAgreed"
-              [collapseKnownChoices]="true"
-              [disabled]="submitting()"
-              [updating]="previewRefreshing()"
-              [choices]="litterChoices()"
-              (choiceChange)="changeLitterChoice($event)"
+          @case ('error') {
+            <app-ui-state
+              kind="error"
+              [message]="copy.errors.previewFailed"
+              [actionLabel]="text().entityDetail.retry"
+              (actionTriggered)="loadPreview()"
             />
           }
-          @if (price.suggestedAmount; as suggestedAmount) {
-            <button
-              mat-stroked-button
-              class="use-suggestion"
-              type="button"
-              [disabled]="submitting() || previewRefreshing()"
-              (click)="amount.set(suggestedAmount)"
-            >
-              {{ copy.useSuggestedAmount }}
-            </button>
+          @case ('no-longer-pending') {
+            <app-ui-state kind="error" [message]="copy.pendingPriceNoLongerPending" />
+          }
+          @case ('loaded') {
+            @let price = quote.price;
+            @let legAmount = price.transferWaived ? '0' : price.retainedTransferRate;
+            @if (previewRefreshing()) {
+              <p role="status">{{ copy.loading }}</p>
+            }
+            @if (price.quotePricing; as captured) {
+              <app-captured-quote-breakdown [captured]="captured" />
+            } @else {
+            <dl class="price-breakdown">
+              <div>
+                <dt>{{ copy.nights }}</dt>
+                <dd>{{ price.numberOfNights }}</dd>
+              </div>
+              <div>
+                <dt>{{ copy.retainedRate }}</dt>
+                <dd>{{ formatAmount(price.retainedNightlyRate) }}</dd>
+              </div>
+              <div>
+                <dt>{{ copy.accommodation }}</dt>
+                <dd>{{ formatAmount(price.accommodationSuggestedAmount) }}</dd>
+              </div>
+              @if (price.arrivalTransferRequired) {
+                <div>
+                  <dt>{{ copy.arrivalTransfer }}</dt>
+                  <dd>{{ formatAmount(legAmount) }}</dd>
+                </div>
+              }
+              @if (price.departureTransferRequired) {
+                <div>
+                  <dt>{{ copy.departureTransfer }}</dt>
+                  <dd>{{ formatAmount(legAmount) }}</dd>
+                </div>
+              }
+              @if (price.arrivalTransferRequired || price.departureTransferRequired) {
+                <div>
+                  <dt>{{ price.transferWaived ? copy.transferWaived : copy.transfer }}</dt>
+                  <dd>{{ formatAmount(price.transferSuggestedAmount) }}</dd>
+                </div>
+              }
+              @if (price.litter; as litter) {
+                <div>
+                  <dt>{{ copy.litter.title }}</dt>
+                  <dd>{{ formatAmount(litter.subtotal) }}</dd>
+                </div>
+              }
+              <div class="price-breakdown-total">
+                <dt>{{ copy.suggestion }}</dt>
+                <dd>{{ formatAmount(price.suggestedAmount) }}</dd>
+              </div>
+            </dl>
+            @if (price.litter; as litter) {
+              <app-stay-litter
+                [litter]="litter"
+                [cats]="stay.cats"
+                [editable]="!price.previouslyAgreed"
+                [collapseKnownChoices]="true"
+                [disabled]="submitting()"
+                [updating]="previewRefreshing()"
+                [choices]="litterChoices()"
+                (choiceChange)="changeLitterChoice($event)"
+              />
+            }
+            }
+            @if (price.suggestedAmount; as suggestedAmount) {
+              <button
+                mat-stroked-button
+                class="use-suggestion"
+                type="button"
+                [disabled]="submitting() || previewRefreshing()"
+                (click)="amount.set(suggestedAmount)"
+              >
+                {{ price.quotePricing ? bookingText().restoreOriginalAgreement : copy.useSuggestedAmount }}
+              </button>
+            }
           }
         }
       }
-    }
-    @if (!pricePending()) {
-      <mat-form-field appearance="outline">
-        <mat-label>{{ text().stays.pricing.agreement }}</mat-label
-        ><input
-          matInput
-          name="agreedAmount"
-          inputmode="numeric"
-          required
-          pattern="\d{1,19}"
-          [errorStateMatcher]="matcher"
-          [ngModel]="amount()"
-          (ngModelChange)="amount.set($event)"
-        />
-        @if (attempted() && !amountValid()) {
-          <mat-error>{{ text().stays.pricing.errors.invalidAmount }}</mat-error>
+      @if (!pricePending()) {
+        <mat-form-field appearance="outline">
+          <mat-label>{{ text().stays.pricing.agreement }}</mat-label
+          ><input
+            matInput
+            name="agreedAmount"
+            inputmode="numeric"
+            required
+            pattern="\d{1,19}"
+            [errorStateMatcher]="matcher"
+            [ngModel]="amount()"
+            (ngModelChange)="amount.set($event)"
+          />
+          @if (attempted() && !amountValid()) {
+            <mat-error>{{ text().stays.pricing.errors.invalidAmount }}</mat-error>
+          }
+        </mat-form-field>
+        @if (correctionSuggestion(); as suggestion) {
+          <p>{{ copy.suggestion }} {{ formatAmount(suggestion) }}</p>
+          <button
+            mat-stroked-button
+            class="use-suggestion"
+            type="button"
+            [disabled]="submitting()"
+            (click)="amount.set(suggestion)"
+          >
+            {{ copy.useSuggestedAmount }}
+          </button>
         }
-      </mat-form-field>
-    }
-    @if (!stay.pricePending || reasonRequired()) {
-      @let firstConfirmation = stay.pricePending && !preview()?.previouslyAgreed;
-      <mat-form-field appearance="outline">
-        <mat-label>{{ firstConfirmation ? copy.reason : copy.correctionReason }}</mat-label>
-        <textarea
-          matInput
-          name="correctionReason"
-          rows="3"
-          [required]="reasonRequired()"
-          [errorStateMatcher]="matcher"
-          [ngModel]="reason()"
-          (ngModelChange)="reason.set($event)"
-        ></textarea>
-        @if (attempted() && reasonRequired() && !reason().trim()) {
-          <mat-error>
-            {{
-              firstConfirmation ? copy.errors.reasonRequired : copy.errors.correctionReasonRequired
-            }}
-          </mat-error>
-        }
-      </mat-form-field>
+      }
+      @if (!stay.pricePending || reasonRequired()) {
+        @let firstConfirmation = stay.pricePending && !preview()?.previouslyAgreed;
+        <mat-form-field appearance="outline">
+          <mat-label>{{ firstConfirmation ? copy.reason : copy.correctionReason }}</mat-label>
+          <textarea
+            matInput
+            name="correctionReason"
+            rows="3"
+            [required]="reasonRequired()"
+            [errorStateMatcher]="matcher"
+            [ngModel]="reason()"
+            (ngModelChange)="reason.set($event)"
+          ></textarea>
+          @if (attempted() && reasonRequired() && !reason().trim()) {
+            <mat-error>
+              {{
+                firstConfirmation
+                  ? copy.errors.reasonRequired
+                  : copy.errors.correctionReasonRequired
+              }}
+            </mat-error>
+          }
+        </mat-form-field>
+      }
     }
     @if (error(); as message) {
       <app-ui-state kind="error" [message]="message" />
@@ -167,7 +209,10 @@
       mat-flat-button
       type="submit"
       [disabled]="
-        submitting() || previewRefreshing() || (stay.pricePending && quote.status !== 'loaded')
+        submitting() ||
+        (firstPrice
+          ? !firstRequestDecision()
+          : previewRefreshing() || (stay.pricePending && quote.status !== 'loaded'))
       "
     >
       @if (stay.pricePending) {

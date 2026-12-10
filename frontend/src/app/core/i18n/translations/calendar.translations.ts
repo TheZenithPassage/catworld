@@ -4,9 +4,14 @@ export interface CalendarTranslations {
   title: string;
   description: string;
   actions: {
-    viewStays: string;
+    quote: string;
     createStay: string;
     retry: string;
+  };
+  preparation: {
+    open: string;
+    singular: string;
+    plural: string;
   };
   statusFiltersAriaLabel: string;
   displayModes: {
@@ -57,8 +62,15 @@ export interface CalendarTranslations {
     dateLabel: string;
     totalSingular: string;
     totalPlural: string;
-    entry: string;
-    exit: string;
+    empty: string;
+    movements: {
+      arrival: string;
+      departure: string;
+      continuing: string;
+    };
+    notices: string;
+    pendingReview: string;
+    preparationError: string;
     close: string;
   };
 }
@@ -66,20 +78,25 @@ export interface CalendarTranslations {
 export const CALENDAR_TRANSLATIONS = {
   es: {
     title: 'Calendario',
-    description: 'Vista gráfica de las estadías registradas.',
+    description: 'Elegí un día para ver sus estadías.',
     actions: {
-      viewStays: 'Ver estadías',
+      quote: 'Cotizar',
       createStay: 'Crear estadía',
       retry: 'Reintentar',
+    },
+    preparation: {
+      open: 'Ingresos para preparar',
+      singular: '{{count}} ingreso para preparar',
+      plural: '{{count}} ingresos para preparar',
     },
     statusFiltersAriaLabel: 'Filtros de estado del calendario',
     displayModes: {
       title: 'Vista del calendario',
-      description: 'Elegí cómo mostrar las estadías.',
+      description: 'Elegí cómo querés ver el mes.',
       options: {
         'daily-labels': {
           label: 'Estándar',
-          description: 'Diseño estándar.',
+          description: 'Los nombres de los gatos en cada día de su estadía.',
         },
         'daily-counts': {
           label: 'Totales diarios',
@@ -121,27 +138,39 @@ export const CALENDAR_TRANSLATIONS = {
       dateLabel: 'Fecha',
       totalSingular: 'Total: {{count}} gato',
       totalPlural: 'Total: {{count}} gatos',
-      entry: 'Entrada',
-      exit: 'Salida',
+      empty: 'No hay estadías para este día con los filtros seleccionados.',
+      movements: {
+        arrival: 'Llegadas',
+        departure: 'Salidas',
+        continuing: 'Estadías que continúan',
+      },
+      notices: 'Para resolver',
+      pendingReview: 'Ficha para revisar',
+      preparationError: 'No pudimos cargar los pendientes de este día.',
       close: 'Cerrar',
     },
   },
   en: {
     title: 'Calendar',
-    description: 'Visual overview of registered stays.',
+    description: 'Choose a day to see its stays.',
     actions: {
-      viewStays: 'View stays',
+      quote: 'Get a quote',
       createStay: 'Create stay',
       retry: 'Retry',
+    },
+    preparation: {
+      open: 'Arrivals to prepare',
+      singular: '{{count}} arrival to prepare',
+      plural: '{{count}} arrivals to prepare',
     },
     statusFiltersAriaLabel: 'Calendar status filters',
     displayModes: {
       title: 'Calendar view',
-      description: 'Choose how stays are displayed, with or without a cat or owner filter.',
+      description: 'Choose how to view the month.',
       options: {
         'daily-labels': {
           label: 'Standard',
-          description: 'Standard design.',
+          description: 'Cat names on every day of their stay.',
         },
         'daily-counts': {
           label: 'Daily counts',
@@ -183,8 +212,15 @@ export const CALENDAR_TRANSLATIONS = {
       dateLabel: 'Date',
       totalSingular: 'Total: {{count}} cat',
       totalPlural: 'Total: {{count}} cats',
-      entry: 'Entry',
-      exit: 'Exit',
+      empty: 'No stays for this day match the selected filters.',
+      movements: {
+        arrival: 'Arrivals',
+        departure: 'Departures',
+        continuing: 'Continuing stays',
+      },
+      notices: 'Needs attention',
+      pendingReview: 'Submission to review',
+      preparationError: 'Could not load items needing attention for this day.',
       close: 'Close',
     },
   },

@@ -35,6 +35,7 @@ import { I18nService } from '../../../../core/i18n/i18n.service';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { NativeBadInputDirective } from '../../../../shared/forms/native-bad-input.directive';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
+import { nightlyRatePeriodLabel } from '../../../nightly-rates/models/nightly-reference-rate.model';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { SensitiveActivityDetailDialog } from '../../components/sensitive-activity-detail-dialog/sensitive-activity-detail-dialog';
 import { SensitiveEconomicActivityApiService } from '../../data-access/sensitive-economic-activity-api.service';
@@ -815,6 +816,14 @@ export class SensitiveActivityPage {
 
   formatPaymentDate(value: string): string {
     return formatLocalDate(value, this.dateLocale());
+  }
+
+  ratePeriodLabel(value: string): string {
+    return nightlyRatePeriodLabel(
+      value,
+      this.text().nightlyRates.periods.initial,
+      this.dateLocale(),
+    );
   }
 
   formatStayDateTime(value: string): string {

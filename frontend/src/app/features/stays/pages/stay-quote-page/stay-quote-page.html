@@ -1,0 +1,111 @@
+<section class="stay-quote-page">
+  @let labels = copy();
+  <header class="quote-header">
+    <h2>{{ labels.title }}</h2>
+  </header>
+
+  <div class="quote-form">
+    <div class="quote-schedule">
+      <div class="quote-dates">
+        <mat-form-field subscriptSizing="dynamic" floatLabel="always">
+          <mat-label>{{ labels.startDate }}</mat-label>
+          <input
+            matInput
+            #arrivalDate
+            id="quote-start-date"
+            type="date"
+            [value]="startDate()"
+            (change)="startDate.set(arrivalDate.value)"
+          />
+        </mat-form-field>
+        <mat-form-field subscriptSizing="dynamic" floatLabel="always">
+          <mat-label>{{ labels.startTime }}</mat-label>
+          <input
+            matInput
+            #arrivalTime
+            id="quote-start-time"
+            type="time"
+            [value]="startTime()"
+            (change)="startTime.set(arrivalTime.value)"
+          />
+        </mat-form-field>
+      </div>
+      <div class="quote-dates">
+        <mat-form-field subscriptSizing="dynamic" floatLabel="always">
+          <mat-label>{{ labels.endDate }}</mat-label>
+          <input
+            matInput
+            #departureDate
+            id="quote-end-date"
+            type="date"
+            [value]="endDate()"
+            (change)="endDate.set(departureDate.value)"
+          />
+        </mat-form-field>
+        <mat-form-field subscriptSizing="dynamic" floatLabel="always">
+          <mat-label>{{ labels.endTime }}</mat-label>
+          <input
+            matInput
+            #departureTime
+            id="quote-end-time"
+            type="time"
+            [value]="endTime()"
+            (change)="endTime.set(departureTime.value)"
+          />
+        </mat-form-field>
+      </div>
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ labels.catCount }}</mat-label>
+        <input
+          matInput
+          #cats
+          id="quote-cat-count"
+          type="number"
+          min="1"
+          step="1"
+          [value]="catCount()"
+          (change)="catCount.set(cats.value)"
+        />
+      </mat-form-field>
+    </div>
+    @if (!datesValid()) {
+      <p class="quote-warning" role="alert">{{ labels.datesInvalid }}</p>
+    }
+    @if (!catCountValid()) {
+      <p class="quote-warning" role="alert">{{ labels.catsInvalid }}</p>
+    }
+
+    <fieldset class="quote-transfers">
+      <legend>{{ labels.transfers }}</legend>
+      <mat-checkbox [checked]="arrivalTransfer()" (change)="arrivalTransfer.set($event.checked)">
+        {{ labels.arrivalTransfer }}
+      </mat-checkbox>
+      <mat-checkbox
+        [checked]="departureTransfer()"
+        (change)="departureTransfer.set($event.checked)"
+      >
+        {{ labels.departureTransfer }}
+      </mat-checkbox>
+      @if (hasTransfer()) {
+        <mat-checkbox [checked]="transferWaived()" (change)="transferWaived.set($event.checked)">
+          {{ labels.waiveTransfer }}
+        </mat-checkbox>
+      }
+    </fieldset>
+
+    <app-stay-quote-pricing [basis]="basis()" (draftChange)="draft.set($event)" />
+
+    <div class="quote-actions">
+      <button mat-button type="button" (click)="goBack()">{{ labels.back }}</button>
+      <button
+        mat-flat-button
+        type="button"
+        id="quote-book"
+        [disabled]="!draft()"
+        (click)="toBooking()"
+      >
+        {{ labels.book }}
+      </button>
+    </div>
+  </div>
+</section>

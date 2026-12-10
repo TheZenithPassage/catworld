@@ -15,6 +15,12 @@
           <dt>{{ text().sensitiveActivity.fields.category }}</dt>
           <dd>{{ categoryLabel(event.category) }}</dd>
         </div>
+        @if (event.effectiveFrom; as effectiveFrom) {
+          <div>
+            <dt>{{ text().nightlyRates.periods.label }}</dt>
+            <dd>{{ ratePeriodLabel(effectiveFrom) }}</dd>
+          </div>
+        }
         <div>
           <dt>{{ text().sensitiveActivity.fields.previousRate }}</dt>
           <dd>{{ display(event.previousRate) }}</dd>

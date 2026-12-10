@@ -59,17 +59,20 @@ dialogs close and release thumbnail and enlarged photo object URLs. The editor
 opens a separate preview dialog so enlarging an attachment preserves the draft.
 
 Private cat intake uses separate invitation, review and photo staging tables.
-An administrator issues one active invitation per tutor. It includes the
-tutor's current living cats and can permit new registrations. For each cat
-booked on the selected arrival, preparation checks vaccination coverage
-through that stay's local departure date. Other cats use the departure of
-their next non-cancelled stay that has yet to start, or today's business date
-when they have no upcoming stay. The invitation captures the resulting
-prompts. A newly issued invitation that requests a missing brand also requests
-its variety. Earlier invitations keep their original prompts. The form exposes
-editable cat fields, including the tutor's care instructions. Staff notes on
-cats and tutors remain on the administration origin. The server rechecks eligibility and
-ownership before displaying an existing cat or accepting or approving changes.
+An administrator issues one active invitation per tutor from the owner
+details or a calendar preparation action. The invitation captures eligible
+cats, the requests for each cat and whether the tutor may register new cats.
+Suggested requests cover missing information and required vaccine updates. The
+operator can also request a change to an existing value. A newly issued
+invitation that requests a missing food brand also requests its variety.
+
+Vaccination assessment uses the selected stay's scheduled departure for its
+cats. Other cats use their next future stay's scheduled departure or today's
+business date. The server limits existing-cat submissions to the permitted
+fields and rechecks eligibility and ownership at read, submission and
+approval. Care instructions are shared through the form. Staff notes and the
+private informational gallery stay on the administration origin. Legacy
+invitations retain their existing cat and request scope.
 
 The token uses 32 random bytes and is stored as a SHA-256 digest. The link
 carries it in the URL fragment and expires after seven days. Replacement or
@@ -92,8 +95,9 @@ They can add photos across several file selections and remove individual new
 or retained photos in the draft. The pending proposal changes on submission.
 Restoring an existing cat's original values and removing all staged evidence
 withdraws its proposal while leaving the invitation open. A requested update
-must answer at least one prompt. The form asks for confirmation before a valid
-partial submission and lists the remaining prompts for each cat. It compares
+can include any actual change within the cat's request. The form asks for
+confirmation before a valid partial submission and lists the remaining prompts
+for each cat. It compares
 the effective draft with the original values and includes previous proposals
 that are still in place. Reporting a rabies or triple feline dose requires
 its date and an image. One image can cover both doses. For a new or changed
@@ -101,11 +105,12 @@ dose, the household form and submission endpoint accept dates from one calendar
 year before the current business date through that date, inclusive. Corrections
 can retain historical dates, and administrators can apply historical dates in
 review. The form receives the date bounds from `GET /api/intake/request`.
-A tutor's new registration requires name, birth date or year, sex, breed, coat, color,
-personality, food brand and detail, and litter. An invalid registration fails
-the whole submission. Vaccines and deworming details are optional. Internal
-profile creation and approval of pending registrations use the existing name,
-birth and sex minimum. A submission can include up to 20 cats, with up to five
+A tutor's new registration requires name, birth date or year, sex, breed, coat,
+color, personality, food brand and variety, a profile photo, both current
+vaccine dates and at least one supporting image. An invalid registration fails
+the whole submission. Deworming and additional care instructions are optional.
+Internal profile creation and approval of pending registrations use the
+existing name, birth and sex minimum. A submission can include up to 20 cats, with up to five
 normalized JPEGs per cat, including retained evidence. New uploads are limited
 to 8 MiB per image and 32 MiB across the submission. Intake fields are strings,
 using `birthYear` instead of `birthDate` when only the year is known.
@@ -121,11 +126,8 @@ evidence have changed. Explicit catalog publication takes effect immediately
 and remains in the catalog after cancellation.
 Approval and dismissal check the proposal revision and verify the profile
 timestamp under the same cat row lock used by the internal editor.
-New household registrations require a profile photo, both current vaccine
-dates and at least one supporting image. Existing cats may submit any actual
-change, including a portrait alone. The recipient form lists missing items
-before a partial submission. The staged portrait has independent framing and
-does not count toward the five supporting images. Approval applies selected
+A requested portrait can be a proposal on its own. The staged portrait has
+independent framing and a separate slot from the five supporting images. Approval applies selected
 fields, promotes the selected portrait, and moves selected evidence to the
 informational gallery. A review can include `catalogOptionIds` to select
 approved replacements. The server checks each replacement's field and name
@@ -134,8 +136,8 @@ staged values and photos without changing the cat profile or registering a new
 cat. Both decisions prevent further edits to that proposal through the
 invitation. The link closes when the last outstanding cat is resolved.
 
-Cat profiles suggest approved breeds, food brands, brand-specific food
-varieties, own-litter details, and the last internal and external dewormers. A
+The household form suggests approved breeds, food brands, brand-specific
+food varieties and internal and external dewormers for requested fields. A
 tutor must select a matching option by ID, including when the query matches
 part of the name.
 Unmatched text can be proposed for review. Coat length is limited to Corto,
@@ -172,7 +174,8 @@ CatWorld and own litter. Only own litter has an optional `litterDetail`,
 saved as a local description or linked by catalog ID. Historic nonblank text
 represents own litter except for the recorded CatWorld choice. Blank values
 remain unconfirmed. The legacy `litterBrand` view remains available to older
-clients. Tutors choose one of the two supplies for a new cat.
+clients. Tutors can describe special litter needs in the care instructions.
+Historical preferences remain visible in administration and earlier proposals.
 
 This document describes the currently implemented architecture and domain behavior. It is not a permanent limit on future CatWorld product scope.
 
@@ -186,15 +189,15 @@ CatWorld currently covers:
 - Cat management.
 - Reference vet management.
 - Stay booking management.
-- Six fixed, independently configurable nightly reference-rate slots, including
-  four duration tiers for one-cat stays.
+- Effective-dated nightly reference rates with six configurable categories,
+  including four duration tiers for one-cat stays.
 - Permanent stay deletion for authorized correction of mistaken records.
 - Database-backed HTTP Basic application authentication.
 - ADMIN-only application account management with fixed `ADMIN` and `STAFF` roles.
 - Safe ADMIN-only application account deletion with creator and enabled-admin protection.
 - Lookup of current, future, completed and cancelled stays.
-- Stay pricing previews, explicit agreement confirmation, retained nightly,
-  transfer and litter rates, and immutable pricing decisions and corrections.
+- Quotes, pending prices and deposits, with immutable agreement breakdowns
+  and price corrections.
 - Individual stay payments, derived balances and payment conditions, with
   immutable evidence for sensitive economic changes and removals.
 - Optional normalized cat profile photos stored in MySQL.
@@ -321,29 +324,24 @@ A `Stay` contains:
 - `startAt`
 - `endAt`
 - `cancelledAt`
-- operational movement status and movement revision
+- historical movement evidence and a persisted closure marker for earlier records
 - `notes`
 - nullable retained nightly reference rate
 - independent arrival and departure transfer requirements, a pricing-only waiver, and a nullable captured per-leg transfer rate
 - nullable retained litter rate per kilogram
-- nullable agreed whole-stay amount
+- nullable agreed whole-stay amount and an explicit pending-price flag
 - `owner`
 - participating cats through `StayCat`
 - the application account that created it
 
-When an ADMIN changes the authoritative night count, the pricing confirmation
-uses the stay's original nullable retained amount by default. If existing
-eligibility rules allow explicit current-rate adoption, the service resolves
-the effective rate from the requested new number of nights, rejects arbitrary
-or stale selections, derives the suggestion from the selected amount, and
-changes the stay snapshot only after the complete update validates. A `Stay`
-retains only the monetary amount, never the source nightly-rate key.
+Current status is derived at read time. See [Scheduled Stay Lifecycle](#scheduled-stay-lifecycle)
+for status and retained movement evidence, and [Quotes and Agreements](#quotes-and-agreements)
+for the economic snapshots.
 
 #### StayCat
 
-Represents the link between a `Stay` and a `Cat` and records the choice of
-own litter, half a kilogram per day, or one kilogram per day for that booking.
-A null choice leaves litter unconfirmed.
+Represents the link between a `Stay` and a `Cat`. A historical link can also
+record the booking's per-cat litter choice.
 
 The project uses an explicit link entity instead of a plain `@ManyToMany`.
 
@@ -364,8 +362,8 @@ is stored only on owner, cat, vet and stay records.
 
 #### NightlyReferenceRate
 
-Represents the current optional whole-stay nightly amount for exactly one of six
-fixed `NightlyReferenceRateKey` values: `ONE_CAT`, `ONE_CAT_7_TO_14`,
+Represents the optional whole-stay nightly amount for one effective start date
+and one of six fixed `NightlyReferenceRateKey` values: `ONE_CAT`, `ONE_CAT_7_TO_14`,
 `ONE_CAT_15_TO_29`, `ONE_CAT_30_PLUS`, `TWO_CATS` or `THREE_PLUS_CATS`. The
 amount is a positive whole number with at most 19 digits, represented in Java
 by `BigDecimal` and persisted as `DECIMAL(19,0)`.
@@ -373,15 +371,18 @@ by `BigDecimal` and persisted as `DECIMAL(19,0)`.
 #### NightlyReferenceRateChange
 
 Represents one immutable, append-only transition of a nightly reference rate.
-It records the category, exact previous and new nullable amounts, the
-`UserAccount` that made the change and the application-clock timestamp.
+It records the effective start date, category, exact previous and new nullable
+amounts, the `UserAccount` that made the change and the application-clock
+timestamp.
 
 #### StayPricingDecision
 
-Represents one immutable pricing confirmation for a stay. It records selected retained nightly and transfer rates, arrival/departure requirements, waiver, previous and new authoritative night counts, previous and new agreed amounts, optional reason, deciding `UserAccount` and
-application-clock timestamp. It stores the stay UUID as audit evidence rather
-than a foreign key so the history survives operational stay deletion.
-Litter evidence includes the captured rate and per-cat consumption choices.
+Represents an immutable pricing decision. A quoted agreement captures the
+scheduled dates, night count, rate period or special nightly amount, component
+amounts, accepted litter terms and any signed adjustment with its reason.
+Earlier decisions retain their original fields, including per-cat litter
+evidence. The decision records the actor and timestamp and identifies its stay
+by a scalar UUID so the history survives operational stay deletion.
 
 #### StayAgreedAmountCorrection
 
@@ -436,10 +437,8 @@ It can include:
 
 All cats inside the same `Stay` share:
 
-- `startAt`
-- `endAt`
+- scheduled arrival (`startAt`) and departure (`endAt`)
 - `cancelledAt`
-- the arrival and departure confirmations
 - `notes`
 
 If one cat needs a different checkout time, a separate cancellation or a different lifecycle, it should be modeled as a separate `Stay`.
@@ -500,86 +499,57 @@ Reasons:
 - Prevent duplicate pairs with a composite primary key.
 - Leave room for future relationship-specific fields if needed.
 
-### Confirmed Stay Lifecycle
+### Scheduled Stay Lifecycle
 
-`stays.movement_status` is the operational source of truth.
-A reservation remains `RESERVED` until confirmed arrival, becomes
-`CHECKED_IN`, and stays in that state until confirmed departure sets
-`CHECKED_OUT` permanently. `cancelledAt` takes precedence and only a reserved
-stay can be cancelled. New stays created wholly on past business days begin
-as historical `CHECKED_OUT` stays. Scheduled dates determine nights, agreed pricing
-and vaccine coverage. Availability, the calendar and the Stay list replace
-each scheduled boundary with its corresponding confirmed time when available.
-An early checkout frees the cat from its actual departure without changing the
-agreement or payments.
+The backend uses `StaySchedule` and the configured business clock. Explicit
+cancellation takes precedence. A stay is `RESERVED` before its scheduled
+arrival, `CHECKED_IN` from that instant and `CHECKED_OUT` from its scheduled
+departure. The API names represent reserved, in progress and completed.
+A boundary in a repeated local hour is reached on its first occurrence, so
+passing through that hour again cannot reopen a completed stay.
 
-The stay detail embeds the same evidence and capabilities returned by
-`GET /api/stays/{id}/actual-movements`. Both roles write via `PUT` to
-`/ARRIVAL` or `/DEPARTURE` under that path. Each request carries the current
-stay movement revision and an ISO instant or JSON null for server time.
-The response includes a server clock sample for the confirmation preview.
-Arrival can use server time only on the scheduled arrival day. A manually
-entered arrival can occur on that day or on a later day at or before the
-scheduled departure instant. Departure can occur at or after actual arrival
-and through the scheduled departure day. Extend the stay through the existing
-schedule and pricing flow before recording a later checkout. Both legs reject
-times in the future.
+Previously recorded closures remain final, including early departure and
+historical checkout without an actual timestamp. Historical arrivals,
+departures, attribution and corrections remain available as recorded evidence.
+`GET /api/stays/{id}/actual-movements` is a read of that history. Scheduled
+transitions create no movement evidence. Calendar and preparation use the
+scheduled movement times. Booking overlap validation also preserves any
+occupancy boundaries released by recorded movements.
 
-Each confirmation applies to all cats in the stay and stores a UTC instant
-and the recording account. Staff can correct their own arrival. Undo is
-available to staff for 15 minutes after they recorded it. Correcting the
-declared time preserves that deadline. Administrators can undo any checked-in
-stay, including historical entries without an arrival time. Undo via
-`POST /api/stays/{id}/actual-movements/ARRIVAL/reset` returns a checked-in stay
-to reserved and records the former evidence and the operator who reset it.
-Undo rejects overlaps in the restored scheduled interval before changing the
-movement or audit history. Schedule edits validate availability from the
-actual arrival when known to the proposed departure. A proposed departure
-before the actual arrival is invalid when changing the schedule. An interval
-with equal endpoints does not block other bookings. Pricing and vaccine checks
-use the scheduled dates.
-There are no movement corrections after checkout. The stay row lock serializes
-confirmation, schedule edits, cancellation and payment mutations.
-Movement writes and schedule edits lock the participating cats in identifier
-order. Arrival rejects overlap with open operational occupancy or a later
-recorded checkout of a participating cat.
+An open stay can be edited within the existing authorization, overlap and
+vaccine rules. Cancellation is available while reserved. After completion a
+further booking uses a consecutive stay and a separate agreement. Payment
+authorization is separate from ordinary stay editing.
 
-Migration preserves the operational state at activation and keeps existing
-actual evidence. An imported or retrospective stay can display a confirmed
-state with an unknown time and author. An imported checked-in stay can be
-checked out without inventing an arrival.
+### Calendar and Upcoming Preparation
 
-### Upcoming Stays
+The administration opens on the monthly calendar. Its three views share a
+day dialog opened from the day number, the day cell or the daily total.
+A stay entry opens its details directly. The day dialog groups participating
+cats by stay and shows scheduled arrivals, departures, ongoing stays, the
+transfer requirement on each relevant leg and links for actionable preparation.
+Cancelled stays are excluded from the day dialog. Contextual actions carry
+the originating month, selected day, view and applied filters back to the
+calendar.
 
-`GET /api/operations/arrivals` and `GET /api/operations/departures` return
-outstanding movements through the end of the business date `daysAhead` days
-from today. The default is seven. Zero includes today and earlier unresolved
-movements. Arrivals include reserved stays, and departures include reserved
-and checked-in stays. Cancelled stays are excluded. Each list sorts by its
-scheduled movement time and stay ID, groups all cats in one row per stay, and
-reports the transfer requirement for that leg.
+`GET /api/operations/preparation?daysAhead=N` returns one row per future
+reserved stay needing preparation, ordered by scheduled arrival. The browser
+remembers its horizon. The default runs through day seven, zero covers the
+rest of today, and the last business day is included in full. An arrival
+leaves this list at its scheduled time. `date=YYYY-MM-DD` instead returns
+preparation scoped to the selected calendar day. The response includes
+`X-Arrivals-Refresh-After-Ms` for the next relevant schedule or business-day
+boundary. The existing `/api/operations/arrivals` and
+`/api/operations/departures` reads retain their response shapes and use
+scheduled status.
 
-Rows mark movements scheduled on an earlier business date as overdue and
-indicate whether they can use server time. Overdue arrivals and checked-in
-departures still offer historical recording.
-Both endpoints send `X-Arrivals-Refresh-After-Ms` for the next business midnight.
-The dashboard's **Upcoming stays** view remembers one horizon for both lists
-in the browser. A confirmation opens over the stay detail and uses current
-server evidence even while the detail loads. Recording refreshes both views,
-and the stay detail remains open.
-
-The warnings apply the same coverage rule as stay creation and extensions.
-They identify missing dates, expiry by arrival, and expiry during the stay
-through the local departure date, with the expiry date when available.
-Arrivals flag missing profile details using the same assessment as household
-invitations. Either litter preference resolves the Arrivals item. Household
-forms also ask for the optional description when the tutor supplies litter.
-A stay without preparation items or visible proposals shows one complete
-message. `ADMIN` can generate a household link from any displayed arrival.
-The link uses that stay's departure for its participating eligible cats.
-`ADMIN` can also open pending profile proposals for living booked cats that
-still belong to the proposal's tutor. Staff retain access to the operational
-alerts. In departure rows, cat entries contain only their identifiers and names.
+Preparation identifies missing vaccination dates, expiry on or before
+arrival, and expiry after arrival through the scheduled departure date. It
+also includes family submissions the viewer can review. Eligible administrators
+can share an invitation or open the pending cat review from the affected
+entry. Profile gaps such as breed or a missing portrait can be requested on
+a household form. Pending submissions remain available in administration after
+the scheduled arrival.
 
 ### Stay Nights Are Response-Derived
 
@@ -592,120 +562,58 @@ calendar date returns zero nights.
 `numberOfNights` is not accepted in stay request contracts and is not persisted
 on the `Stay` entity or in the database schema.
 
-### Stay Pricing Is Retained and Explicitly Confirmed
+### Quotes and Agreements
 
-Creation resolves the effective nullable nightly rate from the actual cat count
-and authoritative number of nights, including one-cat fallback, and snapshots
-that resolved amount onto the stay. The backend derives the accommodation
-subtotal from the retained nightly rate and authoritative nights, then adds
-the transfer and litter subtotals. Previews expose the components and, when
-available, the complete suggestion. Transfer is zero for no legs, a waiver,
-or an unavailable captured rate. When accommodation or chargeable litter is
-missing its rate, the complete suggestion is null and the operator can still
-enter an explicit agreement or leave the price pending.
+Both authenticated roles can use `POST /api/stays/quote-preview` with scheduled
+dates, a cat count and any selected extras. The authoritative calculation
+runs without owner or cat records. Accommodation, transfers and litter each
+contribute to the suggestion. The optional overall rounding preview offers
+the neighboring multiples of 5,000 pesos and the signed adjustments. The
+operator can accept the exact amount, choose a rounded total or enter another
+amount.
 
-Both authenticated roles can create a stay with a confirmed amount or an
-explicit pending price. A confirmed amount is a non-negative whole number of
-at most 19 digits, including zero. A non-blank reason is required when an
-available suggestion differs numerically from the agreement. A pending price
-stores `pricePending: true` and a null agreed amount, while retaining the
-usual rate basis. The creation path does not record an agreement event until
-there is an amount to agree.
+A direct reservation starts with an explicitly pending price. The operator
+can record a deposit or open the pricing controls to make an agreement during
+creation. Pending creation leaves a null agreed amount and captures no new
+rate. A converted quote carries its dates, count, extras and chosen amount
+into the booking, including across owner and cat registration. If the
+current suggestion changes, the operator can keep the chosen amount or adopt
+the new suggestion.
 
-A change to authoritative night count, the monetary transfer contribution,
-or the per-cat litter choices is pricing-affecting. Zero-charge transfer flag
-changes remain operational-only. A pricing-affecting update requires
-`ADMIN`, a fresh explicit pricing decision and a selected
-retained rate that is either the locked stay's original nullable amount or the
-effective current amount resolved for the requested new number of nights. The
-service derives the suggestion from that selected rate, then changes the
-retained-rate snapshot and agreement and appends its immutable decision in one
-transaction only after the complete stay update validates. For a pending price,
-the same preview and rate validation apply and the price remains pending. Equal-night date or
-time changes do not reconfirm pricing.
+At commitment, the backend validates booking and quote inputs, checks the
+calculation version against current rates and persists the stay and accepted
+pricing evidence in one transaction. Conflicts preserve the frontend draft
+for refresh. Whole monetary amounts can have up to 19 digits and serialize
+as decimal strings in frontend pricing and payment responses. For a manually
+chosen first price that differs from the calculation, the operator can give a
+pricing reason such as rounding, a special price or a discount, or write a
+reason under Other.
 
-`POST /api/stays/pricing-preview` gives `ADMIN` and `STAFF` an unlocked,
-read-only authoritative creation preview from proposed dates and selected cats.
-`POST /api/stays/{id}/pricing-preview` gives a persisted `ADMIN` a pricing-
-affecting change preview from the existing stay's retained rate, never a
-current global rate unless the request explicitly selects an eligible current
-nightly or transfer basis. A current transfer basis may be selected only when
-the requested arrival, departure, or waiver change independently changes the
-transfer contribution and requires a pricing decision; the selector cannot
-create that eligibility itself. An eligible transfer-only decision cannot
-change the nightly basis. Only equal-night previews that are not pricing-
-affecting retain the existing `STAFF` update reachability. Preview monetary
-values are exact decimal strings and each
-pricing-affecting response includes a structured `confirmation` snapshot,
-separate from `pricingDecision`. Final mutations lock and recalculate the
-authoritative basis, compare every snapshot field with numeric monetary and
-exact null semantics, and return `STALE_PRICING_CONFIRMATION` on mismatch before
-writing. The existing-stay preview includes `currentPricePending` and echoes
-it as `previousPricePending` in a pricing confirmation. An omitted
-`previousPricePending` is accepted for older callers. The editor refreshes
-pricing after a concurrent price-state change and keeps the proposed dates,
-transfer settings and notes. A pending price needs no agreement decision, and
-an existing agreement must be explicitly reconfirmed for a pricing change.
-Preview calls persist nothing.
+Editing the schedule of an open stay keeps the agreed amount and captured
+basis. The form can preview the updated suggestion independently. The
+backend retains the existing permission checks for changes that affect the
+scheduled night count or transfer contribution. Older request contracts for
+pricing confirmation remain available to their callers.
 
-An edit pricing preview also exposes nullable
-`currentApplicableNightlyRate`: backend-resolved preview information for the
-requested Stay configuration. The retained amount remains the default pricing
-basis. This field does not make current-rate adoption eligible; the existing
-night-count and pricing-decision rules determine eligibility independently.
+### First Price and Administrative Corrections
 
-All frontend-consumed stay pricing and payment response amounts, including
-nested operational payments and sensitive economic activity variants, serialize
-as JSON strings when non-null so supported 19-digit values remain exact.
+An administrator uses `POST /api/stays/{id}/first-price-preview` and
+`PATCH /api/stays/{id}/first-price` to calculate and commit a first price
+after a pending reservation exists. The first price uses the shared quote
+calculation and current applicable rates. An earlier captured reference on a
+stay with no prior agreement remains historical evidence.
 
-The final pricing decision carries that confirmation. Creation re-resolves the
-effective rate through the authoritative mutation lookup. A pricing-affecting
-update locks the stay and performs the same backend resolution when the client
-selects the current rate. The service authorizes only the original or current
-selected amount, recalculates the complete basis inside the mutation transaction
-and compares the confirmation before any operational or pricing-history write.
-A missing confirmation is invalid, while a stale current rate, arbitrary
-selected rate, requested pricing input, or persisted existing-stay basis returns
-`409 Conflict` atomically. The confirmation is not otherwise client-authoritative
-and is never persisted.
+`PATCH /api/stays/{id}/agreed-amount` supports the focused administrative
+correction of a recorded agreement, including returning it to pending.
+Previously agreed stays retain their captured basis and history when returned
+to pending. A real correction or reopening requires a written reason.
+Numerically equal submissions are no-ops after authorization. Inherited
+stays with no agreement and no pending marker retain their original state.
 
-### Agreed Amounts Have a Focused Administrative Correction Path
-
-`PATCH /api/stays/{id}/agreed-amount` lets an authenticated persisted `ADMIN`
-correct an agreement, mark it pending, or confirm a pending price independently
-of the stay lifecycle. Marking it pending uses `pricePending: true` in place of
-an amount. Inherited stays with a null agreement and no pending marker retain
-their historical behavior and reject economic mutations.
-
-The submitted amount follows the normal non-negative whole-unit monetary
-contract of at most 19 digits. Corrections and reopening an agreement require
-a non-blank reason. Numerically equal values such as `20` and `20.0`
-are successful no-ops after authorization and do not update the stay timestamp
-or append evidence.
-
-For explicitly pending stays, `GET /api/stays/{id}/pending-price-preview`
-shows the nights, chargeable transfer legs and per-cat litter choices for
-administrators. Before the first agreement, use the explicit choice on the
-stay, then the cat's approved preference, or leave the choice unconfirmed.
-Shared litter uses the retained rate if available or the current reference
-rate. Administrators can use `POST /api/stays/{id}/pending-price-preview`
-to preview changes to individual choices.
-The first agreement requires a reason when it overrides a complete suggestion.
-Accepting the suggestion or entering the first amount when the suggestion is
-incomplete records a system reason if none was supplied. Confirming a reopened
-agreement uses its retained litter choices and rate and still requires a reason.
-The dialog sends the preview version as
-`expectedPendingPriceVersion`. A stale version returns `409 Conflict` and the
-dialog refreshes the price breakdown while keeping the draft.
-
-The service takes the existing pessimistic `Stay` lock before persisted-account
-authorization and current-value comparison. A real change updates
-`agreedAmount` and its pending flag, retains any confirmed first-agreement litter
-basis, and inserts one immutable event in the same
-transaction. The exact previous and new values therefore form a serialized
-chain for competing corrections, and neither half can commit without the
-other. Correction evidence is retained after cancellation or permanent
-deletion of the operational stay.
+The backend locks the stay before committing an agreement, correction or
+payment and enforces the active-payment floor. It appends the price decision
+or correction evidence in the same transaction. The agreement history
+survives cancellation and permanent stay deletion.
 
 ### Stay Payments Are Operational; Balances Are Derived
 
@@ -748,7 +656,7 @@ Current rules:
 - The `Stay` owner must match every cat owner.
 - The same cat cannot be repeated inside the same `Stay`.
 - `endAt` must be after `startAt`.
-- A cat cannot have overlapping active stays.
+- A cat cannot have overlapping bookings in the applicable occupancy intervals.
 - Cancelled stays are ignored during overlap validation.
 - Payment amounts and the active aggregate use at most 19 whole digits.
   The active aggregate cannot exceed a known agreed amount.
@@ -772,7 +680,7 @@ Current rules:
 - Vaccine expiry, override intent and warning state are calculated for the
   request only and are not persisted. An administrator override bypasses only
   the vaccine policy; all other stay rules remain active.
-- Checked-out and cancelled stays are closed to ordinary edits.
+- Completed and cancelled stays are closed to ordinary edits.
 - Cancellation is available for reserved stays.
 - Permanent stay deletion is separate from cancellation. Authorized deletion
   removes the stay and its `StayCat` links, preserves cat, owner, vet and
@@ -783,57 +691,33 @@ Current rules:
 
 ## Nightly Reference Rates
 
-The backend maintains exactly six independent current rows identified by fixed
-`NightlyReferenceRateKey` values. One-cat stays resolve by authoritative number
-of nights through these fixed rules:
+Each effective start date has six independently configurable slots. One-cat
+stays resolve by the full scheduled night count, with fallback through shorter
+tiers to `ONE_CAT`. Two-cat and larger stays use their own duration-independent
+slot.
 
-- `ONE_CAT`: 0–6 nights; final one-cat fallback.
-- `ONE_CAT_7_TO_14`: 7–14 nights; falls back to `ONE_CAT`.
-- `ONE_CAT_15_TO_29`: 15–29 nights; falls back through the shorter one-cat
-  tiers.
-- `ONE_CAT_30_PLUS`: 30 or more nights; falls back through the shorter one-cat
-  tiers.
-- `TWO_CATS`: duration-independent with no fallback.
-- `THREE_PLUS_CATS`: duration-independent with no fallback.
+| Category | Nights |
+| --- | --- |
+| `ONE_CAT` | 0–6 |
+| `ONE_CAT_7_TO_14` | 7–14 |
+| `ONE_CAT_15_TO_29` | 15–29 |
+| `ONE_CAT_30_PLUS` | 30 or more |
+| `TWO_CATS` | Any |
+| `THREE_PLUS_CATS` | Any |
 
-The backend alone resolves fallback, starting at the applicable one-cat key and
-checking shorter one-cat tiers until it finds the first non-null amount. A
-complete null chain produces no available accommodation suggestion. A nullable
-configured amount is valid; a missing physical row is an incomplete
-configuration. Amounts are positive whole-stay nightly references with at most
-19 digits, represented by `BigDecimal` and persisted as exact `DECIMAL(19,0)`
-values; they are not per-cat prices, and no currency is modeled.
+The quote applies one nightly amount to the whole stay, based on the period
+covering the most scheduled nights. Ties require choosing a period or entering
+a special nightly amount. The operator may choose another period that covers
+part of the stay or enter a special nightly amount for this quote. Rates are
+whole-stay nightly amounts, with null for an unconfigured slot.
 
-Authenticated `ADMIN` and `STAFF` accounts may read the ordered current set
-through `GET /api/nightly-reference-rates`. Only `ADMIN` may configure or
-replace one slot with `PUT /api/nightly-reference-rates/{key}` or clear it with
-`DELETE /api/nightly-reference-rates/{key}`. The path key is one of the six
-fixed enum names; unknown keys are bad requests, and no numeric compatibility
-endpoint remains. The service authorizes against the persisted current account
-before request-specific mutation validation.
-Nightly amounts are serialized as JSON strings in responses so exact values up
-to 19 digits reach JavaScript clients without numeric precision loss.
-
-Mutations lock only the selected current row pessimistically. A real transition
-updates that row and inserts one immutable audit snapshot in the same
-transaction; either both flush and commit or both roll back. Numerically equal
-replacement values and clearing an already unavailable category are successful
-no-ops without audit rows.
-
-The authenticated Angular interface exposes all six current slots on a
-dedicated nightly-rate management page to both supported roles. The four
-one-cat labels distinguish their fixed duration tiers, unavailable values
-remain explicit, and the page explains that configured values are total
-whole-stay nightly prices rather than per-cat amounts. It displays configured
-slots, not calculated fallback results. Only `ADMIN` sees independent
-configure, change and clear controls; every successful mutation reloads the
-complete current set from the backend.
-
-Reference-rate changes are prospective guidance only. They do not read,
-reprice, update or backfill existing stays. New stays retain the effective
-resolved amount but do not persist the source key. Existing stays keep their
-retained amount by default; explicit current-rate adoption resolves against the
-requested new number of nights when the existing eligibility rules allow it.
+Both roles can read the set through `GET /api/nightly-reference-rates/periods`.
+Administrators create periods through `POST` to that collection and update or
+clear slots through `PUT` or `DELETE` on `/periods/{effectiveFrom}/{key}`
+under the same base path. The earlier unqualified rate routes address the
+period active on the current business date. Real changes append the period,
+category, previous and new amounts, actor and timestamp atomically. Changes
+apply to later pricing calculations and leave captured agreements intact.
 
 ## Transfer Rate
 
@@ -841,9 +725,8 @@ requested new number of nights when the existing eligibility rules allow it.
 whole per-leg amount. `GET /api/transfer-rate` is available to authenticated
 `ADMIN` and `STAFF`; `PUT` configures and `DELETE` clears it for `ADMIN` only.
 Changes lock that row and never create sensitive-economic activity or reprice
-existing stays. Creation and a none-to-any update capture its locked value,
-including null; existing transfer legs retain their captured value unless an
-explicit confirmed current selection is adopted.
+existing agreements. The quoted agreement captures the applicable rate and
+accepted transfer contribution when the price is agreed.
 
 ## Persistence
 
@@ -886,22 +769,27 @@ Important schema points:
   earlier bookings to the own-litter choice with no captured rate or charge.
 - V28 leaves ambiguous V27 own-litter choices unconfirmed on stays awaiting a
   first agreement. It preserves shared choices, saved rates, agreements and payments.
-- `status` is not persisted.
+- The schedule-based status is derived. Historical `movement_status` and
+  recorded movement evidence preserve earlier closures and occupancy.
+- V35 gives the six nightly reference-rate slots and rate-change evidence an
+  effective start date. Existing rates become the baseline period.
+- V36 adds captured quote evidence and retained economic basis. Existing
+  agreements, litter evidence and payments keep their recorded values.
+- V37 distinguishes explicitly scoped household invitations from legacy ones.
 - `user_accounts` stores persistent application users for HTTP Basic authentication.
 - `owners`, `cats`, `vets` and `stays` each store a non-null `created_by_id`
   foreign key to `user_accounts`.
-- `nightly_reference_rates` stores exactly the three seeded current categories
-  and nullable positive whole-number `DECIMAL(19,0)` amounts.
+- `nightly_reference_rates` stores six categories per effective start date
+  with nullable positive whole-number `DECIMAL(19,0)` amounts.
 - `nightly_reference_rate_changes` stores immutable previous/new snapshots,
-  category, actor and microsecond timestamp. Whole-number column scale and
+  effective start date, category, actor and microsecond timestamp. Whole-number column scale and
   database checks reject invalid persisted categories, non-positive values and
   transitions with no state difference.
 - Rate-change actor foreign keys are restrictive; account deletion is blocked
   while a rate-change audit row references the target.
 - `stay_pricing_decisions` stores append-only pricing confirmations with the
-  stay UUID, exact nightly and transfer component evidence, transfer flags and
-  waiver, night-count transition, reason, actor and
-  microsecond timestamp. Its actor foreign key is restrictive, while the stay
+  stay UUID, captured pricing components, transfer flags and waiver, accepted
+  amount and adjustment, reason, actor and microsecond timestamp. Its actor foreign key is restrictive, while the stay
   UUID deliberately has no foreign key so audit evidence survives stay
   deletion.
 - `transfer_rates` has exactly the canonical `id = 1` row. Its nullable amount
@@ -957,10 +845,10 @@ authoritative persisted-account decision at the service boundary.
 
 Both authenticated roles may create a stay with an explicit agreement or
 pending price.
-Only `ADMIN` may change a stay's authoritative night count and reconfirm its
-price. This contextual decision is enforced at the service boundary after the
-stay is locked; the general authenticated HTTP update route remains available
-for non-pricing edits.
+Only `ADMIN` may set a first price after creation or correct an agreement.
+The backend also requires `ADMIN` for schedule edits that change the
+authoritative night count or transfer contribution. These contextual decisions
+are enforced after the stay is locked.
 
 The focused agreed-amount correction route remains under the generic
 authenticated HTTP rule because its authoritative `ADMIN` decision uses the
@@ -1066,9 +954,9 @@ to make owner, cat or vet deletion succeed.
 
 Compose passes `BUSINESS_TIME_ZONE` to Spring and nginx. It accepts an IANA
 zone such as `Europe/Madrid` and defaults to `America/Argentina/Buenos_Aires`.
-Spring uses the configured clock for business-day movement validation and new
-cancellation timestamps. Operational status and its permissions use persisted
-confirmation and cancellation. JDBC binds and reads scheduled stay wall times
+Spring uses the configured clock for schedule transitions, business dates and
+cancellation timestamps. Operational permissions use the authoritative status.
+JDBC binds and reads scheduled stay wall times
 as `LocalDateTime` without a time zone. Native audit
 projections preserve those same local fields, and their stay date filters use
 the same day boundaries as operational reads. Audit instants are stored, read
@@ -1220,6 +1108,11 @@ Cat, owner and vet details offer Edit in the dialog header and footer. All
 four editors offer Cancel in both locations and submit the same form from
 either Save button.
 Both owner profile sharing buttons use the same administrator permission check.
+The existing-cat editor compares the full draft, including staged photo
+changes, with its starting state. A dirty draft prompts before closing,
+cancelling or navigating away, and a document exit uses the browser prompt.
+Restoring the starting values clears the indicator. A failed save or photo
+preview preserves the draft. Session loss closes the editor immediately.
 
 The backend exposes typed lightweight detail responses and typed relationship
 preview/page envelopes. A preview loads at most four ordered candidates and
@@ -1241,12 +1134,10 @@ Stay detail obtains the full operational Stay only
 to check whether an agreement or pending price exists before exposing Pricing & Payments;
 the lightweight detail response remains economics-free.
 
-The reusable Stay editor owns the complete date, notes, pricing preview,
-reconfirmation, stale-confirmation, vaccine-conflict and role-sensitive update
-workflow through route-free inputs and outputs. The Stay detail presenter loads
-the operational Stay only when editing begins and refreshes its lightweight
-detail after an authoritative save. Normal Stay editing has no route and remains
-inside this existing detail/editor flow.
+The reusable stay editor owns dates, notes, transfer options, an optional
+updated pricing preview and vaccine conflict handling. The stay detail loads
+the operational stay for editing and refreshes the lightweight detail after
+a successful save. Stay edits happen inside the detail dialog.
 Reserved stays expose cancellation in the route-free
 detail through a distinct Material confirmation dialog. A successful
 cancellation reloads the lightweight backend-authoritative detail, while a
@@ -1287,26 +1178,13 @@ same request once with request-scoped vaccine-override intent. Closing or
 cancelling preserves the entered form values, fresh submissions do not retain
 override intent, and the backend remains authoritative for the role policy.
 
-Stay creation and date editing also consume the backend pricing-preview
-contracts. Angular keeps every monetary value as an exact decimal string,
-invalidates confirmation when pricing-relevant inputs change, rejects late
-preview responses for an older input basis and submits pricing only after an
-explicit confirmation. A transfer-assistance checkbox beside the responsive
-date controls reveals the three existing transfer inputs without adding domain
-state. Pricing assistance always shows the transfer-rate and contribution lines;
-when no leg is selected, the current configured rate is display-only context and
-the submitted or confirmed Stay basis remains null. Existing-stay updates follow the backend
-`pricingDecisionRequired` result: ordinary edits remain available to both roles,
-while only `ADMIN` may confirm a pricing-affecting date change. A
-`STALE_PRICING_CONFIRMATION` conflict preserves entered form and vaccine-override
-state, obtains a fresh preview and never retries until the user explicitly
-reconfirms. The stays overview renders only Cat names, Owner, compact period and
-backend-authoritative operational status. Complete economic information remains on the
-dedicated Pricing & Payments page, where post-creation agreement correction and
-payment actions belong. Registration, amount editing and annulment use focused
-responsive Material dialogs; permanent payment removal remains on the shared
-protected-deletion confirmation path. Successful mutations replace page state
-from the complete authoritative Stay returned by the backend.
+The calendar links to `/stays/quote` and `/stays/new`. Pricing controls open
+when requested in direct creation. Quote conversion carries the chosen amount
+and quote inputs through the same-tab creation flow. Angular keeps exact
+monetary values as decimal strings and refreshes stale calculations while
+retaining the draft. Schedule edits preserve existing agreements. The
+dedicated Pricing & Payments page owns first-price confirmation after
+creation, corrections and focused payment actions.
 
 ### Reusable Entity Lookup and Selection
 
@@ -1637,7 +1515,7 @@ exceptions on specific components.
 
 ## Internal Operations Tasks
 
-The dashboard links to `/operations/tasks` for ADMIN and STAFF. The default
+The More menu links to `/operations/tasks` for ADMIN and STAFF. The default
 tab groups all open tasks. Separate tabs show one group, including resolved
 tasks. Operators create tasks in a dialog with a short description, an
 optional due date and one optional link. A shared search field finds owners,
@@ -1654,9 +1532,8 @@ server classifies open tasks as overdue, today, upcoming or undated using one
 date from the configured business clock. Resolved tasks have their own group.
 The contract exposes nullable stay, owner and cat IDs and task attribution.
 `GET /api/operations/tasks/link-options` returns five matches per group and
-lets the caller page a single group. The database ranks stays by current
-confirmed status and the business date before paging. Active stays and
-upcoming reservations come before overdue unconfirmed arrivals and past stays.
+lets the caller page a single group. The database ranks stays by scheduled
+status and business date before paging. Open stays come before past stays.
 
 `PUT /api/operations/tasks/{id}/resolution` takes the desired resolution and
 the revision last read by the operator. The service locks the task and appends
@@ -1694,20 +1571,16 @@ Creator attribution is assigned by services during creation and enforced by
 database foreign keys. It is separate from JPA timestamp auditing.
 
 Nightly reference-rate history uses a separate focused audit model. Each real
-transition preserves nullable previous/new exact amounts, category, actor and
-change time in `nightly_reference_rate_changes`. These rows have no update
+transition preserves nullable previous/new exact amounts, effective start
+date, category, actor and change time in `nightly_reference_rate_changes`. These rows have no update
 path, are not a generic event log, and retain their actor through a restrictive
 foreign key and account-deletion pre-check.
 
-Stay pricing history records the immutable nightly, transfer and litter
-bases, operational transfer flags, waiver and exact component evidence with
-every pricing decision. Audit reads derive historic complete suggestions
-from that row alone.
-
-Stay pricing history is a second focused append-only audit model. Creation and
-each pricing-affecting update preserve exact retained, previous and new values,
-night counts, actor, decision time and optional reason. Decision rows expose no
-update path and deliberately outlive deletion of their operational stay.
+Stay pricing history preserves the immutable accommodation, transfer and
+litter basis with each pricing decision. A quote snapshot also captures the
+original component amounts and signed adjustment. Audit reads use the stored
+evidence after rates or scheduled dates change. Decision rows outlive deletion
+of the operational stay.
 
 Agreed-amount correction history is a third focused append-only audit model.
 Each real administrative correction preserves the nullable exact previous
@@ -1854,41 +1727,27 @@ Current diagrams:
 
 ## Transfer pricing
 
-Transfer assistance is an independent stay component. `arrivalTransferRequired` and
-`departureTransferRequired` are operational flags; a nullable singleton current
-transfer rate is configured by ADMIN and readable by ADMIN/STAFF at
-`/api/transfer-rate`. A stay captures a nullable per-leg rate when a leg is
-added, preserves it for swaps, and records waiver separately. Transfer
-contribution is the captured rate times required legs, or zero when waived or
-unavailable. It is added once to the accommodation suggestion and never affects
-nightly-rate multiplication. Pricing confirmations and immutable pricing-decision
-audit evidence contain both components, so historic activity never reads live
-configuration. Enabling transfer assistance in Stay creation or editing selects
-both arrival and departure legs by default; either leg can then be cleared
-individually. Disabling transfer assistance clears both leg selections and the
-waiver, so none of those controls contributes a required leg, waiver or charge
-to the resulting request or pricing preview.
+Transfer assistance is independent of accommodation. Arrival and departure
+flags determine the required legs. The calculated contribution is the per-leg
+rate multiplied by the number of required legs, or zero when waived. An
+unavailable rate is flagged in the quote. The agreement captures the transfer
+basis and amount alongside the other components.
 
 ## Litter pricing
 
-`GET /api/litter-rate` exposes the current nullable rate per kilogram to
-`ADMIN` and `STAFF`. `ADMIN` can configure or clear it through `PUT` and
-`DELETE`. The private household form shows the rate, when available, and
-the usual consumption of half a kilogram per cat per day when CatWorld
-supplies litter. The form changes the cat's preference through the existing
-review flow. New stays use the approved preference as the default. Pricing
-reads the effective choice, with historical text as a fallback for older
-profiles. Own-litter type names have no effect on the charge. When a new
-stay's price remains pending, its explicit choices carry forward to the first
-agreement and any other choices can follow the approved preference.
+Litter is an optional whole-stay extra. The operator can enter an amount,
+waive the charge or request an estimate. `GET /api/litter-rate` exposes the
+nullable price per kilogram to both roles. Administrators can configure or
+clear it with `PUT` or `DELETE`.
 
-The backend multiplies total daily consumption by `max(1, nights)` and
-the captured rate, then rounds the litter subtotal to a whole monetary unit.
-An own-litter choice contributes zero. An unconfirmed choice or an unavailable
-rate for a CatWorld-litter cat leaves the full suggestion incomplete. An
-administrator can still confirm a manual amount subject to the active
-payment floor. Pricing confirmations compare the recalculated per-cat choices,
-quantities and rate before saving the agreement.
+The estimate starts at half a kilogram per cat per scheduled night, with a
+minimum of one day. The operator can adjust the quantity or enter a manual
+amount if a rate is unavailable. The overall rounding preview may include an
+outstanding estimate, but committing the price requires a litter decision.
+The accepted estimate retains quantity, rate and amount. Omission, waiver
+and an accepted charge are distinct. Historical per-cat choices and charges
+remain available in their original records. The family form handles special
+litter needs through care instructions.
 
 ## Public Repository Notes
 

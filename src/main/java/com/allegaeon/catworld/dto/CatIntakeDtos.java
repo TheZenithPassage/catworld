@@ -1,12 +1,9 @@
 package com.allegaeon.catworld.dto;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.allegaeon.catworld.model.CatPhotoFrame;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.NotNull;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -16,25 +13,33 @@ import java.util.UUID;
 public final class CatIntakeDtos {
     private CatIntakeDtos() {}
 
-    @JsonIgnoreProperties("catIds")
-    public record InviteRequest(@NotNull UUID ownerId, boolean allowNewCats, UUID stayId) {}
+    public record InviteRequest(@NotNull UUID ownerId, boolean allowNewCats, UUID stayId, List<CatRequest> requests) {}
+    public record CatRequest(UUID catId, List<String> fields) {}
     public record IssuedInvite(UUID id, String url, Instant expiresAt) {}
-    public record ActiveInvite(UUID id, UUID ownerId, List<UUID> catIds, boolean allowNewCats, Instant expiresAt) {}
+    public record ActiveInvite(UUID id, UUID ownerId, List<UUID> catIds, boolean allowNewCats, Instant expiresAt,
+                               List<CatRequest> requests) {}
+    public record EligibleCats(List<EligibleCat> cats) {}
+    public record EligibleCat(UUID catId, String catName, List<String> requestedFields, List<String> updateFields,
+                              UUID pendingReviewId, List<String> outstandingFields) {}
 
     public record ScopedCat(UUID catId, Map<String, String> fields, List<String> requestedFields, UUID draftId,
                             long revision, Map<String, String> proposedFields, List<ReviewPhoto> photos,
-                            Map<String, UUID> optionIds) {}
+                            Map<String, UUID> optionIds, CatStatus status, List<String> outstandingFields) {}
+    public enum CatStatus { REQUESTED, SUBMITTED, CLOSED }
     public record RecipientForm(boolean allowNewCats, List<ScopedCat> cats, Instant expiresAt,
                                 List<CatProfileOptionDto> brands, Map<String, List<CatProfileOptionDto>> catalogOptions,
-                                List<FoodVarietyOption> foodVarieties, VaccineDateRange vaccineDateRange,
-                                @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal litterRatePerKg) {}
+                                List<FoodVarietyOption> foodVarieties, VaccineDateRange vaccineDateRange) {}
     public record VaccineDateRange(LocalDate min, LocalDate max) {}
     public record SubmittedCat(UUID catId, UUID draftId, Long revision, Map<String, String> fields,
                                List<UUID> retainedPhotoIds, List<String> photoKeys, Map<String, UUID> optionIds,
-                               String portraitKey, CatPhotoFrame portraitFrame) {
+                               String portraitKey, CatPhotoFrame portraitFrame, Boolean removePortrait) {
         public SubmittedCat(UUID catId, UUID draftId, Long revision, Map<String, String> fields,
                             List<UUID> retainedPhotoIds, List<String> photoKeys, Map<String, UUID> optionIds) {
-            this(catId, draftId, revision, fields, retainedPhotoIds, photoKeys, optionIds, null, null);
+            this(catId, draftId, revision, fields, retainedPhotoIds, photoKeys, optionIds, null, null, false);
+        }
+
+        public boolean removesPortrait() {
+            return Boolean.TRUE.equals(removePortrait);
         }
     }
     public record Submission(List<SubmittedCat> cats) {}

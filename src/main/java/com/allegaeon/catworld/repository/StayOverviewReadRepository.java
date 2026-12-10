@@ -3,6 +3,7 @@ package com.allegaeon.catworld.repository;
 import com.allegaeon.catworld.dto.StayDateFilter;
 import com.allegaeon.catworld.model.Stay;
 import com.allegaeon.catworld.model.StayCat;
+import com.allegaeon.catworld.model.StaySchedule;
 import com.allegaeon.catworld.model.StayStatus;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.*;
@@ -11,6 +12,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.stereotype.Repository;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -20,7 +23,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class StayOverviewReadRepository {
     private final EntityManager entityManager;
-    private final java.time.Clock clock;
+    private final Clock clock;
 
     public Page<Stay> find(int page, int size, Set<StayStatus> statuses,
             UUID ownerId, UUID catId) {
@@ -30,11 +33,16 @@ public class StayOverviewReadRepository {
 
     public Page<Stay> find(int page, int size, Set<StayStatus> statuses,
             UUID ownerId, UUID catId, StayDateFilter dates) {
+        return find(page, size, statuses, ownerId, catId, dates, StaySchedule.at(clock));
+    }
+
+    public Page<Stay> find(int page, int size, Set<StayStatus> statuses,
+            UUID ownerId, UUID catId, StayDateFilter dates, StaySchedule schedule) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Stay> query = cb.createQuery(Stay.class);
         Root<Stay> stay = query.from(Stay.class);
         stay.fetch("owner", JoinType.INNER);
-        List<Predicate> predicates = predicates(cb, query, stay, statuses, ownerId, catId, dates);
+        List<Predicate> predicates = predicates(cb, query, stay, statuses, ownerId, catId, dates, schedule);
         query.select(stay).where(predicates.toArray(Predicate[]::new))
                 .orderBy(cb.asc(stay.get("startAt")), cb.asc(stay.get("id")));
 
@@ -44,7 +52,7 @@ public class StayOverviewReadRepository {
         CriteriaQuery<Long> countQuery = cb.createQuery(Long.class);
         Root<Stay> countStay = countQuery.from(Stay.class);
         List<Predicate> countPredicates = predicates(cb, countQuery, countStay, statuses,
-                ownerId, catId, dates);
+                ownerId, catId, dates, schedule);
         countQuery.select(cb.count(countStay)).where(countPredicates.toArray(Predicate[]::new));
         return new PageImpl<>(items, org.springframework.data.domain.PageRequest.of(page, size),
                 entityManager.createQuery(countQuery).getSingleResult());
@@ -54,14 +62,14 @@ public class StayOverviewReadRepository {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<Stay> query = cb.createQuery(Stay.class);
         Root<Stay> stay = query.from(Stay.class);
-        query.select(stay).where(StayDatePredicates.matching(cb, stay, dates, clock.getZone()).toArray(Predicate[]::new))
+        query.select(stay).where(StayDatePredicates.matching(cb, stay, dates).toArray(Predicate[]::new))
                 .orderBy(cb.asc(stay.get("startAt")), cb.asc(stay.get("id")));
         return entityManager.createQuery(query).getResultList();
     }
 
     private List<Predicate> predicates(CriteriaBuilder cb, CriteriaQuery<?> query, Root<Stay> stay,
             Set<StayStatus> statuses, UUID ownerId, UUID catId,
-            StayDateFilter dates) {
+            StayDateFilter dates, StaySchedule schedule) {
         List<Predicate> result = new ArrayList<>(StayDatePredicates.matching(cb, stay, dates, clock.getZone()));
         if (ownerId != null) result.add(cb.equal(stay.get("owner").get("id"), ownerId));
         if (catId != null) {
@@ -72,15 +80,29 @@ public class StayOverviewReadRepository {
             result.add(cb.exists(cats));
         }
         if (statuses != null && !statuses.isEmpty()) {
-            List<Predicate> visible = new ArrayList<>();
-            if (statuses.contains(StayStatus.CANCELLED)) visible.add(cb.isNotNull(stay.get("cancelledAt")));
-            var movementStatuses = statuses.stream().filter(status -> status != StayStatus.CANCELLED).toList();
-            if (!movementStatuses.isEmpty()) {
-                visible.add(cb.and(cb.isNull(stay.get("cancelledAt")), stay.get("movementStatus").in(movementStatuses)));
-            }
-            result.add(cb.or(visible.toArray(Predicate[]::new)));
+            result.add(statusPredicate(cb, stay, statuses, schedule));
         }
 
         return result;
+    }
+
+    private Predicate statusPredicate(CriteriaBuilder cb, Root<Stay> stay,
+                                      Set<StayStatus> statuses, StaySchedule schedule) {
+        Predicate cancelled = cb.isNotNull(stay.get("cancelledAt"));
+        Predicate closed = cb.or(cb.equal(stay.get("movementStatus"), StayStatus.CHECKED_OUT),
+                reached(cb, stay.get("endAt"), schedule));
+        Predicate started = reached(cb, stay.get("startAt"), schedule);
+        Predicate[] visible = statuses.stream().map(status -> switch (status) {
+            case CANCELLED -> cancelled;
+            case CHECKED_OUT -> cb.and(cb.not(cancelled), closed);
+            case CHECKED_IN -> cb.and(cb.not(cancelled), cb.not(closed), started);
+            case RESERVED -> cb.and(cb.not(cancelled), cb.not(closed), cb.not(started));
+        }).toArray(Predicate[]::new);
+        return cb.or(visible);
+    }
+
+    private Predicate reached(CriteriaBuilder cb, Path<LocalDateTime> boundary, StaySchedule schedule) {
+        return schedule.includesCutoff() ? cb.lessThanOrEqualTo(boundary, schedule.cutoff())
+                : cb.lessThan(boundary, schedule.cutoff());
     }
 }

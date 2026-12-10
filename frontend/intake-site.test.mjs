@@ -5,6 +5,7 @@ import { JSDOM } from 'jsdom';
 
 const html = readFileSync(new URL('./intake-site/index.html', import.meta.url), 'utf8');
 const script = readFileSync(new URL('./intake-site/intake.js', import.meta.url), 'utf8');
+const catalog = readFileSync(new URL('./intake-site/intake.es-AR.js', import.meta.url), 'utf8');
 
 async function openForm(t, invitation, previewOptions = {}) {
   const dom = new JSDOM(html, {
@@ -13,6 +14,7 @@ async function openForm(t, invitation, previewOptions = {}) {
   });
   t.after(() => dom.window.close());
   const { window } = dom;
+  for (const [key, value] of previewOptions.storage ?? []) window.localStorage.setItem(key, value);
   const requests = [];
   // jsdom exposes the dialog element without its native modal methods.
   window.HTMLDialogElement.prototype.showModal = function () {
@@ -27,7 +29,8 @@ async function openForm(t, invitation, previewOptions = {}) {
   window.fetch = async (path, options) => {
     requests.push({ path, ...options });
     if (path === '/api/intake/request') {
-      return Response.json(typeof invitation === 'function' ? invitation() : invitation);
+      const result = typeof invitation === 'function' ? invitation() : invitation;
+      return result instanceof Response ? result : Response.json(result);
     }
     if (path === '/api/intake/submissions' && previewOptions.submit) {
       return previewOptions.submit();
@@ -45,7 +48,7 @@ async function openForm(t, invitation, previewOptions = {}) {
     revokeObjectURL: () => {},
     ...previewOptions.urls,
   });
-  window.eval(script);
+  window.eval(catalog.replace(/^export /, '') + '\n' + script.replace(/^import [^\n]*\n/, ''));
   await tick();
   const form = window.document.querySelector('#intake');
   return {
@@ -95,7 +98,7 @@ function chooseFiles(window, input, files) {
 const existing = {
   catId: 'registered-cat',
   fields: { name: 'Mora' },
-  requestedFields: ['foodBrand', 'litterBrand'],
+  requestedFields: ['foodBrand', 'foodDetail'],
 };
 
 test('a collapsed blank new cat blocks a valid existing cat update until removed', async (t) => {
@@ -196,11 +199,7 @@ test('full registration requires its core fields and submits only the selected b
   })) {
     enter(portal.window, cat, key, value);
   }
-  const litter = [...cat.querySelectorAll('select')].find((select) =>
-    [...select.options].some((option) => option.value === 'shared'),
-  );
-  litter.value = 'shared';
-  litter.dispatchEvent(new portal.window.Event('change', { bubbles: true }));
+  assert.equal(cat.querySelector('[name="litterBrand"], [name="litterDetail"]'), null);
   assert.equal(await portal.submit(), undefined);
   assert.equal(portal.window.document.activeElement.name, 'foodDetail');
   enter(portal.window, cat, 'foodDetail', 'Pollo');
@@ -221,7 +220,6 @@ test('full registration requires its core fields and submits only the selected b
   const { cats } = JSON.parse(await post.body.get('submission').text());
   assert.equal(cats[0].fields.birthYear, '2021');
   assert.equal(cats[0].fields.birthDate, undefined);
-  assert.equal(cats[0].fields.litterBrand, 'Usa las de CatWorld');
   assert.equal(cats[0].fields.careInstructions, 'Come de noche');
   assert.equal(cats[0].fields.foodBrand, 'Comida casera');
   assert.equal(cats[0].fields.foodDetail, 'Pollo');
@@ -233,7 +231,13 @@ test('full registration requires its core fields and submits only the selected b
 
 test('a legacy coat stays on an existing profile and color stays free text', async (t) => {
   const portal = await openForm(t, {
-    cats: [{ ...existing, fields: { name: 'Mora', coat: 'Semilargo' }, requestedFields: [] }],
+    cats: [
+      {
+        ...existing,
+        fields: { name: 'Mora', coat: 'Semilargo' },
+        requestedFields: ['coat', 'color'],
+      },
+    ],
     catalogOptions: {
       coat: [{ id: 'coat-legacy', name: 'Semilargo' }],
       color: [{ id: 'color-gray', name: 'Gris' }],
@@ -241,7 +245,6 @@ test('a legacy coat stays on an existing profile and color stays free text', asy
   });
   const [cat] = portal.entries();
   cat.querySelector('details').open = true;
-  cat.querySelector('details.other-fields').open = true;
   const coat = cat.querySelector('[name="coat"]');
   assert.equal(coat.tagName, 'SELECT');
   assert.deepEqual(
@@ -251,7 +254,8 @@ test('a legacy coat stays on an existing profile and color stays free text', asy
   assert.equal(coat.value, 'Semilargo');
   const color = enter(portal.window, cat, 'color', 'Gris');
   assert.equal(color.closest('.catalog-field'), null);
-  const submission = await portal.submit();
+  assert.equal(await portal.submit(), undefined);
+  const submission = await portal.confirmPartial();
   const { cats } = JSON.parse(await submission.body.get('submission').text());
   assert.deepEqual(cats[0].fields, { color: 'Gris' });
   assert.equal(cats[0].optionIds, undefined);
@@ -260,7 +264,9 @@ test('a legacy coat stays on an existing profile and color stays free text', asy
 test('editing an existing year-only birth can replace it with a precise date', async (t) => {
   const portal = await openForm(t, {
     allowNewCats: false,
-    cats: [{ ...existing, fields: { name: 'Mora', birthYear: '2021' }, requestedFields: [] }],
+    cats: [
+      { ...existing, fields: { name: 'Mora', birthYear: '2021' }, requestedFields: ['birthDate'] },
+    ],
   });
   const [cat] = portal.entries();
   const onlyYear = [...cat.querySelectorAll('input[type="checkbox"]')].find((input) =>
@@ -274,149 +280,6 @@ test('editing an existing year-only birth can replace it with a precise date', a
   assert.deepEqual(cats[0].fields, { birthDate: '2021-05-07' });
 });
 
-test('shows the litter reference only for shared use and keeps an optional own-litter description', async (t) => {
-  const cat = { ...existing, requestedFields: ['litterBrand'] };
-  const portal = await openForm(t, {
-    allowNewCats: false,
-    cats: [cat],
-    litterRatePerKg: '9876543210987654321',
-  });
-  const [card] = portal.entries();
-  const selectLitter = (entry) =>
-    [...entry.querySelectorAll('select')].find((select) =>
-      [...select.options].some((option) => option.value === 'own'),
-    );
-  const litter = selectLitter(card);
-  litter.value = 'shared';
-  litter.dispatchEvent(new portal.window.Event('change', { bubbles: true }));
-  const hint = portal.window.document.getElementById(litter.getAttribute('aria-describedby'));
-  assert.equal(hint.hidden, false);
-  assert.equal(
-    hint.textContent,
-    'El consumo habitual es de ½ kg por gato por día. La tarifa actual es de 9.876.543.210.987.654.321 pesos por kg.',
-  );
-
-  litter.value = 'own';
-  litter.dispatchEvent(new portal.window.Event('change', { bubbles: true }));
-  assert.equal(hint.hidden, true);
-  assert.equal(litter.hasAttribute('aria-describedby'), false);
-
-  const post = await portal.submit();
-  const { cats } = JSON.parse(await post.body.get('submission').text());
-  assert.deepEqual(cats[0].fields, { litterBrand: 'Trae sus propias piedritas' });
-
-  const reopened = await openForm(t, {
-    allowNewCats: false,
-    cats: [{ ...cat, revision: 1, proposedFields: cats[0].fields }],
-  });
-  const [received] = reopened.entries();
-  const reopenedLitter = selectLitter(received);
-  assert.equal(reopenedLitter.value, 'own');
-  assert.equal(received.querySelector('[name="litterBrand"]').value, '');
-  reopenedLitter.value = 'shared';
-  reopenedLitter.dispatchEvent(new reopened.window.Event('change', { bubbles: true }));
-  const unavailableHint = reopened.window.document.getElementById(
-    reopenedLitter.getAttribute('aria-describedby'),
-  );
-  assert.equal(
-    unavailableHint.textContent,
-    'El consumo habitual es de ½ kg por gato por día. La tarifa todavía no está disponible.',
-  );
-});
-
-test('own litter submits the selected catalog ID and shared litter ignores the detail', async (t) => {
-  const ownType = 'Usa las de CatWorld';
-  const invitation = {
-    allowNewCats: false,
-    cats: [{ ...existing, requestedFields: ['litterBrand'] }],
-    catalogOptions: { litterDetail: [{ id: 'personal', name: ownType }] },
-  };
-  const portal = await openForm(t, invitation);
-  const [card] = portal.entries();
-  function choose(portal, card, value) {
-    const choice = [...card.querySelectorAll('select')].find((select) =>
-      [...select.options].some((option) => option.value === 'own'),
-    );
-    choice.value = value;
-    choice.dispatchEvent(new portal.window.Event('change', { bubbles: true }));
-  }
-  choose(portal, card, 'own');
-  const partialDetail = enter(portal.window, card, 'litterBrand', 'las de Cat');
-  assert.equal(await portal.submit(), undefined);
-  assert.equal(portal.window.document.activeElement, partialDetail);
-  const detail = enter(portal.window, card, 'litterBrand', ownType);
-  assert.equal(await portal.submit(), undefined);
-  detail.closest('.catalog-field').querySelector('.catalog-suggestions button').click();
-  let post = await portal.submit();
-  let [cat] = JSON.parse(await post.body.get('submission').text()).cats;
-  assert.deepEqual(cat.fields, {
-    litterBrand: 'Trae sus propias piedritas',
-    litterDetail: ownType,
-  });
-  assert.deepEqual(cat.optionIds, { litterDetail: 'personal' });
-
-  const next = await openForm(t, {
-    ...invitation,
-    cats: [
-      { ...invitation.cats[0], revision: 1, proposedFields: cat.fields, optionIds: cat.optionIds },
-    ],
-  });
-  const [reopened] = next.entries();
-  assert.equal(
-    reopened.querySelector('.catalog-input--selected[name="litterBrand"]').value,
-    ownType,
-  );
-  choose(next, reopened, 'shared');
-  post = await next.submit();
-  [cat] = JSON.parse(await post.body.get('submission').text()).cats;
-  assert.deepEqual(cat.fields, { litterBrand: 'Usa las de CatWorld' });
-  assert.equal(cat.optionIds, undefined);
-});
-
-test('each own-litter input has its own plain label and keeps new descriptions in the draft', async (t) => {
-  const ownLitter = 'Trae sus propias piedritas';
-  const invitation = {
-    allowNewCats: false,
-    cats: [
-      { ...existing, requestedFields: ['litterBrand'] },
-      {
-        ...existing,
-        catId: 'second-cat',
-        fields: { name: 'Sol', litterBrand: ownLitter, litterDetail: 'Arcilla' },
-        requestedFields: [],
-      },
-    ],
-    catalogOptions: { litterDetail: [{ id: 'pine', name: 'Pino' }] },
-  };
-  const portal = await openForm(t, invitation);
-  const [mora, sol] = portal.entries();
-  const choice = mora.querySelector('select');
-  choice.value = 'own';
-  choice.dispatchEvent(new portal.window.Event('change', { bubbles: true }));
-  const detail = enter(portal.window, mora, 'litterBrand', 'Sílice');
-  const solDetail = sol.querySelector('[name="litterBrand"]');
-
-  for (const input of [detail, solDetail]) {
-    assert.equal(input.labels.length, 1);
-    assert.equal(input.labels[0].textContent, 'Marca o tipo de piedritas');
-    assert.equal(input.labels[0].htmlFor, input.id);
-    assert.equal(input.hasAttribute('aria-describedby'), false);
-  }
-  assert.notEqual(detail.id, solDetail.id);
-
-  const post = await portal.submit();
-  const [cat] = JSON.parse(await post.body.get('submission').text()).cats;
-  assert.deepEqual(cat.fields, { litterBrand: 'Sílice', litterDetail: 'Sílice' });
-  assert.equal(cat.optionIds, undefined);
-
-  const reopened = await openForm(t, {
-    ...invitation,
-    cats: [{ ...invitation.cats[0], revision: 1, proposedFields: cat.fields }, invitation.cats[1]],
-  });
-  const [draft] = reopened.entries();
-  assert.equal(draft.querySelector('[name="litterBrand"]').value, 'Sílice');
-});
-
 test('reopening a partial submission shows both pending data and the submitted status', async (t) => {
   const portal = await openForm(t, {
     allowNewCats: true,
@@ -427,9 +290,9 @@ test('reopening a partial submission shows both pending data and the submitted s
   });
   const [mora, pepa] = portal.entries();
   assert.match(mora.querySelector('summary').textContent, /Datos pendientes/);
-  assert.match(mora.querySelector('summary').textContent, /Enviado a CatWorld/);
-  assert.match(pepa.querySelector('summary').textContent, /Sin datos pendientes/);
-  assert.equal(pepa.querySelector('details')?.open, false);
+  assert.match(mora.querySelector('summary').textContent, /En revisión/);
+  assert.match(pepa.textContent, /Sin datos pendientes/);
+  assert.equal(pepa.querySelector('details'), null);
 });
 
 test('confirms an incomplete household draft and returns to the first unanswered field', async (t) => {
@@ -442,7 +305,7 @@ test('confirms an incomplete household draft and returns to the first unanswered
         {
           ...existing,
           fields: { name: 'Mora', lastRabiesDate: '2020-01-01' },
-          requestedFields: ['foodBrand', 'lastRabiesDate'],
+          requestedFields: ['foodBrand', 'lastRabiesDate', 'careInstructions'],
           proposedFields: { foodBrand: 'Royal Canin' },
           revision: 1,
         },
@@ -540,7 +403,7 @@ test('refreshes vaccine bounds on submission and keeps a rejected draft and evid
     t,
     () => ({
       vaccineDateRange,
-      cats: [{ ...existing, requestedFields: ['lastRabiesDate'] }],
+      cats: [{ ...existing, requestedFields: ['lastRabiesDate', 'careInstructions'] }],
     }),
     { urls: { createObjectURL: () => 'blob:vaccine-proof', revokeObjectURL: () => {} } },
   );
@@ -703,10 +566,10 @@ test('marks proposal edits and retained photo changes until they are undone', as
   const summary = card.querySelector('summary');
   const assertDirty = () => {
     assert.match(summary.textContent, /Cambios sin enviar/);
-    assert.doesNotMatch(summary.textContent, /Enviado a CatWorld/);
+    assert.doesNotMatch(summary.textContent, /En revisión/);
   };
   const assertReceived = () => {
-    assert.match(summary.textContent, /Enviado a CatWorld/);
+    assert.match(summary.textContent, /En revisión/);
     assert.doesNotMatch(summary.textContent, /Cambios sin enviar/);
   };
   assertReceived();
@@ -742,7 +605,7 @@ test('restoring the original data withdraws the proposal while requested fields 
 test('partial and exact catalog matches require a choice even after leaving the field', async (t) => {
   const portal = await openForm(t, {
     allowNewCats: false,
-    cats: [{ ...existing, requestedFields: ['breed', 'foodBrand'] }],
+    cats: [{ ...existing, requestedFields: ['breed', 'foodBrand', 'coat'] }],
     catalogOptions: {
       breed: [{ id: 'breed-siamese', name: 'Siamés' }],
       foodBrand: [{ id: 'brand-royal', name: 'Royal Canin' }],
@@ -805,7 +668,7 @@ test('variety is shown with its brand and selecting a different brand clears the
       {
         ...existing,
         fields: { name: 'Mora', foodBrand: 'Royal Canin', foodDetail: 'Kitten' },
-        requestedFields: [],
+        requestedFields: ['foodBrand', 'foodDetail'],
         optionIds: { foodBrand: 'brand-royal', foodDetail: 'royal-kitten' },
       },
     ],
@@ -825,7 +688,6 @@ test('variety is shown with its brand and selecting a different brand clears the
   const variety = cat.querySelector('[name="foodDetail"]');
   const brand = cat.querySelector('[name="foodBrand"]');
   await setOpen(cat.querySelector('details'), true);
-  await setOpen(cat.querySelector('.other-fields'), true);
   assert.equal(variety.closest('.fields'), brand.closest('.fields'));
   assert.equal(variety.required, false);
   assert.ok(variety.classList.contains('catalog-input--selected'));
@@ -863,7 +725,7 @@ test('an unrelated update preserves historical catalog text and diet', async (t)
       {
         ...existing,
         fields: { name: 'Mora', foodBrand: 'Royal Canin', foodDetail: 'Dieta indicada' },
-        requestedFields: [],
+        requestedFields: ['breed', 'personality'],
         revision: 1,
         proposedFields: { breed: 'R' },
       },
@@ -875,22 +737,7 @@ test('an unrelated update preserves historical catalog text and diet', async (t)
     foodVarieties: [{ id: 'royal-kitten', brandId: 'brand-royal', name: 'Kitten' }],
   });
   const [cat] = portal.entries();
-  assert.doesNotMatch(
-    cat.querySelector('[name="foodBrand"]').closest('.catalog-field').textContent,
-    /Seleccionado: Royal Canin/,
-  );
-  const brand = cat.querySelector('[name="foodBrand"]');
-  const variety = cat.querySelector('[name="foodDetail"]');
-  await setOpen(cat.querySelector('details'), true);
-  await setOpen(cat.querySelector('.other-fields'), true);
-  assert.ok(!brand.classList.contains('catalog-input--selected'));
-  assert.equal(variety.value, 'Dieta indicada');
-  enter(portal.window, cat, 'foodDetail', '').focus();
-  assert.equal(variety.getAttribute('placeholder'), 'Por ejemplo, Kitten o Senior.');
-  assert.equal(
-    variety.closest('.catalog-field').querySelector('.catalog-suggestions').hidden,
-    true,
-  );
+  assert.equal(cat.querySelector('[name="foodBrand"], [name="foodDetail"]'), null);
   enter(portal.window, cat, 'personality', 'Tímida');
   const post = await portal.submit();
   const { cats } = JSON.parse(await post.body.get('submission').text());
@@ -905,7 +752,7 @@ test('retains the saved selection of a renamed option that is no longer offered'
       {
         ...existing,
         fields: { name: 'Mora' },
-        requestedFields: [],
+        requestedFields: ['breed', 'personality'],
         revision: 1,
         proposedFields: { breed: 'Original breed' },
         optionIds: { breed: 'hidden-breed' },
@@ -938,7 +785,12 @@ for (const partial of [false, true]) {
           cats: [
             {
               ...existing,
-              requestedFields: partial ? ['foodBrand', 'litterBrand'] : ['foodBrand'],
+              requestedFields: [
+                'foodBrand',
+                'breed',
+                'vaccineEvidence',
+                ...(partial ? ['careInstructions'] : []),
+              ],
             },
           ],
           catalogOptions: {
@@ -958,7 +810,6 @@ for (const partial of [false, true]) {
         },
       );
       const [cat] = portal.entries();
-      await setOpen(cat.querySelector('.other-fields'), true);
       const breed = enter(portal.window, cat, 'breed', 'Per');
       breed.closest('.catalog-field').querySelector('.catalog-suggestions button').click();
       const brand = enter(portal.window, cat, 'foodBrand', 'Royal Canin');
@@ -1071,7 +922,7 @@ test('adds photos across chooser sessions and rejects a sixth without losing ear
     cats: [
       {
         ...existing,
-        requestedFields: [],
+        requestedFields: ['foodBrand', 'vaccineEvidence'],
         revision: 2,
         proposedFields: { foodBrand: 'Proposed food' },
         photos: [{ id: 'first' }, { id: 'second' }],
@@ -1122,7 +973,9 @@ test('adds photos across chooser sessions and rejects a sixth without losing ear
 });
 
 test('rejects a photo over 8 MiB and keeps the valid draft', async (t) => {
-  const portal = await openForm(t, { cats: [{ ...existing, requestedFields: [] }] });
+  const portal = await openForm(t, {
+    cats: [{ ...existing, requestedFields: ['foodBrand', 'vaccineEvidence'] }],
+  });
   const [cat] = portal.entries();
   const field = enter(portal.window, cat, 'foodBrand', 'Updated food');
   const input = cat.querySelector('input[type="file"]:not([name="profilePhoto"])');
@@ -1139,8 +992,8 @@ test('rejects a photo over 8 MiB and keeps the valid draft', async (t) => {
 test('rejects more than 32 MiB in new photos across the household and preserves the prior selection', async (t) => {
   const portal = await openForm(t, {
     cats: [
-      { ...existing, requestedFields: [] },
-      { ...existing, catId: 'second-cat', requestedFields: [] },
+      { ...existing, requestedFields: ['vaccineEvidence'] },
+      { ...existing, catId: 'second-cat', requestedFields: ['vaccineEvidence'] },
     ],
   });
   const [first, second] = portal.entries();
@@ -1204,7 +1057,7 @@ test('portrait and proofs share the full-image viewer and dismiss only from the 
   const portal = await openForm(
     t,
     {
-      cats: [{ ...existing, requestedFields: ['profilePhoto'] }],
+      cats: [{ ...existing, requestedFields: ['profilePhoto', 'vaccineEvidence'] }],
     },
     {
       urls: {
@@ -1256,4 +1109,189 @@ test('portrait and proofs share the full-image viewer and dismiss only from the 
   cat.querySelector('button[aria-label="Quitar foto nueva"]').click();
   assert.equal(window.document.activeElement, portrait);
   assert.deepEqual(revoked, ['blob:photo-1']);
+});
+
+test('shows only each cat’s authorized request and separates it from review and closure', async (t) => {
+  const portal = await openForm(t, {
+    allowNewCats: false,
+    cats: [
+      {
+        catId: 'mora',
+        fields: { name: 'Mora', color: 'Gris', foodBrand: 'Royal Canin' },
+        requestedFields: ['foodDetail'],
+        outstandingFields: ['foodDetail'],
+        status: 'REQUESTED',
+      },
+      {
+        catId: 'sol',
+        fields: { name: 'Sol' },
+        proposedFields: { coat: 'Corto' },
+        requestedFields: ['coat'],
+        outstandingFields: [],
+        revision: 1,
+        status: 'SUBMITTED',
+      },
+      { catId: 'pepa', fields: { name: 'Pepa' }, status: 'CLOSED' },
+    ],
+  });
+  const [mora, sol, pepa] = portal.entries();
+  assert.ok(mora.querySelector('[name="foodDetail"]'));
+  assert.doesNotMatch(
+    mora.innerHTML,
+    /name="(?:color|foodBrand|profilePhoto)"|Modificar otros datos|Piedritas/,
+  );
+  assert.match(mora.textContent, /Royal Canin/);
+  assert.match(mora.textContent, /Datos pendientes/);
+  assert.match(sol.textContent, /En revisión/);
+  assert.doesNotMatch(sol.textContent, /Datos pendientes/);
+  assert.equal(sol.querySelector('[name="coat"]').value, 'Corto');
+  assert.match(pepa.textContent, /Ficha cerrada/);
+  assert.equal(pepa.querySelector('input, select, textarea'), null);
+  assert.equal(portal.form.querySelector('#add-cat').hidden, true);
+
+  enter(portal.window, mora, 'foodDetail', 'Kitten');
+  const post = await portal.submit();
+  assert.ok(post);
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.deepEqual(
+    cats.map(({ catId, fields }) => ({ catId, fields })),
+    [{ catId: 'mora', fields: { foodDetail: 'Kitten' } }],
+  );
+});
+
+test('remembers dismissed vaccine help on the next invitation and can reopen it', async (t) => {
+  const invitation = {
+    cats: [
+      {
+        ...existing,
+        requestedFields: ['lastRabiesDate', 'vaccineEvidence'],
+        outstandingFields: ['lastRabiesDate', 'vaccineEvidence'],
+        status: 'REQUESTED',
+      },
+    ],
+  };
+  const portal = await openForm(t, invitation);
+  const panel = portal.form.querySelector('.educational-help');
+  assert.ok(panel);
+  const explanation = panel.querySelector('.help-explanation');
+  assert.equal(explanation.hidden, false);
+  panel.querySelector('button').click();
+  assert.equal(explanation.hidden, true);
+  assert.equal(panel.querySelector('button').textContent.trim(), '?');
+
+  const next = await openForm(t, invitation, {
+    storage: Object.entries(portal.window.localStorage),
+  });
+  const nextPanel = next.form.querySelector('.educational-help');
+  const nextExplanation = nextPanel.querySelector('.help-explanation');
+  assert.equal(nextExplanation.hidden, true);
+  nextPanel.querySelector('button').click();
+  assert.equal(nextExplanation.hidden, false);
+});
+
+test('an existing portrait can be sent independently of requested vaccine dates and proof', async (t) => {
+  const requestedFields = ['profilePhoto', 'lastRabiesDate', 'vaccineEvidence'];
+  const portal = await openForm(t, {
+    cats: [
+      {
+        ...existing,
+        requestedFields,
+        outstandingFields: requestedFields,
+        status: 'REQUESTED',
+      },
+    ],
+  });
+  const [cat] = portal.entries();
+  chooseFiles(portal.window, cat.querySelector('[name="profilePhoto"]'), [
+    new File(['portrait'], 'portrait.jpg', { type: 'image/jpeg' }),
+  ]);
+  assert.equal(await portal.submit(), undefined);
+  const dialog = portal.window.document.querySelector('#partial-submission');
+  assert.match(dialog.textContent, /Fecha de aplicación de la antirrábica/);
+  assert.match(dialog.textContent, /Fotos de comprobantes/);
+  assert.doesNotMatch(dialog.querySelector('#partial-cats').textContent, /Foto de perfil/);
+  const post = await portal.confirmPartial();
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.deepEqual(cats[0].fields, {});
+  assert.equal(post.body.get(cats[0].portraitKey).name, 'portrait.jpg');
+});
+
+test('reopens a received cat with staged photos and clears the form when the server closes the link', async (t) => {
+  let phase = 'requested';
+  const invitation = {
+    allowNewCats: false,
+    cats: [
+      {
+        ...existing,
+        requestedFields: ['profilePhoto'],
+        outstandingFields: ['profilePhoto'],
+        status: 'REQUESTED',
+      },
+    ],
+  };
+  const portal = await openForm(
+    t,
+    () => {
+      if (phase === 'closed') return new Response(null, { status: 404 });
+      if (phase === 'requested') return invitation;
+      return {
+        ...invitation,
+        cats: [
+          {
+            ...invitation.cats[0],
+            revision: 1,
+            outstandingFields: [],
+            status: 'SUBMITTED',
+            photos: [
+              { id: 'submitted-portrait', frame: { frameX: 20, frameY: 72, frameZoom: 130 } },
+            ],
+          },
+        ],
+      };
+    },
+    {
+      submit: () => {
+        phase = 'submitted';
+        return new Response(null, { status: 204 });
+      },
+      retainedResponse: () =>
+        new Response('preview', { headers: { 'Content-Type': 'image/jpeg' } }),
+    },
+  );
+  const { window } = portal;
+  chooseFiles(window, portal.entries()[0].querySelector('[name="profilePhoto"]'), [
+    new File(['portrait'], 'portrait.jpg', { type: 'image/jpeg' }),
+  ]);
+  assert.ok(await portal.submit());
+  assert.match(window.document.querySelector('#status').textContent, /Recibimos la ficha de Mora/);
+
+  const reopen = window.document.querySelector('#retry');
+  reopen.click();
+  await tick();
+  const [submitted] = portal.entries();
+  assert.match(submitted.textContent, /En revisión/);
+  assert.ok(submitted.querySelector('img').getAttribute('src'));
+  assert.equal(submitted.querySelector('input[type="range"]').value, '20');
+  assert.equal(await portal.submit(), undefined);
+  assert.equal(portal.requests.filter(({ path }) => path === '/api/intake/submissions').length, 1);
+
+  submitted.querySelector('[aria-label="Quitar foto adjunta"]').click();
+  assert.match(submitted.textContent, /Cambios sin enviar/);
+  submitted.querySelector('.portrait-restore').click();
+  assert.match(submitted.textContent, /En revisión/);
+  submitted.querySelector('[aria-label="Quitar foto adjunta"]').click();
+  phase = 'closed';
+  const post = await portal.submit();
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.equal(cats[0].revision, 1);
+  assert.equal(cats[0].removePortrait, true);
+  assert.equal(cats[0].portraitKey, undefined);
+
+  phase = 'closed';
+  reopen.click();
+  await tick();
+  assert.equal(portal.form.hidden, true);
+  assert.equal(portal.entries().length, 0);
+  assert.equal(window.history.state, null);
+  assert.match(window.document.querySelector('#status').textContent, /enlace no está disponible/);
 });

@@ -8,51 +8,59 @@ import type { StayDetailResponse } from '../../../../shared/entity-detail/relati
 import type { StayActualMovements } from '../../models/stay-movement.model';
 import { StayDetail } from './stay-detail';
 
-describe('StayDetail confirmed movements', () => {
+describe('StayDetail scheduled dates and recorded movements', () => {
   const stayId = 'stay-1';
   const url = '/api/stays/stay-1';
   const owner = { id: 'owner-1', fullName: 'Ana' };
   const cat = { id: 'cat-1', name: 'Milo', ownerId: owner.id, ownerName: owner.fullName };
-  const cats = [cat, { ...cat, id: 'cat-2', name: 'Luna' }];
-  const movements: StayActualMovements = {
-    status: 'RESERVED',
-    startAt: '2026-11-12T14:30:00',
-    endAt: '2026-11-15T16:30:00',
+  const startAt = '2026-11-12T14:30:00';
+  const endAt = '2026-11-15T16:30:00';
+  const movements = {
+    startAt,
+    endAt,
     serverNow: '2026-11-17T18:00:00Z',
     cancelled: false,
+    status: 'CHECKED_IN' as const,
     revision: 3,
     arrival: null,
     departure: null,
     canRecordArrival: true,
-    canRecordDeparture: false,
-    canResetArrival: false,
-    arrivalAllowsNow: false,
-    departureAllowsNow: false,
+    canRecordDeparture: true,
+    canResetArrival: true,
+    arrivalAllowsNow: true,
+    departureAllowsNow: true,
   };
   let fixture: ComponentFixture<StayDetail>;
   let http: HttpTestingController;
 
-  function respondWithStay(state: StayActualMovements): void {
+  function respondWithStay(
+    status: StayDetailResponse['status'],
+    actualMovements: StayActualMovements = movements,
+    refreshAfterMs?: string,
+    loadPricing = true,
+  ): HTMLElement {
     const detail: StayDetailResponse = {
       stayId,
-      startAt: state.startAt,
-      endAt: state.endAt,
-      status: state.status,
+      startAt,
+      endAt,
+      status,
       owner,
-      cats: { items: [cat], totalElements: cats.length },
+      cats: { items: [cat], totalElements: 1 },
       notes: null,
       numberOfNights: 3,
-      canEdit: state.status === 'RESERVED' || state.status === 'CHECKED_IN',
-      canCancel: state.status === 'RESERVED',
-      actualMovements: state,
+      canEdit: status === 'RESERVED' || status === 'CHECKED_IN',
+      canCancel: status === 'RESERVED',
+      actualMovements,
     };
-    http.expectOne(url + '/detail').flush(detail);
-    http.expectOne(url).flush({
-      stayId,
-      cats: cats.map((cat) => ({ catId: cat.id, name: cat.name })),
-      agreedAmount: '30000',
-    });
+    const headers: Record<string, string> = refreshAfterMs ? { 'X-Stays-Refresh-After-Ms': refreshAfterMs } : {};
+    http.expectOne(url + '/detail').flush(detail, { headers });
+    if (loadPricing) {
+      http
+        .expectOne(url)
+        .flush({ stayId, agreedAmount: '30000', cats: [{ catId: cat.id, name: cat.name }] });
+    }
     fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
   }
 
   function button(root: ParentNode, name: string): HTMLButtonElement | undefined {
@@ -73,82 +81,100 @@ describe('StayDetail confirmed movements', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     http.verify();
   });
 
-  it('records a forgotten arrival on the scheduled business date and reloads visible permissions', async () => {
-    respondWithStay(movements);
-    const detail = fixture.nativeElement as HTMLElement;
-    const updated = vi.fn();
-    fixture.componentInstance.updated.subscribe(updated);
-    button(detail, 'Registrar ingreso')!.click();
-    http.expectOne(url + '/actual-movements').flush(movements);
-    fixture.detectChanges();
+  it.each([
+    { status: 'RESERVED', label: 'Reservada', editable: true, cancellable: true },
+    { status: 'CHECKED_IN', label: 'En curso', editable: true, cancellable: false },
+    { status: 'CHECKED_OUT', label: 'Finalizada', editable: false, cancellable: false },
+    { status: 'CANCELLED', label: 'Cancelada', editable: false, cancellable: false },
+  ] as const)(
+    'shows $status and only the actions permitted by the backend',
+    ({ status, label, editable, cancellable }) => {
+      const detail = respondWithStay(status);
+      expect(detail.textContent).toContain(label);
+      expect(detail.textContent).toMatch(/Ingreso previsto.*14:30.*Salida prevista.*16:30/s);
+      expect(detail.textContent).not.toMatch(/Ingreso real|Salida real/);
+      expect(!!button(detail, 'Editar')).toBe(editable);
+      expect(!!button(detail, 'Cancelar estadía')).toBe(cancellable);
+      expect(button(detail, 'Precios y pagos')).toBeDefined();
+      expect(button(detail, 'Registrar ingreso')).toBeUndefined();
+      expect(button(detail, 'Registrar salida')).toBeUndefined();
+    },
+  );
 
-    const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog.textContent).toContain('Milo, Luna');
-    expect(dialog.textContent).not.toContain('Ingreso previsto');
-    const day = dialog.querySelector<HTMLInputElement>('input[type="date"]')!;
-    expect(day.value).toBe('2026-11-12');
-    expect(day.min).toBe('2026-11-12');
-    expect(day.max).toBe('2026-11-15');
-    day.value = '2026-11-14';
-    day.dispatchEvent(new Event('input'));
-    const confirm = button(dialog, 'Confirmar ingreso')!;
-    expect(confirm.disabled).toBe(true);
-    const input = dialog.querySelector<HTMLInputElement>('input[type="time"]')!;
-    input.value = '13:15';
-    input.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    confirm.click();
+  it('reloads open details at every server boundary and stops scheduling after completion', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const detail = respondWithStay('RESERVED', movements, '1500');
+    expect(button(detail, 'Cancelar estadía')).toBeDefined();
+    vi.advanceTimersByTime(1499);
+    http.expectNone(url + '/detail');
 
-    const request = http.expectOne({ url: url + '/actual-movements/ARRIVAL', method: 'PUT' });
-    const occurredAt = '2026-11-14T16:15:00.000Z';
-    expect(request.request.body).toEqual({ expectedRevision: 3, occurredAt });
-    const checkedIn: StayActualMovements = {
-      ...movements,
-      status: 'CHECKED_IN',
-      revision: 4,
-      arrival: { occurredAt, revision: 1, recordedBy: 'staff', correctedBy: null, canEdit: true },
-      canRecordArrival: false,
-      canRecordDeparture: true,
-      canResetArrival: true,
-    };
-    request.flush(checkedIn);
-    await vi.waitFor(() =>
-      expect(updated).toHaveBeenCalledWith({ entityType: 'stay', entityId: stayId }),
-    );
-    respondWithStay(checkedIn);
-
-    expect(detail.textContent).toMatch(/Ingreso previsto.*14:30.*Ingreso real.*13:15/s);
-    const arrival = [...detail.querySelectorAll('button')].find((candidate) =>
-      candidate.textContent?.includes('13:15'),
-    )!;
-    arrival.click();
-    fixture.detectChanges();
-    const movementInfo = [...document.querySelectorAll('[role="dialog"]')].at(-1)!;
-    expect(movementInfo.textContent).toMatch(/Registrado por\s*staff/);
-    expect(button(detail, 'Registrar ingreso')).toBeUndefined();
-    button(movementInfo, 'Corregir fecha y hora')!.click();
-    http.expectOne(url + '/actual-movements').flush(checkedIn);
-    fixture.detectChanges();
-    const correction = [...document.querySelectorAll('[role="dialog"]')].at(-1)!;
-    expect(correction.querySelector<HTMLInputElement>('input[type="date"]')?.value).toBe(
-      '2026-11-14',
-    );
-    expect(correction.querySelector<HTMLInputElement>('input[type="time"]')?.value).toBe('13:15');
-    expect(button(movementInfo, 'Deshacer ingreso')).toBeDefined();
-    expect(button(detail, 'Registrar salida')).toBeDefined();
+    vi.advanceTimersByTime(1);
+    respondWithStay('CHECKED_IN', movements, '2500', false);
+    expect(detail.textContent).toContain('En curso');
     expect(button(detail, 'Cancelar estadía')).toBeUndefined();
+    expect(button(detail, 'Editar')).toBeDefined();
+
+    vi.advanceTimersByTime(2500);
+    respondWithStay('CHECKED_OUT', movements, undefined, false);
+    expect(detail.textContent).toContain('Finalizada');
+    expect(button(detail, 'Editar')).toBeUndefined();
+    expect(button(detail, 'Precios y pagos')).toBeDefined();
+    vi.advanceTimersByTime(10000);
+    http.expectNone(url + '/detail');
   });
 
-  it('shows historical stays without presenting inferred times as real or offering corrections', () => {
-    respondWithStay({ ...movements, status: 'CHECKED_OUT', canRecordArrival: false });
-    const detail = fixture.nativeElement as HTMLElement;
+  it('refreshes on window focus, keeps the active draft and disables saving when the server closes the stay', () => {
+    respondWithStay('CHECKED_IN');
+    fixture.componentRef.setInput('editing', true);
+    fixture.detectChanges();
+    http.expectOne(url).flush({
+      stayId,
+      startAt,
+      endAt,
+      status: 'CHECKED_IN',
+      ownerName: owner.fullName,
+      cats: [{ catId: cat.id, name: cat.name }],
+    });
+    fixture.detectChanges();
+    const editor = fixture.componentInstance.editor()!;
+    editor.updateNotes('Borrador por guardar');
+    fixture.detectChanges();
+    expect(editor.saveDisabled()).toBe(false);
 
-    expect(detail.textContent?.match(/Sin hora registrada/g)).toHaveLength(2);
-    expect(detail.textContent).not.toContain('Registrado por');
-    expect(button(detail, 'Corregir fecha y hora')).toBeUndefined();
-    expect(button(detail, 'Registrar salida')).toBeUndefined();
+    window.dispatchEvent(new Event('focus'));
+    const detail = respondWithStay('CHECKED_OUT', movements, undefined, false);
+    expect(fixture.componentInstance.editor()).toBe(editor);
+    expect(editor.notes()).toBe('Borrador por guardar');
+    expect(editor.saveDisabled()).toBe(true);
+    expect(detail.textContent).toContain('Las estadías cerradas no se pueden modificar');
+    editor.submit();
+    http.expectNone((request) => request.method === 'PUT');
+  });
+
+  it('keeps historically recorded times and attribution available as read-only details', () => {
+    const arrival = {
+      occurredAt: '2026-11-12T17:15:00Z',
+      revision: 2,
+      recordedBy: 'operadora',
+      correctedBy: 'admin',
+      canEdit: true,
+    };
+    const detail = respondWithStay('CHECKED_OUT', { ...movements, arrival });
+
+    expect(detail.textContent).toMatch(/Ingreso previsto.*14:30.*Ingreso real.*14:15/s);
+    expect(detail.textContent).not.toContain('Salida real');
+    [...detail.querySelectorAll('button')]
+      .find((candidate) => candidate.textContent?.includes('14:15'))!
+      .click();
+    fixture.detectChanges();
+    const history = document.querySelector('[role="dialog"]')!;
+    expect(history.textContent).toMatch(/Registrado por\s*operadora/);
+    expect(history.textContent).toMatch(/Última corrección por\s*admin/);
+    expect(button(history, 'Corregir fecha y hora')).toBeUndefined();
+    expect(button(history, 'Deshacer ingreso')).toBeUndefined();
   });
 });

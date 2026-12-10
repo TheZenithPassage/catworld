@@ -14,8 +14,8 @@
   }
 
   @if (selectedId(); as id) {
-    <button mat-button type="button" [disabled]="!!saving()" (click)="back()">
-      {{ copy().back }}
+    <button mat-button type="button" [disabled]="!!saving()" (click)="leave()">
+      {{ returnUrl() ? copy().backCalendar : copy().back }}
     </button>
     @if (loadingDetail()) {
       <p role="status">{{ copy().loading }}</p>
@@ -159,6 +159,11 @@
             <div class="field-grid">
               @for (row of fields(); track row.field.key) {
                 @let canChoose = showFieldChoices(row, detail.catId !== null);
+                @let proposedValue = displayField(row.field.key, detail.proposed);
+                @let repeatsDate =
+                  row.field.kind === 'date' &&
+                  row.decision === 'apply' &&
+                  displayField(row.field.key, selectedFields()) === proposedValue;
                 <div
                   class="review-field"
                   role="group"
@@ -168,19 +173,21 @@
                   <h4>{{ fieldLabel(row.field.key) }}</h4>
                   @if (detail.catId) {
                     <dl class="comparison">
-                      <div>
-                        <dt>{{ copy().actual }}</dt>
-                        <dd>{{ displayField(row.field.key, detail.current) }}</dd>
-                      </div>
-                      <div>
-                        <dt>{{ copy().proposed }}</dt>
-                        <dd>{{ displayField(row.field.key, detail.proposed) }}</dd>
-                      </div>
+                      @if (row.field.kind !== 'date' || row.decision !== 'keep') {
+                        <div>
+                          <dt>{{ copy().actual }}</dt>
+                          <dd>{{ displayField(row.field.key, detail.current) }}</dd>
+                        </div>
+                      }
+                      @if (!adjusting() || !repeatsDate) {
+                        <div>
+                          <dt>{{ copy().proposed }}</dt>
+                          <dd>{{ proposedValue }}</dd>
+                        </div>
+                      }
                     </dl>
-                  } @else {
-                    <p class="submitted-value">
-                      {{ displayField(row.field.key, detail.proposed) }}
-                    </p>
+                  } @else if (!adjusting() || !repeatsDate) {
+                    <p class="submitted-value">{{ proposedValue }}</p>
                   }
                   @if (row.conflict) {
                     <p class="conflict-note">{{ copy().conflict }}</p>
@@ -209,7 +216,7 @@
                       <dt>{{ copy().reviewed }}</dt>
                       <dd>{{ retainedValue(row.field.key, detail.current) }}</dd>
                     </dl>
-                  } @else if (!adjusting() && row.decision === 'apply') {
+                  } @else if (!adjusting() && row.decision === 'apply' && !repeatsDate) {
                     @if (
                       selectedFields()[row.field.key === 'birthDate' ? birthKey() : row.field.key]
                     ) {
@@ -421,6 +428,9 @@
       </section>
     }
   } @else {
+    @if (returnUrl()) {
+      <button mat-button type="button" (click)="leave()">{{ copy().backCalendar }}</button>
+    }
     <h3>{{ copy().pending }}</h3>
     @if (loading()) {
       <p role="status">{{ copy().loading }}</p>

@@ -301,6 +301,16 @@ export interface StaysTranslations {
     cats: string;
     status: string;
     pricing: string;
+    movement: {
+      scheduledArrival: string;
+      scheduledDeparture: string;
+      actualArrival: string;
+      actualDeparture: string;
+      arrivalDetails: string;
+      departureDetails: string;
+      recordedBy: string;
+      correctedBy: string;
+    };
   };
 }
 
@@ -638,6 +648,16 @@ export const STAYS_TRANSLATIONS = {
       cats: 'Gatos',
       status: 'Estado',
       pricing: 'Precios y pagos',
+      movement: {
+        scheduledArrival: 'Ingreso previsto',
+        scheduledDeparture: 'Salida prevista',
+        actualArrival: 'Ingreso real',
+        actualDeparture: 'Salida real',
+        arrivalDetails: 'Detalle del ingreso',
+        departureDetails: 'Detalle de la salida',
+        recordedBy: 'Registrado por',
+        correctedBy: 'Última corrección por',
+      },
     },
   },
   en: {
@@ -648,8 +668,8 @@ export const STAYS_TRANSLATIONS = {
     },
     status: {
       reserved: 'Reserved',
-      'checked-in': 'Checked-in',
-      'checked-out': 'Checked-out',
+      'checked-in': 'In progress',
+      'checked-out': 'Completed',
       cancelled: 'Cancelled',
     },
     operationalIndicators: {
@@ -971,6 +991,16 @@ export const STAYS_TRANSLATIONS = {
       cats: 'Cats',
       status: 'Status',
       pricing: 'Pricing & Payments',
+      movement: {
+        scheduledArrival: 'Scheduled arrival',
+        scheduledDeparture: 'Scheduled departure',
+        actualArrival: 'Actual arrival',
+        actualDeparture: 'Actual departure',
+        arrivalDetails: 'Arrival details',
+        departureDetails: 'Departure details',
+        recordedBy: 'Recorded by',
+        correctedBy: 'Last corrected by',
+      },
     },
   },
 } satisfies Record<AppLanguage, StaysTranslations>;

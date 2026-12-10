@@ -147,7 +147,7 @@ class MonthlyPaymentsControllerTest {
     }
 
     @Test
-    void allOutstandingStaysIncludeOlderPendingPricesAndIdentifyConfirmedArrivals() throws Exception {
+    void allOutstandingStaysIncludeOlderPendingPricesAndIdentifyScheduledArrivals() throws Exception {
         LocalDate today = LocalDate.now(clock);
         UserAccount actor = UserAccount.builder().username("all-outstanding-test").passwordHash("unused")
                 .role(UserRole.ADMIN).enabled(true).build();
@@ -158,7 +158,7 @@ class MonthlyPaymentsControllerTest {
         Stay olderPending = collectionStay(owner, actor, today.minusMonths(2), null, true, false);
         olderPending.setMovementStatus(StayStatus.CHECKED_OUT);
         payment(olderPending, actor, today.minusMonths(3), "20", false);
-        Stay awaitingArrival = collectionStay(owner, actor, today.minusDays(2), "8", false, false);
+        Stay started = collectionStay(owner, actor, today.minusDays(2), "8", false, false);
         Stay futureBalance = collectionStay(owner, actor, today.plusMonths(2), "100", false, false);
         payment(futureBalance, actor, today, "30", false);
         payment(futureBalance, actor, today, "15", true);
@@ -175,8 +175,8 @@ class MonthlyPaymentsControllerTest {
                 .andExpect(jsonPath("$.stays.items[0].stayId").value(olderPending.getId().toString()))
                 .andExpect(jsonPath("$.stays.items[0].paidAmount").value("20"))
                 .andExpect(jsonPath("$.stays.items[0].started").value(true))
-                .andExpect(jsonPath("$.stays.items[1].stayId").value(awaitingArrival.getId().toString()))
-                .andExpect(jsonPath("$.stays.items[1].started").value(false))
+                .andExpect(jsonPath("$.stays.items[1].stayId").value(started.getId().toString()))
+                .andExpect(jsonPath("$.stays.items[1].started").value(true))
                 .andExpect(jsonPath("$.stays.items[2].stayId").value(futureBalance.getId().toString()))
                 .andExpect(jsonPath("$.stays.items[2].started").value(false));
 

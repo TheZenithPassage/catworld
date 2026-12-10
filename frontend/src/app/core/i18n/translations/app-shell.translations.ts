@@ -5,7 +5,8 @@ export interface AppShellTranslations {
   navigationLabel: string;
   navigationMenuLabel: string;
   nav: {
-    dashboard: string;
+    more: string;
+    operationsTasks: string;
     stays: string;
     calendar: string;
     cats: string;
@@ -19,7 +20,6 @@ export interface AppShellTranslations {
     sensitiveActivity: string;
   };
   language: {
-    toggleLabel: string;
     switchToEnglish: string;
     switchToSpanish: string;
   };
@@ -37,7 +37,8 @@ export const APP_SHELL_TRANSLATIONS = {
     navigationLabel: 'Navegación principal',
     navigationMenuLabel: 'Abrir navegación',
     nav: {
-      dashboard: 'Panel de administración',
+      more: 'Más',
+      operationsTasks: 'Pendientes internos',
       stays: 'Estadías',
       calendar: 'Calendario',
       cats: 'Gatos',
@@ -51,9 +52,8 @@ export const APP_SHELL_TRANSLATIONS = {
       sensitiveActivity: 'Actividad sensible',
     },
     language: {
-      toggleLabel: 'Cambiar idioma',
       switchToEnglish: 'Cambiar a inglés',
-      switchToSpanish: 'Cambiar a español',
+      switchToSpanish: 'Cambiar a español rioplatense',
     },
     logout: 'Cerrar sesión',
     theme: {
@@ -67,7 +67,8 @@ export const APP_SHELL_TRANSLATIONS = {
     navigationLabel: 'Primary navigation',
     navigationMenuLabel: 'Open navigation',
     nav: {
-      dashboard: 'Dashboard',
+      more: 'More',
+      operationsTasks: 'Internal tasks',
       stays: 'Stays',
       calendar: 'Calendar',
       cats: 'Cats',
@@ -81,9 +82,8 @@ export const APP_SHELL_TRANSLATIONS = {
       sensitiveActivity: 'Sensitive activity',
     },
     language: {
-      toggleLabel: 'Change language',
       switchToEnglish: 'Switch to English',
-      switchToSpanish: 'Switch to Spanish',
+      switchToSpanish: 'Switch to Rioplatense Spanish',
     },
     logout: 'Log out',
     theme: {

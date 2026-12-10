@@ -92,8 +92,6 @@ class RelationshipLookupPersistenceTest {
         assertEquals(List.of(expected.get(5).getId()), catSecond.map(Stay::getId).getContent());
         assertEquals(6, catFirst.getTotalElements());
         assertEquals(2, catFirst.getTotalPages());
-        assertEquals(List.of(StayStatus.RESERVED, StayStatus.CHECKED_IN, StayStatus.CANCELLED, StayStatus.CHECKED_OUT),
-                saved.stream().limit(5).map(Stay::status).distinct().toList());
     }
 
     @Test

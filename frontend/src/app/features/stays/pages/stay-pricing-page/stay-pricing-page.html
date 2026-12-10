@@ -41,14 +41,16 @@
       </div>
     </dl>
     @if (currentStay.agreedAmount !== null || currentStay.pricePending) {
-      @if (currentStay.litter; as litter) {
+      @if (currentStay.quotePricing; as captured) {
+        <app-captured-quote-breakdown [captured]="captured" />
+      } @else if (currentStay.litter; as litter) {
         @let copy = text().stays.pricing;
         <section class="retained-pricing" aria-labelledby="retained-pricing-title">
           <h3 id="retained-pricing-title">{{ text().stays.pricingPage.breakdown }}</h3>
           <dl class="stay-context">
             <div>
               <dt>{{ copy.nights }}</dt>
-              <dd>{{ currentStay.numberOfNights }}</dd>
+              <dd>{{ currentStay.pricingNumberOfNights ?? currentStay.numberOfNights }}</dd>
             </div>
             <div>
               <dt>{{ copy.retainedRate }}</dt>

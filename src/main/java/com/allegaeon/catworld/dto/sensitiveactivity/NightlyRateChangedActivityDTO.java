@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 public record NightlyRateChangedActivityDTO(
@@ -14,6 +15,7 @@ public record NightlyRateChangedActivityDTO(
         SensitiveActorDTO actor,
         SensitiveStayContextDTO affectedContext,
         NightlyReferenceRateKey category,
+        LocalDate effectiveFrom,
         @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal previousRate,
         @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal newRate)
         implements SensitiveEconomicActivityResponseDTO {

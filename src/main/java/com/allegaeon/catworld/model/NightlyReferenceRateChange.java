@@ -19,6 +19,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Getter
@@ -36,6 +37,10 @@ public class NightlyReferenceRateChange {
     @Enumerated(EnumType.STRING)
     @Column(name = "category", nullable = false, updatable = false, length = 20)
     private NightlyReferenceRateKey key;
+
+    @Builder.Default
+    @Column(nullable = false, updatable = false)
+    private LocalDate effectiveFrom = NightlyReferenceRate.BASELINE_EFFECTIVE_FROM;
 
     @Column(precision = 19, scale = 0, updatable = false)
     private BigDecimal previousNightlyRate;

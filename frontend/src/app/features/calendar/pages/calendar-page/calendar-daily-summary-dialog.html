@@ -8,32 +8,93 @@
 </header>
 
 <mat-dialog-content>
-  <ul class="daily-summary-participants">
-    @for (participant of data.participants; track participant.catId) {
-      <li class="daily-summary-participant">
-        <span class="daily-summary-participant__identity">
-          {{ participant.catName }} — {{ participant.ownerName }}
-        </span>
-        @if (participant.hasEntry || participant.hasExit) {
-          <span class="daily-summary-participant__movements">
-            @if (participant.hasEntry) {
-              <span class="daily-summary-movement daily-summary-movement--entry">
-                {{ text().calendar.dailySummary.entry }}
-              </span>
+  @if (!data.count()) {
+    <p>{{ text().calendar.dailySummary.empty }}</p>
+  }
+  @for (kind of movementKinds; track kind) {
+    @if (data.stays()[kind]; as movements) {
+      @if (movements.length) {
+        <section class="daily-summary-section" [attr.data-movement]="kind">
+          <h3>{{ text().calendar.dailySummary.movements[kind] }}</h3>
+          <ul class="daily-summary-participants">
+            @for (movement of movements; track movement.stay.stayId) {
+              <li class="daily-summary-participant">
+                <div class="daily-summary-participant__identity">
+                  <button
+                    mat-button
+                    type="button"
+                    class="summary-link"
+                    (click)="data.openStay(movement.stay.stayId)"
+                  >
+                    {{ catNames(movement) }}
+                  </button>
+                  <span>{{ movement.stay.ownerName }}</span>
+                </div>
+                @if (movement.scheduledAt; as scheduledAt) {
+                  <span class="daily-summary-participant__movements">
+                    <time [attr.datetime]="scheduledAt">{{ scheduledTime(scheduledAt) }}</time>
+                    @if (movement.transfer && kind !== 'continuing') {
+                      <span class="daily-summary-movement">
+                        {{ text().calendar.transferIndicators[kind] }}
+                      </span>
+                    }
+                  </span>
+                }
+              </li>
             }
-            @if (participant.hasExit) {
-              <span class="daily-summary-movement daily-summary-movement--exit">
-                {{ text().calendar.dailySummary.exit }}
-              </span>
-            }
-          </span>
-        }
-      </li>
+          </ul>
+        </section>
+      }
     }
-  </ul>
+  }
+  @if (preparationError()) {
+    <div class="daily-summary-section" role="status">
+      <p>{{ text().calendar.dailySummary.preparationError }}</p>
+      <button mat-stroked-button type="button" (click)="loadPreparation()">
+        {{ text().calendar.actions.retry }}
+      </button>
+    </div>
+  }
+  @if (actionableStays().length) {
+    <section class="daily-summary-section daily-summary-notices">
+      <h3>{{ text().calendar.dailySummary.notices }}</h3>
+      <ul class="daily-summary-participants">
+        @for (stay of actionableStays(); track stay.id) {
+          @for (cat of stay.cats; track cat.id) {
+            @for (warning of cat.vaccineWarnings; track warning.vaccineType) {
+              <li class="daily-summary-notice">
+                <button mat-button type="button" class="summary-link" (click)="openCat(cat.id)">
+                  {{ cat.name }}
+                </button>
+                <span>{{ vaccineLabel(warning) }}</span>
+              </li>
+            }
+            @for (review of cat.pendingReviews ?? []; track review.id) {
+              <li class="daily-summary-notice">
+                <a
+                  class="summary-link"
+                  routerLink="/cat-intake"
+                  [queryParams]="{ reviewId: review.id, returnUrl: data.returnUrl }"
+                >
+                  {{ cat.name }}
+                </a>
+                <span>{{ text().calendar.dailySummary.pendingReview }}</span>
+              </li>
+            }
+          }
+        }
+      </ul>
+    </section>
+  }
 </mat-dialog-content>
 
 <mat-dialog-actions align="end">
+  <a mat-stroked-button routerLink="/stays/quote" [queryParams]="bookingParams">
+    {{ text().calendar.actions.quote }}
+  </a>
+  <a mat-stroked-button routerLink="/stays/new" [queryParams]="bookingParams">
+    {{ text().calendar.actions.createStay }}
+  </a>
   <button
     mat-flat-button
     type="button"

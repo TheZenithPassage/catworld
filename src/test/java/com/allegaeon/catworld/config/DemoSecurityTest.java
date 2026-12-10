@@ -29,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -353,11 +354,16 @@ class DemoSecurityTest {
         assertNull(lastActivity());
         assertEquals(0, pendingWrites());
 
-        var preview = new MockHttpServletRequest("POST", "/api/stays/" + UUID.randomUUID() + "/pending-price-preview");
-        preview.addHeader(GENERATION_HEADER, generation);
-        new DemoRequestFilter(demoActivity).doFilter(preview, new MockHttpServletResponse(),
-                (request, response) -> assertEquals(0, pendingWrites()));
-        assertNull(lastActivity());
+        var stayPath = "/api/stays/" + UUID.randomUUID();
+        var filter = new DemoRequestFilter(demoActivity);
+        for (String previewPath : List.of(stayPath + "/pending-price-preview", "/api/stays/quote-preview",
+                stayPath + "/first-price-preview")) {
+            var preview = new MockHttpServletRequest("POST", previewPath);
+            var response = new MockHttpServletResponse();
+            filter.doFilter(preview, response, (request, result) -> assertEquals(0, pendingWrites()));
+            assertEquals(200, response.getStatus());
+            assertNull(lastActivity());
+        }
 
         mockMvc.perform(post("/api/owners").with(httpBasic("demo", "internal-demo-password"))
                         .header(GENERATION_HEADER, "stale"))
@@ -442,14 +448,19 @@ class DemoSecurityTest {
         String catResponse = mockMvc.perform(multipart("/api/cats").file(cat)
                         .with(httpBasic("demo", "internal-demo-password")).header(GENERATION_HEADER, generation))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String catId = JsonPath.read(catResponse, "$.id");
         String invitation = mockMvc.perform(post("/api/cat-intake/invitations")
                         .with(httpBasic("demo", "internal-demo-password")).header(GENERATION_HEADER, generation)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"ownerId\":\"%s\",\"allowNewCats\":false}".formatted(ownerId)))
+                        .content("""
+                                {"ownerId":"%s","allowNewCats":false,"requests":[
+                                  {"catId":"%s","fields":["careInstructions","lastRabiesDate","vaccineEvidence"]}
+                                ]}
+                                """.formatted(ownerId, catId)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String url = JsonPath.read(invitation, "$.url");
         jdbc.update("UPDATE demo_activity SET last_changed_at = NULL WHERE id = 1");
-        return new HouseholdLink(JsonPath.read(catResponse, "$.id"), "Bearer " + URI.create(url).getFragment().substring(6));
+        return new HouseholdLink(catId, "Bearer " + URI.create(url).getFragment().substring(6));
     }
 
     private MockMultipartFile submissionPart(String json) {

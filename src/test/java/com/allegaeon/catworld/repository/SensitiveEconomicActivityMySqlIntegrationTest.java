@@ -225,9 +225,6 @@ class SensitiveEconomicActivityMySqlIntegrationTest {
         UUID closedId = closed.stay().getId();
         UUID openId = open.stay().getId();
         UUID reservedId = reserved.stay().getId();
-        closed.stay().setMovementStatus(StayStatus.CHECKED_OUT);
-        open.stay().setMovementStatus(StayStatus.CHECKED_IN);
-        stayRepository.saveAllAndFlush(List.of(closed.stay(), open.stay()));
         when(clock.getZone()).thenReturn(ZoneId.of("Europe/Madrid"));
         UserAccount staff = UserAccount.builder().role(UserRole.STAFF).enabled(true).build();
         when(currentUserAccountService.getCurrentUserAccount()).thenReturn(staff);

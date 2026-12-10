@@ -4,7 +4,7 @@ import { Stay } from '../../../stays/models/stay.model';
 import { getStayStatus, StayStatus } from '../../../stays/utils/stay-status.util';
 import { STAY_COLOR_PALETTE, StayCalendarColor } from './stay-calendar-colors';
 import { CalendarDisplayMode } from './calendar-display-mode';
-import { CalendarDailyAggregate } from './calendar-daily-aggregate';
+import { CalendarDailyAggregate, isCalendarAttendanceDay } from './calendar-daily-aggregate';
 
 type CompactMarkerKind = 'start' | 'end';
 
@@ -21,14 +21,14 @@ export type StayCalendarTransferIndicatorKind = 'arrival' | 'departure' | 'arriv
 export type StayCalendarBoundaryKind = 'arrival' | 'departure' | 'arrival-and-departure';
 
 const ARRIVAL_MARKER_COLOR = {
-  backgroundColor: '#15803d',
-  borderColor: '#166534',
+  backgroundColor: '#126b88',
+  borderColor: '#0f526b',
   textColor: '#ffffff',
 };
 
 const DEPARTURE_MARKER_COLOR = {
-  backgroundColor: '#b42318',
-  borderColor: '#912018',
+  backgroundColor: '#a8441b',
+  borderColor: '#803412',
   textColor: '#ffffff',
 };
 
@@ -249,15 +249,14 @@ function toDailyCalendarEvents(
   const events: EventInput[] = [];
 
   while (currentDate <= lastDate) {
-    events.push(
-      toCalendarEventForDate(
-        stay,
-        currentDate.toISOString().slice(0, 10),
-        status,
-        color,
-        transferIndicatorLabels,
-      ),
-    );
+    const date = currentDate.toISOString().slice(0, 10);
+    if (
+      date === stay.startAt.slice(0, 10) ||
+      currentDate.getTime() === lastDate.getTime() ||
+      isCalendarAttendanceDay(stay, date)
+    ) {
+      events.push(toCalendarEventForDate(stay, date, status, color, transferIndicatorLabels));
+    }
     currentDate.setUTCDate(currentDate.getUTCDate() + 1);
   }
 

@@ -27,15 +27,16 @@ public class StayMapper {
 
     public StayResponseDTO toResponseDTO(Stay stay, boolean canDelete) {
         long nights = calculateNumberOfNights(stay.getStartAt(), stay.getEndAt());
-        var litter = StayLitterPricing.retained(stay, nights);
-        BigDecimal transfer = calculateTransferSuggestedAmount(stay);
+        long pricingNights = stay.getRetainedPricingNights() == null ? nights : stay.getRetainedPricingNights();
+        var litter = StayLitterPricing.retained(stay, pricingNights);
+        BigDecimal transfer = stay.getRetainedTransferContribution() == null
+                ? calculateTransferSuggestedAmount(stay) : stay.getRetainedTransferContribution();
 
         return StayResponseDTO.builder()
                 .stayId(stay.getId())
                 .startAt(stay.getStartAt())
                 .endAt(stay.getEndAt())
                 .cancelledAt(stay.getCancelledAt())
-                .status(stay.status())
                 .createdAt(stay.getCreatedAt())
                 .updatedAt(stay.getUpdatedAt())
                 .notes(stay.getNotes())
@@ -44,6 +45,7 @@ public class StayMapper {
                 .ownerName(stay.getOwner().getFullName())
                 .cats(toCatSummaries(stay))
                 .numberOfNights(nights)
+                .pricingNumberOfNights(pricingNights)
                 .retainedNightlyRate(stay.getRetainedNightlyRate())
                 .arrivalTransferRequired(stay.isArrivalTransferRequired())
                 .departureTransferRequired(stay.isDepartureTransferRequired())
@@ -52,7 +54,7 @@ public class StayMapper {
                 .transferSuggestedAmount(transfer)
                 .litter(litter)
                 .suggestedAmount(StayLitterPricing.combine(
-                        calculateSuggestedAmount(stay.getRetainedNightlyRate(), nights), transfer, litter.subtotal()))
+                        calculateSuggestedAmount(stay.getRetainedNightlyRate(), pricingNights), transfer, litter.subtotal()))
                 .agreedAmount(stay.getAgreedAmount())
                 .pricePending(stay.isPricePending())
                 .canDelete(canDelete)

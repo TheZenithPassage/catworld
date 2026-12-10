@@ -6,24 +6,38 @@ import { API_BASE_URL } from '../../../core/config/api.config';
 import {
   NightlyReferenceRate,
   NightlyReferenceRateKey,
+  NightlyReferenceRatePeriod,
 } from '../models/nightly-reference-rate.model';
 
 @Injectable({ providedIn: 'root' })
 export class NightlyReferenceRateApiService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${API_BASE_URL}/nightly-reference-rates`;
-  getCurrentRates(): Observable<NightlyReferenceRate[]> {
-    return this.http.get<NightlyReferenceRate[]>(this.baseUrl);
+  getPeriods(): Observable<NightlyReferenceRatePeriod[]> {
+    return this.http.get<NightlyReferenceRatePeriod[]>(`${this.baseUrl}/periods`);
   }
+
+  createPeriod(
+    effectiveFrom: string,
+    rates: Record<NightlyReferenceRateKey, string | null>,
+  ): Observable<NightlyReferenceRatePeriod> {
+    return this.http.post<NightlyReferenceRatePeriod>(`${this.baseUrl}/periods`, {
+      effectiveFrom,
+      rates,
+    });
+  }
+
   configureRate(
+    effectiveFrom: string,
     key: NightlyReferenceRateKey,
     nightlyRate: string,
   ): Observable<NightlyReferenceRate> {
-    return this.http.put<NightlyReferenceRate>(`${this.baseUrl}/${key}`, {
+    return this.http.put<NightlyReferenceRate>(`${this.baseUrl}/periods/${effectiveFrom}/${key}`, {
       nightlyRate,
     });
   }
-  clearRate(key: NightlyReferenceRateKey): Observable<void> {
-    return this.http.delete<void>(`${this.baseUrl}/${key}`);
+
+  clearRate(effectiveFrom: string, key: NightlyReferenceRateKey): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/periods/${effectiveFrom}/${key}`);
   }
 }

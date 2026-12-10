@@ -1,0 +1,72 @@
+.stay-quote-page,
+.quote-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.quote-header h2,
+.quote-form p {
+  margin: 0;
+}
+
+.quote-form {
+  padding: 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.quote-schedule {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
+}
+
+.quote-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.quote-schedule mat-form-field {
+  min-width: 0;
+}
+
+.quote-warning {
+  color: var(--color-error);
+}
+
+.quote-transfers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.85rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.quote-transfers legend {
+  margin-inline-start: 0.25rem;
+  padding-inline: 0.45rem;
+}
+
+.quote-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+@media (max-width: 28rem) {
+  .quote-form {
+    padding: 0.85rem;
+  }
+}
+
+@media (max-width: 22rem) {
+  .quote-dates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

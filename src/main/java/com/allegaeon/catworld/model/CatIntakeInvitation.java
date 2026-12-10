@@ -37,6 +37,10 @@ public class CatIntakeInvitation {
     @Column(columnDefinition = "MEDIUMTEXT")
     private String requestedFieldsSnapshot;
 
+    // Older invitations keep the stored request list and eligible cats from issuance.
+    @Column(nullable = false, updatable = false)
+    private boolean explicitRequests;
+
     @Column(nullable = false, updatable = false)
     private Instant expiresAt;
     private Instant revokedAt;
@@ -44,12 +48,18 @@ public class CatIntakeInvitation {
 
     public CatIntakeInvitation(Owner owner, String tokenHash, boolean allowNewCats, String scopeSnapshot,
                                String requestedFieldsSnapshot, Instant expiresAt) {
+        this(owner, tokenHash, allowNewCats, scopeSnapshot, requestedFieldsSnapshot, expiresAt, false);
+    }
+
+    public CatIntakeInvitation(Owner owner, String tokenHash, boolean allowNewCats, String scopeSnapshot,
+                               String requestedFieldsSnapshot, Instant expiresAt, boolean explicitRequests) {
         this.owner = owner;
         this.tokenHash = tokenHash;
         this.allowNewCats = allowNewCats;
         this.scopeSnapshot = scopeSnapshot;
         this.requestedFieldsSnapshot = requestedFieldsSnapshot;
         this.expiresAt = expiresAt;
+        this.explicitRequests = explicitRequests;
     }
 
     public CatIntakeInvitation(Owner owner, String tokenHash, boolean allowNewCats, String scopeSnapshot,

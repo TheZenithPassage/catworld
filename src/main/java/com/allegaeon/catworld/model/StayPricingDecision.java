@@ -1,6 +1,7 @@
 package com.allegaeon.catworld.model;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -82,6 +83,15 @@ public class StayPricingDecision {
 
     @Column(columnDefinition = "TEXT", updatable = false)
     private String reason;
+
+    @Embedded
+    private StayQuotePricing quotePricing;
+
+    @Column(precision = 19, scale = 0, updatable = false)
+    private BigDecimal previousNightlyReference;
+
+    @Column(precision = 19, scale = 0, updatable = false)
+    private BigDecimal previousTransferReference;
 
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(

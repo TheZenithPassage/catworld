@@ -25,6 +25,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
 
+import static com.allegaeon.catworld.controller.StayController.STAYS_REFRESH_HEADER;
 import static com.allegaeon.catworld.controller.UpcomingStaysController.REFRESH_HEADER;
 
 @Configuration
@@ -50,8 +51,9 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/nightly-reference-rates", "/api/operations/arrivals",
-                                "/api/operations/departures",
+                        .requestMatchers(HttpMethod.GET, "/api/nightly-reference-rates",
+                                "/api/nightly-reference-rates/periods", "/api/operations/arrivals",
+                                "/api/operations/departures", "/api/operations/preparation",
                                 "/api/food-brands", "/api/food-brands/varieties", "/api/cat-profile-options", "/api/litter-rate")
                         .hasAnyRole("ADMIN", "STAFF")
                         .requestMatchers(HttpMethod.POST, "/api/cat-profile-options").hasRole("ADMIN")
@@ -102,7 +104,7 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(securityProperties.corsAllowedOrigins());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
-        configuration.setExposedHeaders(List.of("WWW-Authenticate", REFRESH_HEADER));
+        configuration.setExposedHeaders(List.of("WWW-Authenticate", REFRESH_HEADER, STAYS_REFRESH_HEADER));
 
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", configuration);

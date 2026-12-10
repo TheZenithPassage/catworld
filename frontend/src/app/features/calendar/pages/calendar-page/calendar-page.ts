@@ -1,7 +1,10 @@
+import { Location } from '@angular/common';
 import {
   afterEveryRender,
+  afterNextRender,
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -11,11 +14,12 @@ import {
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
-import { Subscription } from 'rxjs';
-import { RouterLink } from '@angular/router';
+import { Subscription, timer } from 'rxjs';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { FullCalendarComponent, FullCalendarModule } from '@fullcalendar/angular';
 import { CalendarOptions, DatesSetArg, EventContentArg } from '@fullcalendar/core';
@@ -26,7 +30,10 @@ import enGbLocale from '@fullcalendar/core/locales/en-gb';
 import { Stay } from '../../../stays/models/stay.model';
 import { StayApiService } from '../../../stays/services/stay-api.service';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
-import { StayStatusVisibilityPreferencesService } from '../../../stays/services/stay-status-visibility-preferences.service';
+import {
+  preparationRefreshDelay,
+  UpcomingPreparationService,
+} from '../../../operations/services/upcoming-preparation.service';
 import { getStayColorAssignments } from './stay-calendar-color-assignments';
 import {
   compareStayCalendarEvents,
@@ -37,12 +44,14 @@ import {
 import { StaySearchFiltersComponent } from '../../../stays/components/stay-search-filters/stay-search-filters';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import {
+  DATE_MATCH_MODES,
   getDefaultStaySearchFilters,
   isStayDateRangeValid,
   isStayVisibleBySearchFilters,
   StaySearchFilters,
 } from '../../../stays/utils/stay-search-filter.util';
 import {
+  getDefaultStayStatusVisibility,
   isStayVisibleByStatus,
   STAY_STATUS_FILTER_OPTIONS,
   StayStatus,
@@ -57,12 +66,19 @@ import {
   DEFAULT_CALENDAR_DISPLAY_MODE,
   isCalendarDisplayMode,
 } from './calendar-display-mode';
-import { CalendarDailyAggregate, getCalendarDailyAggregates } from './calendar-daily-aggregate';
+import {
+  CalendarDailyAggregate,
+  getCalendarDailyAggregates,
+  getCalendarDailyStays,
+} from './calendar-daily-aggregate';
 import { CalendarDailySummaryDialog } from './calendar-daily-summary-dialog';
+
+const MAX_BROWSER_TIMEOUT_MS = 2 ** 31 - 1;
 
 interface CalendarLocalPreferences {
   displayMode: CalendarDisplayMode;
   visibleMonth: string | null;
+  statusVisibility: StayStatusVisibility;
 }
 
 @Component({
@@ -92,12 +108,19 @@ export class CalendarPage implements OnDestroy {
   private readonly dialog = inject(MatDialog);
   private readonly i18nService = inject(I18nService);
   private readonly businessTime = inject(BusinessTimeService);
-  private readonly stayStatusVisibilityPreferencesService = inject(
-    StayStatusVisibilityPreferencesService,
-  );
+  private readonly preparation = inject(UpcomingPreparationService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly location = inject(Location);
+  private readonly destroyRef = inject(DestroyRef);
 
   private readonly calendarPreferencesStorageKey = 'catworld.calendar.preferences';
   private readonly storedCalendarPreferences = this.readStoredCalendarPreferences();
+  private readonly query = this.route.snapshot.queryParamMap;
+  private readonly initialDay = this.readQueryDate('day');
+  private readonly initialMonth = this.readInitialMonth();
+  private pendingDay = this.initialDay;
+  private readonly selectedDay = signal(this.initialDay);
   private stickyHeaderPositionListener: (() => void) | undefined;
   private stickyMonthElement: HTMLElement | undefined;
   private readonly mountedStayEventAccessibility = new Map<HTMLElement, { eventId: string }>();
@@ -107,18 +130,29 @@ export class CalendarPage implements OnDestroy {
 
   readonly stays = signal<Stay[]>([]);
   readonly loading = signal(false);
+  readonly preparationCount = signal<number | null>(null);
+  readonly preparationLabel = computed(() => {
+    const count = this.preparationCount();
+    const copy = this.text().calendar.preparation;
+    return count === null
+      ? copy.open
+      : (count === 1 ? copy.singular : copy.plural).replace('{{count}}', String(count));
+  });
   readonly error = createLanguageResetError(this.i18nService.language);
 
   readonly statusFilterOptions = STAY_STATUS_FILTER_OPTIONS;
   readonly statusVisibility = signal<StayStatusVisibility>(
-    this.stayStatusVisibilityPreferencesService.read(),
+    this.readStatusVisibility(
+      this.query.get('statuses'),
+      this.storedCalendarPreferences.statusVisibility,
+    ),
   );
 
   readonly displayModeOptions = CALENDAR_DISPLAY_MODES;
 
-  readonly displayMode = signal<CalendarDisplayMode>(this.storedCalendarPreferences.displayMode);
+  readonly displayMode = signal<CalendarDisplayMode>(this.readInitialDisplayMode());
 
-  readonly visibleMonth = signal<string | null>(this.storedCalendarPreferences.visibleMonth);
+  readonly visibleMonth = signal<string | null>(this.initialMonth);
   readonly calendarStickyTop = signal(0);
   readonly compactMonthLabel = computed(() => {
     const visibleMonth = this.visibleMonth();
@@ -138,11 +172,15 @@ export class CalendarPage implements OnDestroy {
       .replaceAll('.', '')
       .toLocaleUpperCase(locale);
   });
-  readonly searchFilters = signal<StaySearchFilters>(getDefaultStaySearchFilters());
+  readonly searchFilters = signal<StaySearchFilters>(this.readSearchFilters());
   readonly draftSearchFilters = signal(this.searchFilters());
   readonly searchControls = viewChild(StaySearchFiltersComponent);
   private viewInterval: { dateFrom: string; dateTo: string } | null = null;
   private request?: Subscription;
+  private stayRefresh?: Subscription;
+  private preparationRequest?: Subscription;
+  private preparationRefresh?: Subscription;
+  private dayDialog?: MatDialogRef<CalendarDailySummaryDialog>;
   private requestId = 0;
   readonly filteredStays = computed(() => {
     const now = this.businessTime.currentLocalDateTime();
@@ -155,6 +193,7 @@ export class CalendarPage implements OnDestroy {
   readonly dailyAggregates = computed(() =>
     getCalendarDailyAggregates(this.filteredStays(), this.i18nService.dateLocale()),
   );
+  readonly returnUrl = computed(() => this.calendarReturnUrl(this.selectedDay()));
 
   readonly calendarOptions = computed<CalendarOptions>(() => ({
     plugins: [dayGridPlugin],
@@ -162,7 +201,7 @@ export class CalendarPage implements OnDestroy {
     showNonCurrentDates: false,
     timeZone: 'UTC', // The date grid uses the business calendar fields as wall time.
     now: () => this.businessTime.currentLocalDateTime(),
-    initialDate: this.storedCalendarPreferences.visibleMonth ?? undefined,
+    initialDate: this.initialMonth ?? undefined,
     locale: this.language() === 'es' ? esLocale : enGbLocale,
     firstDay: 1,
     height: 'auto',
@@ -193,7 +232,30 @@ export class CalendarPage implements OnDestroy {
       }
     },
     viewWillUnmount: () => this.disconnectStickyMonth(),
-    eventClick: ({ event }) => {
+    dayCellDidMount: ({ date, el, isOther }) => {
+      if (isOther) return;
+      const day = this.toDateValue(date);
+      const number = el.querySelector<HTMLElement>('.fc-daygrid-day-number');
+      number?.setAttribute('role', 'button');
+      if (number) number.tabIndex = 0;
+      el.addEventListener('keydown', (event) => {
+        if (event.target === number && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          number?.click();
+        }
+      });
+      el.addEventListener('click', (event) => {
+        if (
+          !(event.target instanceof Element) ||
+          event.target.closest('.fc-event, .fc-daygrid-more-link')
+        ) {
+          return;
+        }
+        event.preventDefault();
+        this.openDay(day);
+      });
+    },
+    eventClick: ({ event, jsEvent }) => {
       if (event.extendedProps['eventKind'] === 'daily-count') {
         const aggregate = event.extendedProps['dailyAggregate'];
 
@@ -205,16 +267,17 @@ export class CalendarPage implements OnDestroy {
       }
 
       const stayId = event.extendedProps['stayId'] ?? event.id;
-
-      this.entityDetailDialog
-        .open({ entityType: 'stay', entityId: stayId })
-        .subscribe(() => this.loadStays());
+      const cell =
+        jsEvent?.target instanceof Element
+          ? jsEvent.target.closest<HTMLElement>('.fc-daygrid-day')
+          : null;
+      this.openStay(stayId, cell?.dataset['date'] ?? (event.startStr || undefined));
     },
     eventDidMount: ({ el, event }) => {
+      el.setAttribute('role', 'button');
+      el.tabIndex = 0;
+      el.style.cursor = 'pointer';
       if (event.extendedProps['eventKind'] === 'daily-count') {
-        el.setAttribute('role', 'button');
-        el.tabIndex = 0;
-        el.style.cursor = 'pointer';
         return;
       }
 
@@ -225,8 +288,6 @@ export class CalendarPage implements OnDestroy {
 
       this.mountedStayEventAccessibility.set(el, { eventId: event.id });
       this.applyStayEventAccessibleLabel(el, this.getStayEventAccessibilityDetails(event));
-
-      el.style.cursor = 'pointer';
     },
     eventWillUnmount: ({ el }) => this.mountedStayEventAccessibility.delete(el),
     eventContent: (eventInfo: EventContentArg) => {
@@ -282,7 +343,33 @@ export class CalendarPage implements OnDestroy {
       numeral.setAttribute('aria-hidden', 'true');
       numeral.textContent = String(eventInfo.event.extendedProps['dailyCountNumeral'] ?? '');
 
-      return { domNodes: [accessibleName, fullLabel, numeral] };
+      const aggregate = eventInfo.event.extendedProps['dailyAggregate'];
+      const domNodes = [accessibleName, fullLabel, numeral];
+      if (this.isCalendarDailyAggregate(aggregate)) {
+        const indicators = document.createElement('span');
+        indicators.className = 'daily-count-event__movements';
+        const labels = this.text().calendar.dailySummary.movements;
+        const arrivals = aggregate.participants.filter(
+          (participant) => participant.hasEntry,
+        ).length;
+        const departures = aggregate.participants.filter(
+          (participant) => participant.hasExit,
+        ).length;
+        for (const [kind, label, count, arrow] of [
+          ['arrival', labels.arrival, arrivals, '↓'],
+          ['departure', labels.departure, departures, '↑'],
+        ] as const) {
+          if (!count) continue;
+          const marker = document.createElement('span');
+          marker.className = `daily-count-event__movement daily-count-event__movement--${kind}`;
+          marker.textContent = `${arrow}${count}`;
+          marker.setAttribute('aria-label', `${label}: ${count}`);
+          indicators.append(marker);
+        }
+        if (indicators.childElementCount) domNodes.push(indicators);
+      }
+
+      return { domNodes };
     },
   }));
 
@@ -301,16 +388,44 @@ export class CalendarPage implements OnDestroy {
   });
 
   activateDailyCount(aggregate: CalendarDailyAggregate): void {
-    this.dialog.open(CalendarDailySummaryDialog, {
-      data: aggregate,
+    this.openDay(aggregate.date);
+  }
+
+  openDay(date: string): void {
+    this.dayDialog?.close();
+    this.selectedDay.set(date);
+    const returnUrl = this.returnUrl();
+    this.replaceHistoryEntry(returnUrl);
+    const ref = this.dialog.open(CalendarDailySummaryDialog, {
+      data: {
+        date,
+        returnUrl,
+        count: computed(
+          () => this.dailyAggregates().find((aggregate) => aggregate.date === date)?.count ?? 0,
+        ),
+        stays: computed(() => getCalendarDailyStays(this.filteredStays(), date)),
+        openStay: (stayId: string) => this.openStay(stayId, date),
+        onPreparationUpdated: () => this.loadPreparationCount(),
+      },
       width: 'min(40rem, calc(100vw - 2rem))',
       maxWidth: 'calc(100vw - 2rem)',
       maxHeight: 'calc(100dvh - 2rem)',
       autoFocus: 'dialog',
     });
+    this.dayDialog = ref;
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (this.destroyRef.destroyed || this.dayDialog !== ref) return;
+        this.dayDialog = undefined;
+        this.selectedDay.set(null);
+        this.replaceHistoryEntry(this.returnUrl());
+      });
   }
 
   constructor() {
+    afterNextRender(() => this.loadPreparationCount());
     afterEveryRender(() => {
       const indicator = this.loadingIndicator()?.nativeElement;
       const today = this.host.nativeElement.querySelector('.fc-today-button');
@@ -325,16 +440,20 @@ export class CalendarPage implements OnDestroy {
       this.storeCalendarPreferences({
         displayMode: this.displayMode(),
         visibleMonth: this.visibleMonth(),
+        statusVisibility: this.statusVisibility(),
       });
-
-      this.stayStatusVisibilityPreferencesService.store(this.statusVisibility());
     });
+    effect(() => this.replaceHistoryEntry(this.returnUrl()));
   }
 
   ngOnDestroy(): void {
     this.toolbarResizeObserver?.disconnect();
     this.requestId++;
     this.request?.unsubscribe();
+    this.stayRefresh?.unsubscribe();
+    this.preparationRequest?.unsubscribe();
+    this.preparationRefresh?.unsubscribe();
+    this.dayDialog?.close();
     this.disconnectStickyMonth();
     this.mountedStayEventAccessibility.clear();
   }
@@ -495,31 +614,66 @@ export class CalendarPage implements OnDestroy {
   }
 
   loadStays(): void {
-    if (!this.viewInterval) return;
+    const interval = this.viewInterval;
+    if (!interval) return;
     const id = ++this.requestId;
     this.request?.unsubscribe();
+    this.stayRefresh?.unsubscribe();
     this.loading.set(true);
     this.error.set(null);
 
     this.request = this.stayApiService
-      .getStays({ ...this.viewInterval, dateMatchMode: 'OVERLAPS' })
+      .getStays({ ...interval, dateMatchMode: 'OVERLAPS' })
       .subscribe({
-        next: (stays) => {
+        next: (response) => {
           if (id !== this.requestId) return;
-          this.stays.set(
-            stays.map((stay) => ({
-              ...stay,
-              startAt: stay.effectiveStartAt ?? stay.startAt,
-              endAt: stay.effectiveEndAt ?? stay.endAt,
-            })),
-          );
+          this.stays.set(response.body ?? []);
           this.loading.set(false);
+          const delay = Number(response.headers.get('X-Stays-Refresh-After-Ms'));
+          if (Number.isFinite(delay) && delay > 0) {
+            this.stayRefresh = timer(Math.min(delay, MAX_BROWSER_TIMEOUT_MS)).subscribe(() =>
+              this.loadStays(),
+            );
+          }
+          const day = this.pendingDay;
+          this.pendingDay = null;
+          if (day?.startsWith(interval.dateFrom.slice(0, 7))) {
+            queueMicrotask(() => {
+              if (!this.destroyRef.destroyed && id === this.requestId) this.openDay(day);
+            });
+          }
         },
         error: () => {
           if (id !== this.requestId) return;
           this.error.set(this.text().calendar.errorLoading);
           this.loading.set(false);
         },
+      });
+  }
+
+  private loadPreparationCount(): void {
+    this.preparationRequest?.unsubscribe();
+    this.preparationRefresh?.unsubscribe();
+    this.preparationRequest = this.preparation.load().subscribe({
+      next: (response) => {
+        this.preparationCount.set(response.body?.length ?? 0);
+        const delay = preparationRefreshDelay(response);
+        if (delay !== undefined) {
+          this.preparationRefresh = timer(delay).subscribe(() => this.loadPreparationCount());
+        }
+      },
+      error: () => this.preparationCount.set(null),
+    });
+  }
+
+  private openStay(stayId: string, day?: string): void {
+    this.entityDetailDialog
+      .open({ entityType: 'stay', entityId: stayId, returnUrl: this.calendarReturnUrl(day) })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.loadStays();
+        this.loadPreparationCount();
+        this.dayDialog?.componentInstance?.loadPreparation();
       });
   }
 
@@ -571,6 +725,7 @@ export class CalendarPage implements OnDestroy {
     const defaultPreferences: CalendarLocalPreferences = {
       displayMode: DEFAULT_CALENDAR_DISPLAY_MODE,
       visibleMonth: null,
+      statusVisibility: { ...getDefaultStayStatusVisibility(), 'checked-out': true },
     };
 
     try {
@@ -593,10 +748,85 @@ export class CalendarPage implements OnDestroy {
         visibleMonth: this.isDateValue(parsedValue['visibleMonth'])
           ? parsedValue['visibleMonth']
           : defaultPreferences.visibleMonth,
+        statusVisibility: this.readStatusVisibility(
+          parsedValue['statusVisibility'],
+          defaultPreferences.statusVisibility,
+        ),
       };
     } catch {
       return defaultPreferences;
     }
+  }
+
+  private replaceHistoryEntry(url: string): void {
+    const currentUrl = this.location.path();
+    if (currentUrl !== url && currentUrl.split(/[?#]/, 1)[0] === '/calendar') {
+      this.location.replaceState(url, '', this.location.getState());
+    }
+  }
+
+  private calendarReturnUrl(day?: string | null): string {
+    const { dateFrom, dateTo, dateMatchMode, catId, ownerId } = this.searchFilters();
+    const statuses = this.statusVisibility();
+    return this.router.serializeUrl(
+      this.router.createUrlTree(['/calendar'], {
+        queryParams: {
+          month: this.visibleMonth()?.slice(0, 7),
+          day: this.isDateValue(day) ? day : undefined,
+          view: this.displayMode(),
+          statuses: this.statusFilterOptions.map(({ status }) => Number(statuses[status])).join(''),
+          dateFrom,
+          dateTo,
+          dateMatchMode: dateFrom || dateTo ? dateMatchMode : undefined,
+          catId,
+          ownerId,
+        },
+      }),
+    );
+  }
+
+  private readInitialMonth(): string | null {
+    const month = `${this.query.get('month')}-01`;
+    return this.isDateValue(month)
+      ? month
+      : (this.initialDay ?? this.storedCalendarPreferences.visibleMonth);
+  }
+
+  private readInitialDisplayMode(): CalendarDisplayMode {
+    const mode = this.query.get('view');
+    return isCalendarDisplayMode(mode) ? mode : this.storedCalendarPreferences.displayMode;
+  }
+
+  private readQueryDate(name: string): string | null {
+    const value = this.query.get(name);
+    return this.isDateValue(value) ? value : null;
+  }
+
+  private readSearchFilters(): StaySearchFilters {
+    const filters = getDefaultStaySearchFilters();
+    filters.dateFrom = this.readQueryDate('dateFrom');
+    filters.dateTo = this.readQueryDate('dateTo');
+    filters.dateMatchMode =
+      DATE_MATCH_MODES.find((mode) => mode === this.query.get('dateMatchMode')) ?? 'OVERLAPS';
+    filters.catId = this.query.get('catId');
+    filters.ownerId = this.query.get('ownerId');
+    return isStayDateRangeValid(filters) ? filters : { ...filters, dateFrom: null, dateTo: null };
+  }
+
+  private readStatusVisibility(
+    value: unknown,
+    fallback: StayStatusVisibility,
+  ): StayStatusVisibility {
+    const visibility = { ...fallback };
+    const serialized = typeof value === 'string' && /^[01]{4}$/.test(value) ? value : null;
+    STAY_STATUS_FILTER_OPTIONS.forEach(({ status }, index) => {
+      if (serialized) {
+        visibility[status] = serialized[index] === '1';
+      } else if (this.isObjectRecord(value) && typeof value[status] === 'boolean') {
+        visibility[status] = value[status];
+      }
+    });
+    return visibility;
   }
 
   private storeCalendarPreferences(preferences: CalendarLocalPreferences): void {
@@ -616,7 +846,8 @@ export class CalendarPage implements OnDestroy {
       return false;
     }
 
-    return !Number.isNaN(new Date(`${value}T00:00:00`).getTime());
+    const date = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(date.getTime()) && this.toDateValue(date) === value;
   }
 
   private isObjectRecord(value: unknown): value is Record<string, unknown> {

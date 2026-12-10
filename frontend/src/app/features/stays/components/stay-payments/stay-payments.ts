@@ -16,7 +16,6 @@ import {
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { Stay, StayPayment } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { getStayStatus } from '../../utils/stay-status.util';
 import { PaymentActionDialog } from '../payment-action-dialog/payment-action-dialog';
 
 @Component({
@@ -52,8 +51,8 @@ export class StayPayments {
   readonly isAdmin = computed(() => this.authSession.hasRole('ADMIN'));
   readonly canMutate = computed(() => {
     if (this.isAdmin()) return true;
-    const status = getStayStatus(this.stay(), this.businessTime.currentLocalDateTime());
-    return status === 'reserved' || status === 'checked-in';
+    const status = this.stay().status;
+    return this.authSession.hasRole('STAFF') && (status === 'RESERVED' || status === 'CHECKED_IN');
   });
   readonly mutationLocked = computed(
     () =>
@@ -64,17 +63,14 @@ export class StayPayments {
   );
 
   startRegister(trigger?: EventTarget | null): void {
-    if (this.mutationLocked()) return;
     this.openActionDialog('register');
   }
 
   startEdit(payment: StayPayment, trigger?: EventTarget | null): void {
-    if (this.mutationLocked()) return;
     this.openActionDialog('edit', payment);
   }
 
   startAnnul(payment: StayPayment, trigger?: EventTarget | null): void {
-    if (this.mutationLocked()) return;
     this.openActionDialog('annul', payment);
   }
 
@@ -188,6 +184,7 @@ export class StayPayments {
   }
 
   private openActionDialog(mode: 'register' | 'edit' | 'annul', payment?: StayPayment): void {
+    if (!this.canMutate() || this.mutationLocked()) return;
     this.clearRemovalAttempt(false);
     this.error.set(null);
     this.actionDialogOpen.set(true);

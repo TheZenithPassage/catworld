@@ -10,7 +10,6 @@ import {
   viewChild,
   TemplateRef,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { DeceasedMarker } from '../../../../shared/deceased-marker/deceased-marker';
 import {
@@ -23,8 +22,7 @@ import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { StayApiService } from '../../services/stay-api.service';
 import { Stay } from '../../models/stay.model';
-import type { StayMovementAction, StayMovementType } from '../../models/stay-movement.model';
-import { StayMovementDialogService } from '../../services/stay-movement-dialog.service';
+import type { StayMovementType } from '../../models/stay-movement.model';
 import { StayEditor } from '../stay-editor/stay-editor';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import {
@@ -48,7 +46,6 @@ import {
   isPermanentDeletionConfirmed,
 } from '../../../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
 import { deletionErrorMessage } from '../../../../shared/permanent-deletion/deletion-error';
-import { STAY_MOVEMENT_TRANSLATIONS } from '../stay-movement-dialog/stay-movement.translations';
 
 @Component({
   selector: 'app-stay-detail',
@@ -79,7 +76,6 @@ export class StayDetail {
   private readonly businessTime = inject(BusinessTimeService);
   private readonly i18n = inject(I18nService);
   private readonly dialog = inject(MatDialog);
-  private readonly movementDialog = inject(StayMovementDialogService);
   private readonly destroyRef = inject(DestroyRef);
   private detailGeneration = 0;
   private operationalGeneration = 0;
@@ -91,7 +87,8 @@ export class StayDetail {
   readonly editing = input.required<boolean>();
   private movementInfoRef?: MatDialogRef<unknown>;
   readonly selectedLeg = signal<StayMovementType>('ARRIVAL');
-  readonly resetWindowOpen = signal(true);
+  readonly editRequested = output<void>();
+  readonly pricingRequested = output<void>();
   readonly cancelRequested = output<void>();
   readonly saveCompleted = output<void>();
   readonly navigate = output<EntityReference>();
@@ -102,7 +99,6 @@ export class StayDetail {
   readonly refreshingChanged = output<boolean>();
   readonly contentSettled = output<void>();
   readonly text = this.i18n.text;
-  readonly movementCopy = computed(() => STAY_MOVEMENT_TRANSLATIONS[this.i18n.language()]);
   readonly detail = signal<StayDetailResponse | null>(null);
   readonly loading = signal(true);
   readonly error = signal(false);
@@ -116,7 +112,7 @@ export class StayDetail {
   readonly actionsDisabled = computed(() => this.loading() || this.deleting());
   readonly editAvailable = computed(() => {
     const stay = this.detail();
-    return stay?.stayId === this.entityId() && !this.error() && this.canEdit(stay);
+    return stay?.stayId === this.entityId() && !this.error() && stay.canEdit === true;
   });
   readonly pricingAvailable = computed(() => {
     const pricing = this.pricingStay();
@@ -129,15 +125,6 @@ export class StayDetail {
   });
   readonly deletionError = createLanguageResetError(this.i18n.language);
   readonly movementTypes = ['ARRIVAL', 'DEPARTURE'] as const;
-  readonly movementCatNames = computed(() => {
-    const detail = this.detail();
-    const stay = this.pricingStay();
-    if (!detail) return [];
-    if (stay?.stayId === detail.stayId) return stay.cats.map((cat) => cat.name);
-    return detail.cats.items.length === detail.cats.totalElements
-      ? detail.cats.items.map((cat) => cat.name)
-      : [];
-  });
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.movementInfoRef?.close();
@@ -146,15 +133,6 @@ export class StayDetail {
       this.invalidateCancellationContext();
       this.invalidateOperational();
       this.deletionGeneration++;
-    });
-    effect((onCleanup) => {
-      const deadline = this.detail()?.actualMovements?.arrivalResetUntil;
-      const remaining = deadline ? Date.parse(deadline) - Date.now() : null;
-      this.resetWindowOpen.set(remaining === null || remaining > 0);
-      if (remaining !== null && remaining > 0) {
-        const timer = setTimeout(() => this.resetWindowOpen.set(false), remaining);
-        onCleanup(() => clearTimeout(timer));
-      }
     });
     effect(() => {
       const id = this.entityId();
@@ -209,12 +187,6 @@ export class StayDetail {
       },
     });
   }
-  canEdit(detail: StayDetailResponse): boolean {
-    return detail.canEdit ?? (detail.status === 'RESERVED' || detail.status === 'CHECKED_IN');
-  }
-  canCancel(detail: StayDetailResponse): boolean {
-    return detail.canCancel ?? (detail.status === 'RESERVED' || detail.status === 'CHECKED_IN');
-  }
   openMovementDetails(type: StayMovementType, template: TemplateRef<unknown>): void {
     this.selectedLeg.set(type);
     this.movementInfoRef = this.dialog.open(template, {
@@ -222,23 +194,8 @@ export class StayDetail {
       maxWidth: 'calc(100vw - 2rem)',
     });
   }
-  openMovement(action: StayMovementAction, stayId: string): void {
-    const catNames = this.movementCatNames();
-    if (!catNames.length || this.loading() || this.deleting()) return;
-    this.movementDialog
-      .open({ stayId, catNames, action })
-      .pipe(filter(Boolean), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
-        this.movementInfoRef?.close();
-        if (this.entityId() === stayId) this.load();
-        this.updated.emit({ entityType: 'stay', entityId: stayId });
-      });
-  }
   actualDate(value: string): string {
     return this.businessTime.formatInstant(value, this.i18n.dateLocale());
-  }
-  isHistorical(status: StayDetailResponse['status'], type: StayMovementType): boolean {
-    return status === 'CHECKED_OUT' || (type === 'ARRIVAL' && status === 'CHECKED_IN');
   }
   canDelete(detail: StayDetailResponse): boolean {
     const stay = this.pricingStay();
@@ -290,7 +247,7 @@ export class StayDetail {
     this.deletionCompleted.emit({ entityType: 'stay', entityId: stayId });
   }
   cancelStay(detail: StayDetailResponse): void {
-    if (this.cancellationContextLoading() || this.deleting()) return;
+    if (!detail.canCancel || this.cancellationContextLoading() || this.deleting()) return;
     const completeStay = this.pricingStay();
     if (completeStay?.stayId === detail.stayId) {
       this.cancellationContextError.set(false);

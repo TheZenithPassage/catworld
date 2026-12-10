@@ -8,11 +8,10 @@ CatWorld is an administration system for cat boarding. Its Angular interface and
 ## Features
 
 - Manage owners, cats, reference vets and cat profile photos. Search paginated overviews and open complete record details.
-- Create and edit multi-cat stays for one owner, cancel reservations, and confirm arrivals and departures. Scheduled dates determine night counts and booking overlap. Confirmed movements and cancellation determine operational status.
-- Inspect stays in a monthly FullCalendar view with daily counts and labels, entry/exit display modes and independent filters.
-- Review outstanding arrivals and departures from the dashboard, with transfer requirements and preparation items per arriving cat.
-- Administrators can share one private intake link per tutor from the tutor record or an upcoming arrival. Tutors can fill in missing information, propose profile changes, register new cats and submit vaccination evidence. Administrators review and approve each cat separately.
-- Configure nightly reference rates and a transfer rate. Preview the authoritative accommodation and transfer suggestion, then explicitly confirm an agreed amount when creating a stay or making a pricing-affecting change.
+- Book and edit multi-cat stays for one owner and cancel reservations. The business clock advances stays from reserved to in progress to completed at their scheduled times.
+- Start from the monthly calendar. Open a day for scheduled arrivals, departures, ongoing stays and actionable preparation, or open a stay directly. The calendar also links to upcoming arrivals that need preparation.
+- Administrators can share one private intake link per tutor for selected cats and requested fields, with optional permission to register new cats. Tutors submit answers and vaccination evidence, and administrators review each cat separately.
+- Quote a stay before selecting an owner or cats. The quote uses dated nightly reference rates and can include transfers, litter and an overall rounding adjustment. Convert it to a reservation with the agreed amount, or create a reservation directly with the price pending and an optional deposit.
 - Register, correct and annul individual stay payments; view payment history, derived paid totals, remaining balance and payment condition. Administrators can make the focused corrections and removals permitted by the backend.
 - Review durable sensitive economic activity with actor and stay context. The backend enforces role and status restrictions for economic changes and permanent deletion.
 - Sign in with database-backed HTTP Basic credentials. `ADMIN` manages accounts and rates; `STAFF` has operational access within the backend's role rules.
@@ -43,10 +42,10 @@ Open `http://localhost:4200`. On a fresh database, the configured bootstrap cred
 Use synthetic records in a local environment:
 
 1. Sign in as `ADMIN`, add an owner and reference vet, then add a cat with an optional profile photo. Open the cat detail and photo.
-2. Configure the applicable nightly reference rate and, if demonstrating transfers, the transfer rate.
-3. Create a stay: select cats belonging to that owner, preview the calculated nights and suggested amount, and submit an explicit agreed amount and matching pricing confirmation. A different agreement needs a reason when a suggestion is available.
-4. Open the stay detail, inspect its pricing and payment summary, register a payment, and observe the derived balance and payment condition.
-5. Find the stay through the overview filters and calendar. Review the sensitive economic activity as `ADMIN` after a permitted economic change.
+2. Configure a nightly reference rate for the stay's dates. Configure the transfer or litter rate if you want to include those estimates.
+3. Open **Quote** from the calendar, enter dates and a cat count, and choose an amount. Convert the quote to a stay and select the owner and cats. To try the pending-price workflow, choose **Create stay** directly, leave the price pending, and optionally record a deposit.
+4. Open **Pricing & Payments** from the stay details. If the price is pending, agree the first price as an administrator. Record a payment and inspect the resulting balance and payment condition.
+5. Find the stay through the overview filters and open its day in the calendar. Review sensitive economic activity from **More** as an administrator after a price override or another recorded sensitive change.
 
 ## Validation
 

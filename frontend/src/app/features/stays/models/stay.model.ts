@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import type { StayQuoteLitterMode, StayQuotePreviewRequest } from './stay-quote.model';
 
 export interface StayCatSummary {
   catId: string;
@@ -37,6 +38,7 @@ export interface Stay {
   ownerName: string;
   cats: StayCatSummary[];
   retainedNightlyRate: MonetaryAmount | null;
+  pricingNumberOfNights?: number | null;
   arrivalTransferRequired?: boolean;
   departureTransferRequired?: boolean;
   transferWaived?: boolean;
@@ -46,6 +48,8 @@ export interface Stay {
   suggestedAmount: MonetaryAmount | null;
   agreedAmount: MonetaryAmount | null;
   pricePending?: boolean;
+  firstPricePending?: boolean;
+  quotePricing?: StayQuotePricingSnapshot | null;
   totalPaid: MonetaryAmount;
   remainingAmount: MonetaryAmount | null;
   paymentCondition: PaymentCondition;
@@ -53,6 +57,45 @@ export interface Stay {
 }
 
 export type MonetaryAmount = string;
+
+export interface StayQuotePricingSnapshot {
+  numberOfNights: number;
+  rateEffectiveFrom: string | null;
+  nightlyAmount: MonetaryAmount | null;
+  accommodationAmount: MonetaryAmount | null;
+  arrivalTransferRequired: boolean;
+  departureTransferRequired: boolean;
+  transferWaived: boolean;
+  transferRate: MonetaryAmount | null;
+  transferAmount: MonetaryAmount | null;
+  litterMode: StayQuoteLitterMode;
+  litterAmount: MonetaryAmount | null;
+  litterQuantityKg: string | null;
+  litterRatePerKg: MonetaryAmount | null;
+  subtotal: MonetaryAmount | null;
+  adjustmentAmount: MonetaryAmount | null;
+  adjustmentReason: string | null;
+  adjustmentReasonCode: FirstPriceReasonCode | null;
+}
+
+export type FirstPriceReasonCode =
+  | 'ROUNDING'
+  | 'SPECIAL_PRICE'
+  | 'DISCOUNT'
+  | 'OTHER'
+  | 'QUOTE_CARRIED';
+
+export interface FirstPriceDecision {
+  agreedAmount: MonetaryAmount;
+  reasonCode?: FirstPriceReasonCode;
+  reason?: string | null;
+}
+
+export interface FirstPriceRequest {
+  quote: StayQuotePreviewRequest;
+  quoteVersion: string;
+  pricingDecision: FirstPriceDecision;
+}
 
 export type StayLitterChoice = 'OWN' | 'HALF' | 'ONE';
 export type StayLitterChoices = Partial<Record<string, StayLitterChoice>>;
@@ -124,6 +167,7 @@ export interface PendingPricePreview {
   transferSuggestedAmount: MonetaryAmount | null;
   litter?: StayLitterBreakdown;
   suggestedAmount: MonetaryAmount | null;
+  quotePricing?: StayQuotePricingSnapshot | null;
 }
 
 export interface PendingPricePreviewRequest {
@@ -216,6 +260,7 @@ export interface StayDatePricingPreviewRequest {
 
 export interface CreateStayRequest {
   catIds: string[];
+  ownerId?: string;
   startAt: string;
   endAt: string;
   notes: string | null;
@@ -224,8 +269,11 @@ export interface CreateStayRequest {
   departureTransferRequired?: boolean;
   transferWaived?: boolean;
   litterChoices?: StayLitterChoices;
-  pricingDecision: PricingDecision;
-  confirmation: CreationPricingConfirmation;
+  pricingDecision?: PricingDecision | FirstPriceDecision;
+  confirmation?: CreationPricingConfirmation;
+  quote?: StayQuotePreviewRequest;
+  quoteVersion?: string;
+  deposit?: PaymentRegistrationRequest;
 }
 
 export interface UpdateStayRequest {
@@ -239,6 +287,7 @@ export interface UpdateStayRequest {
   litterChoices?: StayLitterChoices;
   pricingDecision?: PricingDecision;
   confirmation?: ExistingStayPricingConfirmation;
+  keepAgreedPrice?: boolean;
 }
 
 export interface StalePricingConfirmationResponse {

@@ -19,6 +19,13 @@ import {
 })
 export class StayLitter {
   private readonly i18n = inject(I18nService);
+  private readonly decimalSeparator = computed(
+    () =>
+      new Intl.NumberFormat(this.i18n.formattingLocale())
+        .formatToParts(0.1)
+        .find((part) => part.type === 'decimal')?.value ?? '.',
+  );
+
   readonly copy = computed(() => this.i18n.text().stays.pricing.litter);
   readonly unavailable = computed(() => this.i18n.text().stays.pricing.unavailable);
   readonly litter = input.required<StayLitterBreakdown>();
@@ -45,6 +52,6 @@ export class StayLitter {
   }
 
   format(value: string): string {
-    return this.i18n.language() === 'es' ? value.replace('.', ',') : value;
+    return value.replace('.', this.decimalSeparator());
   }
 }

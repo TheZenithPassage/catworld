@@ -50,7 +50,8 @@ public class SensitiveEconomicActivityReadRepository {
                    CAST(activity.registered_at AS CHAR(26)), activity.annulled, activity.reason,
                    activity.arrival_transfer_required, activity.departure_transfer_required,
                    activity.transfer_waived, activity.retained_transfer_rate,
-                   activity.litter_rate_per_kg, activity.litter_daily_half_kilos
+                   activity.litter_rate_per_kg, activity.litter_daily_half_kilos,
+                   CAST(activity.rate_effective_from AS CHAR(10)), activity.quoted_subtotal
             FROM (
                 SELECT
                     rate_change.id AS event_id,
@@ -87,7 +88,9 @@ public class SensitiveEconomicActivityReadRepository {
                     NULL AS reason,
                     NULL AS arrival_transfer_required, NULL AS departure_transfer_required,
                     NULL AS transfer_waived, NULL AS retained_transfer_rate,
-                    NULL AS litter_rate_per_kg, 0 AS litter_daily_half_kilos
+                    NULL AS litter_rate_per_kg, 0 AS litter_daily_half_kilos,
+                    rate_change.effective_from AS rate_effective_from,
+                    NULL AS quoted_subtotal
                 FROM nightly_reference_rate_changes rate_change
                 JOIN user_accounts actor ON actor.id = rate_change.changed_by_id
 
@@ -110,7 +113,7 @@ public class SensitiveEconomicActivityReadRepository {
                     NULL,
                     NULL,
                     NULL,
-                    pricing.retained_nightly_rate,
+                    COALESCE(pricing.quoted_nightly_amount, pricing.retained_nightly_rate),
                     pricing.new_number_of_nights,
                     pricing.new_agreed_amount,
                     NULL,
@@ -128,16 +131,20 @@ public class SensitiveEconomicActivityReadRepository {
                     pricing.reason,
                     pricing.arrival_transfer_required, pricing.departure_transfer_required,
                     pricing.transfer_waived, pricing.retained_transfer_rate,
-                    pricing.litter_rate_per_kg, pricing.litter_daily_half_kilos
+                    pricing.litter_rate_per_kg, pricing.litter_daily_half_kilos, NULL, pricing.quoted_subtotal
                 FROM stay_pricing_decisions pricing
                 JOIN user_accounts actor ON actor.id = pricing.decided_by_id
                 JOIN sensitive_stay_contexts context
                     ON context.id = pricing.sensitive_context_id
-                WHERE pricing.retained_nightly_rate IS NOT NULL
-                  AND pricing.reason IS NOT NULL
+                WHERE pricing.reason IS NOT NULL
                   AND CHAR_LENGTH(TRIM(pricing.reason)) > 0
-                  AND (pricing.litter_daily_half_kilos = 0 OR pricing.litter_rate_per_kg IS NOT NULL)
-                  AND pricing.retained_nightly_rate
+                  AND (
+                    (pricing.quoted_litter_mode IS NOT NULL AND pricing.quoted_adjustment_amount <> 0)
+                    OR (
+                      pricing.quoted_litter_mode IS NULL
+                      AND pricing.retained_nightly_rate IS NOT NULL
+                      AND (pricing.litter_daily_half_kilos = 0 OR pricing.litter_rate_per_kg IS NOT NULL)
+                      AND pricing.retained_nightly_rate
                         * pricing.new_number_of_nights
                         + CASE
                             WHEN pricing.transfer_waived
@@ -151,6 +158,8 @@ public class SensitiveEconomicActivityReadRepository {
                                        * pricing.litter_daily_half_kilos * 0.5, 0)
                           END
                         <> pricing.new_agreed_amount
+                    )
+                  )
 
                 UNION ALL
 
@@ -187,7 +196,7 @@ public class SensitiveEconomicActivityReadRepository {
                     NULL,
                     NULL,
                     correction.reason,
-                    NULL, NULL, NULL, NULL, NULL, 0
+                    NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL
                 FROM stay_agreed_amount_corrections correction
                 JOIN user_accounts actor ON actor.id = correction.decided_by_id
                 JOIN sensitive_stay_contexts context
@@ -228,7 +237,7 @@ public class SensitiveEconomicActivityReadRepository {
                     payment_edit.registered_at,
                     NULL,
                     payment_edit.reason,
-                    NULL, NULL, NULL, NULL, NULL, 0
+                    NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL
                 FROM stay_payment_edits payment_edit
                 JOIN user_accounts actor ON actor.id = payment_edit.edited_by_id
                 JOIN user_accounts registrant
@@ -271,7 +280,7 @@ public class SensitiveEconomicActivityReadRepository {
                     annulment.registered_at,
                     NULL,
                     annulment.reason,
-                    NULL, NULL, NULL, NULL, NULL, 0
+                    NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL
                 FROM stay_payment_annulments annulment
                 JOIN user_accounts actor ON actor.id = annulment.annulled_by_id
                 JOIN user_accounts registrant
@@ -314,7 +323,7 @@ public class SensitiveEconomicActivityReadRepository {
                     removal.registered_at,
                     removal.annulled,
                     removal.reason,
-                    NULL, NULL, NULL, NULL, NULL, 0
+                    NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL
                 FROM stay_payment_removals removal
                 JOIN user_accounts actor ON actor.id = removal.removed_by_id
                 JOIN user_accounts registrant
@@ -621,7 +630,9 @@ public class SensitiveEconomicActivityReadRepository {
                     string(row[31]),
                     booleanValue(row[32]), booleanValue(row[33]),
                     booleanValue(row[34]), decimal(row[35]),
-                    decimal(row[36]), ((Number) row[37]).intValue()
+                    decimal(row[36]), ((Number) row[37]).intValue(),
+                    row[38] == null ? null : LocalDate.parse(string(row[38]).trim()),
+                    decimal(row[39])
             );
         }
     }

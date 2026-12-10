@@ -1,20 +1,24 @@
+import { Location } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
-import { provideRouter, Router, RouterLink } from '@angular/router';
-import { of, Subject, throwError } from 'rxjs';
+import { NavigationEnd, provideRouter, Router, RouterLink } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { filter, firstValueFrom, NEVER, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { Stay } from '../../../stays/models/stay.model';
 import { StayApiService } from '../../../stays/services/stay-api.service';
-import { StayStatusVisibilityPreferencesService } from '../../../stays/services/stay-status-visibility-preferences.service';
+import { UpcomingPreparationService } from '../../../operations/services/upcoming-preparation.service';
 import { CalendarPage } from './calendar-page';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { EntityDetailUpdate } from '../../../../shared/entity-detail/entity-reference';
 import { CalendarDailyAggregate } from './calendar-daily-aggregate';
 import { FullCalendarComponent } from '@fullcalendar/angular';
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { CatLookupAdapter } from '../../../../shared/entity-lookup/domain-lookup.adapters';
 
 describe('CalendarPage', () => {
   const stay: Stay = {
@@ -42,11 +46,9 @@ describe('CalendarPage', () => {
   const stayApiService = {
     getStays: vi.fn(),
   };
+  const stayResponse = (body: Stay[]) => new HttpResponse({ body });
 
-  const visibilityPreferencesService = {
-    read: vi.fn(),
-    store: vi.fn(),
-  };
+  const preparation = { load: vi.fn() };
   const dialogUpdates = new Subject<EntityDetailUpdate>();
   const entityDetailDialog = { open: vi.fn(() => dialogUpdates.asObservable()) };
   const materialDialog = { open: vi.fn() };
@@ -57,28 +59,31 @@ describe('CalendarPage', () => {
   beforeEach(async () => {
     vi.resetAllMocks();
     localStorage.clear();
-    stayApiService.getStays.mockReturnValue(of([stay]));
-    visibilityPreferencesService.read.mockReturnValue({
-      reserved: true,
-      'checked-in': true,
-      'checked-out': true,
-      cancelled: false,
-    });
+    stayApiService.getStays.mockReturnValue(of(stayResponse([stay])));
+    materialDialog.open.mockReturnValue({ close: vi.fn(), afterClosed: () => NEVER });
+    preparation.load.mockReturnValue(of(new HttpResponse({ body: [{}, {}] })));
 
     await TestBed.configureTestingModule({
       imports: [CalendarPage],
       providers: [
         provideNoopAnimations(),
         provideRouter([
+          { path: 'calendar', component: CalendarPage },
           { path: 'stays', component: CalendarPage },
           { path: 'stays/new', component: CalendarPage },
+          { path: 'stays/quote', component: CalendarPage },
         ]),
         { provide: StayApiService, useValue: stayApiService },
         { provide: EntityDetailDialogService, useValue: entityDetailDialog },
         { provide: MatDialog, useValue: materialDialog },
+        { provide: UpcomingPreparationService, useValue: preparation },
         {
-          provide: StayStatusVisibilityPreferencesService,
-          useValue: visibilityPreferencesService,
+          provide: CatLookupAdapter,
+          useValue: {
+            resolve: () => of({ id: 'cat-1', name: 'Milo' }),
+            id: (item: { id: string }) => item.id,
+            present: () => ({ primary: 'Milo', selected: 'Milo' }),
+          },
         },
       ],
     }).compileComponents();
@@ -105,12 +110,18 @@ describe('CalendarPage', () => {
       .map((link) => link.injector.get(RouterLink));
 
     expect(compiled.querySelector('.header-actions a[mat-stroked-button]')?.textContent).toContain(
-      component.text().calendar.actions.viewStays,
+      component.text().calendar.actions.quote,
     );
     expect(compiled.querySelector('.header-actions a[mat-flat-button]')?.textContent).toContain(
       component.text().calendar.actions.createStay,
     );
-    expect(headerActions.map((link) => link.href)).toEqual(['/stays', '/stays/new']);
+    expect(headerActions.map((link) => link.href?.split('?')[0])).toEqual([
+      '/stays/quote',
+      '/stays/new',
+    ]);
+    expect(compiled.querySelector('.preparation-link')?.textContent).toContain(
+      '2 ingresos para preparar',
+    );
   });
 
   it('uses Material status filters and preserves status visibility changes', () => {
@@ -129,9 +140,9 @@ describe('CalendarPage', () => {
     expect(component.isStatusVisible('reserved')).toBe(false);
     component.applyFilters();
     fixture.detectChanges();
-    expect(visibilityPreferencesService.store).toHaveBeenCalledWith(
-      expect.objectContaining({ reserved: false }),
-    );
+    expect(
+      JSON.parse(localStorage.getItem('catworld.calendar.preferences') ?? '{}').statusVisibility,
+    ).toEqual(expect.objectContaining({ reserved: false }));
   });
 
   it('highlights keyboard-focused status filters independently of hover', () => {
@@ -217,7 +228,7 @@ describe('CalendarPage', () => {
       catIds: ['cat-2'],
       cats: [{ catId: 'cat-2', name: 'Ámbar' }],
     };
-    stayApiService.getStays.mockReturnValue(of([stay, otherStay]));
+    stayApiService.getStays.mockReturnValue(of(stayResponse([stay, otherStay])));
     createComponent();
     component.setDisplayMode('daily-counts');
 
@@ -459,7 +470,7 @@ describe('CalendarPage', () => {
     'keeps Calendar mounted with a stable %s toolbar spinner slot until request %s',
     async (language, outcome) => {
       TestBed.inject(I18nService).language.set(language);
-      const response = new Subject<Stay[]>();
+      const response = new Subject<HttpResponse<Stay[]>>();
       stayApiService.getStays.mockReturnValue(response);
       createComponent();
       await fixture.whenStable();
@@ -478,7 +489,7 @@ describe('CalendarPage', () => {
       expect(root.textContent).not.toContain(component.text().calendar.loading);
 
       if (outcome === 'success') {
-        response.next([]);
+        response.next(stayResponse([]));
         response.complete();
       } else {
         response.error(new Error('load failed'));
@@ -514,10 +525,7 @@ describe('CalendarPage', () => {
         { provide: StayApiService, useValue: stayApiService },
         { provide: EntityDetailDialogService, useValue: entityDetailDialog },
         { provide: MatDialog, useValue: materialDialog },
-        {
-          provide: StayStatusVisibilityPreferencesService,
-          useValue: visibilityPreferencesService,
-        },
+        { provide: UpcomingPreparationService, useValue: preparation },
       ],
     }).compileComponents();
 
@@ -551,10 +559,11 @@ describe('CalendarPage', () => {
     expect(entityDetailDialog.open).toHaveBeenCalledWith({
       entityType: 'stay',
       entityId: 'stay-1',
+      returnUrl: expect.stringContaining('month=2099-01'),
     });
     expect(router.url).toBe(before);
     const updated = { ...stay, startAt: '2099-02-01T10:00:00', endAt: '2099-02-08T10:00:00' };
-    stayApiService.getStays.mockReturnValueOnce(of([]));
+    stayApiService.getStays.mockReturnValueOnce(of(stayResponse([])));
     dialogUpdates.next(updated);
     fixture.detectChanges();
     expect(component.stays()).toEqual([]);
@@ -567,7 +576,7 @@ describe('CalendarPage', () => {
       dateMatchMode: 'OVERLAPS',
     });
 
-    stayApiService.getStays.mockReturnValue(of([updated]));
+    stayApiService.getStays.mockReturnValue(of(stayResponse([updated])));
     const calendar = fixture.debugElement.query(By.directive(FullCalendarComponent))
       .componentInstance as FullCalendarComponent;
     calendar.getApi().next();
@@ -882,7 +891,9 @@ describe('CalendarPage', () => {
       'catworld.calendar.preferences',
       JSON.stringify({ displayMode: 'daily-labels', visibleMonth: '2099-01-01' }),
     );
-    stayApiService.getStays.mockReturnValue(of([{ ...stay, arrivalTransferRequired: true }]));
+    stayApiService.getStays.mockReturnValue(
+      of(stayResponse([{ ...stay, arrivalTransferRequired: true }])),
+    );
     createComponent();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -911,7 +922,9 @@ describe('CalendarPage', () => {
       JSON.stringify({ displayMode: 'entry-exit-markers', visibleMonth: '2099-01-01' }),
     );
     stayApiService.getStays.mockReturnValue(
-      of([{ ...stay, arrivalTransferRequired: true, departureTransferRequired: true }]),
+      of(
+        stayResponse([{ ...stay, arrivalTransferRequired: true, departureTransferRequired: true }]),
+      ),
     );
     createComponent();
     await fixture.whenStable();
@@ -1039,7 +1052,8 @@ describe('CalendarPage', () => {
 
     expect(enterEvent.defaultPrevented).toBe(true);
     expect(materialDialog.open).toHaveBeenCalledOnce();
-    expect(materialDialog.open.mock.calls[0][1]?.data).toBe(aggregate);
+    expect(materialDialog.open.mock.calls[0][1]?.data.date).toBe(aggregate.date);
+    expect(materialDialog.open.mock.calls[0][1]?.data.count()).toBe(aggregate.count);
 
     materialDialog.open.mockClear();
     component.setSearchFilters({ catId: 'cat-1', ownerId: null });
@@ -1063,7 +1077,7 @@ describe('CalendarPage', () => {
     expect(component.displayMode()).toBe('daily-counts');
     expect(spaceEvent.defaultPrevented).toBe(true);
     expect(materialDialog.open).toHaveBeenCalledOnce();
-    expect(materialDialog.open.mock.calls[0][1]?.data).toBe(filteredAggregate);
+    expect(materialDialog.open.mock.calls[0][1]?.data.date).toBe(filteredAggregate.date);
   });
 
   it('opens the daily summary with the exact aggregate supplied by count activation', () => {
@@ -1073,7 +1087,8 @@ describe('CalendarPage', () => {
     component.activateDailyCount(aggregate);
 
     expect(materialDialog.open).toHaveBeenCalledOnce();
-    expect(materialDialog.open.mock.calls[0][1]?.data).toBe(aggregate);
+    expect(materialDialog.open.mock.calls[0][1]?.data.date).toBe(aggregate.date);
+    expect(materialDialog.open.mock.calls[0][1]?.data.count()).toBe(aggregate.count);
     expect(materialDialog.open.mock.calls[0][1]).toEqual(
       expect.objectContaining({
         width: 'min(40rem, calc(100vw - 2rem))',
@@ -1083,9 +1098,93 @@ describe('CalendarPage', () => {
       }),
     );
   });
+
+  it.each(['daily-labels', 'daily-counts', 'entry-exit-markers'] as const)(
+    'opens the same day from the day number and cell background in %s',
+    async (displayMode) => {
+      localStorage.setItem(
+        'catworld.calendar.preferences',
+        JSON.stringify({ displayMode, visibleMonth: '2099-01-01' }),
+      );
+      createComponent();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const cell = fixture.nativeElement.querySelector(
+        '[data-date="2099-01-02"].fc-daygrid-day',
+      ) as HTMLElement;
+      const number = cell.querySelector<HTMLElement>('.fc-daygrid-day-number')!;
+      number.click();
+      cell.click();
+
+      expect(materialDialog.open.mock.calls.map((call) => call[1].data.date)).toEqual([
+        '2099-01-02',
+        '2099-01-02',
+      ]);
+      expect(entityDetailDialog.open).not.toHaveBeenCalled();
+
+      const event = cell.querySelector<HTMLElement>('.fc-event')!;
+      event.click();
+      if (displayMode === 'daily-counts') {
+        expect(materialDialog.open.mock.calls[2][1].data.date).toBe('2099-01-02');
+        expect(entityDetailDialog.open).not.toHaveBeenCalled();
+      } else {
+        expect(materialDialog.open).toHaveBeenCalledTimes(2);
+        expect(entityDetailDialog.open).toHaveBeenCalledWith({
+          entityType: 'stay',
+          entityId: 'stay-1',
+          returnUrl: expect.stringContaining('day=2099-01-02'),
+        });
+      }
+    },
+  );
+
+  it('restores a filtered day from its return URL after the month data loads', async () => {
+    const harness = await RouterTestingHarness.create();
+    component = await harness.navigateByUrl(
+      '/calendar?month=2099-01&day=2099-01-09&view=daily-counts&statuses=0110&catId=cat-1',
+      CalendarPage,
+    );
+    await harness.fixture.whenStable();
+
+    expect(component.visibleMonth()).toBe('2099-01-01');
+    expect(component.displayMode()).toBe('daily-counts');
+    expect(component.isStatusVisible('reserved')).toBe(false);
+    expect(component.searchFilters().catId).toBe('cat-1');
+    expect(materialDialog.open).toHaveBeenCalledOnce();
+    expect(materialDialog.open.mock.calls[0][1].data.date).toBe('2099-01-09');
+  });
+
+  it('restores the selected day on browser back and clears it when the dialog is closed', async () => {
+    const router = TestBed.inject(Router);
+    const location = TestBed.inject(Location);
+    router.setUpLocationChangeListener();
+    const closed = new Subject<void>();
+    materialDialog.open.mockReturnValue({ close: vi.fn(), afterClosed: () => closed });
+    const harness = await RouterTestingHarness.create();
+    component = await harness.navigateByUrl('/calendar?month=2099-01&catId=cat-1', CalendarPage);
+    await harness.fixture.whenStable();
+    component.openDay('2099-01-02');
+
+    expect(location.path()).toContain('day=2099-01-02');
+    expect(location.path()).toContain('catId=cat-1');
+    await harness.navigateByUrl('/stays/quote');
+    const navigation = firstValueFrom(
+      router.events.pipe(filter((event) => event instanceof NavigationEnd)),
+    );
+    location.back();
+    await navigation;
+    await harness.fixture.whenStable();
+
+    expect(location.path()).toContain('month=2099-01&day=2099-01-02');
+    expect(materialDialog.open.mock.calls.at(-1)?.[1].data.date).toBe('2099-01-02');
+    closed.next();
+    expect(location.path()).not.toContain('day=');
+    expect(location.path()).toContain('catId=cat-1');
+  });
   it('waits for the logical interval, bounds navigation and cancels stale responses while retaining applied criteria', () => {
-    const old = new Subject<Stay[]>();
-    const next = new Subject<Stay[]>();
+    const old = new Subject<HttpResponse<Stay[]>>();
+    const next = new Subject<HttpResponse<Stay[]>>();
     stayApiService.getStays.mockReturnValueOnce(old).mockReturnValueOnce(next);
     fixture = TestBed.createComponent(CalendarPage);
     component = fixture.componentInstance;
@@ -1119,11 +1218,42 @@ describe('CalendarPage', () => {
       dateTo: '2030-02-07',
       dateMatchMode: 'OVERLAPS',
     });
-    next.next([stay]);
-    old.next([{ ...stay, stayId: 'old' }]);
+    next.next(stayResponse([stay]));
+    old.next(stayResponse([{ ...stay, stayId: 'old' }]));
     expect(component.filteredStays()).toEqual([stay]);
     expect(component.searchFilters().dateMatchMode).toBe('RANGE_WITHIN_STAY');
     fixture.detectChanges();
+  });
+
+  it('reloads backend status at the scheduled transition', () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      localStorage.setItem(
+        'catworld.calendar.preferences',
+        JSON.stringify({ visibleMonth: '2099-01-01' }),
+      );
+      stayApiService.getStays
+        .mockReturnValueOnce(
+          of(
+            new HttpResponse({
+              body: [{ ...stay, status: 'CHECKED_IN' }],
+              headers: new HttpHeaders({ 'X-Stays-Refresh-After-Ms': '2000' }),
+            }),
+          ),
+        )
+        .mockReturnValueOnce(of(stayResponse([{ ...stay, status: 'CHECKED_OUT' }])));
+      createComponent();
+
+      expect(component.stays()[0].status).toBe('CHECKED_IN');
+      vi.advanceTimersByTime(1999);
+      expect(stayApiService.getStays).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(1);
+      expect(component.stays()[0].status).toBe('CHECKED_OUT');
+      expect(stayApiService.getStays).toHaveBeenCalledTimes(2);
+    } finally {
+      fixture?.destroy();
+      vi.useRealTimers();
+    }
   });
 
   it('hides incomplete adjacent dates in every mode and loads their complete population on navigation', async () => {
@@ -1140,7 +1270,7 @@ describe('CalendarPage', () => {
       JSON.stringify({ visibleMonth: '2030-01-01', displayMode: 'daily-counts' }),
     );
     stayApiService.getStays.mockImplementation(({ dateFrom }) =>
-      of(dateFrom === '2030-01-01' ? [crossing] : [crossing, adjacent]),
+      of(stayResponse(dateFrom === '2030-01-01' ? [crossing] : [crossing, adjacent])),
     );
     createComponent();
     await fixture.whenStable();
@@ -1176,13 +1306,13 @@ describe('CalendarPage', () => {
       expect.anything(),
       expect.objectContaining({
         data: expect.objectContaining({
-          count: 2,
-          participants: expect.arrayContaining([
-            expect.objectContaining({ catId: 'cat-1' }),
-            expect.objectContaining({ catId: 'cat-2' }),
-          ]),
+          date: '2030-02-01',
         }),
       }),
+    );
+    expect(materialDialog.open.mock.calls[0][1].data.count()).toBe(2);
+    expect(materialDialog.open.mock.calls[0][1].data.stays().arrival[0].stay.cats[0].catId).toBe(
+      'cat-2',
     );
   });
 
@@ -1198,7 +1328,7 @@ describe('CalendarPage', () => {
         JSON.stringify({ visibleMonth: '2099-01-01', displayMode: 'daily-labels' }),
       );
       stayApiService.getStays.mockImplementation(({ dateFrom }) =>
-        of(dateFrom === '2099-01-01' ? [stay] : []),
+        of(stayResponse(dateFrom === '2099-01-01' ? [stay] : [])),
       );
       createComponent();
       await fixture.whenStable();

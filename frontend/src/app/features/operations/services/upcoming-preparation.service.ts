@@ -1,0 +1,94 @@
+import { DOCUMENT } from '@angular/common';
+import { HttpClient, HttpResponse } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+
+import { API_BASE_URL } from '../../../core/config/api.config';
+import type { VaccineConflictViolation } from '../../stays/models/stay.model';
+
+export type PreparationVaccineWarning = Pick<
+  VaccineConflictViolation,
+  'vaccineType' | 'reason' | 'expiresOn'
+>;
+
+interface UpcomingCat {
+  id: string;
+  name: string;
+  vaccineWarnings: PreparationVaccineWarning[];
+  pendingReviews?: { id: string; submittedAt: string }[] | null;
+}
+
+export interface UpcomingStay {
+  id: string;
+  startAt: string;
+  endAt: string;
+  owner: { id: string; fullName: string };
+  cats: UpcomingCat[];
+  canInvite: boolean;
+}
+
+const FILTERS_STORAGE_KEY = 'catworld.arrivals.filters';
+const DEFAULT_DAYS_AHEAD = '7';
+const REFRESH_HEADER = 'X-Arrivals-Refresh-After-Ms';
+
+export function isPreparationHorizon(value: string): boolean {
+  return /^[0-9]+$/.test(value);
+}
+
+export function preparationRefreshDelay(
+  response: HttpResponse<UpcomingStay[]>,
+): number | undefined {
+  const delay = Number(response.headers.get(REFRESH_HEADER));
+  return Number.isFinite(delay) && delay > 0 ? delay : undefined;
+}
+
+@Injectable({ providedIn: 'root' })
+export class UpcomingPreparationService {
+  private readonly http = inject(HttpClient);
+  private readonly document = inject(DOCUMENT);
+  private readonly url = `${API_BASE_URL}/operations/preparation`;
+  private daysAhead = this.readStoredDaysAhead();
+
+  load(daysAhead = this.readDaysAhead()) {
+    return this.http.get<UpcomingStay[]>(this.url, {
+      observe: 'response',
+      params: { daysAhead },
+    });
+  }
+
+  loadDay(date: string) {
+    return this.http.get<UpcomingStay[]>(this.url, {
+      observe: 'response',
+      params: { date },
+    });
+  }
+
+  readDaysAhead(): string {
+    return this.daysAhead;
+  }
+
+  saveDaysAhead(daysAhead: string): void {
+    this.daysAhead = daysAhead;
+    try {
+      this.document.defaultView?.localStorage.setItem(
+        FILTERS_STORAGE_KEY,
+        JSON.stringify({ daysAhead }),
+      );
+    } catch {
+      // The preference still applies in this session when browser storage is unavailable.
+    }
+  }
+
+  private readStoredDaysAhead(): string {
+    try {
+      const stored: { daysAhead?: string } | null = JSON.parse(
+        this.document.defaultView?.localStorage.getItem(FILTERS_STORAGE_KEY) ?? 'null',
+      );
+      if (typeof stored?.daysAhead === 'string' && isPreparationHorizon(stored.daysAhead)) {
+        return stored.daysAhead;
+      }
+    } catch {
+      // Use the default when browser storage is unavailable or invalid.
+    }
+    return DEFAULT_DAYS_AHEAD;
+  }
+}

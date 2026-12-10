@@ -1,13 +1,20 @@
 :root {
   color-scheme: light;
   font-family: system-ui, sans-serif;
-  color: #292720;
-  background: #f6f1e8;
-  --text: #292720;
-  --muted: #5b594f;
-  --line: #d4cdbd;
+  color: var(--text);
+  background: #fff9f1;
+  --text: #29231f;
+  --muted: #68594c;
+  --line: #e1cbb7;
   --surface: #fffdf8;
-  --green: #2e594b;
+  --heading: #6d4730;
+  --accent: #e8893f;
+  --accent-hover: #f3a264;
+  --accent-text: #42240c;
+  --accent-soft: #ffe7cf;
+  --blue-soft: #dff4f8;
+  --blue-text: #24515c;
+  --focus: #8d4618;
 }
 
 * {
@@ -29,12 +36,16 @@ body {
 }
 
 .page-header {
+  padding: clamp(1rem, 5vw, 1.65rem);
   margin-bottom: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: linear-gradient(114deg, var(--accent-soft), var(--surface) 63%, var(--blue-soft));
 }
 
 .page-header .brand {
   margin: 0;
-  color: var(--green);
+  color: var(--heading);
   font-size: 0.95rem;
   font-weight: 750;
 }
@@ -66,12 +77,21 @@ fieldset {
   background: var(--surface);
 }
 
-.cat-card > details > summary {
+.cat-card > details > summary,
+.closed-card {
   padding: 1rem 1.1rem;
-  color: var(--green);
+  color: var(--heading);
   font-weight: 750;
-  cursor: pointer;
   overflow-wrap: anywhere;
+}
+
+.cat-card > details > summary {
+  cursor: pointer;
+}
+
+.closed-card {
+  margin: 0;
+  font-size: 1rem;
 }
 
 .cat-card > details[open] > summary {
@@ -104,20 +124,13 @@ fieldset {
 }
 
 .cat-state--submitted {
-  color: #254766;
-  background: #e5eff8;
+  color: var(--blue-text);
+  background: var(--blue-soft);
 }
 
 .cat-state--complete {
-  color: var(--green);
-  background: #e6f0e8;
-}
-
-.other-fields > summary {
-  padding-block: 0.75rem;
-  color: var(--green);
-  font-weight: 650;
-  cursor: pointer;
+  color: var(--color-success-text);
+  background: var(--color-success-soft);
 }
 
 .fields {
@@ -130,10 +143,9 @@ fieldset {
   grid-column: 1 / -1;
 }
 
-.fields:not(:empty) + .other-fields,
-.attachments + .other-fields {
-  margin-top: 1rem;
-  border-top: 1px solid var(--line);
+.food-context {
+  grid-column: 1 / -1;
+  margin-block: 0;
 }
 
 .field {
@@ -238,7 +250,7 @@ fieldset {
   padding: 0;
   font-size: 1.55rem;
   line-height: 1;
-  color: var(--green);
+  color: var(--heading);
 }
 
 .catalog-clear {
@@ -295,17 +307,22 @@ textarea {
 
 button {
   padding: 0.55rem 0.9rem;
-  border: 1px solid var(--green);
+  border: 1px solid var(--accent);
   border-radius: 0.5rem;
-  color: #fff;
-  background: var(--green);
+  color: var(--accent-text);
+  background: var(--accent);
   font-weight: 700;
   cursor: pointer;
 }
 
+.actions button:not(.secondary):not(:disabled):hover {
+  background-color: var(--accent-hover);
+}
+
 button.secondary {
-  color: var(--green);
-  background: transparent;
+  border-color: var(--line);
+  color: var(--heading);
+  background: var(--surface);
 }
 
 button:disabled {
@@ -314,7 +331,7 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 3px solid var(--green);
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 
@@ -346,9 +363,9 @@ button:disabled {
   align-items: center;
   min-block-size: 2.75rem;
   padding: 0.55rem 0.9rem;
-  border: 1px solid var(--green);
+  border: 1px solid var(--line);
   border-radius: 0.5rem;
-  color: var(--green);
+  color: var(--heading);
   cursor: pointer;
 }
 
@@ -358,7 +375,7 @@ button:disabled {
 }
 
 .file-picker-input:focus-visible + .file-picker-row .file-picker-button {
-  outline: 3px solid var(--green);
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 
@@ -498,7 +515,7 @@ button:disabled {
   flex: 0 0 1.1rem;
   width: 1.1rem;
   min-height: auto;
-  accent-color: var(--green);
+  accent-color: var(--focus);
 }
 
 .actions {
@@ -609,6 +626,9 @@ textarea[aria-invalid='true'] {
   justify-self: center;
   width: min(100%, 21rem);
 }
+.portrait-restore {
+  justify-self: center;
+}
 .profile-photo-controls label {
   display: grid;
   grid-template-columns: minmax(8rem, auto) minmax(0, 1fr);
@@ -617,4 +637,38 @@ textarea[aria-invalid='true'] {
 }
 .profile-photo > .hint:empty {
   display: none;
+}
+
+.educational-help {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.8rem;
+}
+
+.educational-help:has(.help-explanation:not([hidden])) {
+  border-radius: 0.55rem;
+  padding: 0.7rem 0.8rem;
+  color: var(--blue-text);
+  background: var(--blue-soft);
+}
+
+.help-explanation {
+  min-width: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.help-explanation p {
+  margin: 0.25rem 0 0;
+}
+
+.educational-help .help-toggle {
+  flex: 0 0 2.75rem;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 50%;
+  color: var(--blue-text);
+  background: var(--blue-soft);
 }

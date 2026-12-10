@@ -10,6 +10,19 @@ export interface NightlyRatesTranslations {
   retry: string;
   unavailable: string;
   categories: Record<NightlyReferenceRateKey, string>;
+  periods: {
+    label: string;
+    initial: string;
+    current: string;
+    add: string;
+    effectiveFrom: string;
+    save: string;
+    cancel: string;
+    invalidDate: string;
+    duplicateDate: string;
+    atLeastOneRate: string;
+    draftExplanation: string;
+  };
   form: {
     rateLabel: string;
     configure: string;
@@ -46,7 +59,7 @@ export interface NightlyRatesTranslations {
 export const NIGHTLY_RATES_TRANSLATIONS = {
   es: {
     title: 'Tarifas por noche de referencia',
-    description: 'Consultá y gestioná la orientación de precios según el número de gatos.',
+    description: 'Consultá las tarifas por cantidad de gatos, duración y fecha de vigencia.',
     totalPriceExplanation:
       'Cada valor es el precio total de toda la estadía por noche para esa categoría, no un monto por gato.',
     loading: 'Cargando las tarifas por noche…',
@@ -60,6 +73,20 @@ export const NIGHTLY_RATES_TRANSLATIONS = {
       ONE_CAT_30_PLUS: 'Un gato — 30+ noches',
       TWO_CATS: 'Dos gatos',
       THREE_PLUS_CATS: 'Tres o más gatos',
+    },
+    periods: {
+      label: 'Vigencia de las tarifas',
+      initial: 'Período inicial',
+      current: 'Vigente hoy',
+      add: 'Agregar período',
+      effectiveFrom: 'Vigente desde',
+      save: 'Guardar período',
+      cancel: 'Cancelar',
+      invalidDate: 'Ingresá una fecha de vigencia válida.',
+      duplicateDate: 'Ya hay un período que empieza en esa fecha.',
+      atLeastOneRate: 'Ingresá una tarifa como mínimo.',
+      draftExplanation:
+        'Los importes se copian del período seleccionado. Revisalos antes de guardar.',
     },
     form: {
       rateLabel: 'Precio total por noche',
@@ -99,7 +126,7 @@ export const NIGHTLY_RATES_TRANSLATIONS = {
   },
   en: {
     title: 'Nightly reference rates',
-    description: 'View and manage pricing guidance for each cat-count category.',
+    description: 'View rates by cat count, length of stay and effective date.',
     totalPriceExplanation:
       'Each value is the total whole-stay price per night for that category, not a per-cat amount.',
     loading: 'Loading nightly rates…',
@@ -113,6 +140,19 @@ export const NIGHTLY_RATES_TRANSLATIONS = {
       ONE_CAT_30_PLUS: 'One cat — 30+ nights',
       TWO_CATS: 'Two cats',
       THREE_PLUS_CATS: 'Three or more cats',
+    },
+    periods: {
+      label: 'Rate period',
+      initial: 'Initial period',
+      current: 'Current',
+      add: 'Add period',
+      effectiveFrom: 'Effective from',
+      save: 'Save period',
+      cancel: 'Cancel',
+      invalidDate: 'Enter a valid effective date.',
+      duplicateDate: 'A period already starts on that date.',
+      atLeastOneRate: 'Enter at least one rate.',
+      draftExplanation: 'Amounts are copied from the selected period. Review them before saving.',
     },
     form: {
       rateLabel: 'Total price per night',

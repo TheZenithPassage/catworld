@@ -8,14 +8,16 @@ import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { StayPayments } from '../../components/stay-payments/stay-payments';
 import { StayLitter } from '../../components/stay-litter/stay-litter';
+import { CapturedQuoteBreakdown } from '../../components/captured-quote-breakdown/captured-quote-breakdown';
 import { AgreedAmountCorrectionDialog } from '../../components/agreed-amount-correction-dialog/agreed-amount-correction-dialog';
 import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
+import { calendarReturnUrl } from '../../utils/stay-return-url';
 import { getStayStatus } from '../../utils/stay-status.util';
 
 @Component({
   selector: 'app-stay-pricing-page',
-  imports: [MatButton, UiStateComponent, StayLitter, StayPayments],
+  imports: [MatButton, UiStateComponent, StayLitter, StayPayments, CapturedQuoteBreakdown],
   templateUrl: './stay-pricing-page.html',
   styleUrl: './stay-pricing-page.scss',
 })
@@ -110,6 +112,11 @@ export class StayPricingPage {
     return stay.cats.map((cat) => cat.name).join(', ') || this.text().stays.emptyValue;
   }
   private captureOrigin(): string | null {
+    const calendarOrigin = calendarReturnUrl(
+      this.router,
+      this.route.snapshot.queryParamMap?.get('returnUrl'),
+    );
+    if (calendarOrigin) return calendarOrigin;
     const state: unknown = this.router.getCurrentNavigation()?.extras.state;
     if (!state || typeof state !== 'object' || !('stayPricingOrigin' in state)) return null;
     const origin = (state as { stayPricingOrigin?: unknown }).stayPricingOrigin;

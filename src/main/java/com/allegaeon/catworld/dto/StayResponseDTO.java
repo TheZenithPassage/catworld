@@ -2,6 +2,7 @@ package com.allegaeon.catworld.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.allegaeon.catworld.model.StayStatus;
+import com.allegaeon.catworld.model.StayQuotePricing;
 import lombok.*;
 
 import java.math.BigDecimal;
@@ -32,6 +33,7 @@ public class StayResponseDTO {
     private String ownerName;
     private Set<StayCatSummaryDTO> cats;
     private long numberOfNights;
+    private long pricingNumberOfNights;
     @JsonFormat(shape = JsonFormat.Shape.STRING) private BigDecimal retainedNightlyRate;
     private boolean arrivalTransferRequired;
     private boolean departureTransferRequired;
@@ -42,6 +44,8 @@ public class StayResponseDTO {
     @JsonFormat(shape = JsonFormat.Shape.STRING) private BigDecimal suggestedAmount;
     @JsonFormat(shape = JsonFormat.Shape.STRING) private BigDecimal agreedAmount;
     private boolean pricePending;
+    private boolean firstPricePending;
+    private StayQuotePricing quotePricing;
     @JsonFormat(shape = JsonFormat.Shape.STRING) private BigDecimal totalPaid;
     @JsonFormat(shape = JsonFormat.Shape.STRING) private BigDecimal remainingAmount;
     private PaymentCondition paymentCondition;

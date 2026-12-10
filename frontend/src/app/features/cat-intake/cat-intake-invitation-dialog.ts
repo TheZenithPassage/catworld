@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
+import { MatCheckbox } from '@angular/material/checkbox';
 import {
   MAT_DIALOG_DATA,
   MatDialogActions,
@@ -15,10 +16,17 @@ import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { CAT_INTAKE_TRANSLATIONS } from '../../core/i18n/translations/cat-intake.translations';
 import { BusinessTimeService } from '../../core/time/business-time.service';
-import { OwnerLookupCat } from '../owners/models/owner.model';
-import { OwnerApiService } from '../owners/services/owner-api.service';
 import { CatIntakeApi } from './cat-intake-api';
-import { ActiveCatIntakeInvitation } from './cat-intake-models';
+import { catIntakeFieldLabel } from './cat-intake-field-label';
+import {
+  ActiveCatIntakeInvitation,
+  CAT_INTAKE_VACCINE_FIELDS,
+  CatIntakeCatRequest,
+  CatIntakeEligibleCat,
+  CatIntakeInvitationRequest,
+  CatIntakeRequestField,
+  CatIntakeReviewField,
+} from './cat-intake-models';
 
 export interface CatIntakeInvitationDialogData {
   ownerId: string;
@@ -28,22 +36,31 @@ export interface CatIntakeInvitationDialogData {
 
 @Component({
   selector: 'app-cat-intake-invitation-dialog',
-  imports: [MatButton, MatDialogActions, MatDialogClose, MatDialogContent, MatDialogTitle],
+  imports: [
+    MatButton,
+    MatCheckbox,
+    MatDialogActions,
+    MatDialogClose,
+    MatDialogContent,
+    MatDialogTitle,
+  ],
   templateUrl: './cat-intake-invitation-dialog.html',
   styleUrl: './cat-intake-invitation-dialog.scss',
 })
 export class CatIntakeInvitationDialog {
   private readonly intake = inject(CatIntakeApi);
   private readonly auth = inject(AuthSessionService);
-  private readonly owners = inject(OwnerApiService);
   private readonly i18n = inject(I18nService);
   private readonly businessTime = inject(BusinessTimeService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly ref = inject(MatDialogRef<CatIntakeInvitationDialog>);
 
   readonly data = inject<CatIntakeInvitationDialogData>(MAT_DIALOG_DATA);
-  readonly copy = computed(() => CAT_INTAKE_TRANSLATIONS[this.i18n.language()].invite);
-  readonly cats = signal<OwnerLookupCat[]>([]);
+  private readonly translations = computed(() => CAT_INTAKE_TRANSLATIONS[this.i18n.language()]);
+  readonly copy = computed(() => this.translations().invite);
+  readonly cats = signal<CatIntakeEligibleCat[]>([]);
+  readonly selected = signal<Partial<Record<string, CatIntakeRequestField[]>>>({});
+  readonly showUpdates = signal<Partial<Record<string, boolean>>>({});
   readonly allowNewCats = signal(false);
   readonly active = signal<ActiveCatIntakeInvitation | null>(null);
   readonly link = signal<string | null>(null);
@@ -52,9 +69,20 @@ export class CatIntakeInvitationDialog {
   readonly feedback = signal<
     'loadFailed' | 'issueFailed' | 'revokeFailed' | 'copied' | 'copyFailed' | null
   >(null);
-  readonly canIssue = computed(
-    () => !this.busy() && (this.allowNewCats() || this.cats().length > 0),
+  private readonly requests = computed<CatIntakeCatRequest[]>(() =>
+    this.cats().flatMap(({ catId }) => {
+      const fields = this.selected()[catId] ?? [];
+      if (!fields.length) return [];
+      return [
+        {
+          catId,
+          fields: this.needsEvidence(fields) ? [...fields, 'vaccineEvidence'] : fields,
+        },
+      ];
+    }),
   );
+  readonly hasRequest = computed(() => this.allowNewCats() || this.requests().length > 0);
+  readonly canIssue = computed(() => !this.loading() && !this.busy() && this.hasRequest());
 
   constructor() {
     if (this.auth.hasRole('ADMIN')) {
@@ -69,15 +97,27 @@ export class CatIntakeInvitationDialog {
     this.loading.set(true);
     this.feedback.set(null);
     forkJoin({
-      owner: this.owners.getOwnerLookup(this.data.ownerId),
+      eligibility: this.intake.getEligibleCats(this.data.ownerId, this.data.stayId),
       active: this.intake.getActiveInvitation(this.data.ownerId),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ owner, active }) => {
-          this.cats.set(owner.currentCats.filter((cat) => !cat.deceased));
+        next: ({ eligibility: { cats }, active }) => {
+          this.cats.set(cats);
           this.active.set(active);
           this.allowNewCats.set(active?.allowNewCats ?? false);
+          this.selected.set(
+            Object.fromEntries(
+              cats.map(({ catId, requestedFields, updateFields, outstandingFields }) => [
+                catId,
+                [
+                  ...this.selectableFields(requestedFields),
+                  ...updateFields.filter((field) => outstandingFields?.includes(field)),
+                ],
+              ]),
+            ),
+          );
+          this.showUpdates.set({});
           this.loading.set(false);
         },
         error: () => {
@@ -89,10 +129,11 @@ export class CatIntakeInvitationDialog {
 
   issue(): void {
     if (!this.canIssue()) return;
-    const request = {
+    const request: CatIntakeInvitationRequest = {
       ownerId: this.data.ownerId,
       allowNewCats: this.allowNewCats(),
       ...(this.data.stayId ? { stayId: this.data.stayId } : {}),
+      requests: this.requests(),
     };
     this.setBusy(true);
     this.feedback.set(null);
@@ -101,10 +142,35 @@ export class CatIntakeInvitationDialog {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ({ id, url, expiresAt }) => {
-          this.active.set({ ...request, id, expiresAt });
+          this.active.set({
+            id,
+            ownerId: request.ownerId,
+            allowNewCats: request.allowNewCats,
+            expiresAt,
+          });
+          const issuedFields = new Map(
+            request.requests.map(({ catId, fields }) => [catId, fields]),
+          );
+          this.cats.update((cats) =>
+            cats.map((cat) => ({
+              ...cat,
+              outstandingFields: issuedFields.get(cat.catId) ?? [],
+            })),
+          );
           this.link.set(url);
           this.setBusy(false);
           void this.copyLink();
+          this.intake
+            .getEligibleCats(this.data.ownerId, this.data.stayId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+              next: ({ cats }) => {
+                if (this.active()?.id === id) this.cats.set(cats);
+              },
+              error: () => {
+                /* Keep the just-issued request visible. */
+              },
+            });
         },
         error: () => {
           this.feedback.set('issueFailed');
@@ -139,8 +205,9 @@ export class CatIntakeInvitationDialog {
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
-      this.feedback.set('copied');
+      if (this.link() === link) this.feedback.set('copied');
     } catch {
+      if (this.link() !== link) return;
       input?.focus();
       input?.select();
       this.feedback.set('copyFailed');
@@ -149,6 +216,48 @@ export class CatIntakeInvitationDialog {
 
   displayInstant(value: string): string {
     return this.businessTime.formatInstant(value, this.i18n.dateLocale());
+  }
+
+  selectableFields(fields: CatIntakeRequestField[]): CatIntakeRequestField[] {
+    return fields.filter((field) => field !== 'vaccineEvidence');
+  }
+
+  visibleUpdates(cat: CatIntakeEligibleCat): CatIntakeRequestField[] {
+    const fields = this.selectableFields(cat.updateFields);
+    if (this.showUpdates()[cat.catId]) return fields;
+    return fields.filter((field) => this.isSelected(cat.catId, field));
+  }
+
+  toggleUpdates(catId: string): void {
+    this.showUpdates.update((current) => ({ ...current, [catId]: !current[catId] }));
+  }
+
+  isSelected(catId: string, field: CatIntakeRequestField): boolean {
+    return this.selected()[catId]?.includes(field) ?? false;
+  }
+
+  setSelected(catId: string, field: CatIntakeRequestField, checked: boolean): void {
+    this.selected.update((selected) => {
+      const current = selected[catId] ?? [];
+      return {
+        ...selected,
+        [catId]: checked
+          ? [...new Set([...current, field])]
+          : current.filter((key) => key !== field),
+      };
+    });
+  }
+
+  needsEvidence(fields: CatIntakeRequestField[]): boolean {
+    return CAT_INTAKE_VACCINE_FIELDS.some((field) => fields.includes(field));
+  }
+
+  fieldLabel(field: CatIntakeReviewField): string {
+    return catIntakeFieldLabel(field, this.i18n.text().cats, this.translations().review);
+  }
+
+  outstandingLabels(cat: CatIntakeEligibleCat): string {
+    return (cat.outstandingFields ?? []).map((field) => this.fieldLabel(field)).join(', ');
   }
 
   private setBusy(value: boolean): void {
