@@ -1,7 +1,10 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
+import { filter, fromEvent, merge, type Subscription } from 'rxjs';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
@@ -29,8 +32,12 @@ export class StayPricingPage {
   private readonly authSession = inject(AuthSessionService);
   private readonly i18n = inject(I18nService);
   private readonly businessTime = inject(BusinessTimeService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
   private readonly stayId = this.route.snapshot.paramMap.get('id');
   private readonly origin = this.captureOrigin();
+  private statusRefreshTimer?: ReturnType<typeof setTimeout>;
+  private statusRefresh?: Subscription;
   readonly text = this.i18n.text;
   readonly dateLocale = this.i18n.dateLocale;
   readonly stay = signal<Stay | null>(null);
@@ -41,6 +48,18 @@ export class StayPricingPage {
   readonly isAdmin = computed(() => this.authSession.hasRole('ADMIN'));
 
   constructor() {
+    this.destroyRef.onDestroy(() => clearTimeout(this.statusRefreshTimer));
+    const window = this.document.defaultView;
+    if (window && this.authSession.hasRole('STAFF')) {
+      merge(
+        fromEvent(window, 'focus'),
+        fromEvent(this.document, 'visibilitychange').pipe(
+          filter(() => this.document.visibilityState === 'visible'),
+        ),
+      )
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => this.refreshStatus());
+    }
     this.load();
   }
 
@@ -50,23 +69,64 @@ export class StayPricingPage {
       this.loading.set(false);
       return;
     }
+    clearTimeout(this.statusRefreshTimer);
+    this.statusRefresh?.unsubscribe();
     this.loading.set(true);
     this.loadFailed.set(false);
-    this.api.getStayById(this.stayId).subscribe({
-      next: (stay) => {
-        this.stay.set(stay);
-        this.loading.set(false);
-      },
-      error: () => {
-        this.loadFailed.set(true);
-        this.loading.set(false);
-      },
-    });
+    this.api
+      .getStayById(this.stayId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (stay) => {
+          this.stay.set(stay);
+          this.loading.set(false);
+          this.scheduleStatusRefresh(stay.statusRefreshDelay);
+        },
+        error: () => {
+          this.loadFailed.set(true);
+          this.loading.set(false);
+        },
+      });
   }
 
   onStayChanged(stay: Stay): void {
-    this.stay.set(stay);
+    const status = this.stay()?.status;
+    // A payment response can arrive after the server has already confirmed closure.
+    this.stay.set(status === 'CHECKED_OUT' || status === 'CANCELLED' ? { ...stay, status } : stay);
   }
+
+  private scheduleStatusRefresh(delay?: number): void {
+    clearTimeout(this.statusRefreshTimer);
+    if (delay !== undefined && this.authSession.hasRole('STAFF')) {
+      this.statusRefreshTimer = setTimeout(() => this.refreshStatus(), delay);
+    }
+  }
+
+  private refreshStatus(): void {
+    const status = this.stay()?.status;
+    if (
+      !this.stayId ||
+      this.loading() ||
+      this.statusRefresh?.closed === false ||
+      !this.authSession.hasRole('STAFF') ||
+      (status !== 'RESERVED' && status !== 'CHECKED_IN')
+    )
+      return;
+
+    this.statusRefresh = this.api
+      .getStayById(this.stayId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (refreshed) => {
+          const current = this.stay();
+          if (current && refreshed.status)
+            this.onStayChanged({ ...current, status: refreshed.status });
+          this.scheduleStatusRefresh(refreshed.statusRefreshDelay);
+        },
+        error: () => undefined,
+      });
+  }
+
   correctAgreement(trigger?: EventTarget | null): void {
     const stay = this.stay();
     if (

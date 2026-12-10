@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
@@ -25,10 +25,17 @@ export class StayQuotePage {
   private readonly creationFlow = inject(CreationFlowService);
   private readonly businessTime = inject(BusinessTimeService);
   private readonly i18n = inject(I18nService);
+  private readonly pricing = viewChild(StayQuotePricing);
 
   private readonly params = this.route.snapshot.queryParamMap;
-  private readonly initialStart = this.dateTimeParam('startAt') ?? this.defaultStart();
-  private readonly initialEnd = this.dateTimeParam('endAt') ?? this.defaultEnd(this.initialStart);
+  readonly returningQuote = this.creationFlow.consumeStayQuote();
+  private readonly returningRequest = this.returningQuote?.draft.request;
+  private readonly initialStart =
+    this.returningRequest?.startAt ?? this.dateTimeParam('startAt') ?? this.defaultStart();
+  private readonly initialEnd =
+    this.returningRequest?.endAt ??
+    this.dateTimeParam('endAt') ??
+    this.defaultEnd(this.initialStart);
   private readonly returnUrl = this.calendarReturnUrl();
 
   readonly copy = computed(() => STAY_QUOTE_TRANSLATIONS[this.i18n.language()]);
@@ -36,10 +43,10 @@ export class StayQuotePage {
   readonly startTime = signal(this.initialStart.slice(11));
   readonly endDate = signal(this.initialEnd.slice(0, 10));
   readonly endTime = signal(this.initialEnd.slice(11));
-  readonly catCount = signal('1');
-  readonly arrivalTransfer = signal(false);
-  readonly departureTransfer = signal(false);
-  readonly transferWaived = signal(false);
+  readonly catCount = signal(String(this.returningRequest?.catCount ?? 1));
+  readonly arrivalTransfer = signal(Boolean(this.returningRequest?.arrivalTransferRequired));
+  readonly departureTransfer = signal(Boolean(this.returningRequest?.departureTransferRequired));
+  readonly transferWaived = signal(Boolean(this.returningRequest?.transferWaived));
   readonly hasTransfer = computed(() => this.arrivalTransfer() || this.departureTransfer());
   readonly draft = signal<StayQuoteDraft | null>(null);
 
@@ -75,7 +82,10 @@ export class StayQuotePage {
     if (!draft || draft.preview.total === null) return;
 
     const { request, preview } = draft;
-    const flowId = this.creationFlow.start('stay');
+    const flowId = this.creationFlow.startStayFromQuote(
+      draft,
+      this.pricing()?.showBreakdown() ?? false,
+    );
     const stayDraft = {
       ownerId: '',
       catIds: [],

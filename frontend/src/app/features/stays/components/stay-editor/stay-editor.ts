@@ -66,6 +66,7 @@ export class StayEditor {
     () => STAY_BOOKING_TRANSLATIONS[this.i18nService.language() === 'en' ? 'en' : 'es'],
   );
   readonly entity = input.required<Stay>();
+  readonly editAllowed = input(true);
   readonly showCancel = input(false);
   readonly saved = output<Stay>();
   readonly cancelled = output<void>();
@@ -120,6 +121,7 @@ export class StayEditor {
   readonly saveDisabled = computed(
     () =>
       !this.canEditStay() ||
+      !this.editAllowed() ||
       this.submitting() ||
       !this.datesValid() ||
       this.endBeforeActualArrival(),
@@ -152,7 +154,7 @@ export class StayEditor {
       return;
     }
 
-    if (!this.canEditStay()) {
+    if (!this.canEditStay() || !this.editAllowed()) {
       this.showError(this.text().stays.edit.errors.closedCannotBeModified);
       return;
     }
@@ -191,6 +193,10 @@ export class StayEditor {
   }
 
   private saveStay(request: UpdateStayRequest, showVaccineConflict: boolean, basis: string): void {
+    if (!this.editAllowed()) {
+      this.showError(this.text().stays.edit.errors.closedCannotBeModified);
+      return;
+    }
     if (!this.stayId) {
       this.showError(this.text().stays.edit.errors.stayIdMissing);
       return;

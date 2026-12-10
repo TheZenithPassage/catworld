@@ -6,6 +6,9 @@ export const copy = {
   demoNotice: 'Esta ficha es de la demo de CatWorld. Usá solo datos ficticios.',
   existingHint:
     'Completá los datos que te pidió CatWorld. Para gatos registrados, dejar un campo en blanco conserva el dato de su ficha.',
+  optionalExistingHint:
+    'Si cambió algún dato de un gato registrado, podés actualizarlo. Dejar un campo en blanco conserva el dato de su ficha.',
+  optionalFields: 'Modificar otros datos de este gato',
   evidence: 'Comprobante',
   closeImage: 'Cerrar imagen',
   partialTitle: 'Quedan datos pendientes',

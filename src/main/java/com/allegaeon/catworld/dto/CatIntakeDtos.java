@@ -22,10 +22,11 @@ public final class CatIntakeDtos {
     public record EligibleCat(UUID catId, String catName, List<String> requestedFields, List<String> updateFields,
                               UUID pendingReviewId, List<String> outstandingFields) {}
 
-    public record ScopedCat(UUID catId, Map<String, String> fields, List<String> requestedFields, UUID draftId,
+    public record ScopedCat(UUID catId, Map<String, String> fields, List<String> requestedFields,
+                            List<String> optionalFields, UUID draftId,
                             long revision, Map<String, String> proposedFields, List<ReviewPhoto> photos,
                             Map<String, UUID> optionIds, CatStatus status, List<String> outstandingFields) {}
-    public enum CatStatus { REQUESTED, SUBMITTED, CLOSED }
+    public enum CatStatus { NO_REQUESTS, REQUESTED, SUBMITTED, CLOSED }
     public record RecipientForm(boolean allowNewCats, List<ScopedCat> cats, Instant expiresAt,
                                 List<CatProfileOptionDto> brands, Map<String, List<CatProfileOptionDto>> catalogOptions,
                                 List<FoodVarietyOption> foodVarieties, VaccineDateRange vaccineDateRange) {}

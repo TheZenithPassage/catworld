@@ -50,6 +50,7 @@ export interface Stay {
   pricePending?: boolean;
   firstPricePending?: boolean;
   quotePricing?: StayQuotePricingSnapshot | null;
+  originalAgreedAmount?: MonetaryAmount | null;
   totalPaid: MonetaryAmount;
   remainingAmount: MonetaryAmount | null;
   paymentCondition: PaymentCondition;

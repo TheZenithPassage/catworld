@@ -25,9 +25,20 @@
     @if (price.litterMode !== 'OMITTED') {
       <div>
         <dt>{{ copy.litter.title }}</dt>
-        <dd>{{ price.litterMode === 'WAIVED' ? bookingCopy.noCharge : formatMoney(price.litterAmount) }}</dd>
+        <dd>
+          {{
+            price.litterMode === 'WAIVED' ? bookingCopy.noCharge : formatMoney(price.litterAmount)
+          }}
+        </dd>
         @if (price.litterQuantityKg && price.litterRatePerKg) {
-          <dd>{{ bookingCopy.litterEstimateCapture(formatQuantity(price.litterQuantityKg), formatMoney(price.litterRatePerKg)) }}</dd>
+          <dd>
+            {{
+              bookingCopy.litterEstimateCapture(
+                formatQuantity(price.litterQuantityKg),
+                formatMoney(price.litterRatePerKg)
+              )
+            }}
+          </dd>
         }
       </div>
     }

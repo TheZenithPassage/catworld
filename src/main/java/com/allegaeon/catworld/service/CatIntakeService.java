@@ -213,26 +213,27 @@ public class CatIntakeService {
         scope.forEach((catId, original) -> {
             var draft = byCat.get(catId);
             var cat = eligibleById.get(catId);
-            if (cat != null) {
-                var catRequests = publicRequests(requested.getOrDefault(catId, List.of()));
-                if (draft == null || draft.isPending()) {
-                    if (!catRequests.isEmpty() || draft != null) {
-                        var editable = editableRequests(catRequests, draft, invite.getExplicitRequests());
-                        result.add(scopedCat(catId, original, editable, catRequests, draft, catalog,
-                                fields.originalSelections(original, cat)));
-                    }
-                } else if (invite.getExplicitRequests()) {
-                    result.add(new ScopedCat(catId, retain(original, Set.of("name")), List.of(), null, 0,
-                            Map.of(), List.of(), Map.of(), CatStatus.CLOSED, List.of()));
-                }
+            if (cat == null) return;
+            if (draft != null && !draft.isPending()) {
+                result.add(new ScopedCat(catId, retain(original, Set.of("name")), List.of(), List.of(), null, 0,
+                        Map.of(), List.of(), Map.of(), CatStatus.CLOSED, List.of()));
+                return;
+            }
+            var catRequests = publicRequests(requested.getOrDefault(catId, List.of()));
+            if (!invite.getExplicitRequests() || !catRequests.isEmpty() || draft != null) {
+                var optional = invite.getExplicitRequests() ? List.<String>of()
+                        : REQUEST_FIELDS.stream().filter(field -> !catRequests.contains(field)).toList();
+                result.add(scopedCat(catId, original, catRequests, optional, draft, catalog,
+                        fields.originalSelections(original, cat)));
             }
         });
         if (invite.getAllowNewCats()) {
             submitted.stream().filter(review -> review.getCatId() == null && review.isPending())
-                    .map(draft -> scopedCat(null, Map.of(), REQUEST_FIELDS, REQUEST_FIELDS, draft, catalog, Map.of()))
+                    .map(draft -> scopedCat(null, Map.of(), REQUEST_FIELDS, List.of(), draft, catalog, Map.of()))
                     .forEach(result::add);
         }
-        if (!invite.getAllowNewCats() && result.stream().noneMatch(cat -> cat.status() != CatStatus.CLOSED)) throw unavailable();
+        if (invite.getExplicitRequests() && !invite.getAllowNewCats()
+                && result.stream().noneMatch(cat -> cat.status() != CatStatus.CLOSED)) throw unavailable();
         var publicCatalog = retain(catalog.options(), RECIPIENT_FIELDS);
         return new RecipientForm(invite.getAllowNewCats(), result, invite.getExpiresAt(),
                 publicCatalog.get(FOOD_BRAND), publicCatalog, catalog.varieties(), vaccineDateRange(LocalDate.now(clock)));
@@ -522,18 +523,18 @@ public class CatIntakeService {
             var original = catId == null ? Map.<String, String>of() : scope.get(catId);
             var previousProposal = proposalOf(previous);
             var selection = submitted.optionIds() == null ? Map.<String, UUID>of() : submitted.optionIds();
-            var requested = catId == null ? REQUEST_FIELDS
-                    : editableRequests(requests.getOrDefault(catId, List.of()), previous, invite.isExplicitRequests());
-            var writable = writableFields(requested);
+            // Earlier links granted their selected cats optional profile updates beyond their outstanding requests.
+            var editable = catId == null || !invite.isExplicitRequests() ? REQUEST_FIELDS
+                    : publicRequests(requests.getOrDefault(catId, List.of()));
+            var writable = writableFields(editable);
             if (submitted.fields() == null || !writable.containsAll(submitted.fields().keySet())
                     || !writable.containsAll(selection.keySet())) {
                 throw new BadRequestException("An intake field was not requested for this cat");
             }
-            boolean stagesUnrequestedPortrait = submitted.portraitKey() != null && !requested.contains(PORTRAIT);
-            boolean stagesUnrequestedEvidence = !photoKeys(submitted).isEmpty() && !requested.contains(EVIDENCE);
-            boolean removesUnrequestedPortrait = submitted.removesPortrait() && !requested.contains(PORTRAIT)
-                    && (invite.isExplicitRequests() || previous == null);
-            if (stagesUnrequestedPortrait || stagesUnrequestedEvidence || removesUnrequestedPortrait) {
+            boolean changesUnrequestedPortrait = (submitted.portraitKey() != null || submitted.removesPortrait())
+                    && !editable.contains(PORTRAIT);
+            boolean stagesUnrequestedEvidence = !photoKeys(submitted).isEmpty() && !editable.contains(EVIDENCE);
+            if (changesUnrequestedPortrait || stagesUnrequestedEvidence) {
                 throw new BadRequestException("This photo was not requested for this cat");
             }
             var originalIds = fields.originalSelections(original, current);
@@ -738,15 +739,6 @@ public class CatIntakeService {
         return json.readValue(snapshot, new TypeReference<>() {});
     }
 
-    private List<String> editableRequests(List<String> stored, CatIntakeReview draft, boolean explicitRequests) {
-        if (explicitRequests || draft == null) return publicRequests(stored);
-        // Earlier forms also accepted updates to populated fields. Keep those answers editable
-        // while their proposal remains open and leave the original outstanding list intact.
-        var editable = new ArrayList<>(stored);
-        editable.addAll(fieldsOf(draft.getProposedFields()).keySet());
-        return publicRequests(editable);
-    }
-
     private List<String> unansweredRequestedFields(CatIntakeReview review, Map<String, String> proposed) {
         var snapshot = review.getInvitation().getRequestedFieldsSnapshot();
         if (snapshot == null) return List.of();
@@ -775,18 +767,21 @@ public class CatIntakeService {
         return result;
     }
 
-    private ScopedCat scopedCat(UUID id, Map<String, String> original, List<String> editable, List<String> requested,
+    private ScopedCat scopedCat(UUID id, Map<String, String> original, List<String> requested, List<String> optional,
                                 CatIntakeReview draft,
                                 CatIntakeCatalog catalog, Map<String, UUID> originalIds) {
+        var editable = new ArrayList<>(requested);
+        editable.addAll(optional);
         var visible = visibleFields(editable);
         var displayed = retain(catalog.displayOriginal(original, originalIds), visible);
         var proposal = proposalOf(draft);
         var proposed = retain(proposal.fields(), writableFields(editable));
         var selections = retain(catalog.displaySelections(originalIds, proposal), visible);
         var photos = draft == null ? List.<ReviewPhoto>of() : reviewPhotos(draft.getId());
-        return new ScopedCat(id, displayed, editable, draft == null ? null : draft.getDraftId(),
+        var status = draft != null ? CatStatus.SUBMITTED : requested.isEmpty() ? CatStatus.NO_REQUESTS : CatStatus.REQUESTED;
+        return new ScopedCat(id, displayed, requested, optional, draft == null ? null : draft.getDraftId(),
                 draft == null ? 0 : draft.getRevision(), proposed, photos, selections,
-                draft == null ? CatStatus.REQUESTED : CatStatus.SUBMITTED, unanswered(requested, proposed, photos));
+                status, unanswered(requested, proposed, photos));
     }
 
     private void closeIfComplete(CatIntakeInvitation invite, Instant now) {
@@ -802,7 +797,8 @@ public class CatIntakeService {
         var resolvedIds = existingReviews(submitted).keySet();
         var requested = requestedForOpenScope(invite.getRequestedFieldsSnapshot(), ownerId, eligible);
         boolean needsAnswer = eligibleIds.stream().filter(id -> !resolvedIds.contains(id))
-                .anyMatch(id -> !publicRequests(requested.getOrDefault(id, List.of())).isEmpty());
+                .map(id -> requested.getOrDefault(id, List.of()))
+                .anyMatch(keys -> !(invite.isExplicitRequests() ? publicRequests(keys) : keys).isEmpty());
         if (!needsAnswer) invite.close(now, identifiersOnly(scope));
     }
 

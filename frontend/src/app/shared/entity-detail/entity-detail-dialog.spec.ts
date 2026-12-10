@@ -1637,13 +1637,18 @@ describe('EntityDetailDialog', () => {
     expect(fixture.componentInstance.pricingStay()?.stayId).toBe('stay-2');
   });
 
-  it.each(['header', '.detail-actions-end'])(
-    'navigates to pricing from %s with the exact Router origin state',
-    async (location) => {
+  it.each([
+    { selector: 'header', returnUrl: undefined },
+    { selector: '.detail-actions-end', returnUrl: undefined },
+    { selector: 'header', returnUrl: '/calendar?selectedDate=2026-12-10&expanded=true' },
+  ])(
+    'navigates to pricing from $selector with the exact origin $returnUrl',
+    async ({ selector, returnUrl }) => {
       const router = {
-        url: '/stays?selectedStayId=stay-1&owner=Ada%20Lovelace',
+        url: returnUrl ? '/calendar' : '/stays?selectedStayId=stay-1&owner=Ada%20Lovelace',
         navigate: vi.fn().mockResolvedValue(true),
       };
+      const location = { path: () => router.url, replaceState: vi.fn(), getState: () => null };
       stayApi.getStayDetail.mockReturnValue(of(stayDetailResponse('stay-1')));
       stayApi.getStayById.mockReturnValue(
         of({
@@ -1657,7 +1662,13 @@ describe('EntityDetailDialog', () => {
         imports: [EntityDetailDialog],
         providers: [
           provideNoopAnimations(),
-          { provide: MAT_DIALOG_DATA, useValue: { entityType: 'stay', entityId: 'stay-1' } },
+          {
+            provide: MAT_DIALOG_DATA,
+            useValue: returnUrl
+              ? { entityType: 'owner', entityId: 'owner-1', returnUrl }
+              : { entityType: 'stay', entityId: 'stay-1' },
+          },
+          { provide: Location, useValue: location },
           { provide: OwnerApiService, useValue: api },
           { provide: CatApiService, useValue: catApi },
           { provide: VetApiService, useValue: vetApi },
@@ -1668,15 +1679,22 @@ describe('EntityDetailDialog', () => {
       }).compileComponents();
       const fixture = TestBed.createComponent(EntityDetailDialog);
       fixture.detectChanges();
-      const actions = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(location)!;
+      if (returnUrl) {
+        fixture.componentInstance.showReference({ entityType: 'cat', entityId: 'cat-1' });
+        fixture.detectChanges();
+        fixture.componentInstance.showReference({ entityType: 'stay', entityId: 'stay-1' });
+        fixture.detectChanges();
+      }
+      const actions = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(selector)!;
       buttonContaining(
         { nativeElement: actions },
         fixture.componentInstance.text().stays.detail.pricing,
       ).click();
       expect(dialogRef.close).toHaveBeenCalledOnce();
       expect(router.navigate).toHaveBeenCalledWith(['/stays', 'stay-1', 'pricing'], {
-        state: { stayPricingOrigin: router.url },
+        state: { stayPricingOrigin: returnUrl ?? router.url },
       });
+      if (returnUrl) expect(location.replaceState).toHaveBeenCalledWith(returnUrl, '', null);
     },
   );
 

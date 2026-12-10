@@ -46,6 +46,7 @@ public class StayResponseDTO {
     private boolean pricePending;
     private boolean firstPricePending;
     private StayQuotePricing quotePricing;
+    @JsonFormat(shape = JsonFormat.Shape.STRING) private BigDecimal originalAgreedAmount;
     @JsonFormat(shape = JsonFormat.Shape.STRING) private BigDecimal totalPaid;
     @JsonFormat(shape = JsonFormat.Shape.STRING) private BigDecimal remainingAmount;
     private PaymentCondition paymentCondition;

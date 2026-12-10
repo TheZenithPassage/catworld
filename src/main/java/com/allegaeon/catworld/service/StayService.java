@@ -232,9 +232,9 @@ public class StayService implements IStayService {
         Set<UUID> previouslyAgreed = pendingStayIds.isEmpty() ? Set.of()
                 : stayAgreedAmountCorrectionRepository.findPreviouslyAgreedStayIds(pendingStayIds);
         List<UUID> quotedStayIds = stays.stream().filter(Stay::isQuotePriceCaptured).map(Stay::getId).toList();
-        Map<UUID, StayQuotePricing> quotes = quotedStayIds.isEmpty() ? Map.of()
+        Map<UUID, StayPricingDecision> quotedDecisions = quotedStayIds.isEmpty() ? Map.of()
                 : stayPricingDecisionRepository.findAllByStayIdInAndQuotePricing_LitterModeIsNotNull(quotedStayIds)
-                        .stream().collect(Collectors.toMap(StayPricingDecision::getStayId, StayPricingDecision::getQuotePricing));
+                        .stream().collect(Collectors.toMap(StayPricingDecision::getStayId, Function.identity()));
 
         return stays.stream()
                 .map(stay -> {
@@ -250,7 +250,7 @@ public class StayService implements IStayService {
                         ),
                         schedule,
                         canBeFirstPricePending(stay) && !previouslyAgreed.contains(stay.getId()),
-                        quotes.get(stay.getId())
+                        quotedDecisions.get(stay.getId())
                     );
                     response.setEffectiveStartAt(stay.effectiveTime(ARRIVAL, clock.getZone()));
                     response.setEffectiveEndAt(stay.effectiveTime(DEPARTURE, clock.getZone()));
@@ -1805,9 +1805,8 @@ public class StayService implements IStayService {
             List<StayPayment> payments,
             Map<UUID, StayPaymentAnnulment> annulmentsByPayment,
             boolean canDelete) {
-        StayQuotePricing quote = capturedQuoteDecision(stay).map(StayPricingDecision::getQuotePricing).orElse(null);
         return toResponseDTO(stay, payments, annulmentsByPayment, canDelete, StaySchedule.at(clock),
-                isFirstPricePending(stay), quote);
+                isFirstPricePending(stay), capturedQuoteDecision(stay).orElse(null));
     }
 
     private StayResponseDTO toResponseDTO(
@@ -1817,15 +1816,17 @@ public class StayService implements IStayService {
             boolean canDelete,
             StaySchedule schedule,
             boolean firstPricePending,
-            StayQuotePricing quotePricing) {
+            StayPricingDecision quotedDecision) {
         StayResponseDTO response = stayMapper.toResponseDTO(
                 stay,
                 canDelete
         );
         response.setStatus(stay.statusAt(schedule));
         response.setFirstPricePending(firstPricePending);
-        if (quotePricing != null) {
+        if (quotedDecision != null) {
+            StayQuotePricing quotePricing = quotedDecision.getQuotePricing();
             response.setQuotePricing(quotePricing);
+            response.setOriginalAgreedAmount(quotedDecision.getNewAgreedAmount());
             response.setPricingNumberOfNights(quotePricing.numberOfNights());
             response.setSuggestedAmount(quotePricing.subtotal());
             response.setTransferSuggestedAmount(quotePricing.transferAmount());

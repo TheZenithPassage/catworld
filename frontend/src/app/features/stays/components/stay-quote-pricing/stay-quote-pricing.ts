@@ -31,6 +31,7 @@ export class StayQuotePricing implements OnInit {
   readonly basis = input.required<StayQuoteBasis | null>();
   readonly initialRequest = input<StayQuotePreviewRequest | null>();
   readonly initialPreview = input<StayQuotePreview | null>();
+  readonly initialShowBreakdown = input(false);
   readonly allowNoSuggestion = input(false);
   readonly previewQuote = input<(request: StayQuotePreviewRequest) => Observable<StayQuotePreview>>(
     (request) => this.stayApi.previewQuote(request),
@@ -109,6 +110,10 @@ export class StayQuotePricing implements OnInit {
     const result = this.result();
     return result?.request === this.request() ? (result?.preview ?? null) : null;
   });
+  readonly rateChoiceRequired = computed(() => {
+    const preview = this.preview();
+    return preview?.rateTie && !preview.selectedRateEffectiveFrom && preview.nightlyAmount === null;
+  });
   readonly draft = computed<StayQuoteDraft | null>(() => {
     const result = this.result();
     if (
@@ -116,7 +121,7 @@ export class StayQuotePricing implements OnInit {
       !this.preview() ||
       this.loading() ||
       this.error() ||
-      (result.preview.total === null && (!this.allowNoSuggestion() || result.preview.rateTie)) ||
+      (result.preview.total === null && (!this.allowNoSuggestion() || this.rateChoiceRequired())) ||
       (this.useSpecialRate() && !this.specialNightlyAmount().trim()) ||
       (this.litterMode() === 'AMOUNT' && !this.litterAmount().trim()) ||
       this.litterMode() === 'ESTIMATE_PENDING' ||
@@ -182,6 +187,7 @@ export class StayQuotePricing implements OnInit {
   }
 
   ngOnInit(): void {
+    this.showBreakdown.set(this.initialShowBreakdown());
     const request = this.initialRequest();
     if (!request) return;
     if (request.selectedRateEffectiveFrom) {

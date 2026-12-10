@@ -10,6 +10,8 @@ import {
   viewChild,
   TemplateRef,
 } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { DeceasedMarker } from '../../../../shared/deceased-marker/deceased-marker';
 import {
@@ -20,7 +22,7 @@ import { StayDetailResponse } from '../../../../shared/entity-detail/relationshi
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
-import { StayApiService } from '../../services/stay-api.service';
+import { ScheduledStayDetail, StayApiService } from '../../services/stay-api.service';
 import { Stay } from '../../models/stay.model';
 import type { StayMovementType } from '../../models/stay-movement.model';
 import { StayEditor } from '../stay-editor/stay-editor';
@@ -33,7 +35,7 @@ import {
   MatDialogClose,
   MatDialogRef,
 } from '@angular/material/dialog';
-import { filter } from 'rxjs';
+import { filter, fromEvent, merge, Subscription } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import {
@@ -77,6 +79,9 @@ export class StayDetail {
   private readonly i18n = inject(I18nService);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
+  private statusRefreshTimer?: ReturnType<typeof setTimeout>;
+  private statusRefresh?: Subscription;
   private detailGeneration = 0;
   private operationalGeneration = 0;
   private pricingGeneration = 0;
@@ -127,6 +132,7 @@ export class StayDetail {
   readonly movementTypes = ['ARRIVAL', 'DEPARTURE'] as const;
   constructor() {
     this.destroyRef.onDestroy(() => {
+      clearTimeout(this.statusRefreshTimer);
       this.movementInfoRef?.close();
       this.detailGeneration++;
       this.pricingGeneration++;
@@ -134,6 +140,17 @@ export class StayDetail {
       this.invalidateOperational();
       this.deletionGeneration++;
     });
+    const window = this.document.defaultView;
+    if (window) {
+      merge(
+        fromEvent(window, 'focus'),
+        fromEvent(this.document, 'visibilitychange').pipe(
+          filter(() => this.document.visibilityState === 'visible'),
+        ),
+      )
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => this.refreshStatus());
+    }
     effect(() => {
       const id = this.entityId();
       this.invalidateOperational();
@@ -148,6 +165,8 @@ export class StayDetail {
     });
   }
   load(id = this.entityId()): void {
+    clearTimeout(this.statusRefreshTimer);
+    this.statusRefresh?.unsubscribe();
     const generation = ++this.detailGeneration;
     const refreshing = this.loadedEntityId === id && this.detail() !== null;
     this.loading.set(true);
@@ -156,7 +175,7 @@ export class StayDetail {
     this.api.getStayDetail(id).subscribe({
       next: (detail) => {
         if (generation !== this.detailGeneration || id !== this.entityId()) return;
-        this.detail.set(detail);
+        this.applyDetail(detail);
         this.loadedEntityId = id;
         this.loading.set(false);
         this.refreshingChanged.emit(false);
@@ -172,6 +191,30 @@ export class StayDetail {
         }
       },
     });
+  }
+  private refreshStatus(): void {
+    const id = this.entityId();
+    if (this.loading() || this.loadedEntityId !== id || this.statusRefresh?.closed === false)
+      return;
+
+    this.statusRefresh = this.api
+      .getStayDetail(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (detail) => {
+          if (id === this.entityId()) this.applyDetail(detail);
+        },
+        // A background read failure keeps an open editor and its draft visible.
+        error: () => undefined,
+      });
+  }
+  private applyDetail(detail: ScheduledStayDetail): void {
+    this.detail.set(detail);
+    this.error.set(false);
+    clearTimeout(this.statusRefreshTimer);
+    if (detail.statusRefreshDelay !== undefined) {
+      this.statusRefreshTimer = setTimeout(() => this.refreshStatus(), detail.statusRefreshDelay);
+    }
   }
   private loadPricingGate(id: string): void {
     const generation = ++this.pricingGeneration;

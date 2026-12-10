@@ -85,6 +85,9 @@ class StayScheduledLifecycleIntegrationTest {
                 .andExpect(header().string(StayController.STAYS_REFRESH_HEADER, "1000"));
         calendar().andExpect(header().string(StayController.STAYS_REFRESH_HEADER, "1000"))
                 .andExpect(jsonPath("$[0].status").value("RESERVED"));
+        mvc.perform(get("/api/stays/{id}", stayId).with(user(staff.getUsername()).roles("STAFF")))
+                .andExpect(status().isOk())
+                .andExpect(header().string(StayController.STAYS_REFRESH_HEADER, "1000"));
         clock.current = Instant.parse("2030-06-01T23:00:00Z");
         detail(stayId, "CHECKED_IN", true, false);
         mvc.perform(patch("/api/stays/{id}/cancel", stayId).with(user(admin.getUsername()).roles("ADMIN")))
@@ -100,6 +103,9 @@ class StayScheduledLifecycleIntegrationTest {
                 .andExpect(jsonPath("$.actualMovements.departure").doesNotExist());
         calendar().andExpect(header().doesNotExist(StayController.STAYS_REFRESH_HEADER))
                 .andExpect(jsonPath("$[0].status").value("CHECKED_OUT"));
+        mvc.perform(get("/api/stays/{id}", stayId).with(user(staff.getUsername()).roles("STAFF")))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist(StayController.STAYS_REFRESH_HEADER));
         edit(stayId, "2030-06-01T20:00", "2030-06-01T23:00").andExpect(status().isConflict());
         book("2030-06-01T22:44", "2030-06-02T09:00").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("STAY_DATES_OVERLAP"))

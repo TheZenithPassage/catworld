@@ -14,6 +14,7 @@
     @if (operationalStay(); as operational) {
       <app-stay-editor
         [entity]="operational"
+        [editAllowed]="stay.canEdit"
         [showCancel]="true"
         (saved)="saved($event)"
         (cancelled)="cancelRequested.emit()"

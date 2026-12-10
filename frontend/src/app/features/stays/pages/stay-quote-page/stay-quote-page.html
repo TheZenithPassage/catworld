@@ -93,7 +93,13 @@
       }
     </fieldset>
 
-    <app-stay-quote-pricing [basis]="basis()" (draftChange)="draft.set($event)" />
+    <app-stay-quote-pricing
+      [basis]="basis()"
+      [initialRequest]="returningQuote?.draft?.request"
+      [initialPreview]="returningQuote?.draft?.preview"
+      [initialShowBreakdown]="returningQuote?.showBreakdown ?? false"
+      (draftChange)="draft.set($event)"
+    />
 
     <div class="quote-actions">
       <button mat-button type="button" (click)="goBack()">{{ labels.back }}</button>

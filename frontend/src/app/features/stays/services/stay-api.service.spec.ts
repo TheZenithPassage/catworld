@@ -48,6 +48,20 @@ describe('StayApiService', () => {
     request.flush({ items: [], page: 2, pageSize: 10, totalElements: 21 });
   });
 
+  it('exposes the backend refresh delay on a full stay without changing the payload', () => {
+    const open = { stayId: 'stay-1', status: 'CHECKED_IN' };
+    const closed = { stayId: 'stay-1', status: 'CHECKED_OUT' };
+    service
+      .getStayById('stay-1')
+      .subscribe((stay) => expect(stay).toEqual({ ...open, statusRefreshDelay: 1000 }));
+    httpTestingController.expectOne(`${API_BASE_URL}/stays/stay-1`).flush(open, {
+      headers: { 'X-Stays-Refresh-After-Ms': '1000' },
+    });
+
+    service.getStayById('stay-1').subscribe((stay) => expect(stay).toEqual(closed));
+    httpTestingController.expectOne(`${API_BASE_URL}/stays/stay-1`).flush(closed);
+  });
+
   it('reads exact lightweight Stay detail and fixed-page Cat endpoints', () => {
     service.getStayDetail('stay-1').subscribe();
     const detail = httpTestingController.expectOne(`${API_BASE_URL}/stays/stay-1/detail`);

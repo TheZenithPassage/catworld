@@ -1,9 +1,22 @@
+import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideLocationMocks } from '@angular/common/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import {
+  ActivatedRoute,
+  convertToParamMap,
+  NavigationEnd,
+  provideRouter,
+  Router,
+} from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { filter, firstValueFrom } from 'rxjs';
 
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { OwnerCreatePage } from '../../../owners/pages/owner-create-page/owner-create-page';
+import { StayCreatePage } from '../stay-create-page/stay-create-page';
 import { StayQuotePage } from './stay-quote-page';
 
 describe('StayQuotePage', () => {
@@ -251,4 +264,163 @@ describe('StayQuotePage', () => {
     [...actions].find((button) => button.textContent.trim().startsWith(label))!.click();
     fixture.detectChanges();
   }
+});
+
+describe('returning to the original stay quote', () => {
+  it.each([
+    'browser Back through owner registration',
+    'cancel',
+    'browser Back after account change',
+  ] as const)(
+    'restores the original quote only within its session when returning via %s',
+    async (action) => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            { path: 'stays/quote', component: StayQuotePage },
+            { path: 'stays/new', component: StayCreatePage },
+            { path: 'owners/new', component: OwnerCreatePage },
+          ]),
+          provideLocationMocks(),
+          provideHttpClient(),
+          provideHttpClientTesting(),
+        ],
+      });
+
+      const router = TestBed.inject(Router);
+      router.setUpLocationChangeListener();
+      const http = TestBed.inject(HttpTestingController);
+      const auth = TestBed.inject(AuthSessionService);
+      auth.loginDemo({ username: 'operator-a', role: 'ADMIN' }, 'first');
+      const origin = '/stays/quote?startAt=2026-12-15&endAt=2026-12-18';
+      const harness = await RouterTestingHarness.create();
+      const quote = await harness.navigateByUrl(origin, StayQuotePage);
+      http.expectOne('/api/stays/quote-preview').flush({
+        version: 'v1',
+        total: '159000',
+        litterMode: 'OMITTED',
+        rateOptions: [],
+      });
+      quote.startTime.set('08:15');
+      quote.endDate.set('2026-12-20');
+      quote.catCount.set('2');
+      quote.arrivalTransfer.set(true);
+      harness.detectChanges();
+
+      const request = {
+        startAt: '2026-12-15T08:15',
+        endAt: '2026-12-20T10:00',
+        catCount: 2,
+        arrivalTransferRequired: true,
+        departureTransferRequired: false,
+        transferWaived: false,
+        litterMode: 'ESTIMATE_ACCEPTED' as const,
+        litterQuantityKg: '2.1',
+        adjustmentAmount: '-1000',
+        adjustmentReason: 'Descuento',
+      };
+      const preview = {
+        version: 'v2',
+        numberOfNights: 5,
+        rateOptions: [],
+        rateTie: false,
+        selectedRateEffectiveFrom: null,
+        nightlyAmount: '53000',
+        accommodationAmount: '265000',
+        transferRate: '5000',
+        transferAmount: '5000',
+        transferRateUnavailable: false,
+        litterMode: request.litterMode,
+        litterAmount: '10500',
+        litterEstimate: { quantityKg: '2.1', ratePerKg: '5000', amount: '10500' },
+        adjustmentAmount: request.adjustmentAmount,
+        adjustmentReason: request.adjustmentReason,
+        subtotal: '280500',
+        total: '279500',
+        rounding: null,
+      };
+      http.expectOne('/api/stays/quote-preview').flush(preview);
+      harness.detectChanges();
+      harness.routeNativeElement
+        ?.querySelector<HTMLButtonElement>('[aria-controls="quote-breakdown"]')
+        ?.click();
+      harness.detectChanges();
+      expect(harness.routeNativeElement?.querySelector('#quote-breakdown')).not.toBeNull();
+      quote.draft.set({ request, preview });
+
+      const bookingNavigation = nextNavigation();
+      quote.toBooking();
+      const booking = await bookingNavigation;
+      expect(booking.urlAfterRedirects).toMatch(/^\/stays\/new\?creationFlowId=/);
+      harness.detectChanges();
+      flushBookingQuote();
+
+      if (action === 'browser Back through owner registration') {
+        const stay = harness.routeDebugElement!.componentInstance as StayCreatePage;
+        stay.notes.set('Booking draft before registering the owner');
+        const ownerNavigation = nextNavigation();
+        stay.createRelated('owner', new Event('click', { cancelable: true }));
+        expect((await ownerNavigation).urlAfterRedirects).toMatch(/^\/owners\/new\?/);
+
+        const backToBooking = nextNavigation();
+        TestBed.inject(Location).back();
+        expect((await backToBooking).urlAfterRedirects).toBe(booking.urlAfterRedirects);
+        harness.detectChanges();
+        const restoredStay = harness.routeDebugElement!.componentInstance as StayCreatePage;
+        expect(restoredStay.notes()).toBe('Booking draft before registering the owner');
+        flushBookingQuote();
+      }
+
+      const returning = nextNavigation();
+      if (action === 'cancel') {
+        (harness.routeNativeElement?.querySelector('button') as HTMLButtonElement).click();
+      } else {
+        if (action === 'browser Back after account change') {
+          auth.loginDemo({ username: 'operator-b', role: 'STAFF' }, 'second');
+        }
+        TestBed.inject(Location).back();
+      }
+      await returning;
+      harness.detectChanges();
+
+      expect(router.url).toBe(origin);
+      const restored = http.expectOne('/api/stays/quote-preview');
+      if (action === 'browser Back after account change') {
+        expect(restored.request.body).toMatchObject({
+          startAt: '2026-12-15T10:00',
+          endAt: '2026-12-18T10:00',
+          catCount: 1,
+          arrivalTransferRequired: false,
+          litterMode: 'OMITTED',
+        });
+        expect(restored.request.body.adjustmentAmount).toBeUndefined();
+      } else {
+        expect(restored.request.body).toMatchObject(request);
+      }
+      restored.flush(preview);
+      harness.detectChanges();
+      expect(Boolean(harness.routeNativeElement?.querySelector('#quote-breakdown'))).toBe(
+        action !== 'browser Back after account change',
+      );
+      http.verify();
+
+      function flushBookingQuote(): void {
+        http.expectOne('/api/stays/quote-preview').flush({
+          ...preview,
+          adjustmentAmount: '0',
+          adjustmentReason: null,
+          total: '280500',
+        });
+        http.expectOne('/api/stays/quote-preview').flush(preview);
+      }
+
+      function nextNavigation() {
+        return firstValueFrom(
+          router.events.pipe(
+            filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+          ),
+        );
+      }
+    },
+  );
 });

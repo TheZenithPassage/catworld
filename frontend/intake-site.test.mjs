@@ -1295,3 +1295,81 @@ test('reopens a received cat with staged photos and clears the form when the ser
   assert.equal(window.history.state, null);
   assert.match(window.document.querySelector('#status').textContent, /enlace no está disponible/);
 });
+
+test('a pre-V37 link can update a complete profile from its optional section', async (t) => {
+  const portal = await openForm(t, {
+    allowNewCats: false,
+    cats: [
+      {
+        ...existing,
+        fields: { name: 'Mora', personality: 'Tranquila', foodBrand: 'Purina' },
+        requestedFields: [],
+        optionalFields: ['personality', 'foodDetail', 'litterBrand', 'internalNotes'],
+        outstandingFields: [],
+        status: 'NO_REQUESTS',
+      },
+    ],
+  });
+  const [cat] = portal.entries();
+  const other = cat.querySelector('.optional-fields');
+  assert.equal(cat.querySelector('details').open, true);
+  assert.match(cat.textContent, /Sin datos pendientes/);
+  assert.match(other.querySelector('summary').textContent, /Modificar otros datos de este gato/);
+  assert.equal(other.open, false);
+  assert.equal(other.querySelector('[name="personality"]').value, 'Tranquila');
+  assert.equal(cat.querySelector('[name="litterBrand"], [name="internalNotes"]'), null);
+  assert.equal(portal.form.querySelector('#add-cat').hidden, true);
+
+  await setOpen(other, true);
+  enter(portal.window, cat, 'personality', 'Juguetona');
+  const post = await portal.submit();
+  assert.ok(post);
+  assert.equal(portal.window.document.querySelector('#partial-submission').open, false);
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.deepEqual(cats[0].fields, { personality: 'Juguetona' });
+});
+
+test('a pre-V37 pending portrait can be replaced without turning optional fields into requests', async (t) => {
+  const portal = await openForm(
+    t,
+    {
+      allowNewCats: false,
+      cats: [
+        {
+          ...existing,
+          requestedFields: ['lastInternalDewormerName'],
+          optionalFields: ['profilePhoto', 'color'],
+          outstandingFields: ['lastInternalDewormerName'],
+          status: 'SUBMITTED',
+          revision: 3,
+          photos: [{ id: 'legacy-portrait', frame: { frameX: 20, frameY: 72, frameZoom: 130 } }],
+        },
+      ],
+    },
+    {
+      retainedResponse: () =>
+        new Response('preview', { headers: { 'Content-Type': 'image/jpeg' } }),
+    },
+  );
+  const [cat] = portal.entries();
+  assert.match(cat.textContent, /Datos pendientes/);
+  assert.match(cat.textContent, /En revisión/);
+  const other = cat.querySelector('.optional-fields');
+  assert.equal(other.open, true);
+  const portrait = other.querySelector('[name="profilePhoto"]');
+  assert.ok(other.querySelector('.profile-photo img').getAttribute('src'));
+  assert.ok(portal.requests.some(({ path }) => path === '/api/intake/photos/legacy-portrait'));
+  chooseFiles(portal.window, portrait, [
+    new File(['replacement'], 'replacement.jpg', { type: 'image/jpeg' }),
+  ]);
+
+  assert.equal(await portal.submit(), undefined);
+  const partial = portal.window.document.querySelector('#partial-cats');
+  assert.match(partial.textContent, /Último desparasitante interno/);
+  assert.doesNotMatch(partial.textContent, /Foto de perfil|Color y marcas/);
+  const post = await portal.confirmPartial();
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.equal(cats[0].revision, 3);
+  assert.equal(cats[0].removePortrait, undefined);
+  assert.equal(post.body.get(cats[0].portraitKey).name, 'replacement.jpg');
+});

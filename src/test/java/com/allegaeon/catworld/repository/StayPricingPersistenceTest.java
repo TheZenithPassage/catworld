@@ -320,6 +320,35 @@ class StayPricingPersistenceTest {
     }
 
     @Test
+    void showsTheOriginalManualAmountAfterCorrectionWithoutAReferenceRate() {
+        var fixture = createPricedStay();
+        var start = fixture.startAt().plusDays(8);
+        var rate = nightlyReferenceRateRepository.findById(NightlyReferenceRateKey.ONE_CAT).orElseThrow();
+        rate.setNightlyRate(null);
+        nightlyReferenceRateRepository.saveAndFlush(rate);
+        var quote = new StayQuoteRequestDTO(start, start.plusDays(2), 1, null, null,
+                false, false, false, StayQuoteRequestDTO.LitterMode.OMITTED, null, null, null, null);
+        var preview = stayQuotes.preview(quote);
+        assertNull(preview.subtotal());
+
+        StayResponseDTO created = stayService.createStay(StayRequestDTO.builder()
+                .startAt(start).endAt(start.plusDays(2)).catIds(fixture.response().getCatIds())
+                .quote(quote).quoteVersion(preview.version())
+                .pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("170000")).build())
+                .build());
+        stayService.correctAgreedAmount(created.getStayId(), PricingDecisionRequestDTO.builder()
+                .agreedAmount(new BigDecimal("180000")).reason("Revised family agreement").build());
+
+        StayResponseDTO corrected = stayService.getStay(created.getStayId());
+        assertNull(corrected.getQuotePricing().subtotal());
+        assertEquals(new BigDecimal("180000"), corrected.getAgreedAmount());
+        assertEquals("170000", json.valueToTree(corrected).path("originalAgreedAmount").asString());
+        var listed = stayService.getAllStays().stream()
+                .filter(stay -> stay.getStayId().equals(created.getStayId())).findFirst().orElseThrow();
+        assertEquals("170000", json.valueToTree(listed).path("originalAgreedAmount").asString());
+    }
+
+    @Test
     void litterUsesApprovedDefaultAndRoundsOnceAcrossCatsOnSameDayStay() {
         var fixture = createPricedStay(new BigDecimal("10"), new BigDecimal("20"), true);
         UUID catId = fixture.response().getCatIds().iterator().next();

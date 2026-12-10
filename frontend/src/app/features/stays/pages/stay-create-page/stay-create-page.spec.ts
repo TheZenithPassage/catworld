@@ -14,7 +14,10 @@ import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
-import { CREATION_FLOW_QUERY_PARAM } from '../../../../core/creation-flow/creation-flow.models';
+import {
+  CREATION_FLOW_QUERY_PARAM,
+  type CreationFlowId,
+} from '../../../../core/creation-flow/creation-flow.models';
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
@@ -228,7 +231,7 @@ describe('StayCreatePage', () => {
     fixture.debugElement.query(By.directive(RemoteEntitySelector)).componentInstance.select(owner);
   }
 
-  function arriveFromQuote(draft: StayQuoteDraft): string {
+  function arriveFromQuote(draft: StayQuoteDraft): CreationFlowId {
     const flow = TestBed.inject(CreationFlowService);
     const id = flow.start('stay');
     flow.captureStay(id, {
@@ -978,13 +981,15 @@ describe('StayCreatePage', () => {
   });
 
   it('can keep a quoted amount when no current tariff is configured', () => {
-    stayApiService.previewQuote.mockReturnValue(of({
-      ...refreshedQuote,
-      nightlyAmount: null,
-      accommodationAmount: null,
-      subtotal: null,
-      total: null,
-    }));
+    stayApiService.previewQuote.mockReturnValue(
+      of({
+        ...refreshedQuote,
+        nightlyAmount: null,
+        accommodationAmount: null,
+        subtotal: null,
+        total: null,
+      }),
+    );
     stayApiService.createStay.mockReturnValue(of(createdStay));
     arriveFromQuote(originalQuote);
     selectOwner();
@@ -995,10 +1000,12 @@ describe('StayCreatePage', () => {
     expect(component.suggestion()).toBeNull();
     expect(component.canSubmitPricing()).toBe(true);
     component.submit();
-    expect(stayApiService.createStay).toHaveBeenCalledWith(expect.objectContaining({
-      quoteVersion: 'new-version',
-      pricingDecision: { agreedAmount: '170000' },
-    }));
+    expect(stayApiService.createStay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        quoteVersion: 'new-version',
+        pricingDecision: { agreedAmount: '170000' },
+      }),
+    );
   });
 
   it('prefills a direct reservation and cancels back to the calendar with its filters', () => {

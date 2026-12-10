@@ -7,6 +7,7 @@ import com.allegaeon.catworld.model.CatIntakeInvitation;
 import com.allegaeon.catworld.model.CatIntakePhoto;
 import com.allegaeon.catworld.model.CatIntakeReview;
 import com.allegaeon.catworld.model.CatPhoto;
+import com.allegaeon.catworld.model.CatPhotoFrame;
 import com.allegaeon.catworld.model.Owner;
 import com.allegaeon.catworld.model.Sex;
 import com.allegaeon.catworld.model.UserAccount;
@@ -158,6 +159,7 @@ class CatIntakeControllerTest {
                 .andExpect(jsonPath("$.cats[0].fields.foodBrand").doesNotExist())
                 .andExpect(jsonPath("$.cats[0].fields.litterBrand").doesNotExist())
                 .andExpect(jsonPath("$.cats[0].requestedFields[0]").value("coat"))
+                .andExpect(jsonPath("$.cats[0].optionalFields").isEmpty())
                 .andExpect(jsonPath("$.cats[0].status").value("REQUESTED"));
         mvc.perform(submission(invite, List.of(Map.of("catId", excluded.getId(), "fields", Map.of("coat", "Largo")))))
                 .andExpect(status().isBadRequest());
@@ -1048,10 +1050,10 @@ class CatIntakeControllerTest {
         var owner = owner();
         var complete = cat(owner, "Complete profile");
         var litterOnly = cat(owner, "Litter only");
-        cat(owner, "Outside this link");
+        var excluded = cat(owner, "Outside this link");
         var expiry = NOW.plus(2, ChronoUnit.DAYS);
         var invite = legacyLink(owner, Map.of(
-                complete.getId(), Map.of("name", complete.getName(), "notes", "Private notes"),
+                complete.getId(), Map.of("name", complete.getName(), "coat", "Corto", "notes", "Private notes"),
                 litterOnly.getId(), Map.of("name", litterOnly.getName(), "litterBrand", "Pellets")),
                 Map.of(complete.getId(), List.of(), litterOnly.getId(), List.of("litterDetail")), expiry);
 
@@ -1062,14 +1064,24 @@ class CatIntakeControllerTest {
                 .andExpect(jsonPath("$.cats[*].catId", containsInAnyOrder(complete.getId().toString(), litterOnly.getId().toString())))
                 .andExpect(jsonPath("$.cats[*].requestedFields[*]").isEmpty())
                 .andExpect(jsonPath("$.cats[*].outstandingFields[*]").isEmpty())
+                .andExpect(jsonPath("$.cats[*].status", containsInAnyOrder("NO_REQUESTS", "NO_REQUESTS")))
+                .andExpect(jsonPath("$.cats[*].optionalFields[*]", hasItem("coat")))
                 .andExpect(jsonPath("$.cats[*].fields.notes").isEmpty())
                 .andExpect(jsonPath("$.cats[*].fields.litterBrand").isEmpty());
         mvc.perform(submission(invite, List.of(Map.of("catId", litterOnly.getId(),
                         "fields", Map.of("litterDetail", "Clay")))))
                 .andExpect(status().isBadRequest());
+        mvc.perform(submission(invite, List.of(Map.of("catId", excluded.getId(), "fields", Map.of("coat", "Largo")))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(submission(invite, List.of(Map.of("catId", complete.getId(), "fields", Map.of("coat", "Largo")))))
+                .andExpect(status().isNoContent());
+        var reviewId = rowFor(reviewList(), owner.getId(), complete.getName()).get("id").asString();
         when(clock.instant()).thenReturn(expiry);
         mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
                 .andExpect(status().isNotFound());
+        var review = detail(reviewId);
+        assertThat(review.get("proposed").get("coat").asString()).isEqualTo("Largo");
+        assertThat(review.get("unansweredRequestedFields")).isEmpty();
     }
 
     @Test
@@ -1077,14 +1089,16 @@ class CatIntakeControllerTest {
         var owner = owner();
         var first = cat(owner, "Older portrait");
         var second = cat(owner, "Other request");
+        var originalFrame = new CatPhotoFrame(50, 50, 100);
+        profilePhotos.saveAndFlush(CatPhoto.builder().catId(first.getId()).content(JPEG)
+                .width(10).height(10).byteSize(JPEG.length).sha256("c".repeat(64)).frame(originalFrame).build());
         var invite = legacyLink(owner, Map.of(first.getId(), Map.of("name", first.getName()),
                         second.getId(), Map.of("name", second.getName())),
                 Map.of(first.getId(), List.of(), second.getId(), List.of("careInstructions")), NOW.plus(1, ChronoUnit.DAYS));
         var invitation = invitations.findById(UUID.fromString(invite.id())).orElseThrow();
         var prior = reviews.saveAndFlush(new CatIntakeReview(invitation, first.getId(), UUID.randomUUID(),
                 first.getName(), "{}", "{}", NOW));
-        var oldPhoto = intakePhotos.saveAndFlush(new CatIntakePhoto(prior, JPEG,
-                new com.allegaeon.catworld.model.CatPhotoFrame(50, 50, 100), 10, 10, "a".repeat(64)));
+        var oldPhoto = intakePhotos.saveAndFlush(new CatIntakePhoto(prior, JPEG, originalFrame, 10, 10, "a".repeat(64)));
         doReturn(new NormalizedCatPhoto(JPEG, 10, 10, "b".repeat(64))).when(normalizer).normalize(any());
 
         mvc.perform(get("/api/intake/photos/{id}", oldPhoto.getId()).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
@@ -1100,6 +1114,7 @@ class CatIntakeControllerTest {
                 .filter(item -> second.getId().toString().equals(item.get("catId").asString())).findFirst().orElseThrow();
         assertThat(revised.get("photos").get(0).get("id").asString()).isNotEqualTo(oldPhoto.getId().toString());
         assertThat(revised.get("photos").get(0).get("frame").get("frameZoom").asInt()).isEqualTo(135);
+        assertThat(profilePhotos.findById(first.getId()).orElseThrow().getFrame()).isEqualTo(originalFrame);
         assertThat(untouched.get("outstandingFields").valueStream().map(JsonNode::asString))
                 .containsExactly("careInstructions");
     }
@@ -1493,7 +1508,7 @@ class CatIntakeControllerTest {
         publishCatalog("foodBrand", "Royal Nutrition Historic", null);
 
         mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
-                .andExpect(jsonPath("$.cats[0].requestedFields", hasItem("foodDetail")))
+                .andExpect(jsonPath("$.cats[0].optionalFields", hasItem("foodDetail")))
                 .andExpect(jsonPath("$.cats[0].outstandingFields", org.hamcrest.Matchers.contains("careInstructions")))
                 .andExpect(jsonPath("$.cats[0].proposedFields.foodBrand").value("R"))
                 .andExpect(jsonPath("$.cats[0].proposedFields.foodDetail").value("Historical Diet"));

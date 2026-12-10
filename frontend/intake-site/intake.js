@@ -979,6 +979,7 @@ function addCard(
     catId,
     fields = {},
     requestedFields = [],
+    optionalFields = [],
     outstandingFields,
     status: catStatus,
     draftId,
@@ -996,10 +997,20 @@ function addCard(
   const requested = new Set(
     requestedFields.map((key) => (key === 'birthYear' ? 'birthDate' : key)),
   );
+  const optional = new Set(
+    optionalFields
+      .map((key) => (key === 'birthYear' ? 'birthDate' : key))
+      .filter((key) => !isNew && !requested.has(key)),
+  );
+  const canEdit = (key) => isNew || requested.has(key) || optional.has(key);
+  const hasOptionalFields =
+    FIELDS.some(([key]) => optional.has(key)) ||
+    optional.has('profilePhoto') ||
+    optional.has('vaccineEvidence');
   const hasPublicFields =
-    FIELDS.some(([key]) => requested.has(key)) ||
-    requested.has('profilePhoto') ||
-    requested.has('vaccineEvidence') ||
+    FIELDS.some(([key]) => canEdit(key)) ||
+    canEdit('profilePhoto') ||
+    canEdit('vaccineEvidence') ||
     savedPhotos.length;
   if (catStatus === 'CLOSED' || (!isNew && !hasPublicFields)) {
     const header = element('h2', 'closed-card');
@@ -1025,12 +1036,16 @@ function addCard(
   draftState.setAttribute('aria-live', 'polite');
   const content = element('div', 'cat-content');
   const primaryFields = element('div', 'fields');
+  const other = hasOptionalFields ? element('details', 'optional-fields') : undefined;
+  const otherFields = other && element('div', 'fields');
+  const sectionFor = (key) => (optional.has(key) ? otherFields : primaryFields);
   const inputs = new Map();
-  const foodFields = element('div', 'fields food-fields');
+  const foodGroups = new Map();
+  let foodBrandContext;
 
   for (const field of FIELDS) {
     const key = field[0];
-    if (!isNew && !requested.has(key)) continue;
+    if (!canEdit(key)) continue;
     const options = () => {
       if (key !== 'foodDetail') return catalogOptions[key] ?? [];
       const brand = inputs.get('foodBrand');
@@ -1039,16 +1054,29 @@ function addCard(
     };
     const catalog = CATALOG_FIELDS.has(key) ? { options, id: optionIds[key] } : undefined;
     const ui = createField(field, initial, isNew, catalog);
+    const section = sectionFor(key);
     if (key === 'foodBrand' || key === 'foodDetail') {
-      if (!foodFields.parentElement) primaryFields.append(foodFields);
-      if (key === 'foodDetail' && !inputs.has('foodBrand') && initial.foodBrand) {
+      let foodFields = foodGroups.get(section);
+      if (!foodFields) {
+        foodFields = element('div', 'fields food-fields');
+        foodGroups.set(section, foodFields);
+        section.append(foodFields);
+      }
+      const brandInput = inputs.get('foodBrand');
+      if (
+        key === 'foodDetail' &&
+        brandInput?.control.parentElement !== foodFields &&
+        (initial.foodBrand || brandInput)
+      ) {
         const brandLabel = element('p', 'hint food-context', copy.currentFoodBrand);
-        brandLabel.append(element('strong', '', initial.foodBrand));
+        foodBrandContext = element('strong', '', initial.foodBrand);
+        brandLabel.hidden = !initial.foodBrand;
+        brandLabel.append(foodBrandContext);
         foodFields.append(brandLabel);
       }
       foodFields.append(ui.control);
     } else {
-      primaryFields.append(ui.control);
+      section.append(ui.control);
     }
     inputs.set(key, ui);
   }
@@ -1061,6 +1089,11 @@ function addCard(
     let lastBrand = initialBrand;
     let lastBrandId = initialBrandId;
     function updateVariety() {
+      if (foodBrandContext) {
+        const name = brand.read().trim() || fields.foodBrand || '';
+        foodBrandContext.textContent = name;
+        foodBrandContext.parentElement.hidden = !name;
+      }
       const nextBrand = catalogKey(brand.read());
       const nextBrandId = brand.option?.id;
       if (lastBrand === nextBrand && lastBrandId === nextBrandId) {
@@ -1084,21 +1117,31 @@ function addCard(
 
   const savedPortrait = savedPhotos.find(({ frame }) => frame);
   const portrait =
-    isNew || requested.has('profilePhoto') || savedPortrait
-      ? createPortrait(savedPortrait, isNew, isNew || requested.has('profilePhoto'))
+    canEdit('profilePhoto') || savedPortrait
+      ? createPortrait(savedPortrait, isNew, canEdit('profilePhoto'))
       : undefined;
   const photos = savedPhotos
     .filter(({ frame }) => !frame)
     .map(({ id }, index) => ({ id, number: index + 1, keep: true }));
   const proofRequested =
     requested.has('vaccineEvidence') || VACCINES.some((key) => requested.has(key));
+  const canUploadProof = proofRequested || canEdit('vaccineEvidence');
   const evidence =
-    isNew || proofRequested || photos.length
-      ? createAttachments(photos, isNew, isNew || proofRequested)
-      : undefined;
-  if (portrait) primaryFields.append(portrait.control);
-  content.append(primaryFields);
-  if (evidence) content.append(evidence.attachments);
+    canUploadProof || photos.length ? createAttachments(photos, isNew, canUploadProof) : undefined;
+  if (portrait) sectionFor('profilePhoto').append(portrait.control);
+  if (primaryFields.hasChildNodes()) content.append(primaryFields);
+  if (evidence && !optional.has('vaccineEvidence')) content.append(evidence.attachments);
+  if (other) {
+    other.append(element('summary', '', copy.optionalFields), otherFields);
+    if (evidence && optional.has('vaccineEvidence')) other.append(evidence.attachments);
+    other.open =
+      Object.keys(proposedFields).some((key) =>
+        optional.has(key === 'birthYear' ? 'birthDate' : key),
+      ) ||
+      Boolean(savedPortrait && optional.has('profilePhoto')) ||
+      (photos.length > 0 && optional.has('vaccineEvidence'));
+    content.append(other);
+  }
 
   const entry = {
     catId,
@@ -1144,7 +1187,11 @@ function addCard(
   refreshDraftState();
   content.addEventListener('input', refreshDraftState);
   content.addEventListener('change', refreshDraftState);
-  disclosure.open = hasPending || (isNew && revision === 0);
+  disclosure.open =
+    hasPending ||
+    (isNew && revision === 0) ||
+    Boolean(other?.open) ||
+    (catStatus === 'NO_REQUESTS' && hasOptionalFields);
   disclosure.append(summary, content);
   card.append(disclosure);
   if (isNew && revision === 0) {
@@ -1249,7 +1296,11 @@ async function load() {
     allowNewCats = invitation.allowNewCats === true;
     setCatalogOptions(invitation);
     setVaccineDateRange(invitation.vaccineDateRange);
-    existingHint.hidden = !invitation.cats.some((cat) => cat.catId);
+    const existing = invitation.cats.filter((cat) => cat.catId && cat.status !== 'CLOSED');
+    existingHint.hidden = !existing.length;
+    existingHint.textContent = existing.some((cat) => cat.requestedFields?.length)
+      ? copy.existingHint
+      : copy.optionalExistingHint;
     for (const cat of invitation.cats) addCard(cat);
     if (cards.length === 0 && allowNewCats) addCard();
     refreshActions();

@@ -115,6 +115,7 @@ export class EntityDetailDialog {
     () => this.editableDetail()?.editor() ?? this.stayDetail()?.editor(),
   );
   readonly reference = signal(inject<EntityReference>(MAT_DIALOG_DATA));
+  private readonly returnUrl = this.reference().returnUrl;
   readonly history = signal<HistoryEntry[]>([{ kind: 'detail', reference: this.reference() }]);
   readonly entry = signal<HistoryEntry>(this.history()[0]);
   readonly relationshipPage = signal<CatRelationshipPage | StayRelationshipPage | null>(null);
@@ -572,7 +573,7 @@ export class EntityDetailDialog {
   openStayPricing(): void {
     if (this.submitting()) return;
     const stayId = this.reference().entityId;
-    const returnUrl = this.reference().returnUrl;
+    const returnUrl = this.returnUrl;
     const origin = returnUrl ?? this.router.url;
     const currentUrl = this.location.path();
     if (returnUrl && currentUrl !== returnUrl && currentUrl.split(/[?#]/, 1)[0] === '/calendar') {

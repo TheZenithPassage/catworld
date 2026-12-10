@@ -88,7 +88,9 @@ export class StayCreatePage implements AfterViewInit {
   readonly selectedOwnerId = computed(() => this.selectedOwner()?.id ?? '');
   readonly selectedCatIds = signal<string[]>([]);
   readonly startAt = signal(this.prefillDate('startAt') ?? this.getDefaultDateTimeLocalValue(0));
-  readonly endAt = signal(this.prefillDate('endAt') ?? this.getDefaultDateTimeLocalValue(7, this.startAt()));
+  readonly endAt = signal(
+    this.prefillDate('endAt') ?? this.getDefaultDateTimeLocalValue(7, this.startAt()),
+  );
   readonly notes = signal('');
   readonly decision = signal<FirstPriceDecision>({ agreedAmount: '' });
   private readonly chosenPrice = signal(false);
@@ -124,8 +126,11 @@ export class StayCreatePage implements AfterViewInit {
       this.sameQuoteInputs(source.request, refreshed.request)
     );
   });
-  readonly pricingDecision = computed(() => this.currentQuote() &&
-    firstPriceRequestDecision(this.decision(), this.suggestion(), this.carryQuote()));
+  readonly pricingDecision = computed(
+    () =>
+      this.currentQuote() &&
+      firstPriceRequestDecision(this.decision(), this.suggestion(), this.carryQuote()),
+  );
   readonly canSubmitPricing = computed(
     () => !this.pricingRequested() || this.pricingDecision() !== null,
   );
@@ -133,8 +138,7 @@ export class StayCreatePage implements AfterViewInit {
     () => Date.parse(this.endAt() + 'Z') > Date.parse(this.startAt() + 'Z'),
   );
 
-  readonly previewQuote = (request: StayQuotePreviewRequest) =>
-    this.previewBookingQuote(request);
+  readonly previewQuote = (request: StayQuotePreviewRequest) => this.previewBookingQuote(request);
 
   private previewBookingQuote(request: StayQuotePreviewRequest) {
     const source = this.sourceQuote();
@@ -163,7 +167,10 @@ export class StayCreatePage implements AfterViewInit {
     );
   }
 
-  private sameQuoteInputs(first: StayQuotePreviewRequest, second: StayQuotePreviewRequest): boolean {
+  private sameQuoteInputs(
+    first: StayQuotePreviewRequest,
+    second: StayQuotePreviewRequest,
+  ): boolean {
     return (
       first.startAt === second.startAt &&
       first.endAt === second.endAt &&
@@ -446,6 +453,8 @@ export class StayCreatePage implements AfterViewInit {
 
   cancel(): void {
     if (this.submitting()) return;
+    const flowId = this.route.snapshot.queryParamMap.get(CREATION_FLOW_QUERY_PARAM);
+    if (this.creationFlow.returnToStayQuote(flowId)) return;
     this.clearRootFlow();
     this.returnToOrigin();
   }

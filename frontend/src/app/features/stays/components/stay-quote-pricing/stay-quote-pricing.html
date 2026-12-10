@@ -130,7 +130,7 @@
     @if (current.transferRateUnavailable) {
       <p class="quote-warning">{{ labels.transferRateMissing }}</p>
     }
-    @if (current.rateTie && !current.selectedRateEffectiveFrom && current.nightlyAmount === null) {
+    @if (rateChoiceRequired()) {
       <p class="quote-warning">{{ labels.rateTie }}</p>
     } @else if (current.nightlyAmount === null) {
       <p class="quote-warning">{{ labels.rateMissing }}</p>

@@ -1,6 +1,6 @@
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../../../core/config/api.config';
 import {
@@ -29,6 +29,7 @@ import { OverviewPage } from '../../../shared/pagination/overview-page';
 
 import type { StayQuotePreview, StayQuotePreviewRequest } from '../models/stay-quote.model';
 import { StayDateFilters } from '../utils/stay-search-filter.util';
+import { stayStatusRefreshDelay } from '../utils/stay-status.util';
 
 function dateParams(filters: StayDateFilters): Record<string, string> {
   if (!filters.dateFrom && !filters.dateTo) return {};
@@ -37,6 +38,15 @@ function dateParams(filters: StayDateFilters): Record<string, string> {
     ...(filters.dateTo ? { dateTo: filters.dateTo } : {}),
     dateMatchMode: filters.dateMatchMode ?? 'OVERLAPS',
   };
+}
+
+type ScheduledResponse<T> = T & { statusRefreshDelay?: number };
+export type ScheduledStayDetail = ScheduledResponse<StayDetailResponse>;
+
+function withStayStatusRefresh<T>({ body, headers }: HttpResponse<T>): ScheduledResponse<T> {
+  if (!body) throw new Error('Stay response is empty');
+  const statusRefreshDelay = stayStatusRefreshDelay(headers);
+  return statusRefreshDelay === undefined ? body : { ...body, statusRefreshDelay };
 }
 
 export interface StayOverviewFilters extends StayDateFilters {
@@ -74,12 +84,16 @@ export class StayApiService {
     });
   }
 
-  getStayById(id: string): Observable<Stay> {
-    return this.http.get<Stay>(`${this.baseUrl}/${id}`);
+  getStayById(id: string): Observable<ScheduledResponse<Stay>> {
+    return this.http
+      .get<Stay>(`${this.baseUrl}/${id}`, { observe: 'response' })
+      .pipe(map(withStayStatusRefresh));
   }
 
-  getStayDetail(id: string): Observable<StayDetailResponse> {
-    return this.http.get<StayDetailResponse>(`${this.baseUrl}/${id}/detail`);
+  getStayDetail(id: string): Observable<ScheduledStayDetail> {
+    return this.http
+      .get<StayDetailResponse>(`${this.baseUrl}/${id}/detail`, { observe: 'response' })
+      .pipe(map(withStayStatusRefresh));
   }
 
   getStayCats(id: string, page = 0): Observable<CatRelationshipPage> {

@@ -55,6 +55,7 @@ import {
   isStayVisibleByStatus,
   STAY_STATUS_FILTER_OPTIONS,
   StayStatus,
+  stayStatusRefreshDelay,
   StayStatusVisibility,
 } from '../../../stays/utils/stay-status.util';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
@@ -72,8 +73,6 @@ import {
   getCalendarDailyStays,
 } from './calendar-daily-aggregate';
 import { CalendarDailySummaryDialog } from './calendar-daily-summary-dialog';
-
-const MAX_BROWSER_TIMEOUT_MS = 2 ** 31 - 1;
 
 interface CalendarLocalPreferences {
   displayMode: CalendarDisplayMode;
@@ -629,12 +628,9 @@ export class CalendarPage implements OnDestroy {
           if (id !== this.requestId) return;
           this.stays.set(response.body ?? []);
           this.loading.set(false);
-          const delay = Number(response.headers.get('X-Stays-Refresh-After-Ms'));
-          if (Number.isFinite(delay) && delay > 0) {
-            this.stayRefresh = timer(Math.min(delay, MAX_BROWSER_TIMEOUT_MS)).subscribe(() =>
-              this.loadStays(),
-            );
-          }
+          const delay = stayStatusRefreshDelay(response.headers);
+          if (delay !== undefined)
+            this.stayRefresh = timer(delay).subscribe(() => this.loadStays());
           const day = this.pendingDay;
           this.pendingDay = null;
           if (day?.startsWith(interval.dateFrom.slice(0, 7))) {

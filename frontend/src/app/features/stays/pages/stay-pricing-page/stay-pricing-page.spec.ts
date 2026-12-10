@@ -1,4 +1,3 @@
-import { Component, input, output } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
@@ -10,15 +9,8 @@ import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { StayPricingPage } from './stay-pricing-page';
 import { StayPayments } from '../../components/stay-payments/stay-payments';
+import { CapturedQuoteBreakdown } from '../../components/captured-quote-breakdown/captured-quote-breakdown';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
-
-@Component({ selector: 'app-stay-payments', template: '', standalone: true })
-class StayPaymentsStub {
-  readonly stay = input.required<Stay>();
-  readonly externalMutationLocked = input(false);
-  readonly stayChange = output<Stay>();
-  readonly mutationLockChange = output<boolean>();
-}
 
 describe('StayPricingPage', () => {
   const stay: Stay = {
@@ -75,12 +67,7 @@ describe('StayPricingPage', () => {
         { provide: AuthSessionService, useValue: { hasRole: (value: string) => value === role } },
         { provide: MatDialog, useValue: dialog },
       ],
-    })
-      .overrideComponent(StayPricingPage, {
-        remove: { imports: [StayPayments] },
-        add: { imports: [StayPaymentsStub] },
-      })
-      .compileComponents();
+    }).compileComponents();
   });
 
   it('shows correction only to ADMIN, replaces authoritative results, and restores focus', async () => {
@@ -108,7 +95,7 @@ describe('StayPricingPage', () => {
     api.getStayById.mockReturnValue(of({ ...stay, agreedAmount: '20' }));
     const fixture = TestBed.createComponent(StayPricingPage);
     fixture.detectChanges();
-    const payments = fixture.debugElement.query(By.directive(StayPaymentsStub)).componentInstance;
+    const payments = fixture.debugElement.query(By.directive(StayPayments)).componentInstance;
     payments.mutationLockChange.emit(true);
     fixture.detectChanges();
     fixture.componentInstance.correctAgreement();
@@ -121,6 +108,40 @@ describe('StayPricingPage', () => {
     expect(fixture.componentInstance.stay()?.agreedAmount).toBe('20');
   });
 
+  it('updates staff payment actions at the scheduled closure without dismissing a payment in progress', () => {
+    vi.useFakeTimers();
+    try {
+      const current = { ...stay, agreedAmount: '20', status: 'CHECKED_IN' as const };
+      const open = { ...current, statusRefreshDelay: 40 };
+      const closed = { ...current, status: 'CHECKED_OUT' as const };
+      api.getStayById.mockReturnValueOnce(of(open)).mockReturnValueOnce(of(closed));
+      const fixture = TestBed.createComponent(StayPricingPage);
+      fixture.detectChanges();
+      const register = () =>
+        fixture.nativeElement.querySelector(
+          '[data-payment-action="register"]',
+        ) as HTMLButtonElement | null;
+      const payments = fixture.debugElement.query(By.directive(StayPayments))
+        .componentInstance as StayPayments;
+      register()!.click();
+      expect(payments.actionDialogOpen()).toBe(true);
+
+      vi.advanceTimersByTime(40);
+      fixture.detectChanges();
+      expect(api.getStayById).toHaveBeenCalledTimes(2);
+      expect(register()).toBeNull();
+      expect(payments.actionDialogOpen()).toBe(true);
+
+      dialogResult.next({ ...current, totalPaid: '1' });
+      fixture.detectChanges();
+      expect(fixture.componentInstance.stay()?.totalPaid).toBe('1');
+      expect(register()).toBeNull();
+      fixture.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows context without notes and an explicit empty economic state for a null agreement', () => {
     const fixture = TestBed.createComponent(StayPricingPage);
     fixture.detectChanges();
@@ -129,6 +150,41 @@ describe('StayPricingPage', () => {
     expect(fixture.nativeElement.textContent).not.toContain('hidden');
     expect(fixture.nativeElement.querySelector('app-stay-payments')).toBeNull();
     expect(fixture.nativeElement.querySelector('app-ui-state')).not.toBeNull();
+  });
+
+  it('displays the original manual agreement even when no historical subtotal exists', () => {
+    api.getStayById.mockReturnValue(
+      of<Stay>({
+        ...stay,
+        agreedAmount: '30',
+        originalAgreedAmount: '20',
+        quotePricing: {
+          numberOfNights: 7,
+          rateEffectiveFrom: null,
+          nightlyAmount: null,
+          accommodationAmount: null,
+          arrivalTransferRequired: false,
+          departureTransferRequired: false,
+          transferWaived: false,
+          transferRate: null,
+          transferAmount: '0',
+          litterMode: 'OMITTED',
+          litterAmount: '0',
+          litterQuantityKg: null,
+          litterRatePerKg: null,
+          subtotal: null,
+          adjustmentAmount: null,
+          adjustmentReason: null,
+          adjustmentReasonCode: null,
+        },
+      }),
+    );
+    const fixture = TestBed.createComponent(StayPricingPage);
+    fixture.detectChanges();
+    const breakdown = fixture.debugElement.query(By.directive(CapturedQuoteBreakdown));
+    const component = breakdown.componentInstance as CapturedQuoteBreakdown;
+    expect(breakdown.nativeElement.textContent).toContain(component.formatMoney('20'));
+    expect(fixture.nativeElement.querySelector('.economics-summary').textContent).toContain('30');
   });
 
   it('replaces the authoritative displayed stay and uses a reliable captured origin for Back', () => {
@@ -147,7 +203,7 @@ describe('StayPricingPage', () => {
       ownerName: 'Grace',
     };
     fixture.debugElement
-      .query(By.directive(StayPaymentsStub))
+      .query(By.directive(StayPayments))
       .componentInstance.stayChange.emit(updated);
     component.back();
     expect(component.stay()).toBe(updated);

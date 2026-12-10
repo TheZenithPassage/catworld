@@ -52,7 +52,9 @@ describe('StayDetail scheduled dates and recorded movements', () => {
       canCancel: status === 'RESERVED',
       actualMovements,
     };
-    const headers: Record<string, string> = refreshAfterMs ? { 'X-Stays-Refresh-After-Ms': refreshAfterMs } : {};
+    const headers: Record<string, string> = refreshAfterMs
+      ? { 'X-Stays-Refresh-After-Ms': refreshAfterMs }
+      : {};
     http.expectOne(url + '/detail').flush(detail, { headers });
     if (loadPricing) {
       http
@@ -136,6 +138,7 @@ describe('StayDetail scheduled dates and recorded movements', () => {
       startAt,
       endAt,
       status: 'CHECKED_IN',
+      agreedAmount: '30000',
       ownerName: owner.fullName,
       cats: [{ catId: cat.id, name: cat.name }],
     });

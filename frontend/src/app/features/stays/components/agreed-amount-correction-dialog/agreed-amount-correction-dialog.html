@@ -60,62 +60,65 @@
               <p role="status">{{ copy.loading }}</p>
             }
             @if (price.quotePricing; as captured) {
-              <app-captured-quote-breakdown [captured]="captured" />
-            } @else {
-            <dl class="price-breakdown">
-              <div>
-                <dt>{{ copy.nights }}</dt>
-                <dd>{{ price.numberOfNights }}</dd>
-              </div>
-              <div>
-                <dt>{{ copy.retainedRate }}</dt>
-                <dd>{{ formatAmount(price.retainedNightlyRate) }}</dd>
-              </div>
-              <div>
-                <dt>{{ copy.accommodation }}</dt>
-                <dd>{{ formatAmount(price.accommodationSuggestedAmount) }}</dd>
-              </div>
-              @if (price.arrivalTransferRequired) {
-                <div>
-                  <dt>{{ copy.arrivalTransfer }}</dt>
-                  <dd>{{ formatAmount(legAmount) }}</dd>
-                </div>
-              }
-              @if (price.departureTransferRequired) {
-                <div>
-                  <dt>{{ copy.departureTransfer }}</dt>
-                  <dd>{{ formatAmount(legAmount) }}</dd>
-                </div>
-              }
-              @if (price.arrivalTransferRequired || price.departureTransferRequired) {
-                <div>
-                  <dt>{{ price.transferWaived ? copy.transferWaived : copy.transfer }}</dt>
-                  <dd>{{ formatAmount(price.transferSuggestedAmount) }}</dd>
-                </div>
-              }
-              @if (price.litter; as litter) {
-                <div>
-                  <dt>{{ copy.litter.title }}</dt>
-                  <dd>{{ formatAmount(litter.subtotal) }}</dd>
-                </div>
-              }
-              <div class="price-breakdown-total">
-                <dt>{{ copy.suggestion }}</dt>
-                <dd>{{ formatAmount(price.suggestedAmount) }}</dd>
-              </div>
-            </dl>
-            @if (price.litter; as litter) {
-              <app-stay-litter
-                [litter]="litter"
-                [cats]="stay.cats"
-                [editable]="!price.previouslyAgreed"
-                [collapseKnownChoices]="true"
-                [disabled]="submitting()"
-                [updating]="previewRefreshing()"
-                [choices]="litterChoices()"
-                (choiceChange)="changeLitterChoice($event)"
+              <app-captured-quote-breakdown
+                [captured]="captured"
+                [originalAgreedAmount]="price.suggestedAmount"
               />
-            }
+            } @else {
+              <dl class="price-breakdown">
+                <div>
+                  <dt>{{ copy.nights }}</dt>
+                  <dd>{{ price.numberOfNights }}</dd>
+                </div>
+                <div>
+                  <dt>{{ copy.retainedRate }}</dt>
+                  <dd>{{ formatAmount(price.retainedNightlyRate) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ copy.accommodation }}</dt>
+                  <dd>{{ formatAmount(price.accommodationSuggestedAmount) }}</dd>
+                </div>
+                @if (price.arrivalTransferRequired) {
+                  <div>
+                    <dt>{{ copy.arrivalTransfer }}</dt>
+                    <dd>{{ formatAmount(legAmount) }}</dd>
+                  </div>
+                }
+                @if (price.departureTransferRequired) {
+                  <div>
+                    <dt>{{ copy.departureTransfer }}</dt>
+                    <dd>{{ formatAmount(legAmount) }}</dd>
+                  </div>
+                }
+                @if (price.arrivalTransferRequired || price.departureTransferRequired) {
+                  <div>
+                    <dt>{{ price.transferWaived ? copy.transferWaived : copy.transfer }}</dt>
+                    <dd>{{ formatAmount(price.transferSuggestedAmount) }}</dd>
+                  </div>
+                }
+                @if (price.litter; as litter) {
+                  <div>
+                    <dt>{{ copy.litter.title }}</dt>
+                    <dd>{{ formatAmount(litter.subtotal) }}</dd>
+                  </div>
+                }
+                <div class="price-breakdown-total">
+                  <dt>{{ copy.suggestion }}</dt>
+                  <dd>{{ formatAmount(price.suggestedAmount) }}</dd>
+                </div>
+              </dl>
+              @if (price.litter; as litter) {
+                <app-stay-litter
+                  [litter]="litter"
+                  [cats]="stay.cats"
+                  [editable]="!price.previouslyAgreed"
+                  [collapseKnownChoices]="true"
+                  [disabled]="submitting()"
+                  [updating]="previewRefreshing()"
+                  [choices]="litterChoices()"
+                  (choiceChange)="changeLitterChoice($event)"
+                />
+              }
             }
             @if (price.suggestedAmount; as suggestedAmount) {
               <button
@@ -125,7 +128,11 @@
                 [disabled]="submitting() || previewRefreshing()"
                 (click)="amount.set(suggestedAmount)"
               >
-                {{ price.quotePricing ? bookingText().restoreOriginalAgreement : copy.useSuggestedAmount }}
+                {{
+                  price.quotePricing
+                    ? bookingText().restoreOriginalAgreement
+                    : copy.useSuggestedAmount
+                }}
               </button>
             }
           }

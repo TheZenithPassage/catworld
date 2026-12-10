@@ -148,6 +148,23 @@ fieldset {
   margin-block: 0;
 }
 
+.optional-fields:not(:first-child) {
+  margin-block-start: 1rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.optional-fields > summary {
+  min-block-size: 2.75rem;
+  padding-block: 0.65rem;
+  color: var(--heading);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.optional-fields[open] > summary {
+  margin-block-end: 0.45rem;
+}
+
 .field {
   display: grid;
   align-content: start;

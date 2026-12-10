@@ -75,7 +75,9 @@ export class AgreedAmountCorrectionDialog {
   private readonly destroyRef = inject(DestroyRef);
   private readonly quotePricing = viewChild(StayQuotePricing);
   readonly text = this.i18n.text;
-  readonly bookingText = computed(() => STAY_BOOKING_TRANSLATIONS[this.i18n.language() === 'en' ? 'en' : 'es']);
+  readonly bookingText = computed(
+    () => STAY_BOOKING_TRANSLATIONS[this.i18n.language() === 'en' ? 'en' : 'es'],
+  );
   readonly firstPrice = this.stay.firstPricePending === true;
   readonly firstDecision = signal<FirstPriceDecision>({ agreedAmount: '' });
   private readonly chosenFirstPrice = signal(false);

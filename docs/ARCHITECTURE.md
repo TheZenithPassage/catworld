@@ -71,8 +71,11 @@ cats. Other cats use their next future stay's scheduled departure or today's
 business date. The server limits existing-cat submissions to the permitted
 fields and rechecks eligibility and ownership at read, submission and
 approval. Care instructions are shared through the form. Staff notes and the
-private informational gallery stay on the administration origin. Legacy
-invitations retain their existing cat and request scope.
+private informational gallery stay on the administration origin. Invitations
+issued before V37 retain their original expiry, cats and family editing
+permissions. The recipient response lists those optional fields separately
+from the original outstanding requests. Families can correct previously
+submitted portraits and evidence while their proposal remains open.
 
 The token uses 32 random bytes and is stored as a SHA-256 digest. The link
 carries it in the URL fragment and expires after seven days. Replacement or
@@ -530,7 +533,8 @@ cats by stay and shows scheduled arrivals, departures, ongoing stays, the
 transfer requirement on each relevant leg and links for actionable preparation.
 Cancelled stays are excluded from the day dialog. Contextual actions carry
 the originating month, selected day, view and applied filters back to the
-calendar.
+calendar. The calendar updates its own history entry before leaving so the
+browser Back action restores the same context.
 
 `GET /api/operations/preparation?daysAhead=N` returns one row per future
 reserved stay needing preparation, ordered by scheduled arrival. The browser
@@ -606,7 +610,13 @@ stay with no prior agreement remains historical evidence.
 `PATCH /api/stays/{id}/agreed-amount` supports the focused administrative
 correction of a recorded agreement, including returning it to pending.
 Previously agreed stays retain their captured basis and history when returned
-to pending. A real correction or reopening requires a written reason.
+to pending. The pending-price preview uses the original quoted agreement and
+its recorded contributions and adjustment where available. Later corrections
+remain in the history. Stay reads expose `originalAgreedAmount` alongside the
+captured price breakdown, even if a reference subtotal was unavailable.
+`pricingNumberOfNights` represents the captured price basis and
+`numberOfNights` represents the current schedule.
+A real correction or reopening requires a written reason.
 Numerically equal submissions are no-ops after authorization. Inherited
 stays with no agreement and no pending marker retain their original state.
 

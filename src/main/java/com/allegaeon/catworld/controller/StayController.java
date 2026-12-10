@@ -90,7 +90,8 @@ public class StayController {
 
     @GetMapping("/{id}")
     public ResponseEntity<StayResponseDTO> getStay(@PathVariable UUID id) {
-        return ResponseEntity.ok(stayService.getStay(id));
+        StayResponseDTO stay = stayService.getStay(id);
+        return withScheduledRefresh(stay, stayService.nextScheduledRefreshDelayMillis(List.of(stay)));
     }
 
     @GetMapping("/{id}/detail")

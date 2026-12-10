@@ -2,7 +2,6 @@ import type {
   CatCatalogSelection,
   CatLitterPreference,
 } from '../../features/cats/models/cat.model';
-import type { StayLitterChoices } from '../../features/stays/models/stay.model';
 import type { StayQuoteDraft } from '../../features/stays/models/stay-quote.model';
 import type { FirstPriceReasonCode } from '../../features/stays/models/stay.model';
 
@@ -48,13 +47,11 @@ export interface StayCreationDraft {
   endAt: string;
   notes: string;
   agreedAmount: string;
-  pricePending?: boolean;
   pricingReason: string;
   transferAssistanceActive?: boolean;
   arrivalTransferRequired?: boolean;
   departureTransferRequired?: boolean;
   transferWaived?: boolean;
-  litterChoices?: StayLitterChoices;
   quote?: StayQuoteDraft;
   pricingQuote?: StayQuoteDraft;
   pricingRequested?: boolean;

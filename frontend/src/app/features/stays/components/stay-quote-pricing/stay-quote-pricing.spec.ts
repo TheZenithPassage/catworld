@@ -148,16 +148,31 @@ describe('StayQuotePricing', () => {
 
     fixture.componentInstance.refresh();
     fixture.detectChanges();
-    previewRequest().flush({
+    const tiedQuote = {
       ...noRate,
       rateOptions: [
         { effectiveFrom: '2026-01-01', nights: 1, nightlyRate: '53000' },
-        { effectiveFrom: '2026-12-17', nights: 1, nightlyRate: '58000' },
+        { effectiveFrom: '2026-12-17', nights: 1, nightlyRate: null },
       ],
       rateTie: true,
-    });
+    };
+    previewRequest().flush(tiedQuote);
     fixture.detectChanges();
     expect(fixture.componentInstance.draft()).toBeNull();
+
+    const rates = (fixture.nativeElement as HTMLElement).querySelector('select')!;
+    rates.value = '2026-12-17';
+    rates.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const selected = previewRequest();
+    expect(selected.request.body.selectedRateEffectiveFrom).toBe('2026-12-17');
+    selected.flush({
+      ...tiedQuote,
+      version: 'period-selected',
+      selectedRateEffectiveFrom: '2026-12-17',
+    });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.draft()?.preview.version).toBe('period-selected');
   });
 
   function previewRequest() {
