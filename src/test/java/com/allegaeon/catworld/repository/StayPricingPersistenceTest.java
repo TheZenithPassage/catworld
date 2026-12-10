@@ -5,6 +5,8 @@ import com.allegaeon.catworld.dto.PaymentRegistrationRequestDTO;
 import com.allegaeon.catworld.dto.PendingPricePreviewRequestDTO;
 import com.allegaeon.catworld.dto.StayRequestDTO;
 import com.allegaeon.catworld.dto.StayCreationPricingPreviewRequestDTO;
+import com.allegaeon.catworld.dto.StayDateFilter;
+import com.allegaeon.catworld.dto.StayDateMatchMode;
 import com.allegaeon.catworld.dto.StayDatePricingPreviewRequestDTO;
 import com.allegaeon.catworld.dto.StayResponseDTO;
 import com.allegaeon.catworld.dto.StayUpdateDTO;
@@ -343,7 +345,8 @@ class StayPricingPersistenceTest {
         assertNull(corrected.getQuotePricing().subtotal());
         assertEquals(new BigDecimal("180000"), corrected.getAgreedAmount());
         assertEquals("170000", json.valueToTree(corrected).path("originalAgreedAmount").asString());
-        var listed = stayService.getAllStays().stream()
+        var dates = new StayDateFilter(start.toLocalDate(), start.plusDays(2).toLocalDate(), StayDateMatchMode.OVERLAPS);
+        var listed = stayService.getAllStays(dates).stream()
                 .filter(stay -> stay.getStayId().equals(created.getStayId())).findFirst().orElseThrow();
         assertEquals("170000", json.valueToTree(listed).path("originalAgreedAmount").asString());
     }
