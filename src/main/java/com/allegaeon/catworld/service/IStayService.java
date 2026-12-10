@@ -36,9 +36,7 @@ public interface IStayService {
     LookupPage<StayLookupItem> searchStays(UUID ownerId, UUID catId, StayDateFilter dates, int page);
     StayLookupItem getStayLookup(UUID id);
 
-    default List<StayResponseDTO> getAllStays() {
-        return getAllStays(new StayDateFilter(null, null, null));
-    }
+    List<StayResponseDTO> getAllStays();
 
     List<StayResponseDTO> getAllStays(StayDateFilter dates);
     OptionalLong nextScheduledRefreshDelayMillis(List<StayResponseDTO> stays);

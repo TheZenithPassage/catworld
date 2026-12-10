@@ -349,6 +349,9 @@ class StayPricingPersistenceTest {
         var listed = stayService.getAllStays(dates).stream()
                 .filter(stay -> stay.getStayId().equals(created.getStayId())).findFirst().orElseThrow();
         assertEquals("170000", json.valueToTree(listed).path("originalAgreedAmount").asString());
+        var unfiltered = stayService.getAllStays().stream()
+                .filter(stay -> stay.getStayId().equals(created.getStayId())).findFirst().orElseThrow();
+        assertEquals("170000", json.valueToTree(unfiltered).path("originalAgreedAmount").asString());
     }
 
     @Test

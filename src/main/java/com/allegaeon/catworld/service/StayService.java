@@ -182,6 +182,12 @@ public class StayService implements IStayService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<StayResponseDTO> getAllStays() {
+        return getAllStays(new StayDateFilter(null, null, null));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<StayResponseDTO> getAllStays(StayDateFilter dates) {
         StaySchedule schedule = StaySchedule.at(clock);
         List<Stay> stays = dates.active() ? stayOverviewReadRepository.findCollection(dates) : stayRepository.findAll();
