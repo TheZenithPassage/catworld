@@ -29,13 +29,15 @@ import type { StayQuotePricingSnapshot } from '../../models/stay.model';
       }
       dt {
         color: var(--color-text-muted);
-        margin-bottom: 0.35rem;
+        margin-bottom: 0.25rem;
+        font-size: 0.875rem;
       }
       dd {
         overflow-wrap: anywhere;
+        font-variant-numeric: tabular-nums;
       }
       dd:first-of-type {
-        font-weight: 750;
+        font-weight: 650;
       }
     `,
   ],

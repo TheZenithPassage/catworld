@@ -153,7 +153,7 @@
   #contentRegion
   [class.cat-photo-content]="entry().kind === 'cat-photo'"
   [class.content-region--geometry-locked]="preservedContentHeight() !== null"
-  [style.min-height.px]="preservedContentHeight()"
+  [style.--preserved-content-height.px]="preservedContentHeight()"
 >
   @if (entry().kind === 'cat-photo') {
     <section class="cat-photo-viewer">

@@ -1,20 +1,36 @@
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/inter.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Fraunces;
+  src: url('/fonts/fraunces.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light;
-  font-family: system-ui, sans-serif;
+  font-family: Inter, system-ui, sans-serif;
   color: var(--text);
   background: #fff9f1;
   --text: #29231f;
   --muted: #68594c;
-  --line: #e1cbb7;
-  --surface: #fffdf8;
-  --heading: #6d4730;
+  --line: #e7d9cc;
+  --surface: #fff;
+  --heading: #502447;
   --accent: #e8893f;
   --accent-hover: #f3a264;
   --accent-text: #42240c;
   --accent-soft: #ffe7cf;
-  --blue-soft: #dff4f8;
+  --blue-soft: #e4f8fb;
   --blue-text: #24515c;
-  --focus: #8d4618;
+  --focus: #70415f;
 }
 
 * {
@@ -36,22 +52,31 @@ body {
 }
 
 .page-header {
-  padding: clamp(1rem, 5vw, 1.65rem);
-  margin-bottom: 1.5rem;
-  border: 1px solid var(--line);
-  border-radius: 0.9rem;
-  background: linear-gradient(114deg, var(--accent-soft), var(--surface) 63%, var(--blue-soft));
+  margin-bottom: 1.75rem;
 }
 
 .page-header .brand {
-  margin: 0;
+  display: block;
+  width: 7.5rem;
+  padding: 0.3rem;
+  background: white;
+  border-radius: 1rem;
+  box-shadow: 0.2rem 0.2rem var(--blue-soft);
+  height: auto;
+  margin: 0 0 1.25rem;
+}
+
+h1,
+#partial-title,
+.photo-viewer h2 {
+  font-family: Fraunces, Georgia, serif;
   color: var(--heading);
-  font-size: 0.95rem;
-  font-weight: 750;
 }
 
 h1 {
   margin: 0.35rem 0;
+  font-weight: 600;
+  letter-spacing: -0.035em;
   font-size: clamp(1.9rem, 6vw, 2.7rem);
   line-height: 1.1;
 }
@@ -73,7 +98,7 @@ fieldset {
   position: relative;
   margin-bottom: 0.8rem;
   border: 1px solid var(--line);
-  border-radius: 0.65rem;
+  border-radius: 0.85rem;
   background: var(--surface);
 }
 
@@ -312,7 +337,7 @@ textarea {
   min-width: 0;
   padding: 0.5rem 0.6rem;
   border: 1px solid var(--line);
-  border-radius: 0.45rem;
+  border-radius: 0.55rem;
   color: var(--text);
   background: var(--surface);
 }
@@ -325,7 +350,7 @@ textarea {
 button {
   padding: 0.55rem 0.9rem;
   border: 1px solid var(--accent);
-  border-radius: 0.5rem;
+  border-radius: 0.6rem;
   color: var(--accent-text);
   background: var(--accent);
   font-weight: 700;
@@ -688,4 +713,26 @@ textarea[aria-invalid='true'] {
   border-radius: 50%;
   color: var(--blue-text);
   background: var(--blue-soft);
+}
+
+@media (max-width: 767px) {
+  .page {
+    padding-top: 1.25rem;
+  }
+
+  .photo-viewer {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .photo-viewer img {
+    max-height: calc(100dvh - 5rem);
+  }
 }

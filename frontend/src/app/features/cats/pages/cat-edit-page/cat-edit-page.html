@@ -26,7 +26,12 @@
   }
 
   @for (revision of catLoaded() ? [formRevision()] : []; track revision) {
-    <form class="cat-form" [attr.inert]="loadingData() ? '' : null" (ngSubmit)="submit()">
+    <form
+      class="cat-form"
+      [class.cat-form--in-dialog]="!routed()"
+      [attr.inert]="loadingData() ? '' : null"
+      (ngSubmit)="submit()"
+    >
       <mat-form-field appearance="outline">
         <mat-label>{{ text().cats.form.name }}</mat-label>
         <input

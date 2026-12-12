@@ -42,42 +42,48 @@
     <ng-template #movementInfo>
       @let arrival = selectedLeg() === 'ARRIVAL';
       @let actual = arrival ? movements?.arrival : movements?.departure;
-      @if (actual) {
-        <h2 mat-dialog-title>
-          {{ arrival ? movementLabels.arrivalDetails : movementLabels.departureDetails }}
-        </h2>
-        <mat-dialog-content>
-          <dl class="detail-fields">
-            <div>
-              <dt>
-                {{ arrival ? movementLabels.scheduledArrival : movementLabels.scheduledDeparture }}
-              </dt>
-              <dd>{{ date(arrival ? stay.startAt : stay.endAt) }}</dd>
-            </div>
-            <div>
-              <dt>{{ arrival ? movementLabels.actualArrival : movementLabels.actualDeparture }}</dt>
-              <dd>{{ actualDate(actual.occurredAt) }}</dd>
-            </div>
-            @if (actual.recordedBy) {
+      <div class="movement-info">
+        @if (actual) {
+          <h2 mat-dialog-title>
+            {{ arrival ? movementLabels.arrivalDetails : movementLabels.departureDetails }}
+          </h2>
+          <mat-dialog-content>
+            <dl class="detail-fields">
               <div>
-                <dt>{{ movementLabels.recordedBy }}</dt>
-                <dd>{{ actual.recordedBy }}</dd>
+                <dt>
+                  {{
+                    arrival ? movementLabels.scheduledArrival : movementLabels.scheduledDeparture
+                  }}
+                </dt>
+                <dd>{{ date(arrival ? stay.startAt : stay.endAt) }}</dd>
               </div>
-            }
-            @if (actual.correctedBy) {
               <div>
-                <dt>{{ movementLabels.correctedBy }}</dt>
-                <dd>{{ actual.correctedBy }}</dd>
+                <dt>
+                  {{ arrival ? movementLabels.actualArrival : movementLabels.actualDeparture }}
+                </dt>
+                <dd>{{ actualDate(actual.occurredAt) }}</dd>
               </div>
-            }
-          </dl>
-        </mat-dialog-content>
-      }
-      <mat-dialog-actions align="end">
-        <button mat-flat-button type="button" mat-dialog-close>
-          {{ text().entityDetail.back }}
-        </button>
-      </mat-dialog-actions>
+              @if (actual.recordedBy) {
+                <div>
+                  <dt>{{ movementLabels.recordedBy }}</dt>
+                  <dd>{{ actual.recordedBy }}</dd>
+                </div>
+              }
+              @if (actual.correctedBy) {
+                <div>
+                  <dt>{{ movementLabels.correctedBy }}</dt>
+                  <dd>{{ actual.correctedBy }}</dd>
+                </div>
+              }
+            </dl>
+          </mat-dialog-content>
+        }
+        <mat-dialog-actions align="end">
+          <button mat-flat-button type="button" mat-dialog-close>
+            {{ text().entityDetail.back }}
+          </button>
+        </mat-dialog-actions>
+      </div>
     </ng-template>
     <dl class="detail-fields">
       @for (type of movementTypes; track type) {

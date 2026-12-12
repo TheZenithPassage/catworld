@@ -1,17 +1,13 @@
-:host {
-  display: flex;
-  max-height: calc(100dvh - 2rem);
-  min-width: 0;
-  flex-direction: column;
-  overflow: hidden;
-}
+@use '../dialog-layout';
+
+@include dialog-layout.scrollable(':host');
 
 .dialog-header {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 0.75rem;
-  padding: 1rem 1rem 0.75rem 1.5rem;
+  padding: 0.85rem 0.85rem 0.85rem 1.5rem;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
 }
@@ -47,7 +43,7 @@
 
 .cat-draft-indicator {
   max-inline-size: 10rem;
-  color: var(--color-text-muted);
+  color: var(--color-text-heading);
   font-size: 0.875rem;
   font-weight: 600;
   text-align: end;
@@ -59,9 +55,18 @@ h2[mat-dialog-title] {
   min-width: 0;
   margin: 0;
   padding: 0;
+  color: var(--color-text-heading);
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 1.15rem + 0.7vw, 1.75rem);
+  line-height: 1.2;
+  letter-spacing: 0;
   overflow-wrap: anywhere;
   align-items: center;
   gap: 0.55rem;
+}
+
+h2[mat-dialog-title]::before {
+  content: none;
 }
 
 .title-loading-spinner,
@@ -106,9 +111,9 @@ h2[mat-dialog-title] {
 
 mat-dialog-content {
   position: relative;
-  flex: 1 1 auto;
   min-width: 0;
-  padding: 1.5rem;
+  min-height: var(--preserved-content-height, 0px);
+  padding: 1.25rem 1.5rem;
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -122,7 +127,7 @@ mat-dialog-content {
 
   .relationship-list--initial {
     position: absolute;
-    inset: 1.5rem;
+    inset: 1.25rem 1.5rem;
     min-height: 0;
   }
 }
@@ -132,9 +137,7 @@ mat-dialog-content {
   display: grid;
   min-width: 0;
   min-height: 4.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border-block: 1px solid var(--color-border);
   overflow: hidden;
 }
 
@@ -159,7 +162,7 @@ mat-dialog-content {
   width: 100%;
   min-width: 0;
   min-height: 3rem;
-  padding: 0.65rem 1rem;
+  padding: 0.65rem 0.75rem;
   border-radius: 0;
   text-align: left;
   white-space: normal;
@@ -178,6 +181,7 @@ mat-paginator {
 
 .cat-photo-viewer {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   height: 100%;
   min-width: 0;
   min-height: 0;
@@ -185,7 +189,7 @@ mat-paginator {
 }
 
 .cat-photo-content {
-  max-height: none;
+  background: var(--color-background);
 }
 
 .cat-photo-viewer img {
@@ -207,7 +211,7 @@ mat-paginator {
     padding: 0.75rem 0.75rem 0.65rem 1rem;
   }
 
-  .dialog-header:has(.header-edit-button, .header-cancel-button) {
+  .dialog-header:has(.header-edit-button, .header-cancel-button, .header-intake-button) {
     flex-wrap: wrap;
     gap: 0.35rem;
 
@@ -215,11 +219,6 @@ mat-paginator {
     .dialog-header-actions {
       flex-basis: 100%;
     }
-  }
-
-  h2[mat-dialog-title] {
-    font-size: 1.25rem;
-    line-height: 1.25;
   }
 
   .dialog-header-actions {
@@ -243,6 +242,18 @@ mat-paginator {
     ::ng-deep .mat-mdc-paginator-range-label {
       margin-inline: 0 0.25rem;
     }
+  }
+}
+
+@media (max-width: 767px) {
+  mat-dialog-content {
+    min-height: 0;
+  }
+
+  .cat-photo-viewer img:not(.cat-photo--loading) {
+    width: auto !important;
+    height: auto !important;
+    max-height: 100%;
   }
 }
 

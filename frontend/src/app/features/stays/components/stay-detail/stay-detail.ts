@@ -233,6 +233,7 @@ export class StayDetail {
   openMovementDetails(type: StayMovementType, template: TemplateRef<unknown>): void {
     this.selectedLeg.set(type);
     this.movementInfoRef = this.dialog.open(template, {
+      panelClass: 'cw-full-dialog',
       width: '32rem',
       maxWidth: 'calc(100vw - 2rem)',
     });

@@ -1,131 +1,192 @@
-:host {
+@use '@angular/material' as mat;
+
+.calendar-day-panel {
+  @include mat.dialog-overrides(
+    (
+      actions-padding: 0.9rem 1.25rem,
+      container-elevation-shadow: -0.5rem 0 2.4rem rgb(26 15 24 / 18%),
+      content-padding: 1rem 1.25rem,
+      with-actions-content-padding: 1rem 1.25rem,
+    )
+  );
+
+  @media (min-width: 768px) {
+    @include mat.dialog-overrides(
+      (
+        container-shape: var(--radius-lg) 0 0 var(--radius-lg),
+      )
+    );
+  }
+}
+
+.calendar-day-backdrop {
+  background: rgb(26 15 24 / 22%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .calendar-day-panel {
+    animation: calendar-day-enter 220ms cubic-bezier(0.2, 0.85, 0.35, 1) both;
+  }
+}
+
+@keyframes calendar-day-enter {
+  from {
+    translate: 100% 0;
+  }
+  to {
+    translate: 0 0;
+  }
+}
+
+.calendar-day-panel app-calendar-daily-summary-dialog {
   display: flex;
-  max-height: calc(100dvh - 2rem);
+  height: 100%;
   min-height: 0;
   min-width: 0;
   flex-direction: column;
-  overflow: hidden;
 }
 
-.daily-summary-header {
-  flex: 0 0 auto;
-}
-
-h2[mat-dialog-title] {
-  margin-bottom: 0;
-}
-
-.daily-summary-date,
-.daily-summary-total {
-  margin: 0;
-  padding: 0 1.5rem;
-}
-
-.daily-summary-date {
-  display: flex;
-  gap: 0.4rem;
-}
-
-.daily-summary-total {
-  padding-top: 0.25rem;
-  padding-bottom: 1rem;
-}
-
-mat-dialog-content {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.daily-summary-participants {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.daily-summary-participant {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.daily-summary-participant__identity {
-  display: grid;
-  gap: 0.15rem;
-  min-width: 0;
-  color: var(--color-text-muted);
-  overflow-wrap: anywhere;
-}
-
-.daily-summary-participant__movements {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.4rem;
-  align-items: baseline;
-  font-variant-numeric: tabular-nums;
-}
-
-.daily-summary-movement {
-  border-radius: 999px;
-  background: var(--color-surface-muted);
-  padding: 0.15rem 0.5rem;
-  font-size: 0.875rem;
-}
-
-mat-dialog-actions {
-  flex: 0 0 auto;
-  gap: 0.35rem;
-}
-
-.daily-summary-section {
-  border-top: 1px solid var(--color-border);
-  margin-bottom: 0.75rem;
-  padding-top: 0.65rem;
-
-  h3 {
-    margin: 0 0 0.4rem;
-    color: var(--color-text);
-    font-size: 1rem;
+.calendar-day-panel {
+  .daily-summary-header {
+    flex: 0 0 auto;
+    border-bottom: 1px solid var(--color-border);
+    padding: max(0.85rem, env(safe-area-inset-top)) 1.25rem 1rem;
+    background: var(--color-surface-alt);
   }
-}
 
-.daily-summary-notice {
-  border-radius: 0.5rem;
-  background: var(--color-warning-soft);
-  padding: 0.4rem 0.65rem;
+  .daily-summary-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
 
-  span {
-    display: block;
+    p {
+      margin: 0;
+      color: var(--color-text-muted);
+      font-size: 0.82rem;
+      font-weight: 650;
+    }
   }
-}
 
-.summary-link {
-  justify-self: start;
-  border: 0;
-  padding: 0;
-  background: none;
-  color: var(--color-primary-hover);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 700;
-  text-align: start;
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
+  .daily-summary-close {
+    color: var(--color-text-heading);
+    font-size: 1.5rem;
+  }
 
-@media (max-width: 34rem) {
+  .daily-summary-date {
+    text-wrap: balance;
+    margin: 0;
+    color: var(--color-text-heading);
+    font: 600 clamp(1.55rem, 3vw, 2rem) / 1.13 var(--font-display, Georgia);
+    letter-spacing: -0.03em;
+
+    &::first-letter {
+      text-transform: uppercase;
+    }
+  }
+
+  .daily-summary-total {
+    margin: 0.45rem 0 0;
+    color: var(--color-text-muted);
+    font-size: 0.87rem;
+  }
+
+  mat-dialog-content.daily-summary-body {
+    flex: 1 1 auto;
+    max-height: none;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  mat-dialog-actions {
+    flex: 0 0 auto;
+    gap: 0.5rem;
+    border-top: 1px solid var(--color-border);
+    padding-bottom: max(0.9rem, env(safe-area-inset-bottom));
+    background: var(--color-surface-alt);
+  }
+
+  .daily-summary-section {
+    margin-block-end: 1.25rem;
+
+    h3 {
+      margin: 0 0 0.4rem;
+      color: var(--color-text-heading);
+      font-size: 0.98rem;
+    }
+  }
+
+  .daily-summary-participants {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
   .daily-summary-participant {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 0.35rem;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .daily-summary-participant__identity {
+    display: grid;
+    min-width: 0;
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
   }
 
   .daily-summary-participant__movements {
-    justify-content: flex-start;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    column-gap: 0.4rem;
+    align-items: baseline;
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+
+    time {
+      color: var(--color-text);
+      font-weight: 700;
+    }
+  }
+
+  .daily-summary-movement {
+    border-radius: 999px;
+    background: var(--color-secondary-soft);
+    color: var(--color-text);
+    padding: 0.15rem 0.5rem;
+    font-size: 0.78rem;
+  }
+
+  .daily-summary-notice {
+    margin-block-end: 0.4rem;
+    border-radius: var(--radius-md);
+    background: var(--color-warning-soft);
+    color: var(--color-text);
+    padding: 0.4rem 0.65rem;
+
+    span {
+      display: block;
+    }
+  }
+
+  .summary-link {
+    justify-self: start;
+    height: auto;
+    min-width: 0;
+    padding-inline: 0;
+    color: var(--color-text-heading);
+    font: inherit;
+    font-size: 0.94rem;
+    font-weight: 700;
+    text-align: start;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
   }
 }

@@ -1,8 +1,10 @@
-:host {
-  display: block;
-}
+@use '../../../../shared/dialog-layout';
+
+@include dialog-layout.scrollable(':host', $form: true);
+
 .dialog-fields {
   display: grid;
+  align-content: start;
   gap: 1rem;
   min-width: 0;
 }
@@ -11,10 +13,8 @@
   display: grid;
   gap: 0.65rem;
   margin: 0;
-  padding: 1rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-muted);
+  padding-block: 0.75rem;
+  border-block: 1px solid var(--color-border);
 }
 
 .price-breakdown > div {
@@ -56,9 +56,11 @@ mat-form-field {
   mat-dialog-actions {
     align-items: stretch;
     flex-direction: column;
+    gap: 0.5rem;
 
     button {
       width: 100%;
+      margin-inline: 0;
     }
   }
 }

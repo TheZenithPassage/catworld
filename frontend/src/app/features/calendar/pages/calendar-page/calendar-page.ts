@@ -8,14 +8,15 @@ import {
   effect,
   ElementRef,
   inject,
+  linkedSignal,
   OnDestroy,
   signal,
   viewChild,
 } from '@angular/core';
-import { MatButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { MatRadioModule } from '@angular/material/radio';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { Subscription, timer } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -43,6 +44,7 @@ import {
 } from './stay-calendar-events';
 import { StaySearchFiltersComponent } from '../../../stays/components/stay-search-filters/stay-search-filters';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
+import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import {
   DATE_MATCH_MODES,
   getDefaultStaySearchFilters,
@@ -80,13 +82,21 @@ interface CalendarLocalPreferences {
   statusVisibility: StayStatusVisibility;
 }
 
+interface AppliedEntityNames {
+  catId: string | null;
+  ownerId: string | null;
+  catName?: string;
+  ownerName?: string;
+}
+
 @Component({
   selector: 'app-calendar-page',
   imports: [
     FullCalendarModule,
     MatButton,
+    MatButtonToggleModule,
     MatCheckbox,
-    MatRadioModule,
+    MatIconButton,
     MatProgressSpinner,
     RouterLink,
     StaySearchFiltersComponent,
@@ -96,11 +106,8 @@ interface CalendarLocalPreferences {
   styleUrl: './calendar-page.scss',
 })
 export class CalendarPage implements OnDestroy {
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  readonly loadingIndicator = viewChild<ElementRef<HTMLElement>>('loadingIndicator');
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly calendar = viewChild(FullCalendarComponent);
-  private toolbarResizeObserver?: ResizeObserver;
-  private toolbarElements: HTMLElement[] = [];
 
   private readonly stayApiService = inject(StayApiService);
   private readonly entityDetailDialog = inject(EntityDetailDialogService);
@@ -120,7 +127,7 @@ export class CalendarPage implements OnDestroy {
   private readonly initialMonth = this.readInitialMonth();
   private pendingDay = this.initialDay;
   private readonly selectedDay = signal(this.initialDay);
-  private stickyHeaderPositionListener: (() => void) | undefined;
+  private stickyMonthObserver?: IntersectionObserver;
   private stickyMonthElement: HTMLElement | undefined;
   private readonly mountedStayEventAccessibility = new Map<HTMLElement, { eventId: string }>();
 
@@ -150,10 +157,21 @@ export class CalendarPage implements OnDestroy {
   readonly displayModeOptions = CALENDAR_DISPLAY_MODES;
 
   readonly displayMode = signal<CalendarDisplayMode>(this.readInitialDisplayMode());
+  readonly filtersOpen = signal(false);
 
   readonly visibleMonth = signal<string | null>(this.initialMonth);
-  readonly calendarStickyTop = signal(0);
-  readonly compactMonthLabel = computed(() => {
+  readonly monthLabel = computed(() => {
+    const month = this.visibleMonth();
+    return month
+      ? new Intl.DateTimeFormat(this.i18nService.dateLocale(), {
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'UTC',
+        }).format(new Date(month))
+      : '';
+  });
+
+  private readonly compactMonthLabel = computed(() => {
     const visibleMonth = this.visibleMonth();
 
     if (!visibleMonth) {
@@ -174,6 +192,73 @@ export class CalendarPage implements OnDestroy {
   readonly searchFilters = signal<StaySearchFilters>(this.readSearchFilters());
   readonly draftSearchFilters = signal(this.searchFilters());
   readonly searchControls = viewChild(StaySearchFiltersComponent);
+  private readonly appliedEntityNames = linkedSignal<AppliedEntityNames, AppliedEntityNames>({
+    source: () => {
+      const { catId, ownerId } = this.searchFilters();
+      const controls = this.searchControls();
+      const cat = controls?.catSelector()?.value();
+      const owner = controls?.ownerSelector()?.value();
+      const catName = cat?.id === catId ? cat.name : undefined;
+      const ownerName = owner?.id === ownerId ? owner.fullName : undefined;
+      return {
+        catId,
+        ownerId,
+        catName:
+          catName ??
+          (catId
+            ? this.stays()
+                .flatMap((stay) => stay.cats)
+                .find(({ catId: id }) => id === catId)?.name
+            : undefined),
+        ownerName:
+          ownerName ??
+          (ownerId ? this.stays().find((stay) => stay.ownerId === ownerId)?.ownerName : undefined),
+      };
+    },
+    computation: (next, previous) => ({
+      ...next,
+      // Editing the lookup can clear its selection before the next Apply.
+      catName:
+        next.catName ??
+        (previous?.value.catId === next.catId ? previous?.value.catName : undefined),
+      ownerName:
+        next.ownerName ??
+        (previous?.value.ownerId === next.ownerId ? previous?.value.ownerName : undefined),
+    }),
+  });
+  readonly appliedFiltersLabel = computed(() => {
+    const { dateFrom, dateTo, dateMatchMode = 'OVERLAPS' } = this.searchFilters();
+    const { catId, catName, ownerId, ownerName } = this.appliedEntityNames();
+    const translations = this.text();
+    const stays = translations.stays.filters;
+    const copy = translations.calendar.filters;
+    const locale = this.i18nService.dateLocale();
+    const statuses = this.statusFilterOptions
+      .filter(({ status }) => this.isStatusVisible(status))
+      .map(({ status }) => translations.stays.status[status]);
+
+    const from = dateFrom ? formatLocalDate(dateFrom, locale) : '';
+    const to = dateTo ? formatLocalDate(dateTo, locale) : '';
+    const range =
+      from && to
+        ? from === to
+          ? from
+          : `${from} – ${to}`
+        : from
+          ? `${stays.dateFrom} ${from}`
+          : to
+            ? `${stays.dateTo} ${to}`
+            : '';
+    const summary = [
+      statuses.length < this.statusFilterOptions.length
+        ? new Intl.ListFormat(locale).format(statuses) || copy.noVisibleStatuses
+        : '',
+      catId ? `${stays.cat} ${catName || `#${catId}`}` : '',
+      ownerId ? `${stays.owner} ${ownerName || `#${ownerId}`}` : '',
+      range ? `${stays.dateModes[dateMatchMode]} (${range})` : '',
+    ].filter(Boolean);
+    return summary.join(' · ') || copy.noneApplied;
+  });
   private viewInterval: { dateFrom: string; dateTo: string } | null = null;
   private request?: Subscription;
   private stayRefresh?: Subscription;
@@ -209,11 +294,7 @@ export class CalendarPage implements OnDestroy {
     dayMaxEvents: true,
     eventOrder: compareStayCalendarEvents,
     eventOrderStrict: true,
-    headerToolbar: {
-      left: 'prev,next today',
-      center: 'title',
-      right: '',
-    },
+    headerToolbar: false,
     datesSet: (dateInfo: DatesSetArg) => {
       this.visibleMonth.set(this.toDateValue(dateInfo.view.currentStart));
       this.updateStickyMonthLabel();
@@ -251,6 +332,7 @@ export class CalendarPage implements OnDestroy {
           return;
         }
         event.preventDefault();
+        number?.focus({ preventScroll: true });
         this.openDay(day);
       });
     },
@@ -406,10 +488,16 @@ export class CalendarPage implements OnDestroy {
         openStay: (stayId: string) => this.openStay(stayId, date),
         onPreparationUpdated: () => this.loadPreparationCount(),
       },
-      width: 'min(40rem, calc(100vw - 2rem))',
-      maxWidth: 'calc(100vw - 2rem)',
-      maxHeight: 'calc(100dvh - 2rem)',
-      autoFocus: 'dialog',
+      panelClass: ['calendar-day-panel', 'cw-full-dialog'],
+      backdropClass: 'calendar-day-backdrop',
+      position: { top: '0', right: '0' },
+      width: '29rem',
+      maxWidth: '100vw',
+      height: '100dvh',
+      maxHeight: '100dvh',
+      ariaLabelledBy: 'calendar-day-title',
+      autoFocus: '.daily-summary-close',
+      enterAnimationDuration: 0,
     });
     this.dayDialog = ref;
     ref
@@ -425,16 +513,7 @@ export class CalendarPage implements OnDestroy {
 
   constructor() {
     afterNextRender(() => this.loadPreparationCount());
-    afterEveryRender(() => {
-      const indicator = this.loadingIndicator()?.nativeElement;
-      const today = this.host.nativeElement.querySelector('.fc-today-button');
-      // FullCalendar owns the toolbar and may recreate it when the locale changes.
-      if (indicator && today && today.nextElementSibling !== indicator) {
-        today.after(indicator);
-      }
-      this.refreshMountedStayEventAccessibility();
-      this.updateToolbarLayout();
-    });
+    afterEveryRender(() => this.refreshMountedStayEventAccessibility());
     effect(() => {
       this.storeCalendarPreferences({
         displayMode: this.displayMode(),
@@ -446,7 +525,6 @@ export class CalendarPage implements OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.toolbarResizeObserver?.disconnect();
     this.requestId++;
     this.request?.unsubscribe();
     this.stayRefresh?.unsubscribe();
@@ -554,45 +632,8 @@ export class CalendarPage implements OnDestroy {
     element.setAttribute('aria-label', accessibleLabel);
   }
 
-  private updateToolbarLayout(): void {
-    const toolbar = this.host.nativeElement.querySelector<HTMLElement>('.fc-toolbar');
-    const navigation = toolbar?.querySelector<HTMLElement>('.fc-toolbar-chunk:first-child');
-    const title = toolbar?.querySelector<HTMLElement>('.fc-toolbar-title');
-    if (!toolbar || !navigation || !title) return;
-
-    const elements = [toolbar, navigation, title];
-    if (elements.some((element, index) => element !== this.toolbarElements[index])) {
-      this.toolbarResizeObserver?.disconnect();
-      this.toolbarElements = elements;
-      if (typeof ResizeObserver !== 'undefined') {
-        this.toolbarResizeObserver = new ResizeObserver(() => this.updateToolbarLayout());
-        elements.forEach((element) => this.toolbarResizeObserver!.observe(element));
-      }
-    }
-
-    const width = toolbar.getBoundingClientRect().width;
-    const navigationWidth = navigation.getBoundingClientRect().width;
-    const gap = parseFloat(getComputedStyle(toolbar).columnGap) || 0;
-    const available = Math.max(0, width - navigationWidth - gap);
-    const fullTitle = this.calendar()?.getApi().view.title;
-    if (!fullTitle || width === 0) return;
-
-    // Re-measure normal typography so growth, locale and display-mode changes restore the full title.
-    title.textContent = fullTitle;
-    title.setAttribute('aria-label', fullTitle);
-    title.style.removeProperty('font-size');
-    if (title.getBoundingClientRect().width > available) {
-      title.textContent = this.compactMonthLabel();
-      const compactWidth = title.getBoundingClientRect().width;
-      if (compactWidth > available) {
-        const normalSize = parseFloat(getComputedStyle(title).fontSize);
-        const minimumSize = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.75;
-        title.style.fontSize = `${Math.max(minimumSize, (normalSize * available) / compactWidth)}px`;
-      }
-    }
-    const titleWidth = title.getBoundingClientRect().width;
-    const offset = Math.max(0, (width - titleWidth) / 2 - navigationWidth - gap);
-    title.style.setProperty('--calendar-title-offset', `${offset}px`);
+  navigateMonth(action: 'prev' | 'next' | 'today'): void {
+    this.calendar()?.getApi()[action]();
   }
 
   setViewInterval(info: DatesSetArg): void {
@@ -684,14 +725,6 @@ export class CalendarPage implements OnDestroy {
     }));
   }
 
-  toggleStatusFromPill(event: MouseEvent, status: StayStatus): void {
-    if (event.target !== event.currentTarget) {
-      return;
-    }
-
-    this.setStatusVisibility(status, !this.isStatusVisible(status));
-  }
-
   setSearchFilters(filters: StaySearchFilters): void {
     this.draftSearchFilters.set(filters);
   }
@@ -711,10 +744,6 @@ export class CalendarPage implements OnDestroy {
 
   setDisplayMode(displayMode: CalendarDisplayMode): void {
     this.displayMode.set(displayMode);
-  }
-
-  activateDisplayOption(displayMode: CalendarDisplayMode): void {
-    this.setDisplayMode(displayMode);
   }
 
   private readStoredCalendarPreferences(): CalendarLocalPreferences {
@@ -862,8 +891,6 @@ export class CalendarPage implements OnDestroy {
   private mountStickyMonth(stickyHeader: HTMLElement): void {
     this.disconnectStickyMonth();
 
-    const appHeader = document.querySelector<HTMLElement>('.app-header');
-    const toolbar = stickyHeader.closest('.fc')?.querySelector<HTMLElement>('.fc-toolbar');
     const stickyMonth = document.createElement('div');
     stickyMonth.className = 'calendar-sticky-month';
     stickyMonth.setAttribute('aria-hidden', 'true');
@@ -871,46 +898,23 @@ export class CalendarPage implements OnDestroy {
     this.stickyMonthElement = stickyMonth;
     this.updateStickyMonthLabel();
 
-    let visibilityObserver: IntersectionObserver | undefined;
-    const updateStickyOffset = () => {
-      const stickyTop =
-        appHeader && getComputedStyle(appHeader).position === 'sticky'
-          ? Math.max(0, appHeader.getBoundingClientRect().bottom)
-          : 0;
-      this.calendarStickyTop.set(stickyTop);
-      visibilityObserver?.disconnect();
-      if (toolbar && typeof IntersectionObserver !== 'undefined') {
-        visibilityObserver = new IntersectionObserver(
-          ([entry]) => {
-            stickyMonth.classList.toggle(
-              'calendar-sticky-month--visible',
-              entry.boundingClientRect.bottom <= stickyTop,
-            );
-          },
-          { rootMargin: `-${stickyTop}px 0px 0px 0px`, threshold: 0 },
+    const heading = this.heading()?.nativeElement;
+    if (heading && typeof IntersectionObserver !== 'undefined') {
+      this.stickyMonthObserver = new IntersectionObserver(([entry]) => {
+        stickyMonth.classList.toggle(
+          'calendar-sticky-month--visible',
+          entry.boundingClientRect.bottom <= 0,
         );
-        visibilityObserver.observe(toolbar);
-      }
-    };
-
-    const headerObserver =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateStickyOffset) : undefined;
-    if (appHeader) headerObserver?.observe(appHeader);
-    window.addEventListener('resize', updateStickyOffset);
-    this.stickyHeaderPositionListener = () => {
-      window.removeEventListener('resize', updateStickyOffset);
-      headerObserver?.disconnect();
-      visibilityObserver?.disconnect();
-    };
-    updateStickyOffset();
+      });
+      this.stickyMonthObserver.observe(heading);
+    }
   }
 
   private disconnectStickyMonth(): void {
-    this.stickyHeaderPositionListener?.();
-    this.stickyHeaderPositionListener = undefined;
+    this.stickyMonthObserver?.disconnect();
+    this.stickyMonthObserver = undefined;
     this.stickyMonthElement?.remove();
     this.stickyMonthElement = undefined;
-    this.calendarStickyTop.set(0);
   }
 
   private updateStickyMonthLabel(): void {

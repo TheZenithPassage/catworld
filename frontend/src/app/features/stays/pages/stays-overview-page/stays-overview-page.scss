@@ -1,32 +1,61 @@
 .stays-overview-page {
   display: grid;
-  gap: 1.25rem;
+  gap: 1rem;
 }
 
 .overview-list {
   display: grid;
-  gap: 0.75rem;
-}
-.overview-card {
-  padding: 1rem;
+  overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
+}
+
+.overview-card {
+  padding: 0.75rem 1rem;
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+
+.overview-card + .overview-card {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.overview-card:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .overview-card:hover {
+    background: var(--color-surface-muted);
+  }
+}
+
+.overview-card h3 {
+  font-size: 1rem;
+  font-weight: 650;
 }
 .overview-card p,
 .overview-card h3 {
   margin: 0;
 }
 .overview-card p {
-  margin-top: 0.35rem;
+  margin-top: 0.25rem;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
 }
 .stay-heading {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.5rem 1rem;
+}
+.stay-heading strong {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.overview-card p:last-child {
+  font-variant-numeric: tabular-nums;
 }
 .stay-transfer-indicator {
   display: inline-block;
@@ -36,11 +65,13 @@
   vertical-align: 0.1em;
 }
 .overview-card.selected-row {
-  outline: 2px solid var(--color-primary);
+  background: var(--color-secondary-soft);
+  box-shadow: inset 0 0 0 2px var(--color-secondary);
 }
 
 .page-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 1rem;
   align-items: flex-start;
@@ -61,13 +92,8 @@
 .status-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: 0.5rem;
   align-items: center;
-  padding: 0.9rem;
-  border: 1px solid color-mix(in srgb, var(--color-border) 95%, transparent);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
-  box-shadow: var(--shadow-soft);
 }
 
 .status-filter {
@@ -80,8 +106,7 @@
   cursor: pointer;
   transition:
     border-color 150ms ease,
-    background-color 150ms ease,
-    box-shadow 150ms ease;
+    background-color 150ms ease;
 }
 
 .status-filter-label {
@@ -97,22 +122,14 @@
   border-radius: inherit;
 }
 
-:host ::ng-deep .status-filter:has(input:focus-visible) {
+.status-filter:focus-within {
   border-color: var(--color-primary);
   background: var(--color-primary-soft);
-  box-shadow: 0 4px 12px rgb(232 137 63 / 0.14);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .status-filter:hover {
     border-color: var(--color-primary);
     background: var(--color-primary-soft);
-    box-shadow: 0 4px 12px rgb(232 137 63 / 0.14);
-  }
-}
-
-@media (max-width: 900px) {
-  .page-header {
-    flex-direction: column;
   }
 }

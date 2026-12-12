@@ -50,7 +50,7 @@ describe('App', () => {
 
     const compiled = fixture.nativeElement as HTMLElement;
 
-    expect(compiled.querySelector('mat-toolbar')).toBeNull();
+    expect(compiled.querySelector('.sidebar')).toBeNull();
     expect(compiled.querySelector('.public-language-action .language-toggle')).not.toBeNull();
     expect(compiled.querySelector('.public-language-action .theme-toggle')).not.toBeNull();
   });
@@ -182,34 +182,32 @@ describe('App', () => {
     );
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('mat-toolbar')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.sidebar')).toBeNull();
     expect(fixture.nativeElement.querySelector('main.public-main')).not.toBeNull();
 
     await router.navigateByUrl('/stays');
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('mat-toolbar')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.sidebar')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('main.public-main')).toBeNull();
   });
 
-  it('derives the Calendar header class from the route without leaking it to other routes', async () => {
-    const authSessionService = TestBed.inject(AuthSessionService);
+  it('remembers the desktop sidebar preference without changing the route or availability of links', async () => {
+    const auth = TestBed.inject(AuthSessionService);
     const router = TestBed.inject(Router);
-    authSessionService.login(
-      { username: 'staff', role: 'STAFF' },
-      { username: 'staff', password: 'secret' },
-    );
+    auth.login({ username: 'staff', role: 'STAFF' }, { username: 'staff', password: 'secret' });
+    await router.navigateByUrl('/calendar?month=2099-01');
+    localStorage.setItem('catworld.navigation.collapsed', 'false');
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-
-    await router.navigateByUrl('/calendar?month=2099-01');
+    fixture.nativeElement.querySelector('.collapse-button').click();
     fixture.detectChanges();
-
-    expect(fixture.nativeElement.querySelector('.app-header--calendar-route')).not.toBeNull();
-
-    await router.navigateByUrl('/stays');
-    fixture.detectChanges();
-
-    expect(fixture.nativeElement.querySelector('.app-header--calendar-route')).toBeNull();
+    await fixture.whenStable();
+    expect(
+      fixture.nativeElement.querySelector('.compact [aria-current="page"]')?.getAttribute('href'),
+    ).toBe('/calendar');
+    expect(router.url).toBe('/calendar?month=2099-01');
+    expect(TestBed.createComponent(App).componentInstance.collapsed()).toBe(true);
+    localStorage.removeItem('catworld.navigation.collapsed');
   });
 });

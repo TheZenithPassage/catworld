@@ -330,7 +330,6 @@ describe('StayCreatePage', () => {
     ) as HTMLElement;
     expect(assistanceOption).not.toBeNull();
     expect(assistanceOption.classList).toContain('transfer-option');
-    expect(getComputedStyle(assistanceOption).borderRadius).toBe('999px');
     expect(compiled.querySelector('.transfer-options')).toBeNull();
 
     const assistanceChangeSpy = vi.spyOn(component, 'onTransferAssistanceChange');
@@ -354,7 +353,6 @@ describe('StayCreatePage', () => {
     expect(compiled.querySelector('.night-count')).toBeNull();
     expect(options.querySelectorAll(':scope > mat-checkbox')).toHaveLength(3);
     expect(options.querySelectorAll(':scope > .transfer-option')).toHaveLength(3);
-    expect(getComputedStyle(options.querySelector('.transfer-option')!).borderRadius).toBe('999px');
     expect(options.querySelector('h3')).toBeNull();
     expect(container.getAttribute('aria-label')).toBe(
       component.text().stays.pricing.transferAssistance,

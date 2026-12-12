@@ -1,3 +1,7 @@
+@use '../../../../shared/dialog-layout';
+
+@include dialog-layout.scrollable('.movement-info');
+
 .detail-fields .movement-link {
   display: inline;
   min-height: 0;

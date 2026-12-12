@@ -124,6 +124,7 @@ export class OperationsTasksPage {
   openCreate(): void {
     this.dialog
       .open<CreateOperationsTaskDialog, void, OperationsTask>(CreateOperationsTaskDialog, {
+        panelClass: 'cw-full-dialog',
         width: '32rem',
         maxWidth: 'calc(100vw - 2rem)',
         autoFocus: 'textarea[name="description"]',

@@ -51,20 +51,25 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.5rem 1rem;
-  padding: 0.9rem 1rem;
-  background: var(--mat-sys-surface-container);
-  border-radius: 0.75rem;
+  justify-content: space-between;
+  padding: 0.8rem 1rem;
+  background: var(--color-plum-soft);
+  color: var(--color-text-heading);
+  border-radius: var(--radius-md);
 }
 
 .monthly-total strong {
-  font-size: 1.3rem;
+  font-size: clamp(1.25rem, 3vw, 1.65rem);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .table-scroll {
   max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
 }
 
 table {
@@ -80,7 +85,10 @@ td {
 }
 
 th {
-  background: var(--mat-sys-surface-container);
+  background: var(--color-surface-muted);
+  color: var(--color-text-heading);
+  font-size: 0.85rem;
+  font-weight: 650;
 }
 
 tr:last-child td {
@@ -102,6 +110,10 @@ tr:last-child td {
   text-align: end;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+td.money {
+  font-weight: 650;
 }
 
 .notes {

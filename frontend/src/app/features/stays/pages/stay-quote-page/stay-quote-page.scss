@@ -4,16 +4,20 @@
   gap: 1rem;
 }
 
-.quote-header h2,
-.quote-form p {
-  margin: 0;
+.stay-quote-page {
+  max-inline-size: 72rem;
 }
 
 .quote-form {
-  padding: 1.25rem;
+  min-width: 0;
+  padding: clamp(0.85rem, 3vw, 1.5rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
+}
+
+.quote-form p {
+  margin: 0;
 }
 
 .quote-schedule {
@@ -24,22 +28,23 @@
 
 .quote-dates {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 0.75rem;
 }
 
 .quote-schedule mat-form-field {
   min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .quote-warning {
-  color: var(--color-error);
+  color: var(--mat-sys-error);
 }
 
 .quote-transfers {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.85rem;
+  gap: 0.25rem 0.75rem;
   min-width: 0;
   margin: 0;
   padding: 0.25rem 0.75rem;
@@ -48,21 +53,18 @@
 }
 
 .quote-transfers legend {
-  margin-inline-start: 0.25rem;
-  padding-inline: 0.45rem;
+  padding-inline: 0.35rem;
+  color: var(--color-text-heading);
+  font-weight: 650;
 }
 
 .quote-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-@media (max-width: 28rem) {
-  .quote-form {
-    padding: 0.85rem;
-  }
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--color-border);
 }
 
 @media (max-width: 22rem) {

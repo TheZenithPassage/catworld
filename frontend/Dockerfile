@@ -35,4 +35,6 @@ EXPOSE 8081
 
 COPY nginx-intake.conf /etc/nginx/conf.d/intake.conf
 COPY intake-site/ /usr/share/nginx/intake-site/
+COPY public/fonts/ /usr/share/nginx/intake-site/fonts/
+COPY public/catworld-logo.png public/catworld-mark.svg /usr/share/nginx/intake-site/
 EXPOSE 8082

@@ -235,6 +235,7 @@ export class CatInformationalPhotoGallery {
 
   private openPreview(): void {
     const ref = this.dialog.open(this.previewTemplate(), {
+      panelClass: 'cw-full-dialog',
       width: '44rem',
       maxWidth: 'calc(100vw - 2rem)',
       maxHeight: 'calc(100dvh - 2rem)',

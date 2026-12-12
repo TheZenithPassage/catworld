@@ -1,6 +1,7 @@
 .stay-create-page {
   display: grid;
-  gap: 1.5rem;
+  gap: 1rem;
+  max-inline-size: 68rem;
 }
 
 .page-header h2,
@@ -13,8 +14,8 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
   width: 100%;
-  padding: 1.35rem;
-  border: 1px solid color-mix(in srgb, var(--color-border) 95%, transparent);
+  padding: clamp(0.85rem, 3vw, 1.25rem);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   container-type: inline-size;
@@ -31,7 +32,7 @@
   align-items: start;
   min-width: 0;
   margin-bottom: 0.5rem;
-  padding-bottom: 1.5rem;
+  padding-bottom: 1rem;
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -71,9 +72,9 @@
 
 .transfer-options-container {
   padding: 1rem;
-  border: 1px solid color-mix(in srgb, var(--color-border) 95%, transparent);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-background) 75%, transparent);
+  background: var(--color-surface-alt);
 }
 
 .transfer-options {
@@ -88,7 +89,7 @@
   width: 100%;
   padding: 0.2rem 1rem 0.2rem 0.65rem;
   border: 1px solid var(--color-border);
-  border-radius: 999px;
+  border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
@@ -127,7 +128,7 @@
   color: var(--color-text);
   font-size: 1rem;
   font-weight: 750;
-  text-align: center;
+  text-align: start;
 }
 
 .cat-selection {
@@ -148,13 +149,12 @@
   width: 100%;
   padding: 0.2rem 1rem 0.2rem 0.65rem;
   border: 1px solid var(--color-border);
-  border-radius: 999px;
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   cursor: pointer;
   transition:
     border-color 150ms ease,
-    background-color 150ms ease,
-    box-shadow 150ms ease;
+    background-color 150ms ease;
 }
 
 .cat-option::after {
@@ -174,23 +174,21 @@
   width: 100%;
   min-height: 3rem;
   border-color: var(--color-primary);
-  border-radius: 999px;
+  border-radius: var(--radius-md);
   background: var(--color-primary-soft);
   color: var(--color-primary-hover);
   font-weight: 700;
 }
 
-:host ::ng-deep .cat-option:has(input:focus-visible) {
+.cat-option:focus-within {
   border-color: var(--color-primary);
   background: var(--color-primary-soft);
-  box-shadow: 0 4px 12px rgb(232 137 63 / 0.14);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .cat-option:hover {
     border-color: var(--color-primary);
     background: var(--color-primary-soft);
-    box-shadow: 0 4px 12px rgb(232 137 63 / 0.14);
   }
 
   .create-cat-option:hover {
@@ -202,19 +200,6 @@
 .empty-options {
   margin: 0;
   text-align: center;
-}
-
-@media (min-width: 701px) {
-  .cat-options {
-    grid-template-columns: minmax(0, 1fr);
-    width: 20%;
-    margin-inline: auto;
-  }
-
-  .cat-options:has(.cat-option) {
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-    width: 100%;
-  }
 }
 
 @media (max-width: 700px) {
@@ -271,15 +256,12 @@
 .pricing-panel {
   display: grid;
   gap: 0.8rem;
-  padding: 1rem;
-  border: 1px solid color-mix(in srgb, var(--color-border) 95%, transparent);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-background) 75%, transparent);
+  padding-block: 0.9rem 1rem;
+  border-block: 1px solid var(--color-border);
 }
 
 .pricing-panel h3,
-.pricing-panel p,
-.pricing-summary dd {
+.pricing-panel p {
   margin: 0;
 }
 
@@ -289,35 +271,24 @@
   gap: 0.5rem;
 }
 
-.pricing-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin: 0;
+.pricing-panel > button {
+  justify-self: start;
 }
 
-.pricing-summary div {
-  display: grid;
-  gap: 0.2rem;
+.pricing-panel app-first-price-fields {
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--color-border);
+  font-variant-numeric: tabular-nums;
 }
-.pricing-summary dt {
-  color: var(--color-text-muted);
-}
-.pricing-summary dd {
-  overflow-wrap: anywhere;
-  font-weight: 750;
-}
+
 .pricing-warning {
-  color: var(--color-error);
+  color: var(--mat-sys-error);
 }
 
 @media (max-width: 520px) {
   .stay-form {
     padding: 1rem;
     border-radius: var(--radius-md);
-  }
-  .pricing-summary {
-    grid-template-columns: 1fr;
   }
 }
 

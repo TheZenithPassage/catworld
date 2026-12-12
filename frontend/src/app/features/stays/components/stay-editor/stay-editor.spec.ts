@@ -144,14 +144,10 @@ describe('StayEditor', () => {
     ) as HTMLElement;
     expect(assistanceOption).not.toBeNull();
     expect(assistanceOption.classList).toContain('transfer-option');
-    expect(getComputedStyle(assistanceOption).borderRadius).toBe('999px');
     expect(compiled.querySelector('.night-count')).toBeNull();
     expect(compiled.querySelector('.transfer-options-container')).not.toBeNull();
     expect(compiled.querySelectorAll('.transfer-options > mat-checkbox')).toHaveLength(3);
     expect(compiled.querySelectorAll('.transfer-options > .transfer-option')).toHaveLength(3);
-    expect(getComputedStyle(compiled.querySelector('.transfer-option')!).borderRadius).toBe(
-      '999px',
-    );
     expect(compiled.querySelector('.transfer-options h3')).toBeNull();
 
     const departureOption = compiled.querySelectorAll(

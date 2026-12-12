@@ -38,6 +38,7 @@ export class EntityDetailDialogService {
     const updates = new Subject<EntityDetailUpdate>();
     const ref = this.dialog.open(EntityDetailDialog, {
       data: reference,
+      panelClass: 'cw-full-dialog',
       width: ENTITY_DETAIL_DIALOG_WIDTH,
       maxWidth: 'calc(100vw - 2rem)',
       maxHeight: 'calc(100dvh - 2rem)',

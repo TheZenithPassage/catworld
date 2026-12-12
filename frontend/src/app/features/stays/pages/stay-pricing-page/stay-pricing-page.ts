@@ -141,6 +141,7 @@ export class StayPricingPage {
     this.dialog
       .open(AgreedAmountCorrectionDialog, {
         data: stay,
+        panelClass: 'cw-full-dialog',
         width: '36rem',
         maxWidth: 'calc(100vw - 2rem)',
         autoFocus: 'first-tabbable',

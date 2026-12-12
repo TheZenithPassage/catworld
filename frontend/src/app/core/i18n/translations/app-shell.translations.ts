@@ -3,7 +3,8 @@ import { AppLanguage } from '../app-language';
 export interface AppShellTranslations {
   brand: string;
   navigationLabel: string;
-  navigationMenuLabel: string;
+  expandNavigation: string;
+  collapseNavigation: string;
   nav: {
     more: string;
     operationsTasks: string;
@@ -35,7 +36,8 @@ export const APP_SHELL_TRANSLATIONS = {
   es: {
     brand: 'CatWorld',
     navigationLabel: 'Navegación principal',
-    navigationMenuLabel: 'Abrir navegación',
+    expandNavigation: 'Ampliar navegación',
+    collapseNavigation: 'Plegar navegación',
     nav: {
       more: 'Más',
       operationsTasks: 'Pendientes internos',
@@ -65,7 +67,8 @@ export const APP_SHELL_TRANSLATIONS = {
   en: {
     brand: 'CatWorld',
     navigationLabel: 'Primary navigation',
-    navigationMenuLabel: 'Open navigation',
+    expandNavigation: 'Expand navigation',
+    collapseNavigation: 'Collapse navigation',
     nav: {
       more: 'More',
       operationsTasks: 'Internal tasks',

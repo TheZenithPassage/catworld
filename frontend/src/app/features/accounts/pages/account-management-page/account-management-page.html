@@ -93,7 +93,7 @@
               @if (!canManageAccount(account)) {
                 <span class="state-marker">{{ text().accounts.roles.admin }}</span>
               } @else {
-                <mat-form-field appearance="outline" class="role-select">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic" class="role-select">
                   <mat-label>{{ text().accounts.table.role }}</mat-label>
                   <select
                     matNativeControl

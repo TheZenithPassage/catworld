@@ -195,6 +195,7 @@ export class StayPayments {
     this.dialog
       .open(PaymentActionDialog, {
         data: { stay: this.stay(), mode, payment },
+        panelClass: mode === 'annul' ? [] : 'cw-full-dialog',
         width: '36rem',
         maxWidth: 'calc(100vw - 2rem)',
         autoFocus: 'first-tabbable',

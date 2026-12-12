@@ -4,7 +4,8 @@ Angular frontend for the CatWorld cat boarding management application.
 
 ## Features
 
-- Authenticated application shell.
+- Role-aware navigation in a collapsible sidebar or a bottom bar on phones.
+  The desktop preference is stored in `catworld.navigation.collapsed`.
 - Owner, cat and vet management screens.
 - Monthly calendar home with a daily agenda, scheduled stay status and
   access to upcoming arrivals that need preparation.
@@ -16,7 +17,9 @@ Angular frontend for the CatWorld cat boarding management application.
 - ADMIN-only configuration of dated nightly rates, transfer rates and litter rates.
 - Paginated operational overviews and complete record details.
 - Responsive FullCalendar with daily-label, daily-count and entry/exit modes.
-  Status, owner and cat filters apply across views.
+  Status, owner, cat and date filters apply across views. Opening or closing
+  the filter panel preserves drafts and keeps the applied criteria visible.
+  Day details open on the right on desktop and fill the screen on phones.
 - English and Spanish interface.
 - Light/dark mode in the public and authenticated shells, with a local browser preference.
 - Angular Material foundation for interactive UI components and application-wide theming.
@@ -126,7 +129,9 @@ an explicit choice still applies for the current page.
 `src/app/core/theme/theme.service.ts` maintains the same policy while running.
 `src/styles.scss` defines both Material palettes and application tokens at the
 document root so menus, dialogs and other CDK overlays inherit the active theme.
-Keep local surfaces token-based; FullCalendar owns its event/status color pairs.
+Use semantic tokens for local surfaces and the calendar's own event palette for
+stays. The locally hosted logo, compact mark and fonts in `public/` are also
+copied to the standalone intake site by the frontend Dockerfile.
 
 ## Production
 

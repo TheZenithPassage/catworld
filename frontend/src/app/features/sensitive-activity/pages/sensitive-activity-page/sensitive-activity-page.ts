@@ -758,9 +758,10 @@ export class SensitiveActivityPage {
   openDetail(event: SensitiveEconomicActivityEvent): void {
     this.dialog.open(SensitiveActivityDetailDialog, {
       data: event,
+      panelClass: 'cw-full-dialog',
       width: 'min(42rem, calc(100vw - 2rem))',
       maxWidth: 'calc(100vw - 2rem)',
-      maxHeight: 'calc(100vh - 2rem)',
+      maxHeight: 'calc(100dvh - 2rem)',
       autoFocus: 'first-tabbable',
       restoreFocus: true,
     });

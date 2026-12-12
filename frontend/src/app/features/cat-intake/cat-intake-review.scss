@@ -1,7 +1,10 @@
+@use '../../shared/dialog-layout';
+
+@include dialog-layout.photo-viewer;
+
 .review-page {
-  max-width: 68rem;
-  margin: 0 auto;
-  padding: 1.25rem 0.5rem 2.5rem;
+  max-inline-size: 68rem;
+  padding-block-end: 1.5rem;
 }
 
 .review-page h2,
@@ -19,7 +22,6 @@
   gap: 0.75rem;
 }
 
-.review-page header p,
 .detail-heading p,
 .notice,
 .owner-group {
@@ -27,12 +29,10 @@
 }
 
 .owner-group,
-.review-detail,
-.review-field,
-.proofs {
+.review-detail {
   padding: 1rem;
   border: 1px solid var(--color-border);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
@@ -88,8 +88,13 @@
   gap: 0.8rem;
 }
 
-.review-field {
+.review-field,
+.proofs {
   min-width: 0;
+  padding: 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
 }
 
 .conflicting {
@@ -98,7 +103,7 @@
 
 .comparison {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
 }
 
@@ -116,8 +121,9 @@
 
 .field-decision {
   margin: 0.75rem 0 0;
-  padding-top: 0.6rem;
-  border-top: 1px solid var(--color-border);
+  padding: 0.55rem 0.65rem;
+  border-radius: var(--radius-md);
+  background: var(--color-secondary-soft);
 }
 
 .conflict-note,
@@ -167,7 +173,7 @@ app-cat-profile-option-field {
   min-height: 2.5rem;
   padding: 0.35rem 0.55rem;
   border: 1px solid var(--color-border);
-  border-radius: 0.35rem;
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
@@ -201,12 +207,6 @@ app-cat-profile-option-field {
   width: 100%;
   height: 100%;
   object-fit: contain;
-}
-
-.proof-full {
-  display: block;
-  max-width: 100%;
-  margin-inline: auto;
 }
 
 .proof-portrait {

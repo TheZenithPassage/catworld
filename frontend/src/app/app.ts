@@ -1,9 +1,9 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
-import { MatToolbar } from '@angular/material/toolbar';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 
@@ -11,10 +11,12 @@ import { AuthSessionService } from './core/auth/auth-session.service';
 import { I18nService } from './core/i18n/i18n.service';
 import { ThemeService } from './core/theme/theme.service';
 
+const SIDEBAR_PREFERENCE = 'catworld.navigation.collapsed';
+
 interface ShellNavigationItem {
   path: string;
   label: string;
-  exact: boolean;
+  icon: string;
 }
 
 @Component({
@@ -29,7 +31,6 @@ interface ShellNavigationItem {
     MatMenu,
     MatMenuItem,
     MatMenuTrigger,
-    MatToolbar,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
@@ -52,35 +53,98 @@ export class App {
   readonly authenticated = this.authSessionService.authenticated;
   readonly loginRoute = signal(this.isLoginUrl(this.router.url));
   readonly authenticatedShell = computed(() => !!this.authenticated() && !this.loginRoute());
-  readonly calendarRoute = signal(this.isCalendarUrl(this.router.url));
+  private readonly currentPath = signal(this.router.url);
+  private readonly viewport = toSignal(inject(BreakpointObserver).observe('(max-width: 767px)'), {
+    requireSync: true,
+  });
+  readonly mobile = computed(() => this.viewport().matches);
+  readonly collapsed = signal(this.readCollapsed());
+  readonly compact = computed(() => !this.mobile() && this.collapsed());
+  readonly sidebarLabel = computed(() =>
+    this.collapsed() ? this.text().app.expandNavigation : this.text().app.collapseNavigation,
+  );
   readonly navigationItems = computed<ShellNavigationItem[]>(() => {
     const nav = this.text().app.nav;
     const items: ShellNavigationItem[] = [
-      { path: '/calendar', label: nav.calendar, exact: false },
-      { path: '/stays', label: nav.stays, exact: false },
-      { path: '/cats', label: nav.cats, exact: false },
-      { path: '/owners', label: nav.owners, exact: false },
-      { path: '/vets', label: nav.vets, exact: false },
-      { path: '/nightly-rates', label: nav.nightlyRates, exact: false },
+      {
+        path: '/calendar',
+        label: nav.calendar,
+        icon: 'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18M8 14h2m4 0h2m-8 3h2',
+      },
+      {
+        path: '/stays',
+        label: nav.stays,
+        icon: 'M3 20V6m18 14v-5a3 3 0 0 0-3-3H9v5M3 17h18M6 9h3v3H6z',
+      },
+      {
+        path: '/cats',
+        label: nav.cats,
+        icon: 'M4 10Q2 6 4 3l5 4q3-1 6 0l5-4q2 3 0 7c5 14-21 14-16 0M8 12v1m8-1v1m-5 3h2',
+      },
+      {
+        path: '/owners',
+        label: nav.owners,
+        icon: 'M15 20v-1a5 5 0 0 0-5-5H8a5 5 0 0 0-5 5v1M9 10a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7M16 4q5 3 0 6m2 5q3 1 3 5',
+      },
+      {
+        path: '/vets',
+        label: nav.vets,
+        icon: 'M5 5h14q2 0 2 2v11q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M9 5V3h6v2m-3 4v7m-3.5-3.5h7',
+      },
+      { path: '/nightly-rates', label: nav.nightlyRates, icon: 'M3 3h9l9 9-9 9-9-9ZM8 8h.1' },
     ];
 
     if (this.authenticated()?.role === 'ADMIN') {
-      items.push({ path: '/cat-intake', label: nav.catIntake, exact: false });
-      items.push({ path: '/catalogs', label: nav.catalogs, exact: false });
-      items.push({ path: '/payments', label: nav.payments, exact: false });
-      items.push({ path: '/accounts', label: nav.accounts, exact: false });
+      items.push({
+        path: '/cat-intake',
+        label: nav.catIntake,
+        icon: 'M6 3h12v18H6zM9 8h6m-6 4h6m-6 4h3',
+      });
+      items.push({
+        path: '/catalogs',
+        label: nav.catalogs,
+        icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+      });
+      items.push({
+        path: '/payments',
+        label: nav.payments,
+        icon: 'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2M2 10h20M6 15h3',
+      });
+      items.push({
+        path: '/accounts',
+        label: nav.accounts,
+        icon: 'M12 3 3 7v5q1 6 9 10 8-4 9-10V7ZM8 12l3 3 5-6',
+      });
     }
 
     return items;
   });
   readonly moreNavigationItems = computed<ShellNavigationItem[]>(() => {
     const nav = this.text().app.nav;
-    const items = [{ path: '/operations/tasks', label: nav.operationsTasks, exact: false }];
+    const items = [
+      { path: '/operations/tasks', label: nav.operationsTasks, icon: 'M6 3h12v18H6ZM9 12l2 2 4-5' },
+    ];
     if (this.authenticated()?.role === 'ADMIN') {
-      items.push({ path: '/sensitive-activity', label: nav.sensitiveActivity, exact: false });
+      items.push({
+        path: '/sensitive-activity',
+        label: nav.sensitiveActivity,
+        icon: 'M2 12h5l3-8 4 16 3-8h5',
+      });
     }
     return items;
   });
+
+  readonly visibleItems = computed(() =>
+    this.mobile() ? this.navigationItems().slice(0, 4) : this.navigationItems(),
+  );
+  readonly overflowItems = computed(() =>
+    this.mobile()
+      ? [...this.navigationItems().slice(4), ...this.moreNavigationItems()]
+      : this.moreNavigationItems(),
+  );
+  readonly moreActive = computed(() =>
+    this.overflowItems().some((item) => this.currentPath().split(/[?#]/, 1)[0] === item.path),
+  );
 
   constructor() {
     this.router.events
@@ -90,7 +154,7 @@ export class App {
       )
       .subscribe((event) => {
         this.loginRoute.set(this.isLoginUrl(event.urlAfterRedirects));
-        this.calendarRoute.set(this.isCalendarUrl(event.urlAfterRedirects));
+        this.currentPath.set(event.urlAfterRedirects);
       });
   }
 
@@ -107,8 +171,23 @@ export class App {
     this.themeService.setTheme(this.theme() === 'dark' ? 'light' : 'dark');
   }
 
-  private isCalendarUrl(url: string): boolean {
-    return url.split(/[?#]/, 1)[0] === '/calendar';
+  toggleSidebar(): void {
+    this.collapsed.update((value) => !value);
+    try {
+      localStorage.setItem(SIDEBAR_PREFERENCE, String(this.collapsed()));
+    } catch {
+      /* The in-memory preference still works. */
+    }
+  }
+
+  private readCollapsed(): boolean {
+    try {
+      const preference = localStorage.getItem(SIDEBAR_PREFERENCE);
+      if (preference !== null) return preference === 'true';
+    } catch {
+      /* Default to the available space. */
+    }
+    return window.innerWidth < 1080;
   }
 
   private isLoginUrl(url: string): boolean {

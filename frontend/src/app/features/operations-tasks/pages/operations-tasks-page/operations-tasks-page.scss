@@ -35,7 +35,7 @@ p {
 }
 
 .task-list {
-  gap: 1.5rem;
+  gap: 1rem;
 }
 
 .task-group {
@@ -43,7 +43,9 @@ p {
 }
 
 .task-group h3 {
-  font-size: 1rem;
+  color: var(--color-text-heading);
+  font-size: 0.95rem;
+  font-weight: 650;
 }
 
 .task-items {
@@ -85,6 +87,7 @@ p {
 
 .task-meta time {
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .task-actions {

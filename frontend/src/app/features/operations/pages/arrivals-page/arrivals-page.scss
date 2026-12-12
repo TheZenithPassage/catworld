@@ -10,7 +10,7 @@
   gap: 1rem;
 }
 
-.page-heading,
+.page-header,
 .stay-heading {
   display: flex;
   flex-wrap: wrap;
@@ -19,7 +19,7 @@
   gap: 0.75rem 1rem;
 }
 
-.page-heading h2,
+.page-header h2,
 .arrival h3,
 .arrival h4,
 .arrival dl,
@@ -31,6 +31,13 @@
 
 .arrival dt {
   color: var(--color-text-muted);
+}
+
+.arrival-settings {
+  padding-inline: 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
 }
 
 .arrival-settings summary {
@@ -48,7 +55,7 @@
 }
 
 .arrival-filters {
-  padding-inline-start: 1rem;
+  padding-block: 0.35rem 0.75rem;
   column-gap: 1.25rem;
 }
 
@@ -73,7 +80,7 @@
   display: grid;
   gap: 1rem;
   min-width: 0;
-  padding: clamp(0.75rem, 3vw, 1.25rem);
+  padding: clamp(0.85rem, 3vw, 1.15rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -93,6 +100,7 @@
 
 .dates {
   display: grid;
+  font-variant-numeric: tabular-nums;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.35rem 1.5rem;
 }
@@ -107,12 +115,14 @@
 .cat {
   gap: 0.25rem;
   padding-inline: 0.75rem;
+  border-inline-start: 2px solid var(--color-border);
 }
 
 .cat-with-pending {
   padding-block-end: 0.75rem;
-  border-radius: var(--radius-md);
-  background: var(--color-surface-container);
+  border-inline-start-color: var(--color-secondary);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: var(--color-secondary-soft);
 }
 
 .preparation-warnings {

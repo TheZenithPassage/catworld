@@ -1,8 +1,10 @@
-:host {
-  display: block;
-}
+@use '../../../../shared/dialog-layout';
+
+@include dialog-layout.scrollable(':host', $form: true);
+
 .dialog-fields {
   display: grid;
+  align-content: start;
   gap: 1rem;
   min-width: 0;
 }
@@ -14,9 +16,11 @@ mat-form-field {
   mat-dialog-actions {
     align-items: stretch;
     flex-direction: column;
+    gap: 0.5rem;
 
     button {
       width: 100%;
+      margin-inline: 0;
     }
   }
 }

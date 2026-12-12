@@ -1,5 +1,5 @@
 <section class="review-page">
-  <header>
+  <header class="page-header">
     <h2>{{ copy().title }}</h2>
     <p>{{ copy().intro }}</p>
   </header>
@@ -465,11 +465,13 @@
 </section>
 
 <ng-template #photoDialog let-photo>
-  <h2 mat-dialog-title>{{ photo.label }}</h2>
-  <mat-dialog-content>
-    <img class="proof-full" [src]="photo.source" [alt]="photo.label" />
-  </mat-dialog-content>
-  <mat-dialog-actions align="end">
-    <button mat-button type="button" mat-dialog-close>{{ copy().close }}</button>
-  </mat-dialog-actions>
+  <div class="photo-dialog">
+    <h2 mat-dialog-title>{{ photo.label }}</h2>
+    <mat-dialog-content class="photo-stage">
+      <img class="proof-full" [src]="photo.source" [alt]="photo.label" />
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button type="button" mat-dialog-close>{{ copy().close }}</button>
+    </mat-dialog-actions>
+  </div>
 </ng-template>

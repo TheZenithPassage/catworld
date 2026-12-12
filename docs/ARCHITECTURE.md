@@ -1001,8 +1001,9 @@ feature workflows.
 The theme:
 
 - Uses Angular Material public Sass APIs from `@angular/material`.
-- Preserves CatWorld's warm, soft administration identity through the existing
-  CatWorld colors, typography and density choices.
+- Defines plum navigation and headings, warm ivory surfaces, orange primary
+  actions and light blue selection accents. Locally served Fraunces headings
+  and Inter labels and data also appear in the private family site.
 - Provides the Material system tokens that future Material components inherit.
 - Supports light and dark palettes through the root `data-theme` attribute,
   including Material/CDK overlays, native `color-scheme` and FullCalendar surfaces.
@@ -1020,7 +1021,8 @@ resolution policy before the app renders; the service tests cover agreement
 between that initializer and Angular. Keep both policies and the initial document
 backgrounds aligned when changing theme behavior. Global `--color-*` tokens own
 application surfaces and semantic states; component styles consume those tokens.
-Calendar event/status color pairs and logo artwork retain their existing meaning.
+Calendar events have a separate operational palette. The full Cat World logo
+has a light backing. The compact navigation and favicon use the small mark.
 
 Material customization must use supported theming APIs and public component
 APIs. CatWorld must not rely on private Angular Material selectors, internal
@@ -1061,6 +1063,9 @@ Retained native markup is limited to explicit boundaries:
   `matNativeControl` for short option lists where Angular Material explicitly
   supports the native select control and the existing form behavior does not
   require the custom `mat-select` overlay.
+- Plain router links handle inline navigation, such as the preparation count,
+  and the home logo. These retain text flow and image proportions without
+  the padding or interaction styling of a button.
 - FullCalendar owns its internal buttons, tables and event markup. CatWorld
   styles that vendor boundary only through the calendar component integration
   styles, not through global native-control selectors.
@@ -1074,12 +1079,17 @@ styling.
 
 ### Material Shell and Shared States
 
-The authenticated application shell uses Angular Material toolbar, menu, button
-and icon primitives for global navigation, language switching and session
-actions while preserving the existing route and guard structure. Desktop
-navigation remains visible in the toolbar; narrow viewports use the Material
-menu trigger without adding product routes or changing the navigation
-information architecture.
+The authenticated shell uses Material buttons and menus with inline SVG icons.
+Desktop navigation uses a collapsible sidebar. The browser remembers an explicit
+choice in `catworld.navigation.collapsed`. Up to 767 CSS pixels wide, a bottom
+bar keeps Calendar, Stays, Cats and Owners visible. More holds the remaining
+authorized destinations, language and theme switches, and sign-out. Both
+layouts derive navigation from the same role-aware list.
+
+Day and record details, long dialog editors and media viewers use the available
+phone viewport. Short confirmations stay compact. On desktop the day dialog
+opens at the right edge of the month.
+
 The root application configuration provides Angular animations for Material
 overlays and interactive shell components.
 
@@ -1494,14 +1504,13 @@ loading and empty states so view navigation stays available. Display mode is
 an immediate independent preference, and event/daily-summary transformation
 uses the applied filtered population. Adjacent-month cells are hidden so dates
 outside the loaded logical interval cannot present incomplete operational results.
-Daily labels retain their per-Stay color and use no arrival/departure decoration;
-the beginning and end of the daily sequence communicate those boundaries.
-Entry/exit-marker view instead uses one consistent green treatment for arrival
-markers and one consistent red treatment for departure markers, independent of
-the Stay color assignment, while retaining start/end alignment as a secondary
-cue. Same-day entry/exit mode keeps its independent green arrival and red
-departure markers. A required boundary transfer adds the existing compact white
-car badge. Localized accessible event names continue to state boundary and
+The month heading and view controls precede the grid. The collapsed filter
+summary reflects applied criteria. Toggling the panel preserves pending edits.
+Daily labels use a per-stay stripe and tinted background. The first and last
+days of the sequence communicate the boundaries. Entry/exit mode uses blue
+arrival and burnt orange departure markers with start/end alignment. A
+same-day stay has both markers. A required boundary transfer adds a compact
+white car badge. Localized accessible event names continue to state boundary and
 transfer meaning even though decorative direction arrows are not rendered.
 Individual Stay labels use fluid typography and compact horizontal spacing to
 prioritize real cat-name characters; when the supported minimum size is reached,

@@ -63,7 +63,7 @@ import { deletionErrorMessage } from '../../../../shared/permanent-deletion/dele
         />
       } @else {
         <dl class="detail-fields">
-          <div class="detail-field">
+          <div class="detail-field detail-field-identity">
             <dt>{{ text().vets.form.name }}</dt>
             <dd>{{ vet.name }}</dd>
           </div>

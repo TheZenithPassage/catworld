@@ -1,89 +1,134 @@
-<section class="calendar-page">
-  <header class="page-header">
-    <div>
-      <h2>{{ text().calendar.title }}</h2>
-      <p>{{ text().calendar.description }}</p>
-      <a
-        routerLink="/operations/arrivals"
-        [queryParams]="{ returnUrl: returnUrl() }"
-        class="preparation-link"
+<section class="calendar-page" [attr.aria-label]="text().calendar.title">
+  <header #heading class="calendar-heading">
+    <div class="month-controls">
+      <h2 class="month-title" aria-live="polite">{{ monthLabel() }}</h2>
+      <div
+        class="month-navigation"
+        role="group"
+        [attr.aria-label]="text().calendar.navigation.label"
       >
-        {{ preparationLabel() }}
-      </a>
+        <button
+          mat-icon-button
+          type="button"
+          [aria-label]="text().calendar.navigation.previous"
+          (click)="navigateMonth('prev')"
+        >
+          <span aria-hidden="true">‹</span>
+        </button>
+        <button
+          mat-icon-button
+          type="button"
+          [aria-label]="text().calendar.navigation.next"
+          (click)="navigateMonth('next')"
+        >
+          <span aria-hidden="true">›</span>
+        </button>
+        <button
+          mat-stroked-button
+          type="button"
+          class="calendar-today"
+          (click)="navigateMonth('today')"
+        >
+          {{ text().calendar.navigation.today }}
+        </button>
+        <span class="calendar-loading-indicator">
+          @if (loading()) {
+            <mat-progress-spinner
+              mode="indeterminate"
+              [diameter]="16"
+              [attr.aria-label]="text().calendar.loading"
+            ></mat-progress-spinner>
+          }
+        </span>
+      </div>
     </div>
 
     <div class="header-actions">
-      <a
-        mat-stroked-button
-        routerLink="/stays/quote"
-        [queryParams]="{ returnUrl: returnUrl() }"
-        class="secondary-action"
-      >
+      <a mat-stroked-button routerLink="/stays/quote" [queryParams]="{ returnUrl: returnUrl() }">
         {{ text().calendar.actions.quote }}
       </a>
-
-      <a
-        mat-flat-button
-        routerLink="/stays/new"
-        [queryParams]="{ returnUrl: returnUrl() }"
-        class="primary-action"
-      >
+      <a mat-flat-button routerLink="/stays/new" [queryParams]="{ returnUrl: returnUrl() }">
         {{ text().calendar.actions.createStay }}
       </a>
     </div>
+
+    <a
+      routerLink="/operations/arrivals"
+      [queryParams]="{ returnUrl: returnUrl() }"
+      class="preparation-link"
+    >
+      {{ preparationLabel() }}
+      <span aria-hidden="true">›</span>
+    </a>
   </header>
 
-  <div class="status-filters" [attr.aria-label]="text().calendar.statusFiltersAriaLabel">
-    @for (option of statusFilterOptions; track option.status) {
-      <mat-checkbox
-        class="status-filter"
-        [checked]="isStatusVisible(option.status)"
-        (click)="toggleStatusFromPill($event, option.status)"
-        (change)="setStatusVisibility(option.status, $event.checked)"
-      >
-        <span class="status-filter-label">
-          {{ text().stays.status[option.status] }}
-        </span>
-      </mat-checkbox>
-    }
-  </div>
-
-  <app-stay-search-filters
-    [dateFilters]="draftSearchFilters()"
-    [initialCatId]="searchFilters().catId"
-    [initialOwnerId]="searchFilters().ownerId"
-    (filtersChange)="setSearchFilters($event)"
-  >
-    <button mat-stroked-button class="clear-filters" (click)="clearFilters()">
-      {{ text().stays.filters.clear }}
-    </button>
-    <button mat-flat-button class="apply-filters" (click)="applyFilters()">
-      {{ text().stays.filters.apply }}
-    </button>
-  </app-stay-search-filters>
-
-  <div class="calendar-display-options">
-    <div class="calendar-display-options-header">
-      <strong>{{ text().calendar.displayModes.title }}</strong>
-      <p>{{ text().calendar.displayModes.description }}</p>
-    </div>
-
-    <mat-radio-group
-      class="calendar-display-options-list"
+  <div class="calendar-controls">
+    <mat-button-toggle-group
+      class="view-selector"
+      [attr.aria-label]="text().calendar.displayModes.title"
+      [hideSingleSelectionIndicator]="true"
       [value]="displayMode()"
       (change)="setDisplayMode($event.value)"
     >
-      @for (displayMode of displayModeOptions; track displayMode) {
-        <div class="calendar-display-option" (click)="activateDisplayOption(displayMode)">
-          <mat-radio-button class="calendar-display-control" [value]="displayMode">
-            <span class="calendar-display-option-content">
-              <strong>{{ text().calendar.displayModes.options[displayMode].label }}</strong>
-              <small>{{ text().calendar.displayModes.options[displayMode].description }}</small>
-            </span>
-          </mat-radio-button>
-        </div>
+      @for (mode of displayModeOptions; track mode) {
+        <mat-button-toggle
+          [value]="mode"
+          [aria-labelledby]="'calendar-view-label-' + mode + ' calendar-view-description-' + mode"
+        >
+          <span [id]="'calendar-view-label-' + mode">{{
+            text().calendar.displayModes.options[mode].label
+          }}</span>
+          <span hidden [id]="'calendar-view-description-' + mode">{{
+            text().calendar.displayModes.options[mode].description
+          }}</span>
+        </mat-button-toggle>
       }
-    </mat-radio-group>
+    </mat-button-toggle-group>
+    <div class="filter-disclosure">
+      <button
+        mat-stroked-button
+        type="button"
+        [attr.aria-expanded]="filtersOpen()"
+        aria-controls="calendar-filters"
+        aria-describedby="calendar-applied-filters"
+        (click)="filtersOpen.set(!filtersOpen())"
+      >
+        {{ text().calendar.filters.title }}
+        <span class="filter-chevron" aria-hidden="true"></span>
+      </button>
+      <span id="calendar-applied-filters" aria-live="polite">{{ appliedFiltersLabel() }}</span>
+    </div>
+  </div>
+
+  <div id="calendar-filters" class="calendar-filters" [hidden]="!filtersOpen()">
+    <div
+      class="status-filters"
+      role="group"
+      [attr.aria-label]="text().calendar.statusFiltersAriaLabel"
+    >
+      @for (option of statusFilterOptions; track option.status) {
+        <mat-checkbox
+          class="status-filter"
+          [checked]="isStatusVisible(option.status)"
+          (change)="setStatusVisibility(option.status, $event.checked)"
+        >
+          {{ text().stays.status[option.status] }}
+        </mat-checkbox>
+      }
+    </div>
+    <app-stay-search-filters
+      [dateFilters]="draftSearchFilters()"
+      [initialCatId]="searchFilters().catId"
+      [initialOwnerId]="searchFilters().ownerId"
+      (filtersChange)="setSearchFilters($event)"
+    >
+      <button mat-stroked-button type="button" class="clear-filters" (click)="clearFilters()">
+        {{ text().stays.filters.clear }}
+      </button>
+      <button mat-flat-button type="button" class="apply-filters" (click)="applyFilters()">
+        {{ text().stays.filters.apply }}
+      </button>
+    </app-stay-search-filters>
   </div>
 
   @if (!loading() && error()) {
@@ -100,19 +145,7 @@
       <app-ui-state kind="empty" [message]="text().calendar.emptyFiltered"></app-ui-state>
     }
   }
-  <div
-    [class]="'calendar-wrapper calendar-wrapper--' + displayMode()"
-    [style.--calendar-sticky-top.px]="calendarStickyTop()"
-  >
-    <span #loadingIndicator class="calendar-loading-indicator">
-      @if (loading()) {
-        <mat-progress-spinner
-          mode="indeterminate"
-          [diameter]="18"
-          [attr.aria-label]="text().calendar.loading"
-        ></mat-progress-spinner>
-      }
-    </span>
+  <div [class]="'calendar-wrapper calendar-wrapper--' + displayMode()">
     <full-calendar [options]="calendarOptions()" [events]="calendarEvents()"></full-calendar>
   </div>
 </section>

@@ -1,33 +1,16 @@
 .account-management-page {
   display: grid;
-  gap: 1.25rem;
+  gap: 1rem;
 }
 
 .account-form {
-  position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
-  padding: 1.35rem;
-  border: 1px solid color-mix(in srgb, var(--color-border) 95%, transparent);
+  padding: clamp(0.85rem, 3vw, 1.25rem);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--color-surface) 98%, transparent),
-    color-mix(in srgb, var(--color-surface-muted) 95%, transparent)
-  );
-  box-shadow: var(--shadow-soft);
-}
-
-.account-form::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 1.25rem;
-  right: 1.25rem;
-  height: 0.25rem;
-  border-radius: 0 0 999px 999px;
-  background: linear-gradient(90deg, var(--color-secondary), var(--color-primary));
+  background: var(--color-surface);
 }
 
 .account-form h3,
@@ -46,14 +29,13 @@
   max-width: 100%;
   overflow-x: auto;
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
 }
 
 .accounts-table {
   width: 100%;
   table-layout: auto;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--color-border) 95%, transparent);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
@@ -69,15 +51,10 @@
 }
 
 .accounts-table .mat-mdc-header-cell {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-surface-muted) 95%, transparent),
-    color-mix(in srgb, var(--color-background) 95%, transparent)
-  );
+  background: var(--color-surface-muted);
   color: var(--color-text-heading);
-  font-size: 0.78rem;
-  font-weight: 850;
-  text-transform: uppercase;
+  font-size: 0.85rem;
+  font-weight: 650;
 }
 
 .accounts-table .mat-mdc-cell {
@@ -91,20 +68,12 @@
 .role-action {
   display: flex;
   gap: 0.75rem;
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: nowrap;
 }
 
 .role-select {
   min-width: 9rem;
-}
-
-.role-action button {
-  margin-top: 0.5rem;
-}
-
-:host ::ng-deep .role-select .mat-mdc-form-field-subscript-wrapper {
-  display: none;
 }
 
 .username-cell {
@@ -177,7 +146,6 @@
 
   .role-action button {
     width: 100%;
-    margin-top: 0;
   }
 
   .account-actions {
@@ -210,11 +178,7 @@
   .accounts-table .mat-mdc-header-cell.mat-column-username,
   .accounts-table .mat-mdc-header-cell.mat-column-actions {
     z-index: 3;
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--color-surface-muted) 95%, transparent),
-      color-mix(in srgb, var(--color-background) 95%, transparent)
-    );
+    background: var(--color-surface-muted);
   }
 
   .accounts-table .mat-mdc-row .mat-mdc-cell.mat-column-username,

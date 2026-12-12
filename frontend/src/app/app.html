@@ -1,82 +1,110 @@
 @if (authenticatedShell()) {
-  <mat-toolbar class="app-header" [class.app-header--calendar-route]="calendarRoute()">
-    <h1>
-      <a mat-button routerLink="/" class="app-brand">
-        <span class="app-brand-logo">
-          <img src="/catworld-logo.png" [alt]="text().app.brand" />
-        </span>
-      </a>
-    </h1>
-
-    <nav class="app-nav" [attr.aria-label]="text().app.navigationLabel">
-      @for (item of navigationItems(); track item.path) {
+  <aside class="sidebar" [class.compact]="compact()">
+    @if (!mobile()) {
+      <div class="brand-row">
+        <a routerLink="/" class="app-brand">
+          <img
+            [src]="compact() ? '/catworld-mark.svg' : '/catworld-logo.png'"
+            [alt]="text().app.brand"
+          />
+        </a>
+        <button
+          mat-icon-button
+          type="button"
+          class="collapse-button"
+          [attr.aria-label]="sidebarLabel()"
+          [title]="sidebarLabel()"
+          [attr.aria-expanded]="!collapsed()"
+          (click)="toggleSidebar()"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M4 4h16v16H4zM10 4v16" />
+            <path [attr.d]="collapsed() ? 'm14 9 3 3-3 3' : 'm17 9-3 3 3 3'" />
+          </svg>
+        </button>
+      </div>
+    }
+    <nav [attr.aria-label]="text().app.navigationLabel">
+      @for (item of visibleItems(); track item.path) {
         <a
           mat-button
-          [routerLink]="item.path"
-          routerLinkActive="active-link"
-          [routerLinkActiveOptions]="{ exact: item.exact }"
-        >
-          {{ item.label }}
-        </a>
-      }
-      <button mat-button type="button" class="more-nav-button" [matMenuTriggerFor]="moreMenu">
-        {{ text().app.nav.more }}
-      </button>
-    </nav>
-
-    <button
-      mat-icon-button
-      type="button"
-      class="nav-menu-button"
-      [matMenuTriggerFor]="navigationMenu"
-      [attr.aria-label]="text().app.navigationMenuLabel"
-    >
-      <span aria-hidden="true" class="app-menu-icon">
-        <svg viewBox="0 0 24 24" focusable="false">
-          <path d="M4 7h16M4 12h16M4 17h16" />
-        </svg>
-      </span>
-    </button>
-
-    <mat-menu #navigationMenu="matMenu" class="app-navigation-menu">
-      @for (item of navigationItems(); track item.path) {
-        <a
-          mat-menu-item
-          [routerLink]="item.path"
-          routerLinkActive="active-link"
-          [routerLinkActiveOptions]="{ exact: item.exact }"
-        >
-          {{ item.label }}
-        </a>
-      }
-      <button mat-menu-item type="button" [matMenuTriggerFor]="moreMenu">
-        {{ text().app.nav.more }}
-      </button>
-    </mat-menu>
-    <mat-menu #moreMenu="matMenu">
-      @for (item of moreNavigationItems(); track item.path) {
-        <a
-          mat-menu-item
+          class="nav-item"
           [routerLink]="item.path"
           routerLinkActive="active-link"
           ariaCurrentWhenActive="page"
+          [attr.aria-label]="item.label"
+          [attr.title]="compact() ? item.label : null"
         >
-          {{ item.label }}
+          <span class="nav-content">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path [attr.d]="item.icon" /></svg>
+            <span>{{ item.label }}</span>
+          </span>
         </a>
       }
-    </mat-menu>
-
-    <span class="toolbar-spacer"></span>
-
-    <div class="app-actions">
-      <ng-container [ngTemplateOutlet]="themeToggle" />
-      <ng-container [ngTemplateOutlet]="languageToggle" />
-
-      <button mat-flat-button type="button" class="logout-button" (click)="logout()">
-        {{ text().app.logout }}
+      <button
+        mat-button
+        class="nav-item"
+        type="button"
+        [matMenuTriggerFor]="moreMenu"
+        [class.active-link]="moreActive()"
+        [attr.aria-label]="text().app.nav.more"
+        [attr.title]="compact() ? text().app.nav.more : null"
+      >
+        <span class="nav-content"
+          ><svg aria-hidden="true" viewBox="0 0 24 24">
+            <path stroke-width="3.5" d="M5 12h.01M12 12h.01M19 12h.01" />
+          </svg>
+          <span>{{ text().app.nav.more }}</span></span
+        >
       </button>
-    </div>
-  </mat-toolbar>
+    </nav>
+    <mat-menu #moreMenu="matMenu" [xPosition]="mobile() ? 'before' : 'after'">
+      @for (item of overflowItems(); track item.path) {
+        <a
+          mat-menu-item
+          [routerLink]="item.path"
+          routerLinkActive="selected-menu-item"
+          ariaCurrentWhenActive="page"
+          ><span class="nav-content"
+            ><svg aria-hidden="true" viewBox="0 0 24 24"><path [attr.d]="item.icon" /></svg>
+            {{ item.label }}</span
+          ></a
+        >
+      }
+      @if (mobile()) {
+        <button mat-menu-item type="button" (click)="toggleTheme()">
+          {{ theme() === 'dark' ? text().app.theme.switchToLight : text().app.theme.switchToDark }}
+        </button>
+        <button mat-menu-item type="button" (click)="toggleLanguage()">
+          {{ languageSwitchLabel() }}
+        </button>
+        <button mat-menu-item type="button" (click)="logout()">{{ text().app.logout }}</button>
+      }
+    </mat-menu>
+    @if (!mobile()) {
+      <div class="app-actions">
+        <div class="preferences">
+          <ng-container [ngTemplateOutlet]="themeToggle" />
+          <ng-container [ngTemplateOutlet]="languageToggle" />
+        </div>
+        <button
+          mat-button
+          type="button"
+          class="nav-item logout-button"
+          [attr.aria-label]="text().app.logout"
+          [title]="text().app.logout"
+          (click)="logout()"
+        >
+          <span class="nav-content"
+            ><svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5" />
+            </svg>
+            <span>{{ text().app.logout }}</span></span
+          >
+        </button>
+      </div>
+    }
+  </aside>
 } @else {
   <div class="public-language-action">
     <ng-container [ngTemplateOutlet]="themeToggle" />
@@ -84,9 +112,7 @@
   </div>
 }
 
-<main class="app-main" [class.public-main]="!authenticatedShell()">
-  <router-outlet></router-outlet>
-</main>
+<main class="app-main" [class.public-main]="!authenticatedShell()"><router-outlet /></main>
 
 <ng-template #languageToggle>
   <button
@@ -100,7 +126,6 @@
     {{ interfaceLocale().toUpperCase() }}
   </button>
 </ng-template>
-
 <ng-template #themeToggle>
   <button
     mat-stroked-button
@@ -111,9 +136,13 @@
     [attr.aria-pressed]="theme() === 'dark'"
     [title]="theme() === 'dark' ? text().app.theme.switchToLight : text().app.theme.switchToDark"
   >
-    <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14Z" />
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      @if (theme() === 'dark') {
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1" />
+      } @else {
+        <path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z" />
+      }
     </svg>
-    <span class="theme-label">{{ text().app.theme.toggleLabel }}</span>
   </button>
 </ng-template>

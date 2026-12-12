@@ -1,6 +1,6 @@
 :host {
   display: grid;
-  gap: 1rem;
+  gap: 1.15rem;
   min-width: 0;
 }
 
@@ -17,23 +17,22 @@
 .detail-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  gap: 0.75rem 1.5rem;
   min-width: 0;
   margin: 0;
-  padding: 1rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  padding: 0;
 }
 
 .detail-field {
   min-width: 0;
+  padding-block: 0.55rem 0.1rem;
+  border-block-start: 1px solid var(--color-border);
 }
 
 dt {
   margin-bottom: 0.2rem;
   color: var(--color-text-muted);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
@@ -41,7 +40,22 @@ dd {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
-  font-weight: 650;
+  color: var(--color-text);
+  font-weight: 550;
+}
+
+.detail-field-identity {
+  grid-column: 1 / -1;
+  padding: clamp(0.85rem, 2.5vw, 1.2rem);
+  border: 0;
+  border-inline-start: 3px solid var(--color-plum);
+  border-radius: var(--radius-md);
+  background: var(--color-plum-soft);
+}
+
+.detail-field-identity dd {
+  color: var(--color-text-heading);
+  font: 600 clamp(1.45rem, 1.3rem + 0.8vw, 2rem) / 1.15 var(--font-display);
 }
 
 .detail-field-notes {
@@ -67,17 +81,16 @@ dd button {
 
 .relationship-group {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.25rem;
   min-width: 0;
-  padding: 1rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-muted);
+  padding-block-start: 0.9rem;
+  border-block-start: 1px solid var(--color-border);
 }
 
 .relationship-group h3 {
   margin: 0 0 0.25rem;
-  font-size: 1rem;
+  color: var(--color-text-heading);
+  font: 600 1.2rem/1.3 var(--font-display);
 }
 
 .relationship-group button {
@@ -87,15 +100,13 @@ dd button {
   height: auto;
   min-height: 2.75rem;
   padding: 0.55rem 0.75rem;
-  border: 1px solid transparent;
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.relationship-group button:hover {
-  border-color: var(--color-border-strong);
-  background: var(--color-primary-soft);
+.relationship-group button:hover:not(:disabled) {
+  background: var(--color-secondary-soft);
 }
 
 .detail-actions {
@@ -104,7 +115,8 @@ dd button {
   gap: 0.75rem;
   align-items: center;
   justify-content: flex-end;
-  padding-top: 0.25rem;
+  padding-top: 0.85rem;
+  border-block-start: 1px solid var(--color-border);
 }
 
 .detail-actions-start,
@@ -116,7 +128,7 @@ dd button {
 }
 
 .detail-actions-start {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 
 .detail-actions .permanent-delete-action {
@@ -131,12 +143,7 @@ dd button {
 
 @media (max-width: 36rem) {
   .detail-fields {
-    grid-template-columns: 1fr;
-    padding: 0.85rem;
-  }
-
-  .relationship-group {
-    padding: 0.85rem;
+    column-gap: 0.9rem;
   }
 
   .detail-actions {
@@ -150,7 +157,7 @@ dd button {
   }
 
   .detail-actions-start {
-    margin-right: 0;
+    margin-inline-end: 0;
   }
 
   .detail-actions button {

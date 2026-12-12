@@ -73,7 +73,7 @@ import type { CatIntakeInvitationDialogData } from '../../../cat-intake/cat-inta
         />
       } @else {
         <dl class="detail-fields">
-          <div class="detail-field">
+          <div class="detail-field detail-field-identity">
             <dt>{{ text().owners.form.fullName }}</dt>
             <dd>{{ owner.fullName }}<app-deceased-marker [deceased]="owner.deceased" /></dd>
           </div>
@@ -268,6 +268,7 @@ export class OwnerDetail {
         await import('../../../cat-intake/cat-intake-invitation-dialog');
       if (!canOpen()) return;
       this.dialog.open(CatIntakeInvitationDialog, {
+        panelClass: 'cw-full-dialog',
         data: {
           ownerId: owner.id,
           ownerName: owner.fullName,

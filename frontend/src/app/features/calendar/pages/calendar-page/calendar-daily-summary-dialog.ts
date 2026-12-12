@@ -1,19 +1,26 @@
-import { Component, computed, DestroyRef, inject, OnDestroy, signal, Signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  OnDestroy,
+  signal,
+  Signal,
+  ViewEncapsulation,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { MatButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
   MatDialogActions,
   MatDialogClose,
   MatDialogContent,
-  MatDialogTitle,
 } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
 import { Subscription, timer } from 'rxjs';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
-import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import {
   preparationRefreshDelay,
@@ -37,14 +44,15 @@ export interface CalendarDailySummaryData {
   selector: 'app-calendar-daily-summary-dialog',
   imports: [
     MatButton,
+    MatIconButton,
     MatDialogActions,
     MatDialogClose,
     MatDialogContent,
-    MatDialogTitle,
     RouterLink,
   ],
   templateUrl: './calendar-daily-summary-dialog.html',
   styleUrl: './calendar-daily-summary-dialog.scss',
+  encapsulation: ViewEncapsulation.None,
 })
 export class CalendarDailySummaryDialog implements OnDestroy {
   readonly data = inject<CalendarDailySummaryData>(MAT_DIALOG_DATA);
@@ -71,7 +79,13 @@ export class CalendarDailySummaryDialog implements OnDestroy {
 
   readonly text = this.i18nService.text;
   readonly formattedDate = computed(() =>
-    formatLocalDate(this.data.date, this.i18nService.dateLocale()),
+    new Intl.DateTimeFormat(this.i18nService.dateLocale(), {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(new Date(this.data.date)),
   );
   readonly totalLabel = computed(() => {
     const translations = this.text().calendar.dailySummary;

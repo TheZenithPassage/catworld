@@ -49,6 +49,11 @@ describe('CalendarPage', () => {
   const stayResponse = (body: Stay[]) => new HttpResponse({ body });
 
   const preparation = { load: vi.fn() };
+  const catLookupAdapter = {
+    resolve: vi.fn(),
+    id: (item: { id: string }) => item.id,
+    present: (item: { name: string }) => ({ primary: item.name, selected: item.name }),
+  };
   const dialogUpdates = new Subject<EntityDetailUpdate>();
   const entityDetailDialog = { open: vi.fn(() => dialogUpdates.asObservable()) };
   const materialDialog = { open: vi.fn() };
@@ -62,6 +67,7 @@ describe('CalendarPage', () => {
     stayApiService.getStays.mockReturnValue(of(stayResponse([stay])));
     materialDialog.open.mockReturnValue({ close: vi.fn(), afterClosed: () => NEVER });
     preparation.load.mockReturnValue(of(new HttpResponse({ body: [{}, {}] })));
+    catLookupAdapter.resolve.mockReturnValue(of({ id: 'cat-1', name: 'Milo' }));
 
     await TestBed.configureTestingModule({
       imports: [CalendarPage],
@@ -79,11 +85,7 @@ describe('CalendarPage', () => {
         { provide: UpcomingPreparationService, useValue: preparation },
         {
           provide: CatLookupAdapter,
-          useValue: {
-            resolve: () => of({ id: 'cat-1', name: 'Milo' }),
-            id: (item: { id: string }) => item.id,
-            present: () => ({ primary: 'Milo', selected: 'Milo' }),
-          },
+          useValue: catLookupAdapter,
         },
       ],
     }).compileComponents();
@@ -130,19 +132,27 @@ describe('CalendarPage', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     const statusFilters = compiled.querySelectorAll('mat-checkbox.status-filter');
     const reservedInput = statusFilters[0].querySelector('input') as HTMLInputElement;
+    const summary = compiled.querySelector('#calendar-applied-filters')!;
 
     expect(statusFilters).toHaveLength(4);
-    expect(compiled.textContent).toContain(component.text().stays.status.reserved);
+    expect(summary.textContent).toContain('Reservada');
+    expect(summary.textContent).not.toContain('Cancelada');
 
     reservedInput.click();
     fixture.detectChanges();
 
     expect(component.isStatusVisible('reserved')).toBe(false);
+    expect(summary.textContent).not.toContain('Reservada');
     component.applyFilters();
     fixture.detectChanges();
     expect(
       JSON.parse(localStorage.getItem('catworld.calendar.preferences') ?? '{}').statusVisibility,
     ).toEqual(expect.objectContaining({ reserved: false }));
+
+    component.setStatusVisibility('cancelled', true);
+    fixture.detectChanges();
+    expect(summary.textContent).toContain('Cancelada');
+    expect(summary.textContent).not.toContain('Reservada');
   });
 
   it('highlights keyboard-focused status filters independently of hover', () => {
@@ -161,62 +171,118 @@ describe('CalendarPage', () => {
     expect(focusRule?.style.background).toBe('var(--color-primary-soft)');
   });
 
-  it('offers exactly the three unified modes and keeps mode independent from entity filters', () => {
+  it('offers the three calendar modes with accessible descriptions independently of search filters', () => {
     createComponent();
 
     const compiled = fixture.nativeElement as HTMLElement;
-    const displayOptions = compiled.querySelectorAll('.calendar-display-option mat-radio-button');
-    const entryExitInput = displayOptions[2].querySelector('input') as HTMLInputElement;
-
-    expect(
-      Array.from(displayOptions).map(
-        (option) => (option.querySelector('input') as HTMLInputElement).value,
-      ),
-    ).toEqual(['daily-labels', 'daily-counts', 'entry-exit-markers']);
-    expect(compiled.textContent).toContain(
-      component.text().calendar.displayModes.options['daily-labels'].label,
+    const buttons = Array.from(
+      compiled.querySelectorAll<HTMLButtonElement>('.view-selector [role="radio"]'),
     );
+    expect(buttons).toHaveLength(3);
+    buttons.forEach((button, index) => {
+      const mode = component.displayModeOptions[index];
+      const [labelId, descriptionId] = button.getAttribute('aria-labelledby')!.split(' ');
+      const translations = component.text().calendar.displayModes.options[mode];
+      expect(compiled.querySelector('#' + labelId)?.textContent).toBe(translations.label);
+      expect(compiled.querySelector('#' + descriptionId)?.textContent).toBe(
+        translations.description,
+      );
+    });
 
-    (
-      displayOptions[1].querySelector('.calendar-display-option-content small') as HTMLElement
-    ).click();
+    buttons[1].click();
     fixture.detectChanges();
-
     expect(component.displayMode()).toBe('daily-counts');
     expect(compiled.querySelector('.calendar-wrapper--daily-counts')).not.toBeNull();
 
     component.setSearchFilters({ catId: 'cat-1', ownerId: null });
     component.applyFilters();
     fixture.detectChanges();
-
     expect(component.displayMode()).toBe('daily-counts');
-    expect(compiled.querySelectorAll('.calendar-display-option mat-radio-button')).toHaveLength(3);
-    expect(compiled.querySelector('.calendar-display-option mat-checkbox')).toBeNull();
 
-    entryExitInput.click();
+    buttons[2].click();
     fixture.detectChanges();
-
-    expect(component.displayMode()).toBe('entry-exit-markers');
-
-    component.setSearchFilters({ catId: null, ownerId: null });
-    component.applyFilters();
-    fixture.detectChanges();
-
     expect(component.displayMode()).toBe('entry-exit-markers');
   });
 
-  it('activates a display mode when a nested part of its card is clicked', () => {
+  it('keeps the search draft when the filter disclosure closes and summarizes only applied criteria', () => {
     createComponent();
 
-    const card = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(
-      '.calendar-display-option',
-    )[1];
-    const nestedTarget = document.createElement('span');
-    card.append(nestedTarget);
+    const root = fixture.nativeElement as HTMLElement;
+    const toggle = root.querySelector<HTMLButtonElement>(
+      'button[aria-controls="calendar-filters"]',
+    )!;
+    const panel = root.querySelector<HTMLElement>('#calendar-filters')!;
+    const summary = root.querySelector('#calendar-applied-filters')!;
+    expect(panel.hidden).toBe(true);
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const date = panel.querySelector<HTMLInputElement>('input[type="date"]')!;
+    date.value = '2099-01-03';
+    date.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
 
-    nestedTarget.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    toggle.click();
+    fixture.detectChanges();
+    expect(panel.hidden).toBe(true);
+    expect(component.draftSearchFilters().dateFrom).toBe('2099-01-03');
+    expect(summary.textContent).not.toContain('03/01/2099');
 
-    expect(component.displayMode()).toBe('daily-counts');
+    toggle.click();
+    fixture.detectChanges();
+    expect(date.value).toBe('2099-01-03');
+    panel.querySelector<HTMLButtonElement>('.apply-filters')!.click();
+    fixture.detectChanges();
+    expect(summary.textContent).toContain('Coincide con el período (Desde 03/01/2099)');
+
+    date.value = '2099-01-18';
+    date.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(summary.textContent).toContain('03/01/2099');
+    expect(summary.textContent).not.toContain('18/01/2099');
+
+    component.searchControls()?.dates()?.setMode('STAY_WITHIN_RANGE');
+    panel.querySelector<HTMLButtonElement>('.apply-filters')!.click();
+    fixture.detectChanges();
+    expect(summary.textContent).toContain(
+      'Empieza y termina dentro del período (Desde 18/01/2099)',
+    );
+    expect(summary.textContent).not.toContain('03/01/2099');
+
+    TestBed.inject(I18nService).language.set('en');
+    fixture.detectChanges();
+    expect(summary.textContent).toContain('Starts and ends within the period (From 18/01/2099)');
+  });
+
+  it('uses existing lookup names and retains the applied entity when its draft is replaced', async () => {
+    const lookupResult = new Subject<{ id: string; name: string }>();
+    catLookupAdapter.resolve.mockReturnValue(lookupResult);
+    const harness = await RouterTestingHarness.create();
+    component = await harness.navigateByUrl('/calendar?catId=cat-remote', CalendarPage);
+    const summary = harness.routeNativeElement!.querySelector('#calendar-applied-filters')!;
+    expect(summary.textContent).toContain('Gato #cat-remote');
+
+    lookupResult.next({ id: 'cat-remote', name: 'Ámbar' });
+    lookupResult.complete();
+    harness.detectChanges();
+    expect(summary.textContent).toContain('Gato Ámbar');
+
+    stayApiService.getStays.mockClear();
+    component.searchControls()!.ownerSelector()!.select({
+      id: 'owner-remote',
+      fullName: 'Grace Hopper',
+      currentCats: [],
+    });
+    harness.detectChanges();
+    expect(summary.textContent).toContain('Gato Ámbar');
+    expect(summary.textContent).not.toContain('Grace Hopper');
+
+    component.applyFilters();
+    harness.detectChanges();
+    expect(summary.textContent).toContain('Dueño Grace Hopper');
+    expect(summary.textContent).not.toContain('Ámbar');
+    expect(catLookupAdapter.resolve).toHaveBeenCalledExactlyOnceWith('cat-remote');
+    expect(stayApiService.getStays).not.toHaveBeenCalled();
   });
 
   it('updates daily counts and participants for Cat and Owner filters without changing mode', () => {
@@ -314,18 +380,15 @@ describe('CalendarPage', () => {
     const month = root.querySelector<HTMLElement>('.calendar-sticky-month')!;
     const header = month.parentElement!;
     const initialStyle = header.getAttribute('style');
-    expect(observe).toHaveBeenCalledWith(root.querySelector('.fc-toolbar'));
+    expect(observe).toHaveBeenCalledWith(root.querySelector('.calendar-heading'));
     for (const bottom of [-1, 100, -20, 200]) {
       intersect([{ boundingClientRect: { bottom } }]);
       expect(month.classList.contains('calendar-sticky-month--visible')).toBe(bottom <= 0);
       expect(header.getAttribute('style')).toBe(initialStyle);
     }
-    const removeListener = vi.spyOn(window, 'removeEventListener');
     component.calendarOptions().viewWillUnmount!({} as never);
     expect(disconnect).toHaveBeenCalled();
-    expect(removeListener).toHaveBeenCalledWith('resize', expect.any(Function));
     expect(root.querySelector('.calendar-sticky-month')).toBeNull();
-    removeListener.mockRestore();
   });
 
   it('renders and updates the compact localized month context without changing layout state', async () => {
@@ -364,100 +427,32 @@ describe('CalendarPage', () => {
   });
 
   it.each(['es', 'en'] as const)(
-    'centers, clamps, compacts and scales the %s title without wrapping',
+    'renders a localized %s month heading and its navigation',
     (language) => {
       TestBed.inject(I18nService).language.set(language);
-      let resize!: () => void;
-      const disconnect = vi.fn();
-      const observe = vi.fn();
-      vi.stubGlobal(
-        'ResizeObserver',
-        class {
-          constructor(callback: () => void) {
-            resize = callback;
-          }
-          observe = observe;
-          unobserve = vi.fn();
-          disconnect = disconnect;
-        },
+      localStorage.setItem(
+        'catworld.calendar.preferences',
+        JSON.stringify({ visibleMonth: '2099-04-01' }),
       );
       createComponent();
-      const root = fixture.nativeElement as HTMLElement;
-      const toolbar = root.querySelector<HTMLElement>('.fc-toolbar')!;
-      const navigation = toolbar.querySelector<HTMLElement>('.fc-toolbar-chunk:first-child')!;
-      const title = toolbar.querySelector<HTMLElement>('.fc-toolbar-title')!;
-      toolbar.style.columnGap = '12px';
-      let width = 1000;
-      let navigationWidth = 200;
-      let titleWidth = 200;
-      const fullTitle = fixture.debugElement
-        .query(By.directive(FullCalendarComponent))
-        .componentInstance.getApi().view.title;
-      const originalComputedStyle = getComputedStyle;
-      vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
-        if (element === title) return { fontSize: '20px' } as CSSStyleDeclaration;
-        if (element === document.documentElement)
-          return { fontSize: '16px' } as CSSStyleDeclaration;
-        return originalComputedStyle(element);
-      });
-      vi.spyOn(toolbar, 'getBoundingClientRect').mockImplementation(() => ({ width }) as DOMRect);
-      vi.spyOn(navigation, 'getBoundingClientRect').mockImplementation(
-        () => ({ width: navigationWidth }) as DOMRect,
-      );
-      vi.spyOn(title, 'getBoundingClientRect').mockImplementation(
-        () =>
-          ({
-            width:
-              title.textContent === fullTitle
-                ? titleWidth
-                : (100 * (parseFloat(title.style.fontSize) || 20)) / 20,
-          }) as DOMRect,
-      );
-      const offset = () => title.style.getPropertyValue('--calendar-title-offset');
 
-      resize();
-      expect(offset()).toBe('188px'); // Title starts at 400: centered across the 1000px toolbar.
-      expect(title.textContent).toBe(fullTitle);
-      width = 550;
-      resize();
-      expect(offset()).toBe('0px'); // Clamp immediately after navigation + gap, without wrapping.
-      expect(title.textContent).toBe(fullTitle);
-      width = 400;
-      resize();
-      expect(offset()).toBe('0px');
-      expect(title.textContent).toBe(component.compactMonthLabel());
-      expect(title.style.fontSize).toBe('');
-      expect(title.getAttribute('aria-label')).toBe(fullTitle);
-      width = 300;
-      resize();
-      expect(parseFloat(title.style.fontSize)).toBeCloseTo(17.6);
-      width = 280;
-      resize();
-      expect(parseFloat(title.style.fontSize)).toBeCloseTo(13.6);
-      component.loading.set(true);
+      const root = fixture.nativeElement as HTMLElement;
+      const heading = root.querySelector('.month-title')!;
+      const navigation = component.text().calendar.navigation;
+      expect(heading.textContent?.trim()).toBe(language === 'es' ? 'abril de 2099' : 'April 2099');
+      root
+        .querySelector<HTMLButtonElement>('button[aria-label="' + navigation.next + '"]')!
+        .click();
       fixture.detectChanges();
-      expect(parseFloat(title.style.fontSize)).toBeCloseTo(13.6);
-      component.loading.set(false);
+      expect(heading.textContent?.trim()).toBe(language === 'es' ? 'mayo de 2099' : 'May 2099');
+      root
+        .querySelector<HTMLButtonElement>('button[aria-label="' + navigation.previous + '"]')!
+        .click();
       fixture.detectChanges();
-      expect(parseFloat(title.style.fontSize)).toBeCloseTo(13.6);
-      width = 400;
-      resize();
-      expect(title.textContent).toBe(component.compactMonthLabel());
-      expect(title.style.fontSize).toBe('');
-      titleWidth = 100;
-      resize();
-      expect(offset()).toBe('0px'); // A shorter localized month fits on the first row again.
-      expect(title.textContent).toBe(fullTitle);
-      navigationWidth = 150;
-      width = 600;
-      resize();
-      expect(offset()).toBe('88px'); // A different localized control width retains global centering.
-      expect(observe).toHaveBeenCalledWith(toolbar);
-      expect(observe).toHaveBeenCalledWith(navigation);
-      expect(observe).toHaveBeenCalledWith(title);
-      fixture.destroy();
-      expect(disconnect).toHaveBeenCalled();
-      vi.restoreAllMocks();
+      expect(component.visibleMonth()).toBe('2099-04-01');
+      root.querySelector<HTMLButtonElement>('.calendar-today')!.click();
+      fixture.detectChanges();
+      expect(component.visibleMonth()).not.toBe('2099-04-01');
     },
   );
 
@@ -480,8 +475,8 @@ describe('CalendarPage', () => {
       const calendar = root.querySelector('full-calendar');
       const indicator = root.querySelector('.calendar-loading-indicator');
       expect(calendar).not.toBeNull();
-      expect(root.querySelector('.fc-today-button')?.nextElementSibling).toBe(indicator);
-      expect(root.querySelector('.fc-today-button')?.textContent?.toLowerCase()).toBe(
+      expect(root.querySelector('.calendar-today')?.nextElementSibling).toBe(indicator);
+      expect(root.querySelector('.calendar-today')?.textContent?.trim().toLowerCase()).toBe(
         language === 'es' ? 'hoy' : 'today',
       );
       expect(indicator?.querySelector('mat-progress-spinner')).not.toBeNull();
@@ -499,7 +494,7 @@ describe('CalendarPage', () => {
       fixture.detectChanges();
 
       expect(root.querySelector('mat-progress-spinner')).toBeNull();
-      expect(root.querySelector('.fc-today-button')?.nextElementSibling).toBe(indicator);
+      expect(root.querySelector('.calendar-today')?.nextElementSibling).toBe(indicator);
       expect(root.querySelector('full-calendar')).toBe(calendar);
       expect(root.textContent).toContain(
         outcome === 'success'
@@ -1091,10 +1086,10 @@ describe('CalendarPage', () => {
     expect(materialDialog.open.mock.calls[0][1]?.data.count()).toBe(aggregate.count);
     expect(materialDialog.open.mock.calls[0][1]).toEqual(
       expect.objectContaining({
-        width: 'min(40rem, calc(100vw - 2rem))',
-        maxWidth: 'calc(100vw - 2rem)',
-        maxHeight: 'calc(100dvh - 2rem)',
-        autoFocus: 'dialog',
+        panelClass: ['calendar-day-panel', 'cw-full-dialog'],
+        position: { top: '0', right: '0' },
+        height: '100dvh',
+        autoFocus: '.daily-summary-close',
       }),
     );
   });

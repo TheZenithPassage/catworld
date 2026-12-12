@@ -2,7 +2,12 @@ import { AppLanguage } from '../app-language';
 
 export interface CalendarTranslations {
   title: string;
-  description: string;
+  navigation: {
+    label: string;
+    previous: string;
+    next: string;
+    today: string;
+  };
   actions: {
     quote: string;
     createStay: string;
@@ -14,9 +19,13 @@ export interface CalendarTranslations {
     plural: string;
   };
   statusFiltersAriaLabel: string;
+  filters: {
+    title: string;
+    noVisibleStatuses: string;
+    noneApplied: string;
+  };
   displayModes: {
     title: string;
-    description: string;
     options: {
       'daily-labels': {
         label: string;
@@ -59,7 +68,6 @@ export interface CalendarTranslations {
   };
   dailySummary: {
     title: string;
-    dateLabel: string;
     totalSingular: string;
     totalPlural: string;
     empty: string;
@@ -78,7 +86,12 @@ export interface CalendarTranslations {
 export const CALENDAR_TRANSLATIONS = {
   es: {
     title: 'Calendario',
-    description: 'Elegí un día para ver sus estadías.',
+    navigation: {
+      label: 'Navegación por mes',
+      previous: 'Mes anterior',
+      next: 'Mes siguiente',
+      today: 'Hoy',
+    },
     actions: {
       quote: 'Cotizar',
       createStay: 'Crear estadía',
@@ -90,9 +103,13 @@ export const CALENDAR_TRANSLATIONS = {
       plural: '{{count}} ingresos para preparar',
     },
     statusFiltersAriaLabel: 'Filtros de estado del calendario',
+    filters: {
+      title: 'Filtros',
+      noVisibleStatuses: 'Ningún estado visible',
+      noneApplied: 'Sin filtros aplicados',
+    },
     displayModes: {
       title: 'Vista del calendario',
-      description: 'Elegí cómo querés ver el mes.',
       options: {
         'daily-labels': {
           label: 'Estándar',
@@ -135,7 +152,6 @@ export const CALENDAR_TRANSLATIONS = {
     },
     dailySummary: {
       title: 'Resumen diario',
-      dateLabel: 'Fecha',
       totalSingular: 'Total: {{count}} gato',
       totalPlural: 'Total: {{count}} gatos',
       empty: 'No hay estadías para este día con los filtros seleccionados.',
@@ -152,7 +168,12 @@ export const CALENDAR_TRANSLATIONS = {
   },
   en: {
     title: 'Calendar',
-    description: 'Choose a day to see its stays.',
+    navigation: {
+      label: 'Month navigation',
+      previous: 'Previous month',
+      next: 'Next month',
+      today: 'Today',
+    },
     actions: {
       quote: 'Get a quote',
       createStay: 'Create stay',
@@ -164,9 +185,13 @@ export const CALENDAR_TRANSLATIONS = {
       plural: '{{count}} arrivals to prepare',
     },
     statusFiltersAriaLabel: 'Calendar status filters',
+    filters: {
+      title: 'Filters',
+      noVisibleStatuses: 'No visible statuses',
+      noneApplied: 'No filters applied',
+    },
     displayModes: {
       title: 'Calendar view',
-      description: 'Choose how to view the month.',
       options: {
         'daily-labels': {
           label: 'Standard',
@@ -177,7 +202,7 @@ export const CALENDAR_TRANSLATIONS = {
           description: 'Shows a compact summary of the total cats for each day.',
         },
         'entry-exit-markers': {
-          label: 'Entry and exit markers',
+          label: 'Arrivals & exits',
           description: 'Shows only the start and end of each stay.',
         },
       },
@@ -209,7 +234,6 @@ export const CALENDAR_TRANSLATIONS = {
     },
     dailySummary: {
       title: 'Daily summary',
-      dateLabel: 'Date',
       totalSingular: 'Total: {{count}} cat',
       totalPlural: 'Total: {{count}} cats',
       empty: 'No stays for this day match the selected filters.',

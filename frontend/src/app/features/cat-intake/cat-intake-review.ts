@@ -580,6 +580,7 @@ export class CatIntakeReview {
   zoom(template: TemplateRef<unknown>, source: string, label: string): void {
     this.photoDialog = this.dialog.open(template, {
       data: { source, label },
+      panelClass: 'cw-full-dialog',
       maxWidth: '95vw',
       width: '56rem',
     });

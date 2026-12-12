@@ -20,17 +20,8 @@ export type StayCalendarTransferIndicatorKind = 'arrival' | 'departure' | 'arriv
 
 export type StayCalendarBoundaryKind = 'arrival' | 'departure' | 'arrival-and-departure';
 
-const ARRIVAL_MARKER_COLOR = {
-  backgroundColor: '#126b88',
-  borderColor: '#0f526b',
-  textColor: '#ffffff',
-};
-
-const DEPARTURE_MARKER_COLOR = {
-  backgroundColor: '#a8441b',
-  borderColor: '#803412',
-  textColor: '#ffffff',
-};
+const ARRIVAL_MARKER_COLOR = '#126b88';
+const DEPARTURE_MARKER_COLOR = '#a8441b';
 
 export interface DailyCountEventLabels {
   singular: string;
@@ -198,7 +189,7 @@ function toCompactCalendarEvent(
   compactMarkerLabels: StayCalendarCompactMarkerLabels,
   transferIndicatorLabels: StayCalendarTransferIndicatorLabels,
 ): EventInput {
-  const eventColor = markerKind === 'start' ? ARRIVAL_MARKER_COLOR : DEPARTURE_MARKER_COLOR;
+  const accent = markerKind === 'start' ? ARRIVAL_MARKER_COLOR : DEPARTURE_MARKER_COLOR;
 
   return {
     id: `${stay.stayId}-${markerKind}-${dateValue}`,
@@ -206,9 +197,7 @@ function toCompactCalendarEvent(
     title: getEventTitle(stay),
     start: dateValue,
     allDay: true,
-    backgroundColor: eventColor.backgroundColor,
-    borderColor: eventColor.borderColor,
-    textColor: eventColor.textColor,
+    ...getEventColor(status, accent),
     classNames: getStayEventClassNames(status, [
       'stay-event--compact',
       `stay-event--compact-${markerKind}`,
@@ -270,7 +259,6 @@ function toCalendarEventForDate(
   color: StayCalendarColor | undefined,
   transferIndicatorLabels: StayCalendarTransferIndicatorLabels,
 ): EventInput {
-  const eventColor = getEventColor(status, color);
   const isArrivalBoundary = dateValue === stay.startAt.slice(0, 10);
   const isDepartureBoundary = dateValue === stay.endAt.slice(0, 10);
 
@@ -280,9 +268,7 @@ function toCalendarEventForDate(
     title: getEventTitle(stay),
     start: dateValue,
     allDay: true,
-    backgroundColor: eventColor.backgroundColor,
-    borderColor: eventColor.borderColor,
-    textColor: eventColor.textColor,
+    ...getEventColor(status, color),
     classNames: getStayEventClassNames(status),
     extendedProps: {
       stayId: stay.stayId,
@@ -382,20 +368,19 @@ function getCompactMarkerOrder(markerKind: CompactMarkerKind): number {
 
 function getEventColor(
   status: StayStatus,
-  color = STAY_COLOR_PALETTE[0],
-): Pick<StayCalendarColor, 'backgroundColor' | 'borderColor' | 'textColor'> {
-  if (status === 'checked-out' || status === 'cancelled') {
-    return {
-      backgroundColor: color.mutedBackgroundColor,
-      borderColor: color.mutedBorderColor,
-      textColor: color.mutedTextColor,
-    };
-  }
-
+  accent: StayCalendarColor = STAY_COLOR_PALETTE[0],
+): Pick<EventInput, 'backgroundColor' | 'borderColor' | 'textColor'> {
+  const muted = status === 'checked-out' || status === 'cancelled';
+  const strip =
+    status === 'cancelled'
+      ? 'var(--color-text-muted)'
+      : muted
+        ? `color-mix(in srgb, ${accent} 55%, var(--color-text-muted))`
+        : accent;
   return {
-    backgroundColor: color.backgroundColor,
-    borderColor: color.borderColor,
-    textColor: color.textColor,
+    backgroundColor: `color-mix(in srgb, ${strip} ${muted ? 9 : 20}%, var(--color-surface))`,
+    borderColor: strip,
+    textColor: muted ? 'var(--color-text-muted)' : 'var(--color-text)',
   };
 }
 

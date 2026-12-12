@@ -1,3 +1,7 @@
+@use '../../../../shared/dialog-layout';
+
+@include dialog-layout.scrollable(':host', $form: true);
+
 .create-fields {
   display: grid;
   gap: 1rem;

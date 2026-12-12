@@ -107,6 +107,7 @@ export class ArrivalsPage {
   openInvitation(stay: UpcomingStay): void {
     if (!this.canRequestEvidence(stay)) return;
     this.dialog.open(CatIntakeInvitationDialog, {
+      panelClass: 'cw-full-dialog',
       data: {
         ownerId: stay.owner.id,
         ownerName: stay.owner.fullName,

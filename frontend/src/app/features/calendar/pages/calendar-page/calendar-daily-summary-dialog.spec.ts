@@ -132,7 +132,9 @@ describe('CalendarDailySummaryDialog', () => {
     const departure = element.querySelector('[data-movement="departure"]')!;
     const continuing = element.querySelector('[data-movement="continuing"]')!;
 
-    expect(element.querySelector('.daily-summary-date')?.textContent).toContain('08/01/2099');
+    expect(element.querySelector('.daily-summary-date')?.textContent).toContain(
+      '8 de enero de 2099',
+    );
     expect(element.querySelector('.daily-summary-total')?.textContent).toContain('4');
     expect(arrival.textContent).toContain('Milo');
     expect(arrival.querySelector('time')?.textContent).toContain('10:30');

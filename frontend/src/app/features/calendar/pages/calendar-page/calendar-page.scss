@@ -1,209 +1,179 @@
+@use '@angular/material' as mat;
+
 .calendar-page {
   display: grid;
-  gap: 1.25rem;
+  min-width: 0;
+  gap: 0.9rem;
 }
 
-.page-header {
+.calendar-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.3rem 1rem;
+}
+
+.month-controls,
+.month-navigation,
+.header-actions,
+.calendar-controls,
+.filter-disclosure,
+.status-filters {
   display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
-.page-header h2 {
-  margin-bottom: 0.25rem;
+.month-controls {
+  gap: 0.25rem 1rem;
+}
+
+.month-title {
+  color: var(--color-text-heading);
+  font: 600 clamp(1.7rem, 3.2vw, 2.85rem) / 1.08 var(--font-display, Georgia);
+  letter-spacing: -0.035em;
+  margin: 0;
+
+  &::first-letter {
+    text-transform: uppercase;
+  }
+}
+
+.month-navigation {
+  flex-wrap: nowrap;
+  gap: 0.2rem;
+
+  button[mat-icon-button] {
+    @include mat.icon-button-overrides(
+      (
+        state-layer-size: 34px,
+      )
+    );
+    color: var(--color-text-heading);
+    font-size: 1.65rem;
+    line-height: 1;
+    display: inline-grid;
+    place-content: center;
+  }
+}
+
+.calendar-loading-indicator {
+  display: inline-flex;
+  flex: 0 0 16px;
+  margin-inline-start: 0.2rem;
 }
 
 .preparation-link {
-  color: var(--color-primary-hover);
-  font-size: 0.9rem;
+  justify-self: start;
+  color: var(--color-text-heading);
+  font-size: 0.85rem;
   font-weight: 650;
+  text-underline-offset: 0.2em;
+
+  span {
+    display: inline-block;
+    margin-inline-start: 0.15rem;
+    font-size: 1.15em;
+  }
 }
 
-.header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.75rem;
+.calendar-controls {
+  gap: 0.55rem 0.9rem;
+  justify-content: space-between;
 }
 
-.page-header p,
-.calendar-display-options-header p {
-  margin: 0;
+.view-selector {
+  max-inline-size: 100%;
+  @include mat.button-toggle-overrides(
+    (
+      background-color: var(--color-surface),
+      divider-color: var(--color-border),
+      height: 36px,
+      label-text-size: clamp(0.7rem, 2.8vw, 0.83rem),
+      label-text-weight: 650,
+      selected-state-background-color: var(--color-plum-soft),
+      selected-state-text-color: var(--color-text-heading),
+      text-color: var(--color-text-muted),
+    )
+  );
+
+  mat-button-toggle {
+    min-inline-size: 0;
+  }
+
+  mat-button-toggle:has(:focus-visible) {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+  }
+}
+
+.filter-disclosure {
   color: var(--color-text-muted);
+  font-size: 0.79rem;
+  font-weight: 550;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.calendar-wrapper,
-.status-filters,
-.calendar-display-options {
+.filter-chevron {
+  display: inline-block;
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  margin-inline-start: 0.4rem;
+  margin-block-end: 0.16rem;
+  border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor;
+  rotate: 45deg;
+}
+
+[aria-expanded='true'] .filter-chevron {
+  rotate: 225deg;
+  margin-block-end: -0.1rem;
+}
+
+.calendar-filters {
+  padding: 0.75rem;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
-}
-
-.calendar-wrapper {
-  width: 100%;
-  padding: 1rem;
-  background: var(--color-surface);
-}
-
-.status-filters,
-.calendar-display-options {
-  padding: 0.9rem;
+  border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
 .status-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
+  margin-bottom: 0.65rem;
 }
 
-.calendar-display-options {
-  display: grid;
-  gap: 1rem;
-}
-
-.calendar-display-options-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: 0.75rem;
-}
-
-.calendar-display-option {
-  border-radius: var(--radius-md);
-}
-
-.calendar-display-control {
-  width: 100%;
-}
-
-:host ::ng-deep .calendar-display-control .mdc-form-field {
-  width: 100%;
-  padding: 0.75rem 0.9rem;
-}
-
-:host ::ng-deep .calendar-display-control .mdc-label {
-  align-self: stretch;
-  flex: 1 1 auto;
-  min-width: 0;
-  cursor: pointer;
-}
-
-:host ::ng-deep .calendar-display-option:has(input:focus-visible) {
-  border-color: var(--color-primary);
-  background: var(--color-primary-soft);
-}
-
-.calendar-display-option-content {
-  display: grid;
-  gap: 0.2rem;
-  width: 100%;
-  overflow-wrap: break-word;
-}
-
-.calendar-display-option small {
-  color: var(--color-text-muted);
-  font-size: 0.86rem;
-  line-height: 1.3;
-}
-
-.calendar-display-option,
 .status-filter {
-  position: relative;
   border: 1px solid var(--color-border);
-  cursor: pointer;
-}
-
-.status-filter {
-  width: fit-content;
-  padding: 0.2rem 0.65rem;
   border-radius: 999px;
+  padding-inline-end: 0.65rem;
 }
 
-.status-filter-label {
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
-.status-filter::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  border-radius: inherit;
-}
-
-:host ::ng-deep .status-filter:has(input:focus-visible) {
+.status-filter:has(:focus-visible) {
   border-color: var(--color-primary);
   background: var(--color-primary-soft);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .status-filter:hover {
-    border-color: var(--color-primary);
-    background: var(--color-primary-soft);
-  }
+.calendar-wrapper {
+  --calendar-sticky-month-height: 1rem;
+  min-width: 0;
 }
 
 :host ::ng-deep .fc {
-  width: 100%;
   min-width: 0;
   color: var(--color-text);
-}
-
-:host ::ng-deep .fc-toolbar {
-  display: flex;
-  flex-wrap: nowrap;
-  white-space: nowrap;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-:host ::ng-deep .fc-toolbar-chunk:first-child {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-}
-
-:host ::ng-deep .fc-toolbar-chunk:nth-child(2) {
-  flex: 1 0 auto;
-}
-
-:host ::ng-deep .fc-toolbar-chunk:empty {
-  display: none;
-}
-
-:host ::ng-deep .fc .fc-toolbar-title {
-  width: max-content;
-  transform: translateX(var(--calendar-title-offset, 0px));
-  color: var(--color-text);
-  font-size: 1.35rem;
-  letter-spacing: -0.02em;
-  margin: 0;
-}
-
-:host ::ng-deep .fc .fc-button {
-  border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-weight: 750;
-  box-shadow: none;
-}
-
-:host ::ng-deep .fc .fc-button:hover,
-:host ::ng-deep .fc .fc-button-primary:not(:disabled).fc-button-active {
-  border-color: var(--color-primary);
-  background: var(--color-primary-soft);
-  color: var(--color-primary-hover);
 }
 
 :host ::ng-deep .fc .fc-scrollgrid {
   overflow: hidden;
   border-color: var(--color-border);
   border-radius: var(--radius-md);
+}
+
+:host ::ng-deep .fc table {
+  display: table !important;
+  overflow: visible !important;
+  white-space: normal !important;
 }
 
 :host ::ng-deep .fc :is(td, th) {
@@ -216,11 +186,11 @@
 }
 
 :host ::ng-deep .fc .fc-col-header-cell-cushion {
-  padding: 0.55rem 0.25rem;
+  padding: 0.5rem 0.15rem;
   color: var(--color-text-heading);
-  font-size: 0.8rem;
-  font-weight: 850;
-  letter-spacing: 0.04em;
+  font-size: clamp(0.68rem, 2.2vw, 0.77rem);
+  font-weight: 750;
+  letter-spacing: 0.035em;
   text-transform: uppercase;
   text-decoration: none;
 }
@@ -234,21 +204,20 @@
 }
 
 :host ::ng-deep .fc .fc-daygrid-day-frame {
-  min-height: 7rem;
+  min-height: 6.35rem;
 }
 
 :host ::ng-deep .fc .fc-daygrid-day-number {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.75rem;
-  min-height: 1.75rem;
-  padding: 0.25rem;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
-  background: var(--color-surface);
+  display: grid;
+  place-items: center;
+  inline-size: 1.65rem;
+  block-size: 1.65rem;
+  margin: 0.2rem;
+  padding: 0;
+  border-radius: 50%;
   color: var(--color-text-muted);
-  font-weight: 750;
+  font-size: 0.84rem;
+  font-weight: 650;
   line-height: 1;
   text-decoration: none;
 }
@@ -257,76 +226,38 @@
   background: var(--color-secondary-soft);
 }
 
+:host ::ng-deep .fc .fc-day-today .fc-daygrid-day-number {
+  color: var(--color-text-heading);
+  background: var(--color-plum-soft);
+  font-weight: 800;
+}
+
 :host ::ng-deep .fc .fc-daygrid-day-number[role='button']:is(:hover, :focus-visible) {
   background: var(--color-primary-soft);
+  color: var(--color-text-heading);
 }
 
 :host ::ng-deep .fc .fc-daygrid-event {
   padding: 0.18rem 0.04rem;
-  border-radius: 0.45rem;
+  border-radius: 0.3rem;
+}
+
+:host ::ng-deep .fc .fc-daygrid-block-event:not(.daily-count-event) {
+  display: block;
+  border-block-width: 0;
+  border-inline-end-width: 0;
+  border-inline-start-width: 3px;
+  padding-inline: 0.22rem 0.12rem;
+
+  &.stay-event--cancelled {
+    text-decoration: line-through;
+  }
 }
 
 :host ::ng-deep .fc .fc-event-title {
-  font-size: clamp(0.56rem, calc(0.32rem + 1.067vw), 0.92rem);
-  font-weight: 750;
+  font-size: clamp(0.62rem, calc(0.38rem + 0.85vw), 0.84rem);
+  font-weight: 700;
   line-height: 1.25;
-}
-
-@media (max-width: 900px) {
-  .page-header {
-    flex-direction: column;
-  }
-
-  .header-actions {
-    justify-content: flex-start;
-  }
-
-  .calendar-wrapper {
-    padding: 0.75rem;
-  }
-}
-
-@media (max-width: 600px), (max-width: 1000px) and (max-height: 600px) {
-  .calendar-page {
-    gap: 1rem;
-  }
-
-  .calendar-wrapper {
-    margin-inline: -0.25rem;
-    padding: 0.65rem;
-    border-radius: var(--radius-md);
-  }
-
-  :host ::ng-deep .fc .fc-toolbar-title {
-    font-size: 1.15rem;
-  }
-
-  :host ::ng-deep .fc .fc-daygrid-day-frame {
-    min-height: 4.5rem;
-  }
-
-  :host ::ng-deep .fc .fc-col-header-cell-cushion {
-    padding-inline: 0.1rem;
-    font-size: 0.68rem;
-    letter-spacing: 0;
-  }
-
-  :host ::ng-deep .fc .fc-daygrid-day-number {
-    min-width: 1.35rem;
-    min-height: 1.35rem;
-    padding: 0.15rem;
-    font-size: 0.72rem;
-  }
-
-  :host ::ng-deep .fc .fc-daygrid-event {
-    min-width: 0;
-  }
-}
-
-:host ::ng-deep .fc table {
-  display: table !important;
-  overflow: visible !important;
-  white-space: normal !important;
 }
 
 :host ::ng-deep .fc .fc-daygrid-block-event .fc-event-main {
@@ -356,18 +287,14 @@
   margin-inline-end: 0.12rem;
 }
 
-:host ::ng-deep .fc .fc-daygrid-block-event {
-  display: block;
-}
-
 :host ::ng-deep .fc .fc-daygrid-block-event.stay-event--compact {
   display: flex;
   width: fit-content;
-  max-width: calc(100% - 0.25rem);
+  max-width: 100%;
 }
 
 :host ::ng-deep .fc .fc-daygrid-block-event.stay-event--compact-end {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 :host ::ng-deep .fc .fc-daygrid-block-event.stay-event--compact .fc-event-main {
@@ -382,29 +309,10 @@
   white-space: nowrap;
 }
 
-:host ::ng-deep .calendar-wrapper--daily-counts .fc .fc-toolbar {
-  margin-bottom: 0.45rem;
-  gap: 0.35rem;
-}
-
-:host ::ng-deep .calendar-wrapper--daily-counts .fc .fc-toolbar-title {
-  font-size: 1rem;
-}
-
-:host ::ng-deep .calendar-wrapper--daily-counts .fc .fc-button {
-  padding: 0.25rem 0.5rem;
-  font-size: 0.75rem;
-}
-
-:host ::ng-deep .calendar-wrapper--daily-counts .fc .fc-col-header-cell-cushion {
-  padding-block: 0.25rem;
-  font-size: 0.65rem;
-}
-
 :host ::ng-deep .fc .daily-count-event {
   padding: 0.12rem 0.2rem;
-  border-color: var(--color-primary);
-  background: var(--color-primary-soft);
+  border-color: var(--color-border);
+  background: var(--color-plum-soft);
 }
 
 :host ::ng-deep .daily-count-event__accessible {
@@ -416,9 +324,9 @@
 }
 
 :host ::ng-deep .fc .daily-count-event .fc-event-main {
-  color: var(--color-text);
-  font-size: 0.7rem;
-  font-weight: 800;
+  color: var(--color-text-heading);
+  font-size: 0.76rem;
+  font-weight: 750;
   text-align: center;
 }
 
@@ -441,7 +349,59 @@
   display: none;
 }
 
-@media (max-width: 380px) {
+@media (max-width: 767px) {
+  .calendar-heading {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.35rem;
+  }
+
+  .month-title {
+    font-size: clamp(1.25rem, 5.75vw, 1.65rem);
+  }
+  .month-controls {
+    justify-content: space-between;
+    gap: 0.25rem;
+  }
+  .month-navigation {
+    position: relative;
+  }
+  .month-navigation .calendar-today {
+    min-width: 3.1rem;
+    padding-inline: 0.63rem;
+  }
+  .calendar-loading-indicator {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-start: 100%;
+  }
+  .header-actions {
+    grid-row: 3;
+    a {
+      flex: auto;
+    }
+  }
+
+  :host ::ng-deep .fc .fc-daygrid-day-frame {
+    min-height: 4.5rem;
+  }
+
+  :host ::ng-deep .calendar-wrapper--daily-counts .fc .fc-daygrid-day-frame {
+    min-height: 2.6rem;
+  }
+
+  :host ::ng-deep .fc .fc-daygrid-day-number {
+    inline-size: 1.35rem;
+    block-size: 1.35rem;
+    font-size: 0.74rem;
+  }
+
+  :host ::ng-deep .fc .fc-daygrid-block-event:not(.daily-count-event) {
+    border-inline-start-width: 2px;
+    padding-inline: 0.12rem 0.04rem;
+  }
+}
+
+@media (max-width: 480px) {
   :host ::ng-deep .daily-count-event__full {
     display: none;
   }
@@ -449,14 +409,4 @@
   :host ::ng-deep .daily-count-event__number {
     display: inline;
   }
-}
-
-@media (max-width: 600px), (max-width: 1000px) and (max-height: 600px) {
-  :host ::ng-deep .calendar-wrapper--daily-counts .fc .fc-daygrid-day-frame {
-    min-height: 2.6rem;
-  }
-}
-.calendar-loading-indicator {
-  display: inline-flex;
-  flex: 0 0 18px;
 }

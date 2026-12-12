@@ -1,3 +1,7 @@
+@use '../../../../shared/dialog-layout';
+
+@include dialog-layout.photo-viewer;
+
 :host {
   display: block;
   min-width: 0;
@@ -5,7 +9,7 @@
 
 .gallery {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.65rem;
 }
 
 header,
@@ -20,6 +24,15 @@ header,
 h3,
 p {
   margin: 0;
+}
+
+h3 {
+  color: var(--color-text-heading);
+  font: 600 1.2rem/1.3 var(--font-display);
+}
+
+.gallery header + p:not([role='alert']) {
+  color: var(--color-text-muted);
 }
 
 ul {
@@ -46,20 +59,25 @@ li {
   flex-direction: column;
   justify-content: space-between;
   min-width: 0;
-  padding: 0.4rem;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 0.75rem;
+  gap: 0.35rem;
+}
+
+.gallery:not(.gallery--read-only) .photo-tiles li,
+.pending-photo-removal {
+  padding: 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
 }
 
 .view-photo {
   display: block;
   width: 100%;
-  padding: 0.25rem;
+  padding: 0;
   border: 0;
   border-radius: 0.5rem;
   background: transparent;
   color: var(--color-primary-hover);
-  cursor: pointer;
+  cursor: zoom-in;
   font: inherit;
   overflow-wrap: anywhere;
 }
@@ -85,8 +103,11 @@ li {
 .thumbnail {
   display: block;
   height: 6rem;
-  background: var(--mat-sys-surface-container-low);
-  border-radius: 0.5rem;
+  margin-block-end: 0.3rem;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
 }
 
 .gallery--read-only .thumbnail {
@@ -100,14 +121,6 @@ li {
   object-fit: contain;
 }
 
-.enlarged-photo {
-  display: block;
-  max-width: 100%;
-  max-height: 70dvh;
-  margin-inline: auto;
-  object-fit: contain;
-}
-
-.error {
+.gallery [role='alert'] {
   color: var(--mat-sys-error);
 }

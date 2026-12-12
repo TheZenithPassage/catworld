@@ -1,10 +1,33 @@
-.quote-pricing {
+:host {
+  display: block;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.quote-pricing,
+.quote-controls,
+.quote-result {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+  align-content: start;
+}
+
+.quote-pricing {
   gap: 1rem;
-  padding: 1rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-background) 75%, transparent);
+}
+
+.quote-controls {
+  padding-block-start: 0.25rem;
+}
+
+.quote-result:empty {
+  display: none;
+}
+
+.quote-result {
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--color-border);
 }
 
 .quote-pricing p,
@@ -14,30 +37,46 @@
 }
 
 .quote-options,
-.quote-summary {
+.quote-summary,
+.quote-summary p {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem 1rem;
+  gap: 0.5rem 0.75rem;
 }
 
 .quote-options mat-form-field {
-  flex: 1 1 13rem;
+  flex: 1 1 12rem;
   min-width: 0;
   max-width: 25rem;
 }
 
 .quote-summary {
   justify-content: space-between;
+  padding: 0.55rem 0.85rem;
+  border-radius: var(--radius-md);
+  background: var(--color-secondary-soft);
+}
+
+.quote-summary p {
+  align-items: baseline;
+}
+
+.quote-summary strong {
+  font-size: 1.05rem;
+  font-weight: 700;
 }
 
 .quote-breakdown {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.5rem 1rem;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 0.5rem 0.75rem;
+  padding: 0.25rem 0.85rem;
+  font-size: 0.9rem;
 }
 
 .quote-breakdown dd {
+  overflow-wrap: anywhere;
   text-align: end;
 }
 
@@ -46,17 +85,56 @@
 }
 
 .quote-warning {
-  color: var(--color-error);
+  color: var(--mat-sys-error);
 }
 
 .quote-total {
   display: grid;
-  gap: 0.25rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--color-border);
+  gap: 0.35rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--color-plum-soft);
+  color: var(--color-text-heading);
 }
 
-.quote-total strong {
-  margin-inline-start: 0.35rem;
-  font-size: 1.2em;
+.quote-total-value {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.35rem 0.85rem;
+  font-weight: 650;
+}
+
+.quote-total-value strong {
+  font-size: clamp(1.6rem, 3vw, 2.15rem);
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.quote-total .quote-note {
+  font-size: 0.875rem;
+}
+
+.quote-options,
+.quote-summary strong,
+.quote-breakdown,
+.quote-total {
+  font-variant-numeric: tabular-nums;
+}
+
+@container (min-width: 46rem) {
+  .quote-pricing {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    gap: 1.5rem;
+  }
+
+  .quote-result {
+    padding-block-start: 0;
+    padding-inline-start: 1.5rem;
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--color-border);
+  }
 }

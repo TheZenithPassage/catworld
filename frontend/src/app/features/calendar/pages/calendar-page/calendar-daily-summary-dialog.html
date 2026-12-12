@@ -1,13 +1,21 @@
 <header class="daily-summary-header">
-  <h2 mat-dialog-title>{{ text().calendar.dailySummary.title }}</h2>
-  <p class="daily-summary-date">
-    <span>{{ text().calendar.dailySummary.dateLabel }}:</span>
-    <strong>{{ formattedDate() }}</strong>
-  </p>
+  <div class="daily-summary-heading">
+    <p>{{ text().calendar.dailySummary.title }}</p>
+    <button
+      mat-icon-button
+      type="button"
+      class="daily-summary-close"
+      [aria-label]="text().calendar.dailySummary.close"
+      [mat-dialog-close]="true"
+    >
+      <span aria-hidden="true">×</span>
+    </button>
+  </div>
+  <h2 id="calendar-day-title" class="daily-summary-date">{{ formattedDate() }}</h2>
   <p class="daily-summary-total">{{ totalLabel() }}</p>
 </header>
 
-<mat-dialog-content>
+<mat-dialog-content class="daily-summary-body">
   @if (!data.count()) {
     <p>{{ text().calendar.dailySummary.empty }}</p>
   }
@@ -92,15 +100,7 @@
   <a mat-stroked-button routerLink="/stays/quote" [queryParams]="bookingParams">
     {{ text().calendar.actions.quote }}
   </a>
-  <a mat-stroked-button routerLink="/stays/new" [queryParams]="bookingParams">
+  <a mat-flat-button routerLink="/stays/new" [queryParams]="bookingParams">
     {{ text().calendar.actions.createStay }}
   </a>
-  <button
-    mat-flat-button
-    type="button"
-    [aria-label]="text().calendar.dailySummary.close"
-    [mat-dialog-close]="true"
-  >
-    {{ text().calendar.dailySummary.close }}
-  </button>
 </mat-dialog-actions>

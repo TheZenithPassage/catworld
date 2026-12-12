@@ -1,6 +1,6 @@
 .nightly-rates-page {
   display: grid;
-  gap: 1.5rem;
+  gap: 1rem;
 }
 .page-header {
   display: grid;
@@ -46,8 +46,10 @@
 }
 .current-rate {
   margin: 0;
+  color: var(--color-text-heading);
   font-size: 1.35rem;
-  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 .current-rate.unavailable {
@@ -61,7 +63,7 @@
   gap: 0.75rem;
 }
 .rate-actions {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
 }
 .field-error {
   margin: -0.5rem 0 0;
@@ -77,11 +79,6 @@
 }
 @media (max-width: 800px) {
   .rate-grid {
-    grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 420px) {
-  .rate-actions {
     grid-template-columns: 1fr;
   }
 }
