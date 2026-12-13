@@ -644,10 +644,11 @@ describe('StayCreatePage', () => {
     component.submit();
     fixture.detectChanges();
 
-    expect(component.error()).toBe('Revisá el campo «Fecha/hora de fin».');
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      'Revisá el campo «Fecha/hora de fin».',
-    );
+    const message = component
+      .text()
+      .validation.checkField(component.text().stays.create.endDateTime);
+    expect(component.error()).toBe(message);
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(message);
   });
 
   it('preserves values when an administrator cancels and keeps a later submit normal', () => {
@@ -804,7 +805,7 @@ describe('StayCreatePage', () => {
     dialogClosed.next(true);
 
     expect(matDialog.open).toHaveBeenCalledTimes(1);
-    expect(component.error()).toBe('Error al crear la estadía');
+    expect(component.error()).toBe(component.text().stays.create.errors.createFailed);
     expect(component.submitting()).toBe(false);
 
     component.submit();

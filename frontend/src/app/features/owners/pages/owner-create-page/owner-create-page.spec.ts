@@ -310,10 +310,11 @@ describe('OwnerCreatePage', () => {
     component.submit();
     fixture.detectChanges();
 
-    expect(component.error()).toBe('El campo «Teléfono» admite hasta 20 caracteres.');
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      'El campo «Teléfono» admite hasta 20 caracteres.',
-    );
+    const message = component
+      .text()
+      .validation.maxLength(component.text().owners.form.primaryPhone, 20);
+    expect(component.error()).toBe(message);
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(message);
   });
 
   it('renders equivalent header and bottom actions through one submit path', () => {

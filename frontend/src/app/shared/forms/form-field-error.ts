@@ -14,7 +14,7 @@ export function formFieldError(
   const messages: string[] = [];
   for (const [field, detail] of Object.entries(fields)) {
     if (!Object.hasOwn(labels, field) || typeof detail !== 'string') continue;
-    const label: unknown = labels[field as keyof typeof labels];
+    const label: unknown = Reflect.get(labels, field);
     if (typeof label !== 'string') continue;
     // The validation response supplies a field map without separate constraint metadata.
     const limit = /must not exceed (\d+) characters$/.exec(detail)?.[1];

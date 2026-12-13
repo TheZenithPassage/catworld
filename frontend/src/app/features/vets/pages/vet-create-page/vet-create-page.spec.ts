@@ -260,10 +260,9 @@ describe('VetCreatePage', () => {
     component.submit();
     fixture.detectChanges();
 
-    expect(component.error()).toBe('Revisá el campo «Nombre».');
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      'Revisá el campo «Nombre».',
-    );
+    const message = component.text().validation.checkField(component.text().vets.form.name);
+    expect(component.error()).toBe(message);
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(message);
   });
 
   it('renders equivalent header and bottom actions through one submit path', () => {

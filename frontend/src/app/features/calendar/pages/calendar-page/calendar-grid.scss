@@ -128,7 +128,7 @@
 
 :host ::ng-deep .fc .fc-daygrid-event:not(.daily-count-event) .fc-event-title {
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
   white-space: nowrap;
 }
 
@@ -164,7 +164,7 @@
   .stay-event__first-name {
     min-inline-size: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
+    text-overflow: clip;
   }
 
   .stay-event__more-names {
