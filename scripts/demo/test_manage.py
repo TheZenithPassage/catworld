@@ -1,14 +1,14 @@
 """Regression checks for the demo's reset and recovery boundaries."""
 
-from contextlib import nullcontext
+from contextlib import nullcontext, redirect_stdout
 from datetime import UTC, date, datetime
 from http.client import RemoteDisconnected
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, call, patch
+from unittest.mock import MagicMock, Mock, call, patch
 from urllib.response import addinfourl
 
 import manage
@@ -27,6 +27,34 @@ class DemoScheduleTest(unittest.TestCase):
         self.assertEqual(manage.scheduled_baseline(now, date(2026, 11, 23)),
                          (None, date(2026, 11, 26)))
         self.assertEqual(manage.scheduled_baseline(now, date(2026, 11, 26)), (None, None))
+
+
+class DemoRevisionTest(unittest.TestCase):
+    def test_build_resolves_a_local_commit_and_labels_both_images_with_its_full_sha(self):
+        sha = "b" * 40
+        archive = MagicMock()
+        with (
+            patch.object(manage, "run", return_value=sha) as run,
+            patch.object(manage.tarfile, "open", return_value=archive),
+            patch.object(manage, "verify_image") as verify,
+        ):
+            manage.build("feature-branch")
+
+        commands = [call.args for call in run.call_args_list]
+        self.assertIn(("git", "rev-parse", "--verify", "--end-of-options", "feature-branch^{commit}"), commands)
+        self.assertFalse(any("merge-base" in command for command in commands))
+        builds = [command for command in commands if "build" in command]
+        self.assertEqual(len(builds), 2)
+        self.assertTrue(all(any(sha in argument for argument in command) for command in builds))
+        self.assertEqual(verify.call_args_list, [call("backend", sha), call("frontend", sha)])
+
+    def test_build_help_allows_any_commit_available_locally(self):
+        output = StringIO()
+        with patch("sys.argv", ["manage.py", "--help"]), redirect_stdout(output):
+            with self.assertRaises(SystemExit) as result:
+                manage.parse_args()
+        self.assertEqual(result.exception.code, 0)
+        self.assertIn("available in the local repository", " ".join(output.getvalue().split()))
 
 
 class DemoReadinessTest(unittest.TestCase):

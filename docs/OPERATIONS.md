@@ -296,13 +296,13 @@ installation can use `python` in place of `uv run --python 3.12 python`.
 
 ### Select and run a revision
 
-Choose a full commit SHA on `origin/main` whose checks passed. Build while the
-existing demo is running if needed. The build reads that exact commit from Git
-and uses the project's two Dockerfiles to produce local images with the same SHA.
+Choose a commit available in the local Git repository. It can be a branch,
+tag or full SHA; the build resolves it to a full commit SHA and reads that
+exact commit from Git. Build while the existing demo is running if needed.
+Both local images are labeled with the resolved SHA, which `start` verifies.
 
 ```powershell
-git fetch origin
-$revision = '<full validated commit SHA on origin/main>'
+$revision = '<local branch, tag or commit SHA>'
 uv run --python 3.12 python scripts/demo/manage.py build $revision
 uv run --python 3.12 python scripts/demo/manage.py start $revision --local-only
 uv run --python 3.12 python scripts/demo/manage.py status
@@ -315,37 +315,33 @@ opening the optional tunnel. It generates credentials on first use and keeps
 the baseline and operator state in `%LOCALAPPDATA%\CatWorldDemo`. Keep that
 directory private and retain `demo.env` for the lifetime of the demo volume.
 
-The baseline contains 500 fictional tutors, 800 cats, 20 vets, 2,400 stays,
-3,000 payments, 97 intake reviews and six internal tasks, with populated
-catalogs and sample portraits and gallery photos. Quick entry signs in as the protected demo
-administrator. Administrators can create synthetic accounts from Accounts.
-The usual sign-in form then appears on the demo login page, so visitors can
-sign out and try the staff role. Removing all extra accounts hides that form.
+The fictional baseline spans six years and includes recurring visits by the
+same households and cats, with varied stays, catalogs, portraits, gallery
+photos and intake records. Use it to explore the workflows across different
+periods without relying on one fixed example year or a prescribed count of
+records. Quick entry signs in as the protected demo administrator.
+Administrators can create synthetic accounts from Accounts. The usual sign-in
+form then appears on the demo login page, so visitors can sign out and try the
+staff role. Removing all extra accounts hides that form.
+
+Explore the generated records in these workflows:
+
+- **Calendar.** Compare the monthly views with the daily summary. A transfer
+  can apply to one leg or both. Count cats over the day separately from
+  simultaneous occupancy and the number of stays.
+- **Payments.** Compare a deposit recorded before an agreed price exists, a
+  later balance collected after departure, and payments whose collection month
+  differs from the month the stay starts. Review payment periods and both
+  collected and outstanding amounts.
+- **Stay periods.** Follow recurring household and cat visits across the
+  available years, including earlier visits with recorded movements.
+- **Family submissions.** Review new registrations and updates, including
+  vaccination information and evidence that can be inspected and approved.
+- **Internal tasks.** Check overdue, today, upcoming, undated and resolved
+  tasks, including links to related records and task attribution.
+
 Preparing a dated baseline uses Windows PowerShell with local script execution
-enabled to render the fictional JPEG receipts. The 33 pending intake reviews
-include these examples for a fresh baseline.
-
-- **Fichas recibidas.** The first six cats are Amapola, Miga, Anís, Oliver,
-  Churro and Bimba. Each has a proposed portrait and the number of supporting
-  images goes from zero to five. Amapola's existing profile needs a portrait.
-  Bimba and Miel (Iván Roldán) show complete new registrations.
-- **Próximas estadías → Ingresos.** Open Yuyo's proposal under Raúl del Prado
-  and approve the rabies dose to clear the warning. Open the overdue arrival
-  for Selva and Copito (Joaquín del Prado) and enter 14:30 on the scheduled day.
-- **Próximas estadías → Salidas.** Collect the ARS 54,000 balance for
-  Chispa (Manuel Castañares), whose ARS 81,000 agreement has an ARS 27,000
-  deposit. Record the early departure at 16:00 on the day before the
-  scheduled departure. Use the date and time fields, opening
-  **Indicar otra hora** if offered.
-- **Pagos → Cobrado → Todo el historial.** Look up Uma (Valentina Vilar) to
-  find the ARS 36,000 deposit and ARS 72,000 balance, even when they fall in
-  different months. The annulled duplicate appears in **Actividad sensible**.
-  To confirm a pending price with CatWorld litter, look up Pucho (Raúl Casares)
-  in **Estadías**.
-
-- **Pendientes internos.** Check **Vencidos**, **Hoy**, **Próximos**,
-  **Sin fecha** and **Resueltos**. The examples include links to Manuel
-  Castañares, Chispa and individual stays, and one resolved task with attribution.
+enabled to render fictional JPEG receipts.
 
 Invitations use `https://fichas-test.catworld.com.ar/` and the form reminds
 recipients to use fictional data. A successful form submission counts as a save
@@ -420,9 +416,9 @@ uv run --python 3.12 python scripts/demo/manage.py stop
 `reset` explicitly replaces the running workspace even after recent activity.
 `reset-quota` reopens today's public reset allowances while preserving any
 pending reset and the global cooldown.
-For an update, build a newly validated SHA and run `start` with that SHA. For
-a rollback, run `start` with the previous validated SHA and its retained image
-pair. Add `--local-only` to keep the public tunnel stopped. Both operations
+For an update, build a locally available commit and run `start` with its
+resolved SHA. For a rollback, run `start` with the previous SHA and its
+retained image pair. Add `--local-only` to keep the public tunnel stopped. Both operations
 prepare a baseline for the selected revision and keep the demo volume.
 
 Before replacing an existing workspace, the command saves a demo-only SQL

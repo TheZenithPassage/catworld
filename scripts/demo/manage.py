@@ -104,19 +104,10 @@ def verify_image(service, revision):
         raise DemoError(f"Image {tag} has an unexpected source revision label.")
 
 
-def require_main_revision(sha):
-    try:
-        run("git", "merge-base", "--is-ancestor", sha, "origin/main")
-    except subprocess.CalledProcessError as error:
-        raise DemoError("Select a validated revision on origin/main. Run git fetch origin first.") from error
-
-
 def build(revision):
     sha = run("git", "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}", capture=True)
     if not SHA.fullmatch(sha):
         raise DemoError("Git did not resolve a full source revision.")
-    require_main_revision(sha)
-
     with tempfile.TemporaryDirectory(prefix="catworld-demo-") as temporary:
         archive_path = Path(temporary) / "source.tar"
         archive_root = Path(temporary) / "checkout"
@@ -569,7 +560,7 @@ def parse_args():
     parser.add_argument("--working-tree-seed", action="store_true",
                         help="Use the checkout fixtures for an alternate project built from local changes")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("build", help="Build the pair from a validated origin/main revision").add_argument("revision")
+    commands.add_parser("build", help="Build the pair from a commit available in the local repository").add_argument("revision")
     start_command = commands.add_parser("start", help="Prepare the baseline and start a locally built image pair")
     start_command.add_argument("revision", help="Full source SHA of both local images")
     start_command.add_argument("--local-only", action="store_true", help="Keep the Cloudflare Tunnel stopped")
@@ -641,7 +632,6 @@ def operate(args, directory):
             if not args.local_only:
                 if not target.token:
                     raise DemoError("Save the dedicated tunnel token, or start with --local-only.")
-                require_main_revision(args.revision)
             verify_image("backend", args.revision)
             verify_image("frontend", args.revision)
             start(target, demo if revision else None, demo.running(), publish=not args.local_only)
@@ -655,7 +645,6 @@ def operate(args, directory):
         elif args.command == "publish":
             if not revision or not {"db", *APP_SERVICES} <= demo.running():
                 raise DemoError("Start and seed the demo locally before publishing.")
-            require_main_revision(revision)
             demo.wait_ready()
             demo.publish()
         elif args.command == "stop":
