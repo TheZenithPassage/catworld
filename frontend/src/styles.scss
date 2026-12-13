@@ -39,6 +39,7 @@ $catworld-material-theme: (
   --color-nav: #45213e;
   --color-nav-text: #f4e3ef;
   --color-nav-active: #6a3b60;
+  --color-nav-tab: color-mix(in srgb, var(--color-nav), var(--color-nav-active) 48%);
   --color-nav-accent: #ffb77d;
   --color-background: #fff9f1;
   --color-surface: #ffffff;
@@ -62,6 +63,9 @@ $catworld-material-theme: (
 
   --color-secondary: #80cdd9;
   --color-secondary-soft: #e4f8fb;
+  --color-arrival: #126684;
+  --color-departure: #a3411a;
+  --dialog-edge: 0 0 0 0 transparent;
 
   --color-danger: #b42318;
   --color-danger-soft: #fff0ed;
@@ -180,6 +184,9 @@ html[data-theme='dark'] {
   --color-primary-soft: #683a16;
   --color-secondary: #80cdd9;
   --color-secondary-soft: #21434a;
+  --color-arrival: #80d5f3;
+  --color-departure: #ffa776;
+  --dialog-edge: 0 0 0 1px var(--color-border-strong);
   --color-danger: #ffb4ab;
   --color-danger-soft: #5c2723;
   --color-warning-soft: #504119;
@@ -228,6 +235,34 @@ textarea {
   outline-offset: 3px;
 }
 
+.cw-transfer-icon {
+  display: inline-block;
+  flex: none;
+  width: 1.2rem;
+  height: 1rem;
+  vertical-align: -0.12em;
+  background-color: currentColor;
+  mask: url('/transfer.svg') center / contain no-repeat;
+}
+
+.cw-transfer-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  background: var(--color-secondary-soft);
+  color: var(--color-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.2rem 0.55rem;
+  margin-block: 0.2rem;
+}
+
+// A scaled date label can extend the layout viewport beyond its visible outline.
+mat-form-field:has(input[type='date'], input[type='datetime-local']) {
+  overflow-x: clip;
+}
+
 .mat-mdc-form-field-type-mat-native-select .mat-mdc-floating-label {
   pointer-events: none;
 }
@@ -239,6 +274,10 @@ textarea {
   height: 100%;
   padding-right: 1.95rem;
   padding-left: 1rem;
+
+  option {
+    background-color: var(--color-surface);
+  }
 }
 
 html {
@@ -262,13 +301,18 @@ html {
       outlined-caret-color: var(--color-plum),
       filled-focus-label-text-color: var(--color-plum),
       filled-focus-active-indicator-color: var(--color-plum),
+      select-option-text-color: var(--color-text),
+      select-disabled-option-text-color: var(--color-text-muted),
     )
   );
   @include mat.dialog-overrides(
     (
       container-color: var(--color-surface),
       container-shape: var(--radius-lg),
-      container-elevation-shadow: 0 16px 70px rgb(33 11 31 / 0.27),
+      container-elevation-shadow: (
+        var(--dialog-edge),
+        0 16px 70px rgb(33 11 31 / 0.27),
+      ),
       subhead-color: var(--color-plum),
       subhead-font: var(--font-display),
       subhead-weight: 600,
@@ -279,13 +323,14 @@ html {
 
 @media (max-width: 767px) {
   // A full-size working surface replaces the inline desktop dimensions of MatDialog.
-  .cw-full-dialog {
+  html .cw-full-dialog {
     mat-dialog-content {
       max-height: none;
     }
     @include mat.dialog-overrides(
       (
         container-shape: 0,
+        container-elevation-shadow: none,
         container-min-width: 0,
         container-small-max-width: 100vw,
         container-max-width: 100vw,
@@ -434,6 +479,56 @@ main h2 {
   box-shadow: var(--shadow-soft);
   color: var(--color-text-muted);
   font-weight: 650;
+}
+
+@media (max-width: 767px) {
+  mat-button-toggle-group.cw-segments {
+    width: 100%;
+
+    mat-button-toggle {
+      flex: 1 1 auto;
+    }
+  }
+
+  .cw-stay-statuses > .status-filter {
+    flex: 1 1 calc(50% - 0.25rem);
+    min-width: 0;
+    cursor: pointer;
+  }
+}
+
+// Native and Material tables share the same phone layout. Keep the headers
+// available to assistive technology even when the cells show their own labels.
+@media (max-width: 767px) {
+  table.cw-record-table {
+    display: block;
+    min-width: 0;
+
+    thead {
+      display: block;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    tbody {
+      display: block;
+    }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: var(--record-columns, minmax(0, 1fr));
+      gap: 0.5rem 0.75rem;
+      height: auto;
+      padding: 1rem;
+    }
+
+    tbody tr + tr {
+      border-top: 1px solid var(--color-border);
+    }
+  }
 }
 
 app-calendar-page .calendar-sticky-month {

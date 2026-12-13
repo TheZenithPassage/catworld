@@ -85,7 +85,7 @@ public class MonthlyPaymentsService {
         return new MonthlyCollections.StayBalance(stay.getId(), stay.getStartAt(), stay.getOwner().getFullName(),
                 cats.getOrDefault(stay.getId(), List.of()), decimalOrNull(balance.agreed()),
                 balance.paid().toPlainString(), decimalOrNull(balance.remaining()), stay.getNotes(),
-                status == StayStatus.CHECKED_IN || status == StayStatus.CHECKED_OUT);
+                status == StayStatus.CHECKED_IN || status == StayStatus.CHECKED_OUT, status);
     }
 
     private String decimalOrNull(BigDecimal amount) {

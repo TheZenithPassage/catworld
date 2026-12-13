@@ -15,6 +15,7 @@ import { CapturedQuoteBreakdown } from '../../components/captured-quote-breakdow
 import { AgreedAmountCorrectionDialog } from '../../components/agreed-amount-correction-dialog/agreed-amount-correction-dialog';
 import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
+import { formatPesos } from '../../utils/stay-money.util';
 import { calendarReturnUrl } from '../../utils/stay-return-url';
 import { getStayStatus } from '../../utils/stay-status.util';
 
@@ -163,6 +164,12 @@ export class StayPricingPage {
   back(): void {
     void (this.origin ? this.router.navigateByUrl(this.origin) : this.router.navigate(['/stays']));
   }
+  formatAmount(value: string | null | undefined): string {
+    return value == null
+      ? this.text().stays.pricing.unavailable
+      : formatPesos(value, this.i18n.formattingLocale());
+  }
+
   formatDate(value: string): string {
     return this.businessTime.formatLocalDateTime(value, this.dateLocale(), 'short');
   }

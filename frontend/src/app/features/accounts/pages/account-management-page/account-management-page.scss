@@ -61,7 +61,7 @@
   color: var(--color-text);
 }
 
-.accounts-table .mat-mdc-row:nth-child(even) .mat-mdc-cell {
+.accounts-table .mat-mdc-row:nth-child(even) {
   background: var(--color-surface-alt);
 }
 
@@ -124,7 +124,7 @@
   color: var(--color-danger);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .account-form {
     grid-template-columns: 1fr;
     padding: 1rem;
@@ -158,44 +158,54 @@
   }
 
   .accounts-table {
-    min-width: 46rem;
-    font-size: 0.92rem;
+    --record-columns: minmax(0, 1fr) auto;
   }
 
-  .accounts-table .mat-mdc-header-cell,
   .accounts-table .mat-mdc-cell {
-    padding: 0.6rem 0.5rem;
-  }
-
-  .accounts-table .mat-mdc-header-cell.mat-column-username,
-  .accounts-table .mat-mdc-header-cell.mat-column-actions,
-  .accounts-table .mat-mdc-cell.mat-column-username,
-  .accounts-table .mat-mdc-cell.mat-column-actions {
-    position: sticky;
-    z-index: 2;
-  }
-
-  .accounts-table .mat-mdc-header-cell.mat-column-username,
-  .accounts-table .mat-mdc-header-cell.mat-column-actions {
-    z-index: 3;
-    background: var(--color-surface-muted);
-  }
-
-  .accounts-table .mat-mdc-row .mat-mdc-cell.mat-column-username,
-  .accounts-table .mat-mdc-row .mat-mdc-cell.mat-column-actions {
-    background: var(--color-surface);
-  }
-
-  .accounts-table .mat-mdc-row:nth-child(even) .mat-mdc-cell.mat-column-username,
-  .accounts-table .mat-mdc-row:nth-child(even) .mat-mdc-cell.mat-column-actions {
-    background: var(--color-surface-alt);
+    min-width: 0;
+    padding: 0;
+    border: 0;
   }
 
   .accounts-table .mat-column-username {
-    left: 0;
+    grid-area: 1 / 1;
+    text-align: start;
+    align-self: center;
+    font-size: 1rem;
+    overflow-wrap: anywhere;
   }
 
+  .username-cell {
+    justify-content: start;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
+  .accounts-table .mat-column-enabled {
+    grid-area: 1 / 2;
+  }
+
+  .accounts-table .mat-column-role,
   .accounts-table .mat-column-actions {
-    right: 0;
+    grid-column: 1 / -1;
+  }
+
+  .role-action .state-marker {
+    align-self: start;
+  }
+
+  .role-action:has(.role-select) {
+    padding-block-start: 0.625rem;
+  }
+
+  .accounts-table .mat-column-actions:has(.account-actions:empty) {
+    display: none;
+  }
+
+  .account-actions button,
+  .role-action button {
+    min-height: 2.5rem;
+    height: auto;
+    padding-block: 0.45rem;
   }
 }

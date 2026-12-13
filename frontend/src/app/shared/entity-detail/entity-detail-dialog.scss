@@ -212,6 +212,7 @@ mat-paginator {
   }
 
   .dialog-header:has(.header-edit-button, .header-cancel-button, .header-intake-button) {
+    position: relative;
     flex-wrap: wrap;
     gap: 0.35rem;
 
@@ -219,9 +220,29 @@ mat-paginator {
     .dialog-header-actions {
       flex-basis: 100%;
     }
+
+    h2[mat-dialog-title] {
+      padding-inline-end: 3rem;
+      min-height: 2.5rem;
+    }
+
+    .close-button {
+      position: absolute;
+      inset-block-start: 0.75rem;
+      inset-inline-end: 0.75rem;
+    }
+
+    .cat-draft-indicator {
+      flex: 1 1 0;
+      min-width: min-content;
+      margin-inline-end: auto;
+      text-align: start;
+    }
   }
 
   .dialog-header-actions {
+    flex-shrink: 0;
+    max-width: 100%;
     gap: 0.2rem;
   }
 

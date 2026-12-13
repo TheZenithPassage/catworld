@@ -3,6 +3,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { STAY_BOOKING_TRANSLATIONS } from '../../models/stay-booking.translations';
 import type { StayQuotePricingSnapshot } from '../../models/stay.model';
+import { formatPesos } from '../../utils/stay-money.util';
 
 @Component({
   selector: 'app-captured-quote-breakdown',
@@ -61,13 +62,7 @@ export class CapturedQuoteBreakdown {
 
   formatMoney(value: string | null, signed = false): string {
     if (value === null) return this.text().stays.pricing.unavailable;
-    return new Intl.NumberFormat(this.i18n.formattingLocale(), {
-      style: 'currency',
-      currency: 'ARS',
-      currencyDisplay: 'narrowSymbol',
-      maximumFractionDigits: 0,
-      signDisplay: signed ? 'exceptZero' : 'auto',
-    }).format(BigInt(value));
+    return formatPesos(value, this.i18n.formattingLocale(), signed);
   }
 
   formatQuantity(value: string): string {

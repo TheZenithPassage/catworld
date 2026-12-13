@@ -41,19 +41,6 @@
       </div>
     </div>
     <dl class="detail-fields">
-      <div class="detail-field detail-field-birth">
-        @if (cat.birthDate || cat.birthYear == null) {
-          <dt>{{ text().cats.form.birthDate }}</dt>
-          <dd>{{ date(cat.birthDate) }}</dd>
-        } @else {
-          <dt>{{ text().cats.form.birthYear }}</dt>
-          <dd>{{ cat.birthYear }}</dd>
-        }
-      </div>
-      <div class="detail-field">
-        <dt>{{ text().cats.form.sex }}</dt>
-        <dd>{{ cat.sex === 'MALE' ? text().cats.form.male : text().cats.form.female }}</dd>
-      </div>
       <div class="detail-field">
         <dt>{{ text().cats.form.owner }}</dt>
         <dd>
@@ -84,62 +71,92 @@
           }
         </dd>
       </div>
-      <div class="detail-field">
-        <dt>{{ text().cats.form.breed }}</dt>
-        <dd>{{ value(cat.breed) }}</dd>
-      </div>
-      <div class="detail-field">
-        <dt>{{ text().cats.form.coat }}</dt>
-        <dd>{{ coatValue(cat.coat) }}</dd>
-      </div>
-      <div class="detail-field">
-        <dt>{{ text().cats.form.color }}</dt>
-        <dd>{{ value(cat.color) }}</dd>
-      </div>
-      <div class="detail-field">
-        <dt>{{ text().cats.form.foodBrand }}</dt>
-        <dd>{{ value(cat.foodBrand) }}</dd>
-      </div>
-      <div class="detail-field">
-        <dt>{{ text().cats.form.foodDetail }}</dt>
-        <dd>{{ value(cat.foodDetail) }}</dd>
-      </div>
-      <div class="detail-field">
-        <dt>{{ text().cats.form.litterBrand }}</dt>
-        <dd>{{ litterValue(cat) }}</dd>
-      </div>
-      <div class="detail-field">
-        <dt>{{ text().cats.form.personality }}</dt>
-        <dd>{{ value(cat.personality) }}</dd>
-      </div>
-      <div class="detail-field detail-field-notes detail-field-care-instructions">
-        <dt>{{ text().cats.form.careInstructions }}</dt>
-        <dd>{{ value(cat.careInstructions) }}</dd>
-      </div>
-      <div class="detail-field">
-        <dt>{{ text().cats.form.lastInternalDewormerName }}</dt>
-        <dd>{{ value(cat.lastInternalDewormerName) }}</dd>
-      </div>
-      <div class="detail-field">
-        <dt>{{ text().cats.form.lastInternalDewormingDate }}</dt>
-        <dd>{{ date(cat.lastInternalDewormingDate) }}</dd>
-      </div>
-      <div class="detail-field">
-        <dt>{{ text().cats.form.lastExternalDewormerName }}</dt>
-        <dd>{{ value(cat.lastExternalDewormerName) }}</dd>
-      </div>
-      <div class="detail-field">
-        <dt>{{ text().cats.form.lastExternalDewormingDate }}</dt>
-        <dd>{{ date(cat.lastExternalDewormingDate) }}</dd>
-      </div>
-      <div class="detail-field">
-        <dt>{{ text().cats.form.lastTripleFelineDate }}</dt>
-        <dd>{{ date(cat.lastTripleFelineDate) }}</dd>
-      </div>
-      <div class="detail-field">
-        <dt>{{ text().cats.form.lastRabiesDate }}</dt>
-        <dd>{{ date(cat.lastRabiesDate) }}</dd>
-      </div>
+    </dl>
+    <section class="profile-group">
+      <h4>{{ text().cats.overview.table.care }}</h4>
+      <dl class="detail-fields">
+        <div class="detail-field">
+          <dt>{{ text().cats.form.foodBrand }}</dt>
+          <dd>{{ value(cat.foodBrand) }}</dd>
+        </div>
+        <div class="detail-field">
+          <dt>{{ text().cats.form.foodDetail }}</dt>
+          <dd>{{ value(cat.foodDetail) }}</dd>
+        </div>
+        <div class="detail-field">
+          <dt>{{ text().cats.form.litterBrand }}</dt>
+          <dd>{{ litterValue(cat) }}</dd>
+        </div>
+        <div class="detail-field">
+          <dt>{{ text().cats.form.personality }}</dt>
+          <dd>{{ value(cat.personality) }}</dd>
+        </div>
+        <div class="detail-field detail-field-notes detail-field-care-instructions">
+          <dt>{{ text().cats.form.careInstructions }}</dt>
+          <dd>{{ value(cat.careInstructions) }}</dd>
+        </div>
+      </dl>
+    </section>
+    <section class="profile-group">
+      <h4>{{ text().cats.overview.table.health }}</h4>
+      <dl class="detail-fields">
+        <div class="detail-field">
+          <dt>{{ text().cats.form.lastTripleFelineDate }}</dt>
+          <dd>{{ date(cat.lastTripleFelineDate) }}</dd>
+        </div>
+        <div class="detail-field">
+          <dt>{{ text().cats.form.lastRabiesDate }}</dt>
+          <dd>{{ date(cat.lastRabiesDate) }}</dd>
+        </div>
+        <div class="detail-field">
+          <dt>{{ text().cats.form.lastInternalDewormerName }}</dt>
+          <dd>{{ value(cat.lastInternalDewormerName) }}</dd>
+        </div>
+        <div class="detail-field">
+          <dt>{{ text().cats.form.lastInternalDewormingDate }}</dt>
+          <dd>{{ date(cat.lastInternalDewormingDate) }}</dd>
+        </div>
+        <div class="detail-field">
+          <dt>{{ text().cats.form.lastExternalDewormerName }}</dt>
+          <dd>{{ value(cat.lastExternalDewormerName) }}</dd>
+        </div>
+        <div class="detail-field">
+          <dt>{{ text().cats.form.lastExternalDewormingDate }}</dt>
+          <dd>{{ date(cat.lastExternalDewormingDate) }}</dd>
+        </div>
+      </dl>
+    </section>
+    <section class="profile-group">
+      <h4>{{ text().cats.detail.identification }}</h4>
+      <dl class="detail-fields">
+        <div class="detail-field detail-field-birth">
+          @if (cat.birthDate || cat.birthYear == null) {
+            <dt>{{ text().cats.form.birthDate }}</dt>
+            <dd>{{ date(cat.birthDate) }}</dd>
+          } @else {
+            <dt>{{ text().cats.form.birthYear }}</dt>
+            <dd>{{ cat.birthYear }}</dd>
+          }
+        </div>
+        <div class="detail-field">
+          <dt>{{ text().cats.form.sex }}</dt>
+          <dd>{{ cat.sex === 'MALE' ? text().cats.form.male : text().cats.form.female }}</dd>
+        </div>
+        <div class="detail-field">
+          <dt>{{ text().cats.form.breed }}</dt>
+          <dd>{{ value(cat.breed) }}</dd>
+        </div>
+        <div class="detail-field">
+          <dt>{{ text().cats.form.coat }}</dt>
+          <dd>{{ coatValue(cat.coat) }}</dd>
+        </div>
+        <div class="detail-field">
+          <dt>{{ text().cats.form.color }}</dt>
+          <dd>{{ value(cat.color) }}</dd>
+        </div>
+      </dl>
+    </section>
+    <dl class="detail-fields">
       <div class="detail-field detail-field-notes detail-field-internal-notes">
         <dt>{{ text().cats.form.notes }}</dt>
         <dd>{{ value(cat.notes) }}</dd>

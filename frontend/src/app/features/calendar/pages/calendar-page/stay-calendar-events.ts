@@ -20,8 +20,8 @@ export type StayCalendarTransferIndicatorKind = 'arrival' | 'departure' | 'arriv
 
 export type StayCalendarBoundaryKind = 'arrival' | 'departure' | 'arrival-and-departure';
 
-const ARRIVAL_MARKER_COLOR = '#126b88';
-const DEPARTURE_MARKER_COLOR = '#a8441b';
+const ARRIVAL_MARKER_COLOR = 'var(--color-arrival)';
+const DEPARTURE_MARKER_COLOR = 'var(--color-departure)';
 
 export interface DailyCountEventLabels {
   singular: string;
@@ -190,11 +190,12 @@ function toCompactCalendarEvent(
   transferIndicatorLabels: StayCalendarTransferIndicatorLabels,
 ): EventInput {
   const accent = markerKind === 'start' ? ARRIVAL_MARKER_COLOR : DEPARTURE_MARKER_COLOR;
+  const catNames = stay.cats.map((cat) => cat.name);
 
   return {
     id: `${stay.stayId}-${markerKind}-${dateValue}`,
     groupId: stay.stayId,
-    title: getEventTitle(stay),
+    title: catNames.join(', '),
     start: dateValue,
     allDay: true,
     ...getEventColor(status, accent),
@@ -204,6 +205,7 @@ function toCompactCalendarEvent(
     ]),
     extendedProps: {
       stayId: stay.stayId,
+      catNames,
       status,
       stayStartAt: stay.startAt,
       stayCreatedAt: stay.createdAt,
@@ -261,17 +263,19 @@ function toCalendarEventForDate(
 ): EventInput {
   const isArrivalBoundary = dateValue === stay.startAt.slice(0, 10);
   const isDepartureBoundary = dateValue === stay.endAt.slice(0, 10);
+  const catNames = stay.cats.map((cat) => cat.name);
 
   return {
     id: `${stay.stayId}-${dateValue}`,
     groupId: stay.stayId,
-    title: getEventTitle(stay),
+    title: catNames.join(', '),
     start: dateValue,
     allDay: true,
     ...getEventColor(status, color),
     classNames: getStayEventClassNames(status),
     extendedProps: {
       stayId: stay.stayId,
+      catNames,
       status,
       stayStartAt: stay.startAt,
       stayCreatedAt: stay.createdAt,
@@ -348,14 +352,6 @@ function getTransferIndicatorKind(
   }
 
   return isDepartureBoundary && stay.departureTransferRequired === true ? 'departure' : null;
-}
-
-function getCatNames(stay: Stay): string {
-  return stay.cats.map((cat) => cat.name).join(', ');
-}
-
-function getEventTitle(stay: Stay): string {
-  return getCatNames(stay);
 }
 
 function getStayEventClassNames(status: StayStatus, extraClassNames: string[] = []): string[] {

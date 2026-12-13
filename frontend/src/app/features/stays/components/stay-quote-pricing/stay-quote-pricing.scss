@@ -125,6 +125,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+@container (max-width: 30rem) {
+  .quote-options button[mat-stroked-button] {
+    flex: auto;
+  }
+}
+
 @container (min-width: 46rem) {
   .quote-pricing {
     grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);

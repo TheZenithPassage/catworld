@@ -59,47 +59,34 @@
             @if (photos().length) {
               <section class="proofs">
                 <h4>{{ copy().images }}</h4>
-                <p>{{ copy().reviewPhotos }}</p>
-                @if (!adjusting()) {
+                @if (photos().length > (portraitId() ? 1 : 0)) {
+                  <p>{{ copy().reviewPhotos }}</p>
                   <p class="photo-note">{{ copy().photoSelection }}</p>
                 }
                 <ul class="proof-grid">
                   @for (photo of photos(); track photo.id; let index = $index) {
+                    @let isPortrait = photo.id === portraitId();
+                    @let photoLabel =
+                      isPortrait
+                        ? text().cats.photo.label
+                        : copy().photo(index + (portraitId() ? 0 : 1));
                     <li>
-                      @if (photo.id === portraitId()) {
-                        <strong>{{ text().cats.photo.label }}</strong>
-                      }
+                      <strong>{{ photoLabel }}</strong>
                       @if (photo.state === 'loaded') {
                         <button
                           type="button"
                           class="proof-thumbnail"
-                          [class.proof-portrait]="photo.id === portraitId()"
-                          [attr.aria-label]="
-                            photo.id === portraitId()
-                              ? text().cats.photo.label
-                              : copy().zoomPhoto(index + 1)
-                          "
-                          (click)="
-                            zoom(
-                              photoDialog,
-                              photo.url,
-                              photo.id === portraitId()
-                                ? text().cats.photo.label
-                                : copy().photo(index + 1)
-                            )
-                          "
+                          [class.proof-portrait]="isPortrait"
+                          [attr.aria-label]="copy().zoomPhoto(photoLabel)"
+                          (click)="zoom(photoDialog, photo.url, photoLabel)"
                         >
                           <img
                             [src]="photo.url"
                             alt=""
-                            [style.object-position]="
-                              photo.id === portraitId() ? portraitPosition() : null
-                            "
-                            [style.transform-origin]="
-                              photo.id === portraitId() ? portraitPosition() : null
-                            "
+                            [style.object-position]="isPortrait ? portraitPosition() : null"
+                            [style.transform-origin]="isPortrait ? portraitPosition() : null"
                             [style.transform]="
-                              photo.id === portraitId()
+                              isPortrait
                                 ? 'scale(' + (portrait()?.frame?.frameZoom ?? 100) / 100 + ')'
                                 : null
                             "
@@ -110,43 +97,46 @@
                             <input
                               type="checkbox"
                               [name]="'photo-' + photo.id"
+                              [attr.aria-label]="
+                                isPortrait
+                                  ? copy().keepPortrait
+                                  : copy().photoAction(copy().keepPhoto, photoLabel)
+                              "
                               [checked]="photo.selected"
                               (change)="setPhoto(photo.id, $any($event.target).checked)"
                             />
-                            {{
-                              photo.id === portraitId()
-                                ? copy().keepPortrait
-                                : copy().keepPhoto(index + 1)
-                            }}
+                            {{ isPortrait ? copy().keepPortrait : copy().keepPhoto }}
                           </label>
                         } @else {
                           <p class="photo-note">
-                            {{
-                              photo.selected
-                                ? copy().photoSelected(index + 1)
-                                : copy().photoExcluded(index + 1)
-                            }}
+                            {{ photo.selected ? copy().photoSelected : copy().photoExcluded }}
                           </p>
                         }
                       } @else if (photo.state === 'loading') {
-                        <p role="status">{{ copy().photoLoading(index + 1) }}</p>
+                        <p role="status">{{ copy().photoLoading }}</p>
                       } @else {
                         @if (photo.state === 'failed') {
-                          <p role="alert">{{ copy().photoFailed(index + 1) }}</p>
+                          <p role="alert">{{ copy().photoFailed }}</p>
                         } @else {
-                          <p role="status">{{ copy().photoExcluded(index + 1) }}</p>
+                          <p role="status">{{ copy().photoExcluded }}</p>
                         }
-                        <button mat-button type="button" (click)="loadPhoto(detail.id, photo.id)">
-                          {{ copy().retryPhoto(index + 1) }}
+                        <button
+                          mat-button
+                          type="button"
+                          [attr.aria-label]="copy().photoAction(copy().retryPhoto, photoLabel)"
+                          (click)="loadPhoto(detail.id, photo.id)"
+                        >
+                          {{ copy().retryPhoto }}
                         </button>
                         @if (photo.state === 'failed' && adjusting()) {
                           <button
                             mat-button
                             type="button"
                             data-exclude-photo
+                            [attr.aria-label]="copy().photoAction(copy().excludePhoto, photoLabel)"
                             (click)="excludePhoto(photo.id)"
                           >
-                            {{ copy().excludePhoto(index + 1) }}
+                            {{ copy().excludePhoto }}
                           </button>
                         }
                       }
@@ -160,10 +150,12 @@
               @for (row of fields(); track row.field.key) {
                 @let canChoose = showFieldChoices(row, detail.catId !== null);
                 @let proposedValue = displayField(row.field.key, detail.proposed);
-                @let repeatsDate =
-                  row.field.kind === 'date' &&
+                @let resultValue = displayField(row.field.key, selectedFields());
+                @let hasResult =
                   row.decision === 'apply' &&
-                  displayField(row.field.key, selectedFields()) === proposedValue;
+                  selectedFields()[row.field.key === 'birthDate' ? birthKey() : row.field.key];
+                @let sameResult = hasResult && resultValue === proposedValue;
+                @let showProposed = !(adjusting() && row.field.kind === 'date' && sameResult);
                 <div
                   class="review-field"
                   role="group"
@@ -179,15 +171,30 @@
                           <dd>{{ displayField(row.field.key, detail.current) }}</dd>
                         </div>
                       }
-                      @if (!adjusting() || !repeatsDate) {
+                      @if (showProposed) {
                         <div>
-                          <dt>{{ copy().proposed }}</dt>
+                          <dt>
+                            {{
+                              !adjusting() && sameResult
+                                ? copy().submittedAndReviewed
+                                : copy().proposed
+                            }}
+                          </dt>
                           <dd>{{ proposedValue }}</dd>
                         </div>
                       }
                     </dl>
-                  } @else if (!adjusting() || !repeatsDate) {
-                    <p class="submitted-value">{{ proposedValue }}</p>
+                  } @else if (showProposed) {
+                    @if (!adjusting() && sameResult) {
+                      <dl class="comparison">
+                        <div>
+                          <dt>{{ copy().submittedAndReviewed }}</dt>
+                          <dd>{{ proposedValue }}</dd>
+                        </div>
+                      </dl>
+                    } @else {
+                      <p class="submitted-value">{{ proposedValue }}</p>
+                    }
                   }
                   @if (row.conflict) {
                     <p class="conflict-note">{{ copy().conflict }}</p>
@@ -216,15 +223,11 @@
                       <dt>{{ copy().reviewed }}</dt>
                       <dd>{{ retainedValue(row.field.key, detail.current) }}</dd>
                     </dl>
-                  } @else if (!adjusting() && row.decision === 'apply' && !repeatsDate) {
-                    @if (
-                      selectedFields()[row.field.key === 'birthDate' ? birthKey() : row.field.key]
-                    ) {
-                      <dl class="field-decision">
-                        <dt>{{ copy().reviewed }}</dt>
-                        <dd>{{ displayField(row.field.key, selectedFields()) }}</dd>
-                      </dl>
-                    }
+                  } @else if (!adjusting() && hasResult && !sameResult) {
+                    <dl class="field-decision">
+                      <dt>{{ copy().reviewed }}</dt>
+                      <dd>{{ resultValue }}</dd>
+                    </dl>
                   }
                   @if (adjusting() && row.decision === 'apply') {
                     @if (row.field.kind === 'option') {

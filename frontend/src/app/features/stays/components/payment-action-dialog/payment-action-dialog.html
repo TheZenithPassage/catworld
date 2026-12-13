@@ -1,8 +1,48 @@
 <h2 mat-dialog-title>{{ text().stays.payments.dialogTitles[data.mode] }}</h2>
 <form (ngSubmit)="submit()">
   <mat-dialog-content class="dialog-fields">
+    @if (data.mode === 'register') {
+      @let stay = data.stay;
+      @let copy = text().stays;
+      <div class="payment-context">
+        <dl class="payment-family">
+          <div>
+            <dt>{{ copy.detail.owner }}</dt>
+            <dd>{{ stay.ownerName }}</dd>
+          </div>
+          <div>
+            <dt>{{ copy.detail.cats }}</dt>
+            <dd>{{ catNames() }}</dd>
+          </div>
+        </dl>
+        <dl class="payment-balances">
+          <div>
+            <dt>{{ copy.pricing.agreement }}</dt>
+            <dd>
+              @if (stay.pricePending) {
+                {{ copy.pricing.pricePending }}
+              } @else if (stay.agreedAmount !== null) {
+                {{ formatAmount(stay.agreedAmount) }}
+              } @else {
+                {{ copy.pricing.unavailable }}
+              }
+            </dd>
+          </div>
+          <div>
+            <dt>{{ copy.pricing.totalPaid }}</dt>
+            <dd>{{ formatAmount(stay.totalPaid) }}</dd>
+          </div>
+          @if (stay.remainingAmount !== null) {
+            <div>
+              <dt>{{ copy.pricing.remaining }}</dt>
+              <dd>{{ formatAmount(stay.remainingAmount) }}</dd>
+            </div>
+          }
+        </dl>
+      </div>
+    }
     @if (data.mode !== 'annul') {
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ text().stays.payments.amount }}</mat-label>
         <input
           matInput
@@ -14,6 +54,7 @@
           [ngModel]="amount()"
           (ngModelChange)="amount.set($event)"
         />
+        <mat-hint>{{ text().stays.payments.amountHint }}</mat-hint>
         @if (attempted() && !amount()) {
           <mat-error>{{ text().stays.payments.errors.amountRequired }}</mat-error>
         } @else if (attempted() && !amountValid()) {

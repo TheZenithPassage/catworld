@@ -5,7 +5,7 @@ import com.allegaeon.catworld.dto.StayQuoteRequestDTO.LitterMode;
 import com.allegaeon.catworld.dto.StayQuoteResponseDTO;
 import com.allegaeon.catworld.dto.StayQuoteResponseDTO.RateOption;
 import com.allegaeon.catworld.exception.BadRequestException;
-import com.allegaeon.catworld.exception.ConflictException;
+import com.allegaeon.catworld.exception.StalePricingConfirmationException;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -91,7 +91,7 @@ class StayQuoteEconomicsTest {
         assertThat(special.total()).isEqualByComparingTo("200000");
         assertThatThrownBy(() -> StayQuoteEconomics.calculate(request(START, later, 1,
                 DECEMBER.minusDays(1), null, null, null, null, null, null), tie, null, null))
-                .isInstanceOf(ConflictException.class);
+                .isInstanceOf(StalePricingConfirmationException.class);
     }
 
     @Test

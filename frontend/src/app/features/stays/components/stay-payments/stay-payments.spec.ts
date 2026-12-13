@@ -110,7 +110,7 @@ describe('StayPayments', () => {
       remainingAmount: '9999999999999999999',
     });
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('9999999999999999999');
+    expect(fixture.nativeElement.textContent).toContain('$\u00a09.999.999.999.999.999.999');
     expect(fixture.nativeElement.querySelector('.empty-history')).not.toBeNull();
   });
   it('emits only complete successful dialog results and unlocks after dismiss', () => {

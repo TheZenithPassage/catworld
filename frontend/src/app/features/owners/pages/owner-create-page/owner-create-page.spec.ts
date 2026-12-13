@@ -298,7 +298,7 @@ describe('OwnerCreatePage', () => {
       throwError(
         () =>
           new HttpErrorResponse({
-            error: { fullName: 'already exists' },
+            error: { primaryPhone: 'Primary phone must not exceed 20 characters' },
             status: 400,
           }),
       ),
@@ -310,9 +310,9 @@ describe('OwnerCreatePage', () => {
     component.submit();
     fixture.detectChanges();
 
-    expect(component.error()).toBe('fullName: already exists');
+    expect(component.error()).toBe('El campo «Teléfono» admite hasta 20 caracteres.');
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      'fullName: already exists',
+      'El campo «Teléfono» admite hasta 20 caracteres.',
     );
   });
 

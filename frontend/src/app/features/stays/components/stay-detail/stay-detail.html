@@ -95,6 +95,12 @@
           </dt>
           <dd>
             <time [attr.datetime]="scheduled">{{ date(scheduled) }}</time>
+            @if (isArrival ? stay.arrivalTransferRequired : stay.departureTransferRequired) {
+              <span class="cw-transfer-label">
+                <span class="cw-transfer-icon" aria-hidden="true"></span>
+                {{ text().calendar.transferIndicators[isArrival ? 'arrival' : 'departure'] }}
+              </span>
+            }
           </dd>
         </div>
         @if (isArrival ? movements?.arrival : movements?.departure; as actual) {

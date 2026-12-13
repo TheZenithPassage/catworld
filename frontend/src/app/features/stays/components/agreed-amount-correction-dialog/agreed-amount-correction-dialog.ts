@@ -20,15 +20,11 @@ import { createLanguageResetError } from '../../../../core/i18n/language-reset-e
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { CapturedQuoteBreakdown } from '../captured-quote-breakdown/captured-quote-breakdown';
 import { STAY_BOOKING_TRANSLATIONS } from '../../models/stay-booking.translations';
-import {
-  FirstPriceFields,
-  firstPriceRequestDecision,
-} from '../first-price-fields/first-price-fields';
+import { FirstPriceFields, FirstPriceEditor } from '../first-price-fields/first-price-fields';
 import { StayLitter } from '../stay-litter/stay-litter';
 import { StayQuotePricing } from '../stay-quote-pricing/stay-quote-pricing';
-import type { StayQuoteDraft, StayQuotePreviewRequest } from '../../models/stay-quote.model';
+import type { StayQuotePreviewRequest } from '../../models/stay-quote.model';
 import {
-  FirstPriceDecision,
   isStalePricingConfirmationError,
   PendingPricePreview,
   PendingPricePreviewRequest,
@@ -37,7 +33,7 @@ import {
   StayLitterChoices,
 } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { sameWholeMoney } from '../../utils/stay-money.util';
+import { formatPesos, sameWholeMoney } from '../../utils/stay-money.util';
 import { quoteWithCapturedLitter, stayQuoteBasis } from '../../utils/stay-pricing-preview.util';
 
 type PreviewState =
@@ -79,9 +75,7 @@ export class AgreedAmountCorrectionDialog {
     () => STAY_BOOKING_TRANSLATIONS[this.i18n.language() === 'en' ? 'en' : 'es'],
   );
   readonly firstPrice = this.stay.firstPricePending === true;
-  readonly firstDecision = signal<FirstPriceDecision>({ agreedAmount: '' });
-  private readonly chosenFirstPrice = signal(false);
-  readonly firstQuote = signal<StayQuoteDraft | null>(null);
+  readonly price = new FirstPriceEditor();
   readonly waiveTransfer = signal(Boolean(this.stay.transferWaived));
   readonly quoteBasis = computed(() => ({
     ...stayQuoteBasis(this.stay),
@@ -90,10 +84,6 @@ export class AgreedAmountCorrectionDialog {
   readonly correctionSuggestion = signal<string | null>(null);
   readonly previewFirstPrice = (request: StayQuotePreviewRequest) =>
     this.api.previewFirstPrice(this.stay.stayId, request);
-  readonly firstRequestDecision = computed(() => {
-    const draft = this.firstQuote();
-    return draft && firstPriceRequestDecision(this.firstDecision(), draft.preview.total);
-  });
   readonly pricePending = signal(false);
   readonly amount = signal(this.stay.agreedAmount ?? '');
   readonly reason = signal('');
@@ -148,18 +138,6 @@ export class AgreedAmountCorrectionDialog {
     }
   }
 
-  updateFirstQuote(draft: StayQuoteDraft | null): void {
-    this.firstQuote.set(draft);
-    if (draft?.preview.total != null && !this.chosenFirstPrice()) {
-      this.firstDecision.set({ agreedAmount: draft.preview.total });
-    }
-  }
-
-  chooseFirstPrice(decision: FirstPriceDecision): void {
-    this.chosenFirstPrice.set(true);
-    this.firstDecision.set(decision);
-  }
-
   loadPreview(): void {
     const sequence = ++this.previewSequence;
     const inputs = this.litterInputs();
@@ -197,7 +175,7 @@ export class AgreedAmountCorrectionDialog {
   formatAmount(value: string | null): string {
     return value === null
       ? this.text().stays.pricing.unavailable
-      : new Intl.NumberFormat(this.i18n.formattingLocale()).format(BigInt(value));
+      : formatPesos(value, this.i18n.formattingLocale());
   }
 
   submit(): void {
@@ -248,8 +226,8 @@ export class AgreedAmountCorrectionDialog {
   }
 
   private agreeFirstPrice(): void {
-    const draft = this.firstQuote();
-    const pricingDecision = this.firstRequestDecision();
+    const draft = this.price.quote();
+    const pricingDecision = this.price.request();
     if (this.submitting() || !draft || !pricingDecision) return;
     this.error.set(null);
     if (BigInt(pricingDecision.agreedAmount) < BigInt(this.stay.totalPaid)) {
@@ -272,8 +250,7 @@ export class AgreedAmountCorrectionDialog {
           this.ref.disableClose = false;
           if (isStalePricingConfirmationError(error)) {
             this.error.set(this.text().stays.pricing.staleUpdate);
-            this.chosenFirstPrice.set(true);
-            this.firstQuote.set(null);
+            this.price.refresh();
             this.quotePricing()?.refresh();
             return;
           }

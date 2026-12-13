@@ -4,7 +4,10 @@
   @include mat.dialog-overrides(
     (
       actions-padding: 0.9rem 1.25rem,
-      container-elevation-shadow: -0.5rem 0 2.4rem rgb(26 15 24 / 18%),
+      container-elevation-shadow: (
+        var(--dialog-edge),
+        -0.5rem 0 2.4rem rgb(26 15 24 / 18%),
+      ),
       content-padding: 1rem 1.25rem,
       with-actions-content-padding: 1rem 1.25rem,
     )
@@ -21,6 +24,10 @@
 
 .calendar-day-backdrop {
   background: rgb(26 15 24 / 22%);
+}
+
+html[data-theme='dark'] .calendar-day-backdrop {
+  background: rgb(0 0 0 / 42%);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -105,6 +112,13 @@
     border-top: 1px solid var(--color-border);
     padding-bottom: max(0.9rem, env(safe-area-inset-bottom));
     background: var(--color-surface-alt);
+
+    @media (max-width: 767px) {
+      a {
+        flex: auto;
+        margin: 0;
+      }
+    }
   }
 
   .daily-summary-section {
@@ -154,14 +168,6 @@
       color: var(--color-text);
       font-weight: 700;
     }
-  }
-
-  .daily-summary-movement {
-    border-radius: 999px;
-    background: var(--color-secondary-soft);
-    color: var(--color-text);
-    padding: 0.15rem 0.5rem;
-    font-size: 0.78rem;
   }
 
   .daily-summary-notice {

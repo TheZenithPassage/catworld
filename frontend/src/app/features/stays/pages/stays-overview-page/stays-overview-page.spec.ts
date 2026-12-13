@@ -209,9 +209,9 @@ describe('StaysOverviewPage server paging', () => {
     f.detectChanges();
 
     const card = f.nativeElement.querySelector('.overview-card') as HTMLElement;
-    const indicator = card.querySelector('.stay-transfer-indicator') as HTMLElement;
+    const indicator = card.querySelector('.cw-transfer-icon') as HTMLElement;
     expect(indicator).not.toBeNull();
-    expect(getComputedStyle(indicator).verticalAlign).toBe('0.1em');
+    expect(indicator.getAttribute('aria-hidden')).toBe('true');
     expect(card.getAttribute('aria-label')).toContain(
       f.componentInstance.text().stays.operationalIndicators.transferAssistance,
     );
@@ -272,7 +272,7 @@ describe('StaysOverviewPage server paging', () => {
     f.detectChanges();
 
     const contextual = f.nativeElement.querySelector('.contextual-selection') as HTMLElement;
-    expect(contextual.querySelectorAll('.stay-transfer-indicator')).toHaveLength(1);
+    expect(contextual.querySelectorAll('.cw-transfer-icon')).toHaveLength(1);
     expect(contextual.getAttribute('aria-label')).toContain(
       f.componentInstance.text().stays.operationalIndicators.transferAssistance,
     );
@@ -403,13 +403,16 @@ describe('StaysOverviewPage server paging', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
-  it('clears the search draft while retaining applied criteria, status and route', async () => {
+  it('immediately clears the draft and applied search from page zero with the same statuses', async () => {
+    queryParams.next(convertToParamMap({ page: '2', dateFrom: '2099-01-01' }));
+    api.getStayOverview.mockReturnValueOnce(
+      of({ items: [], page: 2, pageSize: 10, totalElements: 30 }),
+    );
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const f = TestBed.createComponent(StaysOverviewPage);
     f.detectChanges();
     await f.whenStable();
     const page = f.componentInstance;
-    const applied = page.searchFilters();
     const statuses = page.statusVisibility();
     page.setSearchFilters({
       catId: 'draft-cat',
@@ -418,6 +421,8 @@ describe('StaysOverviewPage server paging', () => {
       dateMatchMode: 'STAY_WITHIN_RANGE',
     });
     f.detectChanges();
+    expect(page.page()).toBe(2);
+    expect(page.searchFilters().dateFrom).toBe('2099-01-01');
     api.getStayOverview.mockClear();
     navigate.mockClear();
     f.nativeElement.querySelector('.clear-filters').click();
@@ -426,14 +431,32 @@ describe('StaysOverviewPage server paging', () => {
     expect(page.draftSearchFilters()).toMatchObject({
       catId: null,
       ownerId: null,
-      dateFrom: '',
-      dateTo: '',
+      dateFrom: null,
+      dateTo: null,
       dateMatchMode: 'OVERLAPS',
     });
-    expect(page.searchFilters()).toEqual(applied);
+    expect(page.searchFilters()).toEqual(page.draftSearchFilters());
     expect(page.statusVisibility()).toEqual(statuses);
-    expect(navigate).not.toHaveBeenCalled();
-    expect(api.getStayOverview).not.toHaveBeenCalled();
+    expect(page.page()).toBe(0);
+    expect(navigate).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({
+          catId: null,
+          dateFrom: null,
+          page: null,
+          statusFilter: 'RESERVED,CHECKED_IN',
+        }),
+      }),
+    );
+    expect(api.getStayOverview).toHaveBeenCalledWith(
+      0,
+      expect.objectContaining({
+        catId: null,
+        dateFrom: null,
+        statuses: ['RESERVED', 'CHECKED_IN'],
+      }),
+    );
   });
 
   it.each(['1999-12-31', '2201-01-01'])(

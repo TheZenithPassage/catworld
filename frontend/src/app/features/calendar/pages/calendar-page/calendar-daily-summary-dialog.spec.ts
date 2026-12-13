@@ -99,6 +99,9 @@ describe('CalendarDailySummaryDialog', () => {
               { catId: 'cat-3', name: 'Zoe' },
             ],
           }),
+          stay('returning', '2099-01-08T18:25:00', '2099-01-10T09:00:00', {
+            cats: [{ catId: 'cat-2', name: 'Alba' }],
+          }),
           stay('cancelled', '2099-01-08T11:00:00', '2099-01-09T15:00:00', { status: 'CANCELLED' }),
         ],
         date,
@@ -136,19 +139,26 @@ describe('CalendarDailySummaryDialog', () => {
       '8 de enero de 2099',
     );
     expect(element.querySelector('.daily-summary-total')?.textContent).toContain('4');
+    expect(arrival.querySelector('h3')?.textContent).toContain('Llegadas previstas');
     expect(arrival.textContent).toContain('Milo');
-    expect(arrival.querySelector('time')?.textContent).toContain('10:30');
+    expect([...arrival.querySelectorAll('time')].map((time) => time.textContent)).toEqual([
+      '10:30',
+      '18:25',
+    ]);
     expect(arrival.textContent).not.toContain('Traslado');
+    expect(departure.querySelector('h3')?.textContent).toContain('Salidas previstas');
     expect(departure.textContent).toContain('Alba, Zoe');
     expect(departure.textContent).toContain('Beatriz');
     expect(departure.querySelector('time')?.textContent).toContain('17:15');
     expect(departure.textContent).toContain('Traslado de salida');
     expect(continuing.textContent).toContain('Olivia');
     expect(continuing.querySelector('time')).toBeNull();
-    expect(element.querySelectorAll('.daily-summary-participant')).toHaveLength(3);
+    expect(element.querySelectorAll('.daily-summary-participant')).toHaveLength(4);
 
     departure.querySelector<HTMLElement>('button')?.click();
     expect(openStay).toHaveBeenCalledWith('departure');
+    arrival.querySelectorAll<HTMLElement>('button')[1].click();
+    expect(openStay).toHaveBeenCalledWith('returning');
   });
 
   it('links visible notices to their resolution and prefills booking actions with the selected date', () => {

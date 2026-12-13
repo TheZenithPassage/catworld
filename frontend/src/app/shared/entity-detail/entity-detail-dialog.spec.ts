@@ -892,9 +892,19 @@ describe('EntityDetailDialog', () => {
     expect(identity?.querySelector('h3')?.textContent?.trim()).toBe('Milo');
     expect(identity?.querySelector('p')?.textContent?.trim()).toBe('No profile photo');
     expect(identity?.querySelector('button')).toBeNull();
-    const sections = Array.from(fixture.nativeElement.querySelector('app-cat-detail').children);
-    expect(sections.map((section) => (section as Element).className)).toEqual([
+    const sections = Array.from(catElement.children);
+    expect(
+      sections.map((section) =>
+        section.classList.contains('profile-group')
+          ? section.querySelector('h4')?.textContent?.trim()
+          : section.className,
+      ),
+    ).toEqual([
       'detail-identity',
+      'detail-fields',
+      'Care',
+      'Health',
+      'Cat details',
       'detail-fields',
       'detail-gallery',
       'relationship-group',

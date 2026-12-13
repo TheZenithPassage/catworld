@@ -1,5 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, computed, effect, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -8,14 +18,21 @@ import { Observable } from 'rxjs';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import {
+  INITIAL_NIGHTLY_RATE_PERIOD,
+  nightlyRatePeriodLabel,
+} from '../../../nightly-rates/models/nightly-reference-rate.model';
+import {
   StayQuoteBasis,
   StayQuoteDraft,
   StayQuoteLitterMode,
   StayQuotePreview,
   StayQuotePreviewRequest,
+  StayQuoteRoundingChoice,
+  StayQuoteRoundingSelection,
+  StayQuoteInputs,
 } from '../../models/stay-quote.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { isValidWholeMoney } from '../../utils/stay-money.util';
+import { formatPesos, isValidWholeMoney } from '../../utils/stay-money.util';
 import { STAY_QUOTE_TRANSLATIONS, StayQuoteReason } from './stay-quote.translations';
 
 @Component({
@@ -31,8 +48,10 @@ export class StayQuotePricing implements OnInit {
   readonly basis = input.required<StayQuoteBasis | null>();
   readonly initialRequest = input<StayQuotePreviewRequest | null>();
   readonly initialPreview = input<StayQuotePreview | null>();
+  readonly initialInputs = input<StayQuoteInputs>();
   readonly initialShowBreakdown = input(false);
-  readonly allowNoSuggestion = input(false);
+  readonly firstPrice = input(false);
+  readonly rounded = output<StayQuoteRoundingSelection | null>();
   readonly previewQuote = input<(request: StayQuotePreviewRequest) => Observable<StayQuotePreview>>(
     (request) => this.stayApi.previewQuote(request),
   );
@@ -53,7 +72,7 @@ export class StayQuotePricing implements OnInit {
   readonly showBreakdown = signal(false);
   readonly invalidManualTotal = signal(false);
 
-  private readonly selectedRate = signal<{ stay: string; effectiveFrom: string } | null>(null);
+  private readonly selectedRate = signal<StayQuoteInputs['selectedRate']>(null);
   private readonly result = signal<StayQuoteDraft | null>(null);
   private readonly refreshCount = signal(0);
   private acceptedLitterAmount: string | null = null;
@@ -121,7 +140,7 @@ export class StayQuotePricing implements OnInit {
       !this.preview() ||
       this.loading() ||
       this.error() ||
-      (result.preview.total === null && (!this.allowNoSuggestion() || this.rateChoiceRequired())) ||
+      (result.preview.total === null && (!this.firstPrice() || this.rateChoiceRequired())) ||
       (this.useSpecialRate() && !this.specialNightlyAmount().trim()) ||
       (this.litterMode() === 'AMOUNT' && !this.litterAmount().trim()) ||
       this.litterMode() === 'ESTIMATE_PENDING' ||
@@ -137,7 +156,8 @@ export class StayQuotePricing implements OnInit {
     effect(() => {
       const basis = this.basis();
       const selectedRate = this.selectedRate();
-      if (selectedRate && selectedRate.stay !== this.stayKey(basis)) this.selectedRate.set(null);
+      if (basis && selectedRate && selectedRate.stay !== this.stayKey(basis))
+        this.selectedRate.set(null);
     });
 
     effect((onCleanup) => {
@@ -183,11 +203,26 @@ export class StayQuotePricing implements OnInit {
       onCleanup(() => subscription.unsubscribe());
     });
 
-    effect(() => this.draftChange.emit(this.draft()));
+    effect(() => {
+      const draft = this.draft();
+      untracked(() => this.draftChange.emit(draft));
+    });
   }
 
   ngOnInit(): void {
     this.showBreakdown.set(this.initialShowBreakdown());
+    const saved = this.initialInputs();
+    if (saved) {
+      this.selectedRate.set(saved.selectedRate);
+      this.useSpecialRate.set(saved.useSpecialRate);
+      this.specialNightlyAmount.set(saved.specialNightlyAmount);
+      this.litterMode.set(saved.litterMode);
+      this.litterAmount.set(saved.litterAmount);
+      this.litterQuantity.set(saved.litterQuantity);
+      this.acceptedLitterAmount = saved.acceptedLitterAmount;
+      this.litterEstimateRepriced.set(saved.litterEstimateRepriced);
+      return;
+    }
     const request = this.initialRequest();
     if (!request) return;
     if (request.selectedRateEffectiveFrom) {
@@ -207,9 +242,25 @@ export class StayQuotePricing implements OnInit {
     this.litterQuantity.set(
       request.litterQuantityKg ?? acceptedEstimate?.litterEstimate?.quantityKg ?? '',
     );
+    // At agreement time the decision owns the adjustment. Request only the reference.
+    if (this.firstPrice()) return;
     this.adjustment.set(request.adjustmentAmount ?? '0');
     this.showCustomTotal.set(this.hasAdjustment());
     this.restoreReason(request.adjustmentReason);
+  }
+
+  // Inputs can be newer than the last preview while a date is incomplete or a request is in flight.
+  captureInputs(): StayQuoteInputs {
+    return {
+      selectedRate: this.selectedRate(),
+      useSpecialRate: this.useSpecialRate(),
+      specialNightlyAmount: this.specialNightlyAmount(),
+      litterMode: this.litterMode(),
+      litterAmount: this.litterAmount(),
+      litterQuantity: this.litterQuantity(),
+      acceptedLitterAmount: this.acceptedLitterAmount,
+      litterEstimateRepriced: this.litterEstimateRepriced(),
+    };
   }
 
   refresh(): void {
@@ -252,8 +303,16 @@ export class StayQuotePricing implements OnInit {
     this.showRounding.set(true);
   }
 
-  applyRounding(amount: string): void {
+  applyRounding(choice: StayQuoteRoundingChoice | null): void {
+    const reference = this.result();
+    if (!reference || !this.preview()) return;
     if (this.litterMode() === 'ESTIMATE_PENDING') this.acceptEstimate();
+    if (this.firstPrice()) {
+      this.rounded.emit(choice ? { total: choice.total, reference } : null);
+      this.showRounding.set(false);
+      return;
+    }
+    const amount = choice?.adjustmentAmount ?? '0';
     this.adjustment.set(amount);
     this.reasonChoice.set(amount === '0' ? '' : 'rounding');
     this.invalidManualTotal.set(false);
@@ -281,21 +340,17 @@ export class StayQuotePricing implements OnInit {
     this.reasonChoice.set(choice as StayQuoteReason | '');
   }
 
-  formatMoney(value: string): string {
-    return '$ ' + new Intl.NumberFormat(this.i18n.formattingLocale()).format(BigInt(value));
+  formatMoney(value: string, signed = false): string {
+    return formatPesos(value, this.i18n.formattingLocale(), signed);
   }
 
-  formatSigned(value: string): string {
-    const amount = BigInt(value);
-    const sign = amount < 0n ? '−' : amount > 0n ? '+' : '';
-    return sign + this.formatMoney((amount < 0n ? -amount : amount).toString());
-  }
-
-  formatDate(date: string): string {
-    return new Intl.DateTimeFormat(this.i18n.dateLocale(), {
-      dateStyle: 'medium',
-      timeZone: 'UTC',
-    }).format(new Date(date + 'T00:00:00Z'));
+  ratePeriodLabel(effectiveFrom: string): string {
+    const label = nightlyRatePeriodLabel(
+      effectiveFrom,
+      this.i18n.text().nightlyRates.periods.initial,
+      this.i18n.dateLocale(),
+    );
+    return effectiveFrom === INITIAL_NIGHTLY_RATE_PERIOD ? label : this.copy().effectiveFrom(label);
   }
 
   formatQuantity(value: string): string {

@@ -86,6 +86,8 @@
           </div>
         </div>
       </div>
+    } @else {
+      <p class="select-owner-hint">{{ text().stays.create.selectOwnerForCats }}</p>
     }
 
     <div class="date-transfer-row">
@@ -125,11 +127,8 @@
     </div>
 
     @if (transferAssistanceActive()) {
-      <section
-        class="transfer-options-container"
-        role="group"
-        [attr.aria-label]="text().stays.pricing.transferAssistance"
-      >
+      <fieldset class="transfer-options-container">
+        <legend>{{ text().stays.pricing.transferLegs }}</legend>
         <div class="transfer-options">
           <mat-checkbox
             class="transfer-option"
@@ -153,34 +152,36 @@
             >{{ text().stays.pricing.transferWaived }}</mat-checkbox
           >
         </div>
-      </section>
+      </fieldset>
     }
 
     <section class="pricing-panel" aria-live="polite">
       <div class="pricing-panel-heading">
-        <h3>{{ text().stays.pricing.title }}</h3>
+        <h3>{{ bookingText().price }}</h3>
       </div>
       @if (pricingRequested()) {
         @if (stalePricing()) {
           <p class="pricing-warning" role="status">{{ text().stays.pricing.stale }}</p>
         }
-        @if (datesValid() && quoteBasis().catCount > 0) {
+        <div class="price-editor" [hidden]="!pricingBasis()">
           <app-stay-quote-pricing
-            [basis]="quoteBasis()"
+            [basis]="pricingBasis()"
             [initialRequest]="seedQuote()?.request"
             [initialPreview]="seedQuote()?.preview"
-            [allowNoSuggestion]="true"
-            [previewQuote]="previewQuote"
-            (draftChange)="updateQuote($event)"
+            [initialInputs]="seedInputs()"
+            [firstPrice]="true"
+            (rounded)="price.round($event)"
+            (draftChange)="price.update($event)"
           />
           <app-first-price-fields
-            [decision]="decision()"
-            (decisionChange)="choosePrice($event)"
-            [suggestion]="suggestion()"
-            [carryQuote]="carryQuote()"
-            [disabled]="submitting()"
+            [decision]="price.decision()"
+            (decisionChange)="price.choose($event)"
+            [suggestion]="price.suggestion()"
+            [carryQuote]="price.carried()"
+            [disabled]="submitting() || !price.quote()"
           />
-        } @else {
+        </div>
+        @if (!pricingBasis()) {
           <p>{{ text().stays.pricing.enterInputs }}</p>
         }
         @if (!sourceQuote()) {

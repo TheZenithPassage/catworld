@@ -16,7 +16,7 @@
               [value]="option.effectiveFrom"
               [selected]="selectedRateEffectiveFrom() === option.effectiveFrom"
             >
-              {{ labels.effectiveFrom }} {{ formatDate(option.effectiveFrom) }} ·
+              {{ ratePeriodLabel(option.effectiveFrom) }} ·
               {{
                 option.nightlyRate === null
                   ? labels.rateUnavailable
@@ -204,11 +204,12 @@
             mat-stroked-button
             type="button"
             (click)="openRounding()"
+            aria-controls="quote-rounding-options"
             [attr.aria-expanded]="showRounding()"
           >
             {{ labels.rounding }}
           </button>
-          @if (!showCustomTotal()) {
+          @if (!firstPrice() && !showCustomTotal()) {
             <button
               mat-stroked-button
               type="button"
@@ -223,19 +224,15 @@
           @if (current.rounding?.includesLitterEstimate) {
             <p class="quote-note">{{ labels.roundingEstimate }}</p>
           }
-          <div class="quote-options">
+          <div id="quote-rounding-options" class="quote-options">
             @for (option of [current.rounding?.lower, current.rounding?.upper]; track $index) {
               @if (option) {
-                <button
-                  mat-stroked-button
-                  type="button"
-                  (click)="applyRounding(option.adjustmentAmount)"
-                >
-                  {{ formatMoney(option.total) }} ({{ formatSigned(option.adjustmentAmount) }})
+                <button mat-stroked-button type="button" (click)="applyRounding(option)">
+                  {{ formatMoney(option.total) }} ({{ formatMoney(option.adjustmentAmount, true) }})
                 </button>
               }
             }
-            <button mat-button type="button" (click)="applyRounding('0')">
+            <button mat-button type="button" (click)="applyRounding(null)">
               {{ labels.exactTotal }}
             </button>
           </div>
@@ -303,11 +300,11 @@
         }
       </div>
     }
-    @if (current && current.total !== null) {
+    @if (!firstPrice() && current && current.total !== null) {
       <div class="quote-total" aria-live="polite">
         @if (hasAdjustment()) {
           <p class="quote-note">
-            {{ labels.adjustment }} {{ formatSigned(adjustment()) }}
+            {{ labels.adjustment }} {{ formatMoney(adjustment(), true) }}
             @if (reason()) {
               · {{ reason() }}
             }

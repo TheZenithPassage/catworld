@@ -4,6 +4,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
+import { I18nService } from '../../../../core/i18n/i18n.service';
 import type { StayQuotePreview } from '../../models/stay-quote.model';
 import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
@@ -124,18 +125,33 @@ describe('AgreedAmountCorrectionDialog', () => {
       rounding: null,
     };
     TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: newPendingStay });
+    TestBed.inject(I18nService).language.set('es');
     api.previewFirstPrice.mockReturnValue(of(quote));
     api.agreeFirstPrice.mockReturnValue(of({ ...newPendingStay, agreedAmount: '90' }));
     const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
     await fixture.whenStable();
     const component = fixture.componentInstance;
 
-    component.chooseFirstPrice({ agreedAmount: '70', reasonCode: 'DISCOUNT' });
+    expect(fixture.nativeElement.querySelector('#quote-custom-total')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-first-price-fields input').value).toBe('100');
+    component.price.choose({ agreedAmount: '70', reasonCode: 'DISCOUNT' });
+    fixture.detectChanges();
+    const buttons = () =>
+      Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button'));
+    buttons()
+      .find((button) => button.textContent.trim() === 'Redondear')!
+      .click();
+    fixture.detectChanges();
+    buttons()
+      .find((button) => button.textContent.trim() === 'Mantener importe exacto')!
+      .click();
+    expect(component.price.request()).toEqual({ agreedAmount: '100' });
+    component.price.choose({ agreedAmount: '70', reasonCode: 'DISCOUNT' });
     component.submit();
     expect(api.agreeFirstPrice).not.toHaveBeenCalled();
     expect(component.error()).toBe(component.text().stays.payments.errors.activeFloor);
 
-    component.chooseFirstPrice({ agreedAmount: '90', reasonCode: 'DISCOUNT' });
+    component.price.choose({ agreedAmount: '90', reasonCode: 'DISCOUNT' });
     component.submit();
     expect(api.previewPendingPrice).not.toHaveBeenCalled();
     expect(api.agreeFirstPrice).toHaveBeenCalledWith('s1', {
@@ -154,7 +170,9 @@ describe('AgreedAmountCorrectionDialog', () => {
     const button = Array.from(content.querySelectorAll('button')).find(
       (element) =>
         element.textContent.trim() ===
-        fixture.componentInstance.text().stays.pricing.useSuggestedAmount,
+        fixture.componentInstance
+          .text()
+          .stays.pricing.useSuggestedAmount(fixture.componentInstance.formatAmount('120')),
     );
     expect(content.textContent).toContain(
       fixture.componentInstance.text().stays.pricing.arrivalTransfer,
@@ -285,7 +303,7 @@ describe('AgreedAmountCorrectionDialog', () => {
     const copy = fixture.componentInstance.text().stays.pricing;
     const select = content.querySelector<HTMLSelectElement>('[data-litter-cat="cat-1"]')!;
     expect(select.selectedOptions[0].textContent).toBe(copy.litter.unconfirmed);
-    expect(content.textContent).not.toContain(copy.useSuggestedAmount);
+    expect(content.querySelector('.use-suggestion')).toBeNull();
     expect(content.textContent).not.toContain(copy.litter.unavailable);
     fixture.componentInstance.amount.set('130');
     fixture.componentInstance.submit();

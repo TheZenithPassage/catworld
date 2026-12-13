@@ -32,28 +32,42 @@ const CATALOG_FIELDS = new Set([
   'lastInternalDewormerName',
   'lastExternalDewormerName',
 ]);
-const FIELDS = [
-  ['name', copy.fields.name, 'text', true, 100],
-  ['birthDate', copy.fields.birthDate, 'birth', true],
-  ['sex', copy.fields.sex, 'select', true],
-  ['breed', copy.fields.breed, 'text', true, 100, copy.breedExample],
-  ['coat', copy.fields.coat, 'coat', true],
-  ['color', copy.fields.color, 'text', true, 100],
-  ['personality', copy.fields.personality, 'text', true, 255],
-  ['foodBrand', copy.fields.foodBrand, 'text', true, 100, copy.foodBrandExample],
-  ['foodDetail', copy.fields.foodDetail, 'text', true, 255, copy.foodDetailExample],
-  ['careInstructions', copy.fields.careInstructions, 'textarea', false, 2000],
-  ['lastTripleFelineDate', copy.fields.lastTripleFelineDate, 'date', true],
-  ['lastRabiesDate', copy.fields.lastRabiesDate, 'date', true],
-  ['lastInternalDewormerName', copy.fields.lastInternalDewormerName, 'text', false, 100],
-  ['lastInternalDewormingDate', copy.fields.lastInternalDewormingDate, 'date'],
-  ['lastExternalDewormerName', copy.fields.lastExternalDewormerName, 'text', false, 100],
-  ['lastExternalDewormingDate', copy.fields.lastExternalDewormingDate, 'date'],
-];
+const FIELD_GROUPS = {
+  identity: [
+    ['name', copy.fields.name, 'text', true, 100],
+    ['birthDate', copy.fields.birthDate, 'birth', true],
+    ['sex', copy.fields.sex, 'select', true],
+    ['breed', copy.fields.breed, 'text', true, 100, copy.breedExample],
+    ['coat', copy.fields.coat, 'coat', true],
+    ['color', copy.fields.color, 'text', true, 100],
+  ],
+  care: [
+    ['personality', copy.fields.personality, 'text', true, 255],
+    ['foodBrand', copy.fields.foodBrand, 'text', true, 100, copy.foodBrandExample],
+    ['foodDetail', copy.fields.foodDetail, 'text', true, 255, copy.foodDetailExample],
+    ['careInstructions', copy.fields.careInstructions, 'textarea', false, 2000],
+  ],
+  vaccines: [
+    ['lastTripleFelineDate', copy.fields.lastTripleFelineDate, 'date', true],
+    ['lastRabiesDate', copy.fields.lastRabiesDate, 'date', true],
+  ],
+  deworming: [
+    ['lastInternalDewormerName', copy.fields.lastInternalDewormerName, 'text', false, 100],
+    ['lastInternalDewormingDate', copy.fields.lastInternalDewormingDate, 'date'],
+    ['lastExternalDewormerName', copy.fields.lastExternalDewormerName, 'text', false, 100],
+    ['lastExternalDewormingDate', copy.fields.lastExternalDewormingDate, 'date'],
+  ],
+};
+const FIELDS = Object.values(FIELD_GROUPS).flat();
+const SECTION_BY_FIELD = new Map(
+  Object.entries(FIELD_GROUPS).flatMap(([group, fields]) => fields.map(([key]) => [key, group])),
+);
+SECTION_BY_FIELD.set('profilePhoto', 'identity');
+SECTION_BY_FIELD.set('vaccineEvidence', 'vaccines');
 
 const form = document.querySelector('#intake');
 const editable = document.querySelector('#editable');
-const existingHint = document.querySelector('#existing-hint');
+const draftNote = document.querySelector('#draft-note');
 const cats = document.querySelector('#cats');
 const status = document.querySelector('#status');
 const errorMessage = document.querySelector('#error');
@@ -296,11 +310,16 @@ function createCatalogField(
   input.setAttribute('aria-controls', suggestions.id);
   const selection = element('p', 'sr-only');
   selection.setAttribute('role', 'status');
+  const guidance = element('p', 'hint catalog-guidance');
+  guidance.hidden = true;
+  guidance.id = input.id + '-guidance';
+  input.setAttribute('aria-describedby', guidance.id);
   const results = element('p', 'sr-only');
   results.setAttribute('role', 'status');
-  field.append(label, control, selection, suggestions, results);
+  field.append(label, control, selection, guidance, suggestions, results);
 
   let selected;
+  const initialText = catalogKey(input.value);
   const storedChoice = initialId ? { id: initialId, name: input.value } : undefined;
 
   function updateSelection(option) {
@@ -344,8 +363,15 @@ function createCatalogField(
       suggestions.append(item);
     }
     suggestions.hidden = matches.length === 0;
-    results.textContent = '';
-    if (matches.length) results.textContent = copy.optionCount(matches.length);
+    const enteredText = catalogKey(input.value);
+    const isNewText = !selected && enteredText && enteredText !== initialText;
+    guidance.textContent = matches.length ? copy.chooseSuggestion : copy.newCatalogText;
+    guidance.hidden = !matches.length && !isNewText;
+    results.textContent = matches.length
+      ? copy.optionCount(matches.length)
+      : guidance.hidden
+        ? ''
+        : copy.newCatalogText;
   }
 
   input.addEventListener('input', () => {
@@ -504,6 +530,7 @@ function refreshActions() {
   addCat.disabled = cards.length >= MAX_CATS || stale;
   send.hidden = cards.length === 0;
   send.disabled = stale;
+  draftNote.hidden = !cards.some(({ dirty }) => dirty);
 }
 
 function closePhotoViewer(restoreFocus = false) {
@@ -701,13 +728,9 @@ function newUploadBytes() {
   }, 0);
 }
 
-function createAttachments(photos, required, canUpload) {
+function createAttachments(photos, required, canUpload, proofRequested) {
   const attachments = element('div', 'attachments');
-  if (canUpload) {
-    attachments.append(educationalHelp('vaccines', copy.vaccineHelpTitle, copy.vaccineHelpBody));
-  } else {
-    attachments.append(element('p', 'hint', copy.evidenceLabel));
-  }
+  if (!canUpload) attachments.append(element('p', 'hint', copy.evidenceLabel));
   const selected = element('ul', 'selected-photos');
   const newPhotos = [];
   const fileInput = element('input');
@@ -717,9 +740,22 @@ function createAttachments(photos, required, canUpload) {
   const fileLabel = fieldLabel(
     copy.fieldLabel(copy.evidenceLabel, required),
     fileInput,
-    copy.evidenceHint,
+    required || proofRequested ? copy.evidenceHint : copy.evidenceConditionalHint,
   );
+  const hint = fileLabel.querySelector('.hint');
+  fileInput.before(hint);
   const fileStatus = attachFilePicker(fileInput, copy.chooseFiles);
+  const capacity = element(
+    'small',
+    'hint photo-capacity',
+    copy.evidenceCapacity + ' ' + copy.photoCapacity(MAX_TOTAL_MIB),
+  );
+  capacity.id = hint.id + '-capacity';
+  fileInput.setAttribute(
+    'aria-describedby',
+    fileInput.getAttribute('aria-describedby') + ' ' + capacity.id,
+  );
+  fileLabel.append(capacity);
   const retainedCount = () => photos.filter((photo) => photo.keep).length;
 
   function updateFileStatus() {
@@ -776,7 +812,13 @@ function createAttachments(photos, required, canUpload) {
     attachments.append(saved);
   }
   updateFileStatus();
-  if (canUpload) attachments.append(fileLabel, selected);
+  if (canUpload) {
+    attachments.append(
+      fileLabel,
+      selected,
+      educationalHelp('vaccines', copy.vaccineHelpTitle, copy.vaccineHelpBody),
+    );
+  }
   fileInput.addEventListener('change', () => {
     const files = Array.from(fileInput.files);
     fileInput.value = '';
@@ -828,13 +870,17 @@ const OPTIONAL_FIELDS = new Set([
   'lastExternalDewormingDate',
 ]);
 
-function createPortrait(saved, required, canUpload) {
+function createPortrait(saved, required, canUpload, showCapacity) {
   const control = element('section', 'profile-photo');
   const input = element('input');
   input.type = 'file';
   input.name = 'profilePhoto';
   input.accept = [...PHOTO_TYPES, ...PHOTO_EXTENSIONS].join(',');
-  const label = fieldLabel(copy.fieldLabel(copy.portraitLabel, required), input);
+  const label = fieldLabel(
+    copy.fieldLabel(copy.portraitLabel, required),
+    input,
+    showCapacity ? copy.photoCapacity(MAX_TOTAL_MIB) : undefined,
+  );
   const fileStatus = attachFilePicker(input, copy.choosePortrait);
   const preview = element('div', 'profile-photo-preview');
   const image = element('img');
@@ -1003,10 +1049,12 @@ function addCard(
       .filter((key) => !isNew && !requested.has(key)),
   );
   const canEdit = (key) => isNew || requested.has(key) || optional.has(key);
+  const proofRequested =
+    requested.has('vaccineEvidence') || VACCINES.some((key) => requested.has(key));
   const hasOptionalFields =
     FIELDS.some(([key]) => optional.has(key)) ||
     optional.has('profilePhoto') ||
-    optional.has('vaccineEvidence');
+    (!proofRequested && optional.has('vaccineEvidence'));
   const hasPublicFields =
     FIELDS.some(([key]) => canEdit(key)) ||
     canEdit('profilePhoto') ||
@@ -1035,10 +1083,24 @@ function addCard(
   const draftState = element('span');
   draftState.setAttribute('aria-live', 'polite');
   const content = element('div', 'cat-content');
-  const primaryFields = element('div', 'fields');
+  const primaryFields = element('div', isNew ? 'cat-sections' : 'fields');
   const other = hasOptionalFields ? element('details', 'optional-fields') : undefined;
   const otherFields = other && element('div', 'fields');
-  const sectionFor = (key) => (optional.has(key) ? otherFields : primaryFields);
+  const sections = new Map();
+  if (isNew) {
+    content.append(element('p', 'cat-request', copy.newCatIntro));
+    for (const [group, heading] of Object.entries(copy.sections)) {
+      const section = element('section', 'cat-section');
+      const fields = element('div', 'fields');
+      section.append(element('h2', '', heading), fields);
+      primaryFields.append(section);
+      sections.set(group, fields);
+    }
+  }
+  const sectionFor = (key) => {
+    if (isNew) return sections.get(SECTION_BY_FIELD.get(key));
+    return optional.has(key) ? otherFields : primaryFields;
+  };
   const inputs = new Map();
   const foodGroups = new Map();
   let foodBrandContext;
@@ -1116,30 +1178,43 @@ function addCard(
   });
 
   const savedPortrait = savedPhotos.find(({ frame }) => frame);
-  const portrait =
-    canEdit('profilePhoto') || savedPortrait
-      ? createPortrait(savedPortrait, isNew, canEdit('profilePhoto'))
-      : undefined;
   const photos = savedPhotos
     .filter(({ frame }) => !frame)
     .map(({ id }, index) => ({ id, number: index + 1, keep: true }));
-  const proofRequested =
-    requested.has('vaccineEvidence') || VACCINES.some((key) => requested.has(key));
   const canUploadProof = proofRequested || canEdit('vaccineEvidence');
   const evidence =
-    canUploadProof || photos.length ? createAttachments(photos, isNew, canUploadProof) : undefined;
+    canUploadProof || photos.length
+      ? createAttachments(photos, isNew, canUploadProof, proofRequested)
+      : undefined;
+  const portrait =
+    canEdit('profilePhoto') || savedPortrait
+      ? createPortrait(savedPortrait, isNew, canEdit('profilePhoto'), !canUploadProof)
+      : undefined;
   if (portrait) sectionFor('profilePhoto').append(portrait.control);
+  if (evidence) {
+    // When a vaccine is requested, keep the evidence beside the requested dates.
+    const evidenceSection = proofRequested ? primaryFields : sectionFor('vaccineEvidence');
+    evidenceSection.append(evidence.attachments);
+  }
+  if (
+    !isNew &&
+    [...requested].some((key) => fields[key] || (key === 'birthDate' && fields.birthYear))
+  ) {
+    content.append(element('p', 'cat-request hint', copy.blankKeepsValue));
+  }
   if (primaryFields.hasChildNodes()) content.append(primaryFields);
-  if (evidence && !optional.has('vaccineEvidence')) content.append(evidence.attachments);
   if (other) {
-    other.append(element('summary', '', copy.optionalFields), otherFields);
-    if (evidence && optional.has('vaccineEvidence')) other.append(evidence.attachments);
+    other.append(element('summary', '', copy.optionalFields));
+    if ([...optional].some((key) => fields[key] || (key === 'birthDate' && fields.birthYear))) {
+      other.append(element('p', 'cat-request hint', copy.blankKeepsValue));
+    }
+    other.append(otherFields);
     other.open =
       Object.keys(proposedFields).some((key) =>
         optional.has(key === 'birthYear' ? 'birthDate' : key),
       ) ||
       Boolean(savedPortrait && optional.has('profilePhoto')) ||
-      (photos.length > 0 && optional.has('vaccineEvidence'));
+      (photos.length > 0 && !proofRequested && optional.has('vaccineEvidence'));
     content.append(other);
   }
 
@@ -1163,8 +1238,12 @@ function addCard(
       portrait?.release();
     },
   };
-  const hasPending = (outstandingFields ?? missingFor(submissionCard(entry)).fields).length > 0;
-  if (hasPending) {
+  const pending = outstandingFields ?? missingFor(submissionCard(entry)).fields;
+  const hasPending = pending.length > 0;
+  if (!isNew && pending.length > 1) {
+    content.prepend(element('p', 'cat-request', copy.requestedData(title.textContent)));
+  }
+  if (hasPending && (!isNew || revision > 0)) {
     summary.append(' ', element('span', 'cat-state cat-state--pending', copy.outstanding));
   }
   summary.append(' ', draftState);
@@ -1176,12 +1255,13 @@ function addCard(
         : element('span', 'cat-state cat-state--complete', copy.noOutstanding);
   const unsentBadge = element('span', 'cat-state cat-state--dirty', copy.unsent);
   function refreshDraftState() {
-    const dirty =
+    entry.dirty =
       submissionCard(entry).changed ||
       [...inputs.values()].some(({ input }) => input.validity.badInput);
-    const badge = dirty ? unsentBadge : savedBadge;
+    const badge = entry.dirty ? unsentBadge : savedBadge;
     if (draftState.firstElementChild !== badge) {
       draftState.replaceChildren(...(badge ? [badge] : []));
+      refreshActions();
     }
   }
   refreshDraftState();
@@ -1296,11 +1376,6 @@ async function load() {
     allowNewCats = invitation.allowNewCats === true;
     setCatalogOptions(invitation);
     setVaccineDateRange(invitation.vaccineDateRange);
-    const existing = invitation.cats.filter((cat) => cat.catId && cat.status !== 'CLOSED');
-    existingHint.hidden = !existing.length;
-    existingHint.textContent = existing.some((cat) => cat.requestedFields?.length)
-      ? copy.existingHint
-      : copy.optionalExistingHint;
     for (const cat of invitation.cats) addCard(cat);
     if (cards.length === 0 && allowNewCats) addCard();
     refreshActions();
@@ -1709,12 +1784,19 @@ async function submitDraft(body, entries, { hasProposals, recheckVaccineDates = 
         retry.focus();
       }
     } else if (response.status === 413) {
-      showError(copy.payloadTooLarge);
+      showError(copy.payloadTooLarge(MAX_TOTAL_MIB));
     } else if (response.status === 429) {
-      showError(copy.rateLimited);
+      const problem = await response.json().catch(() => null);
+      showError(
+        problem?.code === 'DEMO_PHOTO_UPLOAD_LIMIT_REACHED'
+          ? copy.demoPhotoLimit
+          : copy.rateLimited,
+      );
     } else if (response.status === 400 || response.status === 415 || response.status === 422) {
       const problem = await response.json().catch(() => null);
-      if (problem?.code === 'CAT_INTAKE_VACCINE_DATE_OUT_OF_RANGE') {
+      if (problem?.code === 'CAT_PHOTO_FILE_TOO_LARGE') {
+        showError(copy.payloadTooLarge(MAX_TOTAL_MIB));
+      } else if (problem?.code === 'CAT_INTAKE_VACCINE_DATE_OUT_OF_RANGE') {
         setVaccineDateRange(problem.vaccineDateRange);
         editable.disabled = false;
         const issues = validationIssues(entries);

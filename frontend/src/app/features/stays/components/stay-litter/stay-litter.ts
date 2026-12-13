@@ -10,6 +10,7 @@ import {
   StayLitterChoice,
   StayLitterChoices,
 } from '../../models/stay.model';
+import { formatPesos } from '../../utils/stay-money.util';
 
 @Component({
   selector: 'app-stay-litter',
@@ -49,6 +50,10 @@ export class StayLitter {
   selectChoice(catId: string, choice: StayLitterChoice): void {
     if (this.collapseKnownChoices()) this.editingCat.set(catId);
     this.choiceChange.emit({ catId, choice });
+  }
+
+  formatAmount(value: string): string {
+    return formatPesos(value, this.i18n.formattingLocale());
   }
 
   format(value: string): string {

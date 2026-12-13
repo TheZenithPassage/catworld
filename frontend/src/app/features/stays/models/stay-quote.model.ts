@@ -14,6 +14,17 @@ export interface StayQuoteBasis {
   transferWaived?: boolean;
 }
 
+export interface StayQuoteInputs {
+  selectedRate: { stay: string; effectiveFrom: string } | null;
+  useSpecialRate: boolean;
+  specialNightlyAmount: string;
+  litterMode: StayQuoteLitterMode;
+  litterAmount: string;
+  litterQuantity: string;
+  acceptedLitterAmount: string | null;
+  litterEstimateRepriced: boolean;
+}
+
 export interface StayQuotePreviewRequest extends StayQuoteBasis {
   selectedRateEffectiveFrom?: string;
   specialNightlyAmount?: string;
@@ -27,6 +38,11 @@ export interface StayQuotePreviewRequest extends StayQuoteBasis {
 export interface StayQuoteRoundingChoice {
   total: string;
   adjustmentAmount: string;
+}
+
+export interface StayQuoteRoundingSelection {
+  total: string;
+  reference: StayQuoteDraft;
 }
 
 export interface StayQuotePreview {

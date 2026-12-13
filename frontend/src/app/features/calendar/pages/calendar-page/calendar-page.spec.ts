@@ -18,6 +18,7 @@ import { EntityDetailUpdate } from '../../../../shared/entity-detail/entity-refe
 import { CalendarDailyAggregate } from './calendar-daily-aggregate';
 import { FullCalendarComponent } from '@fullcalendar/angular';
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { CatLookupAdapter } from '../../../../shared/entity-lookup/domain-lookup.adapters';
 
 describe('CalendarPage', () => {
@@ -48,7 +49,7 @@ describe('CalendarPage', () => {
   };
   const stayResponse = (body: Stay[]) => new HttpResponse({ body });
 
-  const preparation = { load: vi.fn() };
+  const preparation = { load: vi.fn(), readDaysAhead: vi.fn() };
   const catLookupAdapter = {
     resolve: vi.fn(),
     id: (item: { id: string }) => item.id,
@@ -67,6 +68,7 @@ describe('CalendarPage', () => {
     stayApiService.getStays.mockReturnValue(of(stayResponse([stay])));
     materialDialog.open.mockReturnValue({ close: vi.fn(), afterClosed: () => NEVER });
     preparation.load.mockReturnValue(of(new HttpResponse({ body: [{}, {}] })));
+    preparation.readDaysAhead.mockReturnValue('7');
     catLookupAdapter.resolve.mockReturnValue(of({ id: 'cat-1', name: 'Milo' }));
 
     await TestBed.configureTestingModule({
@@ -124,6 +126,54 @@ describe('CalendarPage', () => {
     expect(compiled.querySelector('.preparation-link')?.textContent).toContain(
       '2 ingresos para preparar',
     );
+  });
+
+  it.each([
+    ['0', 'Lo que queda de hoy'],
+    ['7', 'Hasta el 06/01/2027 inclusive'],
+  ])('keeps the preparation horizon %s visible with help closed', (daysAhead, scope) => {
+    vi.spyOn(TestBed.inject(BusinessTimeService), 'currentLocalDateTime').mockReturnValue(
+      '2026-12-30T23:30:00',
+    );
+    preparation.readDaysAhead.mockReturnValue(daysAhead);
+    createComponent();
+    component.setHelpOpen(false);
+    fixture.detectChanges();
+
+    expect(preparation.load).toHaveBeenLastCalledWith(daysAhead);
+    expect(fixture.nativeElement.querySelector('.preparation-scope').textContent).toBe(scope);
+  });
+
+  it('updates help by view and remembers one dismissal across views and visits', () => {
+    createComponent();
+    let help = fixture.nativeElement.querySelector('#calendar-help') as HTMLElement;
+    expect(help.hidden).toBe(false);
+    expect(help.textContent).toContain('Tocá un nombre para abrir la estadía.');
+
+    component.setDisplayMode('daily-counts');
+    fixture.detectChanges();
+    expect(help.textContent).toContain('Tocá el total');
+    expect(help.textContent).toContain('↓ indica entradas y ↑ salidas');
+    help.querySelector('button')?.click();
+    fixture.detectChanges();
+    expect(help.hidden).toBe(true);
+
+    fixture.destroy();
+    TestBed.inject(I18nService).language.set('en');
+    createComponent();
+    component.setDisplayMode('entry-exit-markers');
+    fixture.detectChanges();
+    help = fixture.nativeElement.querySelector('#calendar-help') as HTMLElement;
+    expect(help.hidden).toBe(true);
+    const helpButton = fixture.nativeElement.querySelector(
+      '.calendar-view-controls .calendar-help-button',
+    ) as HTMLButtonElement;
+    expect(helpButton.getAttribute('aria-label')).toBe('Show calendar help');
+    helpButton.click();
+    fixture.detectChanges();
+    expect(helpButton.getAttribute('aria-expanded')).toBe('true');
+    expect(help.hidden).toBe(false);
+    expect(help.textContent).toContain('scheduled departure');
   });
 
   it('uses Material status filters and preserves status visibility changes', () => {
@@ -620,6 +670,83 @@ describe('CalendarPage', () => {
     expect(titleStyle.textOverflow).toBe('clip');
   });
 
+  it.each(['daily-labels', 'entry-exit-markers'] as const)(
+    'fits multi-cat labels after resizing %s and keeps one stay target',
+    async (displayMode) => {
+      const observed = new Map<Element, () => void>();
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private readonly callback: ResizeObserverCallback) {}
+
+          observe(target: Element): void {
+            observed.set(target, () => this.callback([{ target } as ResizeObserverEntry], this));
+          }
+
+          unobserve(target: Element): void {
+            observed.delete(target);
+          }
+
+          disconnect(): void {}
+        },
+      );
+      localStorage.setItem(
+        'catworld.calendar.preferences',
+        JSON.stringify({ displayMode, visibleMonth: '2099-01-01' }),
+      );
+      stayApiService.getStays.mockReturnValue(
+        of(
+          stayResponse([
+            {
+              ...stay,
+              arrivalTransferRequired: true,
+              cats: [
+                { catId: 'cat-1', name: 'Félix' },
+                { catId: 'cat-2', name: 'Nube' },
+                { catId: 'cat-3', name: 'Zoe' },
+              ],
+            },
+          ]),
+        ),
+      );
+      createComponent();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const event = fixture.nativeElement.querySelector(
+        '[data-date="2099-01-02"] .fc-event',
+      ) as HTMLElement;
+      const label = event.querySelector<HTMLElement>('.stay-event__name-list')!;
+      const full = label.querySelector<HTMLElement>('.stay-event__full-names')!;
+      const abbreviated = label.querySelector<HTMLElement>('.stay-event__abbreviated-names')!;
+      let availableWidth = 120;
+      Object.defineProperties(full, {
+        clientWidth: { get: () => availableWidth },
+        scrollWidth: { get: () => 110 },
+      });
+
+      const resize = observed.get(event)!;
+      resize();
+      expect(label.classList).not.toContain('stay-event__name-list--abbreviated');
+      expect(full.textContent).toBe('Félix, Nube, Zoe');
+
+      availableWidth = 60;
+      resize();
+      expect(label.classList).toContain('stay-event__name-list--abbreviated');
+      expect(abbreviated.textContent).toBe('Félix +2');
+      expect(event.title).toBe(event.getAttribute('aria-label'));
+      expect(event.title).toContain('Traslado de llegada. Félix, Nube, Zoe.');
+      expect(event.querySelector('.cw-transfer-icon')).not.toBeNull();
+      abbreviated.click();
+      expect(entityDetailDialog.open).toHaveBeenCalledOnce();
+      expect(materialDialog.open).not.toHaveBeenCalled();
+
+      availableWidth = 120;
+      resize();
+      expect(label.classList).not.toContain('stay-event__name-list--abbreviated');
+    },
+  );
+
   it('keeps compact horizontal event padding at wider viewports', () => {
     createComponent();
 
@@ -661,65 +788,14 @@ describe('CalendarPage', () => {
       },
     } as never);
 
-    expect(content.domNodes[0].textContent).toBe('🚗');
+    expect(content.domNodes[0].classList).toContain('cw-transfer-icon');
     expect(content.domNodes[0].getAttribute('aria-hidden')).toBe('true');
     expect(content.domNodes[0].classList).toContain('stay-event__transfer-indicator');
-    (fixture.nativeElement as HTMLElement).querySelector('.fc')?.append(content.domNodes[0]);
-    const indicatorStyle = getComputedStyle(content.domNodes[0]);
-    expect(indicatorStyle.display).toBe('inline-grid');
-    expect(indicatorStyle.placeItems).toBe('center');
-    expect(indicatorStyle.backgroundColor).toBe('rgb(255, 255, 255)');
-    expect(indicatorStyle.borderRadius).toBe('50%');
-    expect(content.domNodes[0].style.inlineSize).toBe('1.15em');
-    expect(content.domNodes[0].style.height).toBe('1.15em');
-    expect(content.domNodes[0].style.transform).toBe('translateY(0.03em)');
-    const glyph = content.domNodes[0].querySelector('.stay-event__transfer-glyph') as HTMLElement;
-    expect(glyph.style.fontSize).toBe('0.72em');
-    expect(glyph.style.lineHeight).toBe('1');
     expect(content.domNodes[1].textContent).toBe('Milo');
     expect(element.getAttribute('aria-label')).toContain(
       component.text().calendar.transferIndicators.arrival,
     );
     expect(element.getAttribute('aria-label')).toContain('Milo');
-  });
-
-  it('aligns a standard transfer badge like an entry and exit marker', () => {
-    createComponent();
-
-    const calendar = (fixture.nativeElement as HTMLElement).querySelector('.fc')!;
-    const event = document.createElement('a');
-    event.className = 'fc-daygrid-event fc-daygrid-block-event stay-event--reserved';
-    const eventDidMount = component.calendarOptions().eventDidMount!;
-    eventDidMount({
-      el: event,
-      event: {
-        id: 'stay-1',
-        title: 'Milo',
-        extendedProps: {
-          stayId: 'stay-1',
-          transferIndicator: 'Arrival transfer',
-          transferIndicatorKind: 'arrival',
-        },
-      },
-    } as never);
-    const main = document.createElement('div');
-    main.className = 'fc-event-main';
-    const indicator = document.createElement('span');
-    indicator.className = 'stay-event__transfer-indicator';
-    const title = document.createElement('span');
-    title.className = 'fc-event-title';
-    main.append(indicator, title);
-    event.append(main);
-    calendar.append(event);
-
-    const mainStyle = getComputedStyle(main);
-    expect(event.classList).toContain('stay-event--has-transfer');
-    expect(mainStyle.display).toBe('inline-flex');
-    expect(mainStyle.alignItems).toBe('center');
-    expect(getComputedStyle(event).paddingTop).toBe('0rem');
-
-    event.classList.add('stay-event--compact');
-    expect(getComputedStyle(event).paddingTop).toBe('0.18rem');
   });
 
   it('renders no visual direction indicator for a boundary without transfer assistance', () => {
@@ -776,20 +852,19 @@ describe('CalendarPage', () => {
       },
     } as never);
 
-    expect(content.domNodes.map((node) => node.textContent)).toEqual(['🚗', 'Milo']);
+    expect(content.domNodes[1].textContent).toBe('Milo');
     const transfer = content.domNodes[0];
     expect(transfer.classList).toContain('stay-event__transfer-indicator');
     expect(transfer.getAttribute('aria-hidden')).toBe('true');
     expect(content.domNodes[1].classList).toContain('fc-event-title');
     expect(document.querySelector('.stay-event__direction-indicator')).toBeNull();
     expect(document.querySelector('.stay-event__indicator-stack')).toBeNull();
-    (fixture.nativeElement as HTMLElement).querySelector('.fc')?.append(transfer);
-    expect(getComputedStyle(transfer).backgroundColor).toBe('rgb(255, 255, 255)');
-    expect(element.getAttribute('aria-label')).toContain(
-      component.text().calendar.boundaryLabels.arrival,
-    );
+    expect(transfer.classList).toContain('cw-transfer-icon');
     expect(element.getAttribute('aria-label')).toContain(
       component.text().calendar.transferIndicators.arrival,
+    );
+    expect(element.getAttribute('aria-label')).not.toContain(
+      `${component.text().calendar.boundaryLabels.arrival}.`,
     );
     expect(element.getAttribute('aria-label')).toContain('Milo');
   });
@@ -929,22 +1004,22 @@ describe('CalendarPage', () => {
       fixture.nativeElement.querySelectorAll('.fc-event'),
     ) as HTMLElement[];
     expect(markers).toHaveLength(2);
-    expect(markers[0].getAttribute('aria-label')).toContain('Entrada');
-    expect(markers[1].getAttribute('aria-label')).toContain('Salida');
+    expect(markers[0].getAttribute('aria-label')).toContain('Traslado de llegada');
+    expect(markers[1].getAttribute('aria-label')).toContain('Traslado de salida');
 
     TestBed.inject(I18nService).language.set('en');
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(markers[0].getAttribute('aria-label')).toContain('Check-in');
-    expect(markers[1].getAttribute('aria-label')).toContain('Check-out');
+    expect(markers[0].getAttribute('aria-label')).toContain('Arrival transfer');
+    expect(markers[1].getAttribute('aria-label')).toContain('Departure transfer');
 
     TestBed.inject(I18nService).language.set('es');
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(markers[0].getAttribute('aria-label')).toContain('Entrada');
-    expect(markers[1].getAttribute('aria-label')).toContain('Salida');
+    expect(markers[0].getAttribute('aria-label')).toContain('Traslado de llegada');
+    expect(markers[1].getAttribute('aria-label')).toContain('Traslado de salida');
   });
 
   it('refreshes a retained event accessible label from same-ID transfer changes', async () => {
@@ -1388,11 +1463,17 @@ describe('CalendarPage', () => {
     expect(stayApiService.getStays).not.toHaveBeenCalled();
   });
 
-  it('clears the search draft and date errors without changing applied filters or loading', async () => {
+  it('clears the applied Calendar search and draft without changing statuses or loading', async () => {
     createComponent();
     await fixture.whenStable();
-    const applied = component.searchFilters();
     const statuses = component.statusVisibility();
+    component.setSearchFilters({
+      catId: null,
+      ownerId: null,
+      dateFrom: '2100-01-01',
+    });
+    component.applyFilters();
+    expect(component.filteredStays()).toEqual([]);
     component.setSearchFilters({
       catId: null,
       ownerId: 'draft-owner',
@@ -1411,15 +1492,45 @@ describe('CalendarPage', () => {
     expect(component.draftSearchFilters()).toMatchObject({
       catId: null,
       ownerId: null,
-      dateFrom: '',
-      dateTo: '',
+      dateFrom: null,
+      dateTo: null,
       dateMatchMode: 'OVERLAPS',
     });
-    expect(component.searchFilters()).toEqual(applied);
+    expect(component.searchFilters()).toEqual(component.draftSearchFilters());
+    expect(component.filteredStays()).toEqual([stay]);
     expect(component.statusVisibility()).toEqual(statuses);
     expect(fixture.nativeElement.querySelector('mat-error')).toBeNull();
     expect(stayApiService.getStays).not.toHaveBeenCalled();
     expect(component.searchControls()!.validateDates()).toBe(true);
+  });
+
+  it('keeps an unresolved cat draft folded and blocks applying it until selection or clear', () => {
+    createComponent();
+    const root = fixture.nativeElement as HTMLElement;
+    const disclosure = root.querySelector<HTMLButtonElement>('[aria-controls="calendar-filters"]')!;
+    disclosure.click();
+    fixture.detectChanges();
+
+    const applied = component.searchFilters();
+    const cat = root.querySelector<HTMLInputElement>('app-remote-entity-selector input')!;
+    cat.value = '   ';
+    cat.dispatchEvent(new Event('input'));
+    disclosure.click();
+    fixture.detectChanges();
+    disclosure.click();
+    fixture.detectChanges();
+    expect(cat.value).toBe('   ');
+
+    root.querySelector<HTMLButtonElement>('.apply-filters')!.click();
+    fixture.detectChanges();
+    expect(component.searchFilters()).toBe(applied);
+    expect(root.querySelector('mat-error')?.textContent).toContain(
+      component.text().entityLookup.chooseCat,
+    );
+    root.querySelector<HTMLButtonElement>('.clear-filters')!.click();
+    fixture.detectChanges();
+    expect(cat.value).toBe('');
+    expect(root.querySelector('mat-error')).toBeNull();
   });
 
   it('keeps Filter enabled and retains applied Calendar criteria for out-of-range native dates', async () => {

@@ -39,6 +39,7 @@ export class StayQuotePage {
   private readonly returnUrl = this.calendarReturnUrl();
 
   readonly copy = computed(() => STAY_QUOTE_TRANSLATIONS[this.i18n.language()]);
+  readonly pricingCopy = computed(() => this.i18n.text().stays.pricing);
   readonly startDate = signal(this.initialStart.slice(0, 10));
   readonly startTime = signal(this.initialStart.slice(11));
   readonly endDate = signal(this.initialEnd.slice(0, 10));
@@ -82,6 +83,13 @@ export class StayQuotePage {
     if (!draft || draft.preview.total === null) return;
 
     const { request, preview } = draft;
+    const reason = this.pricing()?.reasonChoice();
+    const reasons = {
+      discount: 'DISCOUNT',
+      special: 'SPECIAL_PRICE',
+      rounding: 'ROUNDING',
+      other: 'OTHER',
+    } as const;
     const flowId = this.creationFlow.startStayFromQuote(
       draft,
       this.pricing()?.showBreakdown() ?? false,
@@ -94,6 +102,7 @@ export class StayQuotePage {
       notes: '',
       agreedAmount: preview.total ?? '',
       pricingReason: preview.adjustmentReason ?? '',
+      pricingReasonCode: reason && preview.adjustmentReason ? reasons[reason] : undefined,
       transferAssistanceActive: this.hasTransfer(),
       arrivalTransferRequired: request.arrivalTransferRequired,
       departureTransferRequired: request.departureTransferRequired,

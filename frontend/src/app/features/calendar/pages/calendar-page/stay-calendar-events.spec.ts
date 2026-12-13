@@ -121,15 +121,15 @@ describe('toStayCalendarEvents', () => {
 
     expect(events[0]).toEqual(
       expect.objectContaining({
-        backgroundColor: 'color-mix(in srgb, #126b88 20%, var(--color-surface))',
-        borderColor: '#126b88',
+        backgroundColor: 'color-mix(in srgb, var(--color-arrival) 20%, var(--color-surface))',
+        borderColor: 'var(--color-arrival)',
         textColor: 'var(--color-text)',
       }),
     );
     expect(events[1]).toEqual(
       expect.objectContaining({
-        backgroundColor: 'color-mix(in srgb, #a8441b 20%, var(--color-surface))',
-        borderColor: '#a8441b',
+        backgroundColor: 'color-mix(in srgb, var(--color-departure) 20%, var(--color-surface))',
+        borderColor: 'var(--color-departure)',
         textColor: 'var(--color-text)',
       }),
     );

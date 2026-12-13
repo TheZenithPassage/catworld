@@ -23,7 +23,13 @@
     @if (data.stays()[kind]; as movements) {
       @if (movements.length) {
         <section class="daily-summary-section" [attr.data-movement]="kind">
-          <h3>{{ text().calendar.dailySummary.movements[kind] }}</h3>
+          <h3>
+            {{
+              kind === 'continuing'
+                ? text().calendar.dailySummary.movements.continuing
+                : text().calendar.dailySummary.scheduled[kind]
+            }}
+          </h3>
           <ul class="daily-summary-participants">
             @for (movement of movements; track movement.stay.stayId) {
               <li class="daily-summary-participant">
@@ -42,7 +48,8 @@
                   <span class="daily-summary-participant__movements">
                     <time [attr.datetime]="scheduledAt">{{ scheduledTime(scheduledAt) }}</time>
                     @if (movement.transfer && kind !== 'continuing') {
-                      <span class="daily-summary-movement">
+                      <span class="cw-transfer-label">
+                        <span class="cw-transfer-icon" aria-hidden="true"></span>
                         {{ text().calendar.transferIndicators[kind] }}
                       </span>
                     }

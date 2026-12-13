@@ -64,6 +64,7 @@ export class RemoteEntitySelector<T> {
   readonly adapter = input.required<EntityLookupAdapter<T>>();
   readonly label = input.required<string>();
   readonly required = input(false);
+  readonly selectionInstruction = input<string>();
   readonly valueChange = output<T | null>();
   readonly selectedIdChange = output<string | null>();
   readonly stateChange = output<EntityLookupState<T>>();
@@ -80,13 +81,16 @@ export class RemoteEntitySelector<T> {
   readonly searched = signal(false);
   readonly submitted = signal(false);
   readonly error = createLanguageResetError(inject(I18nService).language);
+  readonly awaitingSelection = computed(
+    () => this.selectedId() === null && this.query().length > 0,
+  );
   readonly valid = computed(
-    () => this.selectedId() !== null || (!this.required() && this.query().length === 0),
+    () => this.selectedId() !== null || (!this.required() && !this.awaitingSelection()),
   );
   readonly validationMessage = computed(() =>
     this.required() && this.query().length === 0
       ? this.text().entityLookup.required
-      : this.text().entityLookup.unresolved,
+      : (this.selectionInstruction() ?? this.text().entityLookup.unresolved),
   );
   readonly noResults = computed(
     () =>

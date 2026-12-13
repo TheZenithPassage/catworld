@@ -75,20 +75,21 @@
       <p class="quote-warning" role="alert">{{ labels.catsInvalid }}</p>
     }
 
+    @let transferCopy = pricingCopy();
     <fieldset class="quote-transfers">
-      <legend>{{ labels.transfers }}</legend>
+      <legend>{{ transferCopy.transferLegs }}</legend>
       <mat-checkbox [checked]="arrivalTransfer()" (change)="arrivalTransfer.set($event.checked)">
-        {{ labels.arrivalTransfer }}
+        {{ transferCopy.arrivalTransfer }}
       </mat-checkbox>
       <mat-checkbox
         [checked]="departureTransfer()"
         (change)="departureTransfer.set($event.checked)"
       >
-        {{ labels.departureTransfer }}
+        {{ transferCopy.departureTransfer }}
       </mat-checkbox>
       @if (hasTransfer()) {
         <mat-checkbox [checked]="transferWaived()" (change)="transferWaived.set($event.checked)">
-          {{ labels.waiveTransfer }}
+          {{ transferCopy.transferWaived }}
         </mat-checkbox>
       }
     </fieldset>

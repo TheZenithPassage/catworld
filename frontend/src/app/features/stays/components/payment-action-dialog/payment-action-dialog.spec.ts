@@ -4,12 +4,23 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
+import { I18nService } from '../../../../core/i18n/i18n.service';
 import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { PaymentActionDialog, PaymentActionDialogData } from './payment-action-dialog';
 
 describe('PaymentActionDialog', () => {
-  const stay = { stayId: 's1', agreedAmount: '20' } as Stay;
+  const stay = {
+    stayId: 's1',
+    ownerName: 'Ada',
+    cats: [
+      { catId: 'c1', name: 'Luna' },
+      { catId: 'c2', name: 'Mora' },
+    ],
+    agreedAmount: '400000',
+    totalPaid: '50000',
+    remainingAmount: '350000',
+  } as Stay;
   const payment = { paymentId: 'p1', amount: '10' } as PaymentActionDialogData['payment'];
   const api = { registerPayment: vi.fn(), editPayment: vi.fn(), annulPayment: vi.fn() };
   const ref = { close: vi.fn(), disableClose: false };
@@ -23,6 +34,7 @@ describe('PaymentActionDialog', () => {
         { provide: StayApiService, useValue: api },
       ],
     }).compileComponents();
+    TestBed.inject(I18nService).language.set('es');
     return TestBed.createComponent(PaymentActionDialog);
   }
   async function create(data: PaymentActionDialogData) {
@@ -56,6 +68,29 @@ describe('PaymentActionDialog', () => {
       note: 'cash',
     });
     expect(ref.close).toHaveBeenCalledWith(stay);
+  });
+  it('shows who the payment is for and the current stay amounts while registering', async () => {
+    const fixture = await createFixture({ stay, mode: 'register' });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(
+      Array.from(host.querySelectorAll('.payment-context dd'), (entry) =>
+        entry.textContent?.trim(),
+      ),
+    ).toEqual(['Ada', 'Luna, Mora', '$\u00a0400.000', '$\u00a050.000', '$\u00a0350.000']);
+  });
+  it('shows a deposit received when the agreement and balance have yet to be set', async () => {
+    const fixture = await createFixture({
+      stay: { ...stay, pricePending: true, agreedAmount: null, remainingAmount: null },
+      mode: 'register',
+    });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(
+      Array.from(host.querySelectorAll('.payment-balances dd'), (entry) =>
+        entry.textContent?.trim(),
+      ),
+    ).toEqual(['Precio por definir', '$\u00a050.000']);
   });
   it('locks duplicate submits and preserves edit values after failure for retry', async () => {
     const pending = new Subject<Stay>();
@@ -128,7 +163,7 @@ describe('PaymentActionDialog', () => {
     [403, null, 'permission'],
     [404, undefined, 'missing'],
     [400, {}, 'validation'],
-    [409, 'would exceed agreement', 'overpayment'],
+    [409, 'Payment amount exceeds the current remaining amount', 'registerOverpayment'],
     [409, { message: 'Payment total exceeds the supported monetary amount' }, 'totalLimit'],
     [409, { message: 'below active payment total' }, 'activeFloor'],
     [409, null, 'conflict'],
@@ -145,5 +180,23 @@ describe('PaymentActionDialog', () => {
       (component.text().stays.payments.errors as Record<string, string>)[key],
     );
     expect(ref.disableClose).toBe(false);
+  });
+
+  it('explains that editing a payment would make the accumulated amount exceed the price', async () => {
+    api.editPayment.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: { message: 'Edited payment amount would exceed the agreed amount' },
+          }),
+      ),
+    );
+    const component = await create({ stay, mode: 'edit', payment });
+    component.amount.set('500000');
+    component.reason.set('Corrección');
+    component.submit();
+
+    expect(component.error()).toBe(component.text().stays.payments.errors.editOverpayment);
   });
 });

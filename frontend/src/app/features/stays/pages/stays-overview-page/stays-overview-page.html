@@ -4,11 +4,20 @@
       <h2>{{ text().stays.overview.title }}</h2>
       <p>{{ text().stays.overview.description }}</p>
     </div>
-    <a mat-flat-button routerLink="/stays/new" class="page-action">{{
-      text().stays.overview.create
-    }}</a>
+    <a
+      #createLink
+      mat-flat-button
+      routerLink="/stays/new"
+      [queryParams]="{ returnUrl: returnUrl() }"
+      class="page-action"
+      >{{ text().stays.overview.create }}</a
+    >
   </header>
-  <div class="status-filters" [attr.aria-label]="text().stays.overview.statusFiltersAriaLabel">
+  <div
+    class="status-filters cw-stay-statuses"
+    role="group"
+    [attr.aria-label]="text().stays.overview.statusFiltersAriaLabel"
+  >
     @for (option of statusFilterOptions; track option.status) {
       <mat-checkbox
         class="status-filter"
@@ -62,7 +71,7 @@
           <div class="stay-heading">
             <h3>
               @if (hasTransferAssistance(stay)) {
-                <span class="stay-transfer-indicator" aria-hidden="true">🚗</span>
+                <span class="cw-transfer-icon" aria-hidden="true"></span>
               }
               {{ getCatNames(stay) }}
             </h3>
@@ -85,7 +94,7 @@
           <div class="stay-heading">
             <h3>
               @if (hasTransferAssistance(stay)) {
-                <span class="stay-transfer-indicator" aria-hidden="true">🚗</span>
+                <span class="cw-transfer-icon" aria-hidden="true"></span>
               }
               {{ getCatNames(stay) }}
             </h3>

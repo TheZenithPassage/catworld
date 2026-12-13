@@ -16,6 +16,7 @@ import {
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { Stay, StayPayment } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
+import { formatPesos } from '../../utils/stay-money.util';
 import { PaymentActionDialog } from '../payment-action-dialog/payment-action-dialog';
 
 @Component({
@@ -99,7 +100,7 @@ export class StayPayments {
         boolean | PermanentDeletionConfirmationResult
       >(PermanentDeletionConfirmationDialog, {
         data: {
-          subject: `${copy.removingSubject} ${payment.amount} · ${this.formatPaymentDate(payment.paymentDate)}`,
+          subject: `${copy.removingSubject} ${this.formatAmount(payment.amount)} · ${this.formatPaymentDate(payment.paymentDate)}`,
           reasonLabel: copy.removalReason,
           reasonRequiredMessage: copy.errors.reasonRequired,
           initialReason: this.removalReason(),
@@ -153,6 +154,12 @@ export class StayPayments {
 
   formatPaymentDate(value: string): string {
     return formatLocalDate(value, this.dateLocale());
+  }
+
+  formatAmount(value: string | null): string {
+    return value === null
+      ? this.text().stays.pricing.unavailable
+      : formatPesos(value, this.i18n.formattingLocale());
   }
 
   private completeRemoval(stay: Stay): void {

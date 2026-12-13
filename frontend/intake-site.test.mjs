@@ -14,6 +14,7 @@ async function openForm(t, invitation, previewOptions = {}) {
   });
   t.after(() => dom.window.close());
   const { window } = dom;
+  if (previewOptions.demo) window.document.querySelector('#demo-data-notice').hidden = false;
   for (const [key, value] of previewOptions.storage ?? []) window.localStorage.setItem(key, value);
   const requests = [];
   // jsdom exposes the dialog element without its native modal methods.
@@ -201,13 +202,19 @@ test('full registration requires its core fields and submits only the selected b
   }
   assert.equal(cat.querySelector('[name="litterBrand"], [name="litterDetail"]'), null);
   assert.equal(await portal.submit(), undefined);
-  assert.equal(portal.window.document.activeElement.name, 'foodDetail');
+  assert.equal(portal.window.document.activeElement.name, 'profilePhoto');
   enter(portal.window, cat, 'foodDetail', 'Pollo');
   const date = '2026-01-15';
   for (const key of ['lastRabiesDate', 'lastTripleFelineDate'])
     enter(portal.window, cat, key, date);
   const portrait = cat.querySelector('[name="profilePhoto"]');
   const evidence = cat.querySelector('input[type="file"][multiple]');
+  const vaccines = evidence.closest('section');
+  assert.equal(vaccines.querySelector('h2').textContent, 'Vacunas');
+  assert.ok(vaccines.querySelector('[name="lastTripleFelineDate"]'));
+  assert.ok(vaccines.querySelector('[name="lastRabiesDate"]'));
+  vaccines.querySelector('.help-toggle').click();
+  assert.match(evidence.closest('label').textContent, /al menos una foto.*una sola foto/i);
   chooseFiles(portal.window, portrait, [
     new File(['portrait'], 'portrait.jpg', { type: 'image/jpeg' }),
   ]);
@@ -939,27 +946,27 @@ test('adds photos across chooser sessions and rejects a sixth without losing ear
     [...cat.querySelectorAll('.selected-photos .hint')].map((el) => el.textContent);
   const attachmentCount = () => cat.querySelector('.file-picker-status').textContent;
 
-  assert.equal(cat.querySelector('.file-picker-button').textContent, 'Elegir archivos');
-  assert.equal(attachmentCount(), '2 archivos adjuntos');
+  assert.equal(cat.querySelector('.file-picker-button').textContent, 'Elegir fotos');
+  assert.equal(attachmentCount(), '2 fotos adjuntas');
   chooseFiles(portal.window, input, files.slice(0, 2));
-  assert.equal(attachmentCount(), '4 archivos adjuntos');
+  assert.equal(attachmentCount(), '4 fotos adjuntas');
   input.dispatchEvent(new portal.window.Event('cancel', { bubbles: true }));
-  assert.equal(attachmentCount(), '4 archivos adjuntos');
+  assert.equal(attachmentCount(), '4 fotos adjuntas');
   chooseFiles(portal.window, input, files.slice(2, 3));
   chooseFiles(portal.window, input, files.slice(3));
   assert.match(cat.querySelector('[role="alert"]').textContent, /cinco fotos/);
   assert.deepEqual(names(), ['photo-0.jpg', 'photo-1.jpg', 'photo-2.jpg']);
-  assert.equal(attachmentCount(), '5 archivos adjuntos');
+  assert.equal(attachmentCount(), '5 fotos adjuntas');
 
   cat.querySelector('button[aria-label="Quitar comprobante 1"]').click();
-  assert.equal(attachmentCount(), '4 archivos adjuntos');
+  assert.equal(attachmentCount(), '4 fotos adjuntas');
   chooseFiles(portal.window, input, files.slice(3));
   assert.deepEqual(
     names(),
     files.map(({ name }) => name),
   );
   cat.querySelector('button[aria-label="Quitar foto photo-1.jpg"]').click();
-  assert.equal(attachmentCount(), '4 archivos adjuntos');
+  assert.equal(attachmentCount(), '4 fotos adjuntas');
   assert.equal(portal.window.document.activeElement, input);
   assert.equal(portal.requests.filter(({ path }) => path === '/api/intake/submissions').length, 0);
 
@@ -1013,6 +1020,37 @@ test('rejects more than 32 MiB in new photos across the household and preserves 
     cats.map(({ photoKeys }) => photoKeys.length),
     [3, 1],
   );
+});
+
+test('shows demo photo limits and distinguishes a spent demo quota from temporary throttling', async (t) => {
+  let attempts = 0;
+  const portal = await openForm(
+    t,
+    { cats: [{ ...existing, requestedFields: ['vaccineEvidence'] }] },
+    {
+      demo: true,
+      submit: () =>
+        ++attempts === 1
+          ? Response.json({ code: 'DEMO_PHOTO_UPLOAD_LIMIT_REACHED' }, { status: 429 })
+          : new Response(null, { status: 429 }),
+    },
+  );
+  const [cat] = portal.entries();
+  const evidence = cat.querySelector('input[type="file"][multiple]');
+  assert.match(evidence.closest('label').textContent, /8 MiB entre todas las fotos nuevas/);
+  chooseFiles(portal.window, evidence, [new File([new Uint8Array(8 * 1024 * 1024)], 'first.jpg')]);
+  chooseFiles(portal.window, evidence, [new File(['photo'], 'extra.jpg')]);
+  assert.match(cat.querySelector('[role="alert"]').textContent, /superan los 8 MiB/);
+
+  await portal.submit();
+  assert.match(portal.form.querySelector('#error').textContent, /se restablezca la demo/);
+  const retry = await portal.submit();
+  assert.match(
+    portal.form.querySelector('#error').textContent,
+    /Volvé a intentar el envío más tarde/,
+  );
+  assert.equal(retry.body.get('photo-0-0').name, 'first.jpg');
+  assert.equal(retry.body.has('photo-0-1'), false);
 });
 
 test('retained JPEG enlarges in the form, restores focus and closes on departure', async (t) => {

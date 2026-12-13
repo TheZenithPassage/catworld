@@ -17,13 +17,11 @@
 }
 
 @media (max-width: 36rem) {
-  .stay-actions {
-    flex-direction: row;
-    justify-content: flex-start;
-    align-items: center;
-  }
-
-  .stay-actions button {
-    width: auto;
+  .stay-actions .detail-actions-end:not(:empty) {
+    display: flex;
+    button {
+      flex: auto;
+      width: auto;
+    }
   }
 }

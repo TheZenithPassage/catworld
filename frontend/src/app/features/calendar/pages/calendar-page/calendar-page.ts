@@ -89,6 +89,8 @@ interface AppliedEntityNames {
   ownerName?: string;
 }
 
+const LAST_PREPARATION_DATE = Date.parse('9999-12-31');
+
 @Component({
   selector: 'app-calendar-page',
   imports: [
@@ -103,7 +105,7 @@ interface AppliedEntityNames {
     UiStateComponent,
   ],
   templateUrl: './calendar-page.html',
-  styleUrl: './calendar-page.scss',
+  styleUrls: ['./calendar-page.scss', './calendar-grid.scss'],
 })
 export class CalendarPage implements OnDestroy {
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
@@ -121,6 +123,7 @@ export class CalendarPage implements OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly calendarPreferencesStorageKey = 'catworld.calendar.preferences';
+  private readonly helpStorageKey = 'catworld.calendar.help-dismissed';
   private readonly storedCalendarPreferences = this.readStoredCalendarPreferences();
   private readonly query = this.route.snapshot.queryParamMap;
   private readonly initialDay = this.readQueryDate('day');
@@ -130,6 +133,12 @@ export class CalendarPage implements OnDestroy {
   private stickyMonthObserver?: IntersectionObserver;
   private stickyMonthElement: HTMLElement | undefined;
   private readonly mountedStayEventAccessibility = new Map<HTMLElement, { eventId: string }>();
+  private readonly stayLabelObserver =
+    typeof ResizeObserver === 'undefined'
+      ? undefined
+      : new ResizeObserver((entries) => {
+          for (const { target } of entries) this.fitStayLabel(target);
+        });
 
   readonly text = this.i18nService.text;
   readonly language = this.i18nService.language;
@@ -137,12 +146,27 @@ export class CalendarPage implements OnDestroy {
   readonly stays = signal<Stay[]>([]);
   readonly loading = signal(false);
   readonly preparationCount = signal<number | null>(null);
+  private readonly preparationWindow = signal(this.readPreparationWindow());
   readonly preparationLabel = computed(() => {
     const count = this.preparationCount();
     const copy = this.text().calendar.preparation;
     return count === null
       ? copy.open
       : (count === 1 ? copy.singular : copy.plural).replace('{{count}}', String(count));
+  });
+  readonly preparationScope = computed(() => {
+    const { date, daysAhead } = this.preparationWindow();
+    const days = Number(daysAhead);
+    const copy = this.text().calendar.preparation;
+    if (days === 0) return copy.today;
+
+    const lastDate = new Date(
+      Math.min(Date.parse(date) + days * 86_400_000, LAST_PREPARATION_DATE),
+    );
+    return copy.through.replace(
+      '{{date}}',
+      formatLocalDate(this.toDateValue(lastDate), this.i18nService.dateLocale()),
+    );
   });
   readonly error = createLanguageResetError(this.i18nService.language);
 
@@ -158,6 +182,19 @@ export class CalendarPage implements OnDestroy {
 
   readonly displayMode = signal<CalendarDisplayMode>(this.readInitialDisplayMode());
   readonly filtersOpen = signal(false);
+  readonly helpOpen = signal(this.readHelpOpen());
+  readonly helpMessages = computed(() => {
+    const help = this.text().calendar.help;
+    const mode = this.displayMode();
+    const day = mode === 'daily-counts' ? help.countDay : help.day;
+    const explanation =
+      mode === 'daily-counts' ? help.totals : mode === 'entry-exit-markers' ? help.movements : '';
+    const message = (input: 'mouse' | 'touch') =>
+      [mode === 'daily-counts' ? '' : help.stay[input], day[input], explanation]
+        .filter(Boolean)
+        .join(' ');
+    return { mouse: message('mouse'), touch: message('touch') };
+  });
 
   readonly visibleMonth = signal<string | null>(this.initialMonth);
   readonly monthLabel = computed(() => {
@@ -362,22 +399,24 @@ export class CalendarPage implements OnDestroy {
         return;
       }
 
-      const transferIndicator = event.extendedProps['transferIndicator'];
-      if (typeof transferIndicator === 'string' && transferIndicator) {
-        el.classList.add('stay-event--has-transfer');
-      }
-
       this.mountedStayEventAccessibility.set(el, { eventId: event.id });
       this.applyStayEventAccessibleLabel(el, this.getStayEventAccessibilityDetails(event));
+      this.fitStayLabel(el);
+      this.stayLabelObserver?.observe(el);
     },
-    eventWillUnmount: ({ el }) => this.mountedStayEventAccessibility.delete(el),
+    eventWillUnmount: ({ el }) => {
+      this.mountedStayEventAccessibility.delete(el);
+      this.stayLabelObserver?.unobserve(el);
+    },
     eventContent: (eventInfo: EventContentArg) => {
       if (eventInfo.event.extendedProps['eventKind'] !== 'daily-count') {
         const boundaryKind = this.getBoundaryKind(eventInfo.event.extendedProps);
         const transferIndicator = eventInfo.event.extendedProps['transferIndicator'];
         const hasTransferIndicator = typeof transferIndicator === 'string' && !!transferIndicator;
+        const catNames = eventInfo.event.extendedProps['catNames'] as string[] | undefined;
+        const hasMultipleCats = !!catNames && catNames.length > 1;
 
-        if (!boundaryKind && !hasTransferIndicator) {
+        if (!boundaryKind && !hasTransferIndicator && !hasMultipleCats) {
           return true;
         }
 
@@ -385,24 +424,33 @@ export class CalendarPage implements OnDestroy {
 
         if (hasTransferIndicator) {
           const indicator = document.createElement('span');
-          indicator.className = 'stay-event__transfer-indicator';
+          indicator.className = 'cw-transfer-icon stay-event__transfer-indicator';
           indicator.setAttribute('aria-hidden', 'true');
-          indicator.style.inlineSize = '1.15em';
-          indicator.style.height = '1.15em';
-          indicator.style.transform = 'translateY(0.03em)';
-
-          const glyph = document.createElement('span');
-          glyph.className = 'stay-event__transfer-glyph';
-          glyph.style.fontSize = '0.72em';
-          glyph.style.lineHeight = '1';
-          glyph.textContent = '🚗';
-          indicator.append(glyph);
           domNodes.push(indicator);
         }
 
         const label = document.createElement('span');
         label.className = 'fc-event-title';
-        label.textContent = eventInfo.event.title;
+        if (hasMultipleCats) {
+          label.classList.add('stay-event__name-list');
+          const full = document.createElement('span');
+          full.className = 'stay-event__full-names';
+          full.textContent = eventInfo.event.title;
+
+          const abbreviated = document.createElement('span');
+          abbreviated.className = 'stay-event__abbreviated-names';
+          abbreviated.setAttribute('aria-hidden', 'true');
+          const first = document.createElement('span');
+          first.className = 'stay-event__first-name';
+          first.textContent = catNames[0];
+          const remaining = document.createElement('span');
+          remaining.className = 'stay-event__more-names';
+          remaining.textContent = ` +${catNames.length - 1}`;
+          abbreviated.append(first, remaining);
+          label.append(full, abbreviated);
+        } else {
+          label.textContent = eventInfo.event.title;
+        }
         domNodes.push(label);
 
         return { domNodes };
@@ -512,6 +560,19 @@ export class CalendarPage implements OnDestroy {
   }
 
   constructor() {
+    // Folding the sidebar changes the available width without a window resize.
+    afterNextRender(() => {
+      const calendar = this.calendar()?.getApi();
+      if (!calendar || typeof ResizeObserver === 'undefined') return;
+      let width = calendar.el.clientWidth;
+      const observer = new ResizeObserver(() => {
+        if (width === calendar.el.clientWidth) return;
+        width = calendar.el.clientWidth;
+        calendar.updateSize();
+      });
+      observer.observe(calendar.el);
+      this.destroyRef.onDestroy(() => observer.disconnect());
+    });
     afterNextRender(() => this.loadPreparationCount());
     afterEveryRender(() => this.refreshMountedStayEventAccessibility());
     effect(() => {
@@ -532,7 +593,18 @@ export class CalendarPage implements OnDestroy {
     this.preparationRefresh?.unsubscribe();
     this.dayDialog?.close();
     this.disconnectStickyMonth();
+    this.stayLabelObserver?.disconnect();
     this.mountedStayEventAccessibility.clear();
+  }
+
+  private fitStayLabel(event: Element): void {
+    const fullNames = event.querySelector<HTMLElement>('.stay-event__full-names');
+    if (fullNames) {
+      fullNames.parentElement?.classList.toggle(
+        'stay-event__name-list--abbreviated',
+        fullNames.scrollWidth > fullNames.clientWidth,
+      );
+    }
   }
 
   private getTransferIndicatorKind(
@@ -590,6 +662,7 @@ export class CalendarPage implements OnDestroy {
       }
 
       this.applyStayEventAccessibleLabel(element, this.getStayEventAccessibilityDetails(event));
+      this.fitStayLabel(element);
     });
   }
 
@@ -602,34 +675,57 @@ export class CalendarPage implements OnDestroy {
       transferIndicatorKind: StayCalendarTransferIndicatorKind | null;
     },
   ): void {
-    const boundaryLabel =
-      details.boundaryKind === 'arrival'
-        ? this.text().calendar.boundaryLabels.arrival
-        : details.boundaryKind === 'departure'
-          ? this.text().calendar.boundaryLabels.departure
-          : details.boundaryKind === 'arrival-and-departure'
-            ? this.text().calendar.boundaryLabels.arrivalAndDeparture
-            : '';
-    const transferIndicator =
-      details.transferIndicatorKind === 'arrival'
-        ? this.text().calendar.transferIndicators.arrival
-        : details.transferIndicatorKind === 'departure'
-          ? this.text().calendar.transferIndicators.departure
-          : details.transferIndicatorKind === 'arrival-and-departure'
-            ? this.text().calendar.transferIndicators.arrivalAndDeparture
-            : '';
-    const compactMarkerLabel = details.compactMarkerKind
-      ? this.text().calendar.compactMarkerLabels[details.compactMarkerKind]
-      : '';
-    const eventLabel = compactMarkerLabel
-      ? `${compactMarkerLabel}. ${this.text().calendar.openStayInList}.`
-      : this.text().calendar.openStayInList;
-    const accessibleLabel = [boundaryLabel, transferIndicator, details.title, eventLabel]
+    const { boundaryLabels, transferIndicators, compactMarkerLabels, openStayInList } =
+      this.text().calendar;
+    const { boundaryKind, compactMarkerKind, transferIndicatorKind } = details;
+    const boundaryLabel = compactMarkerKind
+      ? compactMarkerLabels[compactMarkerKind]
+      : boundaryKind === 'arrival-and-departure'
+        ? boundaryLabels.arrivalAndDeparture
+        : boundaryKind
+          ? boundaryLabels[boundaryKind]
+          : '';
+    const transferLabel =
+      transferIndicatorKind === 'arrival-and-departure'
+        ? transferIndicators.arrivalAndDeparture
+        : transferIndicatorKind
+          ? transferIndicators[transferIndicatorKind]
+          : '';
+    const otherDirection =
+      boundaryKind === 'arrival-and-departure' &&
+      (transferIndicatorKind === 'arrival' || transferIndicatorKind === 'departure')
+        ? boundaryLabels[transferIndicatorKind === 'arrival' ? 'departure' : 'arrival']
+        : '';
+    const accessibleLabel = [
+      transferLabel || boundaryLabel,
+      otherDirection,
+      details.title,
+      openStayInList,
+    ]
       .filter(Boolean)
       .join('. ');
 
+    element.classList.toggle('stay-event--has-transfer', !!transferLabel);
     element.title = accessibleLabel;
     element.setAttribute('aria-label', accessibleLabel);
+  }
+
+  setHelpOpen(open: boolean): void {
+    this.helpOpen.set(open);
+    try {
+      if (open) localStorage.removeItem(this.helpStorageKey);
+      else localStorage.setItem(this.helpStorageKey, 'true');
+    } catch {
+      // The control still works when browser storage is unavailable.
+    }
+  }
+
+  private readHelpOpen(): boolean {
+    try {
+      return localStorage.getItem(this.helpStorageKey) !== 'true';
+    } catch {
+      return true;
+    }
   }
 
   navigateMonth(action: 'prev' | 'next' | 'today'): void {
@@ -691,7 +787,9 @@ export class CalendarPage implements OnDestroy {
   private loadPreparationCount(): void {
     this.preparationRequest?.unsubscribe();
     this.preparationRefresh?.unsubscribe();
-    this.preparationRequest = this.preparation.load().subscribe({
+    const preparationWindow = this.readPreparationWindow();
+    this.preparationWindow.set(preparationWindow);
+    this.preparationRequest = this.preparation.load(preparationWindow.daysAhead).subscribe({
       next: (response) => {
         this.preparationCount.set(response.body?.length ?? 0);
         const delay = preparationRefreshDelay(response);
@@ -701,6 +799,13 @@ export class CalendarPage implements OnDestroy {
       },
       error: () => this.preparationCount.set(null),
     });
+  }
+
+  private readPreparationWindow(): { date: string; daysAhead: string } {
+    return {
+      date: this.businessTime.currentLocalDateTime().slice(0, 10),
+      daysAhead: this.preparation.readDaysAhead(),
+    };
   }
 
   private openStay(stayId: string, day?: string): void {
@@ -731,10 +836,13 @@ export class CalendarPage implements OnDestroy {
 
   clearFilters(): void {
     this.searchControls()?.clear();
+    const filters = getDefaultStaySearchFilters();
+    this.draftSearchFilters.set(filters);
+    this.searchFilters.set(filters);
   }
   applyFilters(): void {
     if (
-      this.searchControls()?.validateDates() === false ||
+      this.searchControls()?.validate() === false ||
       !isStayDateRangeValid(this.draftSearchFilters())
     )
       return;

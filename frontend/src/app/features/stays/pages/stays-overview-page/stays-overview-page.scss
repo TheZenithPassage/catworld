@@ -57,12 +57,8 @@
 .overview-card p:last-child {
   font-variant-numeric: tabular-nums;
 }
-.stay-transfer-indicator {
-  display: inline-block;
+.cw-transfer-icon {
   margin-inline-end: 0.25rem;
-  font-size: 0.9em;
-  line-height: 1;
-  vertical-align: 0.1em;
 }
 .overview-card.selected-row {
   background: var(--color-secondary-soft);

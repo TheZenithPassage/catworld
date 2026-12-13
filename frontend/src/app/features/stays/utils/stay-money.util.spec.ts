@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { isValidWholeMoney, multiplyWholeMoney, sameWholeMoney } from './stay-money.util';
+import {
+  formatPesos,
+  isValidWholeMoney,
+  multiplyWholeMoney,
+  sameWholeMoney,
+} from './stay-money.util';
 
 describe('stay money utilities', () => {
+  it('localizes pesos with grouping from four digits and preserves exact monetary strings', () => {
+    expect(formatPesos('1000', 'es-AR')).toBe('$\u00a01.000');
+    expect(formatPesos('9007199254740991.23', 'es-AR')).toBe('$\u00a09.007.199.254.740.991,23');
+    expect(formatPesos(9999999999999999999n, 'en-GB')).toBe('$9,999,999,999,999,999,999');
+    expect(formatPesos('1000.20', 'en-GB', true)).toBe('+$1,000.2');
+  });
   it.each(['0', '000', '9999999999999999999'])('accepts exact whole money %s', (value) => {
     expect(isValidWholeMoney(value)).toBe(true);
   });

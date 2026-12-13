@@ -135,6 +135,7 @@ describe('MonthlyPaymentsPage', () => {
     remainingAmount: null,
     notes: 'Traslado de llegada',
     started: true,
+    status: 'CHECKED_OUT',
   };
 
   function respondWithCollections(page: number, all = false): void {
@@ -173,7 +174,9 @@ describe('MonthlyPaymentsPage', () => {
       respondWithCollections(0, all);
       harness.detectChanges();
       const filterButton = () =>
-        harness.routeNativeElement!.querySelector<HTMLButtonElement>('.monthly-total button')!;
+        harness.routeNativeElement!.querySelector<HTMLButtonElement>(
+          '.pending-price-filter button',
+        )!;
       const filteredRequest = () =>
         http.expectOne(
           (req) =>
@@ -185,6 +188,9 @@ describe('MonthlyPaymentsPage', () => {
         );
 
       expect(filterButton().textContent).toContain('1 estadía con precio por definir');
+      expect(harness.routeNativeElement!.querySelector('.monthly-total')?.textContent).toContain(
+        'estadías con precio acordado en esta selección',
+      );
       filterButton().click();
       await harness.fixture.whenStable();
       const filteredUrl = url + '&pricePendingOnly=true';
@@ -196,9 +202,7 @@ describe('MonthlyPaymentsPage', () => {
       });
       harness.detectChanges();
       expect(filterButton().getAttribute('aria-pressed')).toBe('true');
-      expect(
-        harness.routeNativeElement!.querySelector('.monthly-total strong')?.textContent,
-      ).toContain('300');
+      expect(harness.routeNativeElement!.querySelector('.monthly-total')).toBeNull();
       expect(harness.routeNativeElement!.querySelectorAll('tbody tr')).toHaveLength(1);
       await openPricing(harness);
       expect(location.getState()).toMatchObject({ stayPricingOrigin: filteredUrl });
@@ -277,12 +281,30 @@ describe('MonthlyPaymentsPage', () => {
     expectAll('received', 'ownerId', owner.id).flush(receipts);
     await toggle('Por cobrar');
     expectAll('outstanding', 'ownerId', owner.id).flush(balances);
+    harness.detectChanges();
+    const results = () => harness.routeNativeElement!.querySelector('.payment-results')!;
+    expect(results().querySelector('.monthly-total')).not.toBeNull();
     const [, catSelector] = selectors();
     const catInput = catSelector.nativeElement.querySelector('input') as HTMLInputElement;
-    catInput.value = 'Lu';
-    catInput.dispatchEvent(new Event('input'));
+    const typeCat = (value: string) => {
+      catInput.value = value;
+      catInput.dispatchEvent(new Event('input'));
+      harness.detectChanges();
+    };
+    const clearCat = () => catSelector.nativeElement.querySelector('.clear-button').click();
+    typeCat('Lu');
+    expect(results().querySelector('.monthly-total')).toBeNull();
+    expect(results().querySelector('[role="status"]')?.textContent).toContain(
+      'Completá la selección para ver los pagos.',
+    );
     expect(router.parseUrl(router.url).queryParams['ownerId']).toBe(owner.id);
     http.expectNone((req) => req.url.includes('/payments/'));
+    clearCat();
+    harness.detectChanges();
+    expect(results().querySelector('.monthly-total')).not.toBeNull();
+    expect(router.parseUrl(router.url).queryParams['ownerId']).toBe(owner.id);
+    http.expectNone((req) => req.url.includes('/payments/'));
+    typeCat('Lu');
     catSelector.componentInstance.select(cat);
     await harness.fixture.whenStable();
     expectAll('outstanding', 'catId', cat.id).flush(balances);
@@ -300,6 +322,23 @@ describe('MonthlyPaymentsPage', () => {
     harness.detectChanges();
     expect(selectors()[0].nativeElement.querySelector('input').value).toBe('');
     expect(selectors()[1].nativeElement.querySelector('input').value).toBe('Luna — Example Owner');
+
+    const restoredCat = selectors()[1].nativeElement;
+    const restoredInput = restoredCat.querySelector('input') as HTMLInputElement;
+    restoredInput.value = 'Mo';
+    restoredInput.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    expect(results().querySelector('.monthly-total')).toBeNull();
+    restoredCat.querySelector('.clear-button').click();
+    await harness.fixture.whenStable();
+    http
+      .expectOne(
+        (req) => req.url === `${API_BASE_URL}/payments/received` && !req.params.has('catId'),
+      )
+      .flush(receipts);
+    harness.detectChanges();
+    expect(router.parseUrl(router.url).queryParams['catId']).toBeUndefined();
+    expect(results().querySelector('.monthly-total')).not.toBeNull();
   });
 
   it('restores the selected month and page when returning with the pricing Back button', async () => {
@@ -339,10 +378,11 @@ describe('MonthlyPaymentsPage', () => {
 
     const section = harness.routeNativeElement!;
     expect(section.textContent).toContain('31/10/2020');
+    expect(section.textContent).toContain('Mes de cobro');
     expect(section.textContent).toContain('Luna, Mora');
     expect(section.textContent).toContain('Seña');
-    expect(section.querySelector('.monthly-total strong')?.textContent?.replace(/\D/g, '')).toBe(
-      '9999999999999999999',
+    expect(section.querySelector('.monthly-total strong')?.textContent).toBe(
+      '$\u00a09.999.999.999.999.999.999',
     );
 
     await openPricing(harness);
@@ -444,6 +484,7 @@ describe('MonthlyPaymentsPage', () => {
     harness.detectChanges();
 
     const content = harness.routeNativeElement!;
+    expect(content.textContent).toContain('Mes de inicio de la estadía');
     expect(content.textContent).toContain('1 estadía con precio por definir');
     expect(content.textContent).toContain('Precio por definir');
     expect(content.textContent).toContain('15:30');
@@ -484,7 +525,7 @@ describe('MonthlyPaymentsPage', () => {
     expect(router.url).toBe(selectedUrl);
     expect(harness.routeNativeElement!.querySelector('input[type="month"]')).toBeNull();
     expect(harness.routeNativeElement!.querySelector('tbody tr')?.textContent).toContain(
-      'Estadía iniciada',
+      'Finalizada',
     );
     await openPricing(harness);
     expect(location.getState()).toMatchObject({ stayPricingOrigin: selectedUrl });

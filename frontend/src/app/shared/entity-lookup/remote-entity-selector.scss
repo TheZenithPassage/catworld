@@ -1,3 +1,4 @@
+@use '@angular/cdk' as cdk;
 @use '@angular/material' as mat;
 @use 'lookup-control';
 
@@ -21,6 +22,10 @@ input {
 }
 
 @include lookup-control.selection;
+
+.selection-status {
+  @include cdk.a11y-visually-hidden();
+}
 
 .lookup-spinner {
   @include mat.progress-spinner-overrides(
@@ -51,6 +56,10 @@ input {
   overflow-wrap: anywhere;
 }
 
+.progress span {
+  display: block;
+}
+
 .error {
   color: var(--color-danger);
 }
@@ -66,6 +75,10 @@ input {
   height: auto;
   min-height: 3rem;
   white-space: normal;
+}
+
+.lookup-option + .lookup-option {
+  border-top: 1px solid var(--color-border);
 }
 
 .result-content {

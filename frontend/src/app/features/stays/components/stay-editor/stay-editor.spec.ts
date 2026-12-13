@@ -253,9 +253,9 @@ describe('StayEditor', () => {
     component.submit();
     fixture.detectChanges();
 
-    expect(component.error()).toBe('startAt: overlaps another stay');
+    expect(component.error()).toBe('Revisá el campo «Fecha/hora de inicio».');
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      'startAt: overlaps another stay',
+      'Revisá el campo «Fecha/hora de inicio».',
     );
   });
 
@@ -462,7 +462,7 @@ describe('StayEditor', () => {
     dialogClosed.next(true);
 
     expect(matDialog.open).toHaveBeenCalledTimes(1);
-    expect(component.error()).toBe('Stay still conflicts');
+    expect(component.error()).toBe('Error al actualizar la estadía');
     expect(component.submitting()).toBe(false);
 
     component.submit();

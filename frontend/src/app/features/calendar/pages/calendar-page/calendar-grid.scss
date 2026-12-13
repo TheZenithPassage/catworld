@@ -1,0 +1,250 @@
+:host ::ng-deep .fc {
+  min-width: 0;
+  color: var(--color-text);
+}
+
+:host ::ng-deep .fc .fc-scrollgrid {
+  overflow: hidden;
+  border-color: var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+:host ::ng-deep .fc table {
+  display: table !important;
+  overflow: visible !important;
+  white-space: normal !important;
+}
+
+:host ::ng-deep .fc :is(td, th) {
+  border-color: var(--color-border);
+  white-space: normal !important;
+}
+
+:host ::ng-deep .fc .fc-col-header-cell {
+  background: var(--color-surface-muted);
+}
+
+:host ::ng-deep .fc .fc-col-header-cell-cushion {
+  padding: 0.5rem 0.15rem;
+  color: var(--color-text-heading);
+  font-size: clamp(0.68rem, 2.2vw, 0.77rem);
+  font-weight: 750;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+:host ::ng-deep .fc .fc-daygrid-day {
+  background: var(--color-surface);
+}
+
+:host ::ng-deep .fc .fc-daygrid-day:not(.fc-day-other) {
+  cursor: pointer;
+}
+
+:host ::ng-deep .fc .fc-daygrid-day-frame {
+  min-height: 6.35rem;
+}
+
+:host ::ng-deep .fc .fc-daygrid-day-number {
+  display: grid;
+  place-items: center;
+  inline-size: 1.65rem;
+  block-size: 1.65rem;
+  margin: 0.2rem;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--color-text-muted);
+  font-size: 0.84rem;
+  font-weight: 650;
+  line-height: 1;
+  text-decoration: none;
+}
+
+:host ::ng-deep .fc .fc-day-today {
+  background: var(--color-secondary-soft);
+}
+
+:host ::ng-deep .fc .fc-day-today .fc-daygrid-day-number {
+  color: var(--color-text-heading);
+  background: var(--color-plum-soft);
+  font-weight: 800;
+}
+
+:host ::ng-deep .fc .fc-daygrid-day-number[role='button']:is(:hover, :focus-visible) {
+  background: var(--color-primary-soft);
+  color: var(--color-text-heading);
+}
+
+:host ::ng-deep .fc .fc-daygrid-event {
+  padding: 0.18rem 0.04rem;
+  border-radius: 0.3rem;
+}
+
+:host ::ng-deep .fc .fc-daygrid-block-event:not(.daily-count-event) {
+  display: block;
+  border-block-width: 0;
+  border-inline-end-width: 0;
+  border-inline-start-width: 3px;
+  padding-inline: 0.22rem 0.12rem;
+
+  &.stay-event--cancelled {
+    text-decoration: line-through;
+  }
+}
+
+:host ::ng-deep .fc .fc-event-title {
+  font-size: clamp(0.62rem, calc(0.38rem + 0.85vw), 0.84rem);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+:host ::ng-deep .fc .fc-daygrid-block-event .fc-event-main {
+  display: block;
+  width: 100%;
+}
+
+:host ::ng-deep .fc .fc-daygrid-block-event.stay-event--has-transfer .fc-event-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+:host ::ng-deep .fc .fc-daygrid-block-event.stay-event--compact {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+}
+
+:host ::ng-deep .fc .fc-daygrid-block-event.stay-event--compact-end {
+  margin-inline-start: auto;
+}
+
+:host ::ng-deep .fc .fc-daygrid-block-event.stay-event--compact .fc-event-main {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+}
+
+:host ::ng-deep .fc .fc-daygrid-event:not(.daily-count-event) .fc-event-title {
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+:host ::ng-deep .stay-event__name-list {
+  position: relative;
+  display: block;
+  min-inline-size: 0;
+}
+
+:host ::ng-deep .stay-event__full-names {
+  display: block;
+  overflow: hidden;
+}
+
+:host ::ng-deep .stay-event__abbreviated-names {
+  display: none;
+}
+
+:host ::ng-deep .stay-event__name-list--abbreviated {
+  .stay-event__full-names {
+    visibility: hidden;
+  }
+
+  .stay-event__abbreviated-names {
+    position: absolute;
+    inset: 0;
+    display: flex;
+  }
+
+  .stay-event__first-name {
+    min-inline-size: 0;
+    overflow: hidden;
+  }
+
+  .stay-event__more-names {
+    flex: none;
+    white-space: pre;
+  }
+}
+
+:host ::ng-deep .fc .daily-count-event {
+  padding: 0.12rem 0.2rem;
+  border-color: var(--color-border);
+  background: var(--color-plum-soft);
+}
+
+:host ::ng-deep .daily-count-event__accessible {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+:host ::ng-deep .fc .daily-count-event .fc-event-main {
+  color: var(--color-text-heading);
+  font-size: 0.76rem;
+  font-weight: 750;
+  text-align: center;
+}
+
+:host ::ng-deep .daily-count-event__movements {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.08rem 0.25rem;
+}
+
+:host ::ng-deep .daily-count-event__movement--arrival {
+  color: var(--color-arrival);
+}
+
+:host ::ng-deep .daily-count-event__movement--departure {
+  color: var(--color-departure);
+}
+
+:host ::ng-deep .daily-count-event__number {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  :host ::ng-deep .fc .fc-daygrid-day-frame {
+    min-height: 4.5rem;
+  }
+
+  :host ::ng-deep .calendar-wrapper--daily-counts .fc .fc-daygrid-day-frame {
+    min-height: 2.6rem;
+  }
+
+  :host ::ng-deep .fc .fc-daygrid-day-number {
+    inline-size: 1.35rem;
+    block-size: 1.35rem;
+    font-size: 0.74rem;
+  }
+
+  :host ::ng-deep .fc .fc-daygrid-block-event:not(.daily-count-event) {
+    border-inline-start-width: 2px;
+    padding-inline: 0.12rem 0.04rem;
+  }
+
+  :host ::ng-deep .fc .fc-daygrid-block-event.stay-event--has-transfer .fc-event-main {
+    flex-direction: column;
+    gap: 0.06rem;
+
+    .fc-event-title {
+      max-width: 100%;
+    }
+  }
+}
+
+@media (max-width: 480px) {
+  :host ::ng-deep .daily-count-event__full {
+    display: none;
+  }
+
+  :host ::ng-deep .daily-count-event__number {
+    display: inline;
+  }
+}

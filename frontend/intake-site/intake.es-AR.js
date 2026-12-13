@@ -4,15 +4,23 @@ export const copy = {
   heading: 'Ficha de gatos',
   instructions: 'Completá los datos que conozcas. Los campos con * son obligatorios.',
   demoNotice: 'Esta ficha es de la demo de CatWorld. Usá solo datos ficticios.',
-  existingHint:
-    'Completá los datos que te pidió CatWorld. Para gatos registrados, dejar un campo en blanco conserva el dato de su ficha.',
-  optionalExistingHint:
-    'Si cambió algún dato de un gato registrado, podés actualizarlo. Dejar un campo en blanco conserva el dato de su ficha.',
+  newCatIntro:
+    'Tené a mano una foto de tu gato, los datos de su comida y la libreta sanitaria o el certificado de vacunación.',
+  sections: {
+    identity: 'Datos y foto del gato',
+    care: 'Alimentación y cuidados',
+    vaccines: 'Vacunas',
+    deworming: 'Desparasitación',
+  },
+  requestedData: (name) => `Completá los datos que te pedimos de ${name}.`,
+  blankKeepsValue: 'Si dejás un campo en blanco, se conserva el dato que ya figura en la ficha.',
+  unsentHelp: 'Estos cambios se guardan al enviar la ficha.',
   optionalFields: 'Modificar otros datos de este gato',
   evidence: 'Comprobante',
   closeImage: 'Cerrar imagen',
   partialTitle: 'Quedan datos pendientes',
-  partialHint: 'Podés completar estos datos ahora o enviar lo que ya cargaste.',
+  partialHint:
+    'Podés enviar los datos que ya cargaste. CatWorld va a revisar lo recibido y vas a poder volver al enlace mientras siga vigente para responder los pedidos que queden abiertos.',
   partialCats: 'Datos pendientes por gato',
   completePartial: 'Volver y completar',
   sendPartial: 'Enviar igual',
@@ -28,13 +36,19 @@ export const copy = {
   evidencePreviewUnavailable: 'No se pudo mostrar este comprobante.',
   previewUnavailable: 'Vista previa no disponible.',
   evidenceLimit: 'Elegí hasta cinco fotos por gato, incluidas las que quieras conservar.',
-  photoSizeLimit: 'Cada foto puede pesar hasta 8 MiB. Elegí un archivo más chico.',
+  photoSizeLimit: 'Cada foto puede pesar hasta 8 MiB. Elegí una foto más liviana.',
   vaccineHelpTitle: '¿Qué comprobante sirve?',
   vaccineHelpBody:
-    'Sacale una foto a la libreta sanitaria o al certificado. Si las dos vacunas se ven en la misma imagen, alcanza con una sola foto.',
+    'Sacale una foto a la libreta sanitaria o al certificado de vacunación. Fijate que se lean el nombre de la vacuna y la fecha de aplicación.',
   evidenceLabel: 'Fotos de comprobantes',
-  evidenceHint: 'Para informar una vacuna, adjuntá el comprobante de este gato.',
-  chooseFiles: 'Elegir archivos',
+  evidenceHint:
+    'Adjuntá al menos una foto del comprobante. Una sola foto alcanza si se ven las dos vacunas.',
+  evidenceConditionalHint:
+    'Para enviar una fecha de vacunación, adjuntá el comprobante de este gato. Si se ven las dos vacunas, alcanza con una sola foto.',
+  evidenceCapacity: 'Hasta 5 fotos de comprobantes por gato, incluidas las que ya adjuntaste.',
+  photoCapacity: (mib) =>
+    `Hasta 8 MiB por foto y ${mib} MiB entre todas las fotos nuevas del envío.`,
+  chooseFiles: 'Elegir fotos',
   portraitLabel: 'Foto de perfil',
   choosePortrait: 'Elegir foto',
   frameX: 'Posición horizontal',
@@ -72,10 +86,14 @@ export const copy = {
   catReceipt: (name) => `Recibimos la ficha de ${name}. Vamos a revisar los datos.`,
   withdrawn: 'Se retiraron los cambios de la ficha.',
   backToForm: 'Volver a la ficha',
-  stale: 'La ficha cambió. Cargá la versión actual antes de volver a hacer tus cambios.',
+  stale:
+    'La ficha cambió y el envío no se hizo. Si cargás la versión actual, se van a perder los cambios y las fotos que todavía no enviaste.',
   loadLatest: 'Cargar versión actual',
-  payloadTooLarge: 'Las fotos son demasiado grandes. Elegí archivos más chicos y volvé a enviar.',
-  rateLimited: 'Se alcanzó el límite de solicitudes. Volvé a intentarlo más tarde.',
+  payloadTooLarge: (mib) =>
+    `No se pudo enviar la ficha. Cada foto puede pesar hasta 8 MiB y el envío admite hasta ${mib} MiB de fotos nuevas. Elegí fotos más livianas y volvé a enviar.`,
+  rateLimited: 'Hay demasiadas solicitudes en este momento. Volvé a intentar el envío más tarde.',
+  demoPhotoLimit:
+    'La demo alcanzó su límite de cargas de fotos. Se pueden volver a cargar cuando se restablezca la demo.',
   invalidSubmission:
     'Revisá los datos y los comprobantes. Las fotos deben ser JPEG, PNG, WebP, HEIC o HEIF.',
   submissionError: 'No se pudo confirmar el envío. Volvé a intentar.',
@@ -107,10 +125,12 @@ export const copy = {
     'Sin pelo': 'Sin pelo',
   },
   totalPhotoLimit: (mib) =>
-    `Las fotos nuevas del envío superan los ${mib} MiB. Quitá alguna foto o elegí archivos más chicos.`,
+    `Las fotos nuevas del envío superan los ${mib} MiB. Quitá alguna foto o elegí fotos más livianas.`,
   toggleHelp: (title, expanded) => (expanded ? `Cerrar ayuda: ${title}` : `Abrir ayuda: ${title}`),
   clearField: (title) => `Limpiar ${title}`,
   fieldOptions: (title) => `Opciones para ${title}`,
+  chooseSuggestion: 'Elegí una opción de la lista.',
+  newCatalogText: 'Podés enviar el nombre que escribiste.',
   selectedOption: (name) => `Seleccionado: ${name}`,
   optionCount: (count) =>
     count === 1 ? 'Una opción disponible.' : `${count} opciones disponibles.`,
@@ -119,11 +139,7 @@ export const copy = {
   photoPreview: (name) => `Vista previa de ${name}`,
   unavailablePhotoPreview: (name) => `${name} · Vista previa no disponible`,
   attachmentCount: (count) =>
-    count === 0
-      ? 'Sin archivos adjuntos'
-      : count === 1
-        ? '1 archivo adjunto'
-        : `${count} archivos adjuntos`,
+    count === 0 ? 'Sin fotos adjuntas' : count === 1 ? '1 foto adjunta' : `${count} fotos adjuntas`,
   evidenceNumber: (number) => `comprobante ${number}`,
   removeEvidence: (title) => `Quitar ${title}`,
   restoreEvidence: (title) => `Restaurar ${title}`,

@@ -8,7 +8,7 @@ import com.allegaeon.catworld.dto.StayQuoteResponseDTO.RateOption;
 import com.allegaeon.catworld.dto.StayQuoteResponseDTO.Rounding;
 import com.allegaeon.catworld.dto.StayQuoteResponseDTO.RoundingOption;
 import com.allegaeon.catworld.exception.BadRequestException;
-import com.allegaeon.catworld.exception.ConflictException;
+import com.allegaeon.catworld.exception.StalePricingConfirmationException;
 import com.allegaeon.catworld.validation.WholeMonetaryAmount;
 
 import java.math.BigDecimal;
@@ -75,7 +75,7 @@ final class StayQuoteEconomics {
         if (request.selectedRateEffectiveFrom() != null) {
             selected = options.stream()
                     .filter(option -> option.effectiveFrom().equals(request.selectedRateEffectiveFrom()))
-                    .findFirst().orElseThrow(() -> new ConflictException("The selected rate period is no longer eligible"));
+                    .findFirst().orElseThrow(StalePricingConfirmationException::new);
         } else if (!options.isEmpty() && !tie) {
             selected = options.getFirst();
         }

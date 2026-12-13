@@ -11,14 +11,14 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { Stay, StayPayment } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { sameWholeMoney } from '../../utils/stay-money.util';
+import { formatPesos, sameWholeMoney } from '../../utils/stay-money.util';
 
 export type PaymentActionDialogMode = 'register' | 'edit' | 'annul';
 export interface PaymentActionDialogData {
@@ -38,6 +38,7 @@ export interface PaymentActionDialogData {
     MatDialogTitle,
     MatError,
     MatFormField,
+    MatHint,
     MatInput,
     MatLabel,
     UiStateComponent,
@@ -51,6 +52,9 @@ export class PaymentActionDialog {
   readonly data = inject<PaymentActionDialogData>(MAT_DIALOG_DATA);
   private readonly i18n = inject(I18nService);
   readonly text = this.i18n.text;
+  readonly catNames = computed(
+    () => this.data.stay.cats.map(({ name }) => name).join(', ') || this.text().stays.emptyValue,
+  );
   readonly amount = signal(this.data.mode === 'edit' ? (this.data.payment?.amount ?? '') : '');
   readonly paymentDate = signal('');
   readonly note = signal('');
@@ -73,6 +77,10 @@ export class PaymentActionDialog {
     isErrorState: (control) =>
       this.attempted() && (Boolean(control?.invalid) || this.amountUnchanged()),
   };
+
+  formatAmount(value: string): string {
+    return formatPesos(value, this.i18n.formattingLocale());
+  }
 
   submit(): void {
     if (this.submitting()) return;
@@ -129,7 +137,11 @@ export class PaymentActionDialog {
       const value = this.backendMessage(error.error).toLowerCase();
       if (value.includes('payment total exceeds the supported monetary amount'))
         return copy.totalLimit;
-      if (value.includes('exceed')) return copy.overpayment;
+      if (value.includes('exceed')) {
+        if (this.data.mode === 'register') return copy.registerOverpayment;
+        if (this.data.mode === 'edit') return copy.editOverpayment;
+        return copy.overpayment;
+      }
       if (value.includes('below') || value.includes('active payment')) return copy.activeFloor;
       return copy.conflict;
     }

@@ -5,7 +5,7 @@ export type StayStatus = 'cancelled' | 'checked-out' | 'checked-in' | 'reserved'
 
 type StayDates = Pick<Stay, 'status' | 'startAt' | 'endAt' | 'cancelledAt'>;
 
-const BACKEND_STAY_STATUS: Record<StayOverviewStatus, StayStatus> = {
+export const BACKEND_STAY_STATUS: Readonly<Record<StayOverviewStatus, StayStatus>> = {
   RESERVED: 'reserved',
   CHECKED_IN: 'checked-in',
   CHECKED_OUT: 'checked-out',

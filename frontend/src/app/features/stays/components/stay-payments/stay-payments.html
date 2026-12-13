@@ -24,17 +24,17 @@
         {{
           stay().pricePending
             ? text().stays.pricing.pricePending
-            : (stay().agreedAmount ?? text().stays.pricing.unavailable)
+            : formatAmount(stay().agreedAmount)
         }}
       </dd>
     </div>
     <div>
       <dt>{{ text().stays.pricing.totalPaid }}</dt>
-      <dd>{{ stay().totalPaid }}</dd>
+      <dd>{{ formatAmount(stay().totalPaid) }}</dd>
     </div>
     <div>
       <dt>{{ text().stays.pricing.remaining }}</dt>
-      <dd>{{ stay().remainingAmount ?? text().stays.pricing.unavailable }}</dd>
+      <dd>{{ formatAmount(stay().remainingAmount) }}</dd>
     </div>
   </dl>
 
@@ -83,7 +83,7 @@
           <dl>
             <div class="payment-amount">
               <dt>{{ text().stays.payments.amount }}</dt>
-              <dd>{{ payment.amount }}</dd>
+              <dd>{{ formatAmount(payment.amount) }}</dd>
             </div>
             <div>
               <dt>{{ text().stays.payments.date }}</dt>

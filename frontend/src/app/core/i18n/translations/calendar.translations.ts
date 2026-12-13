@@ -17,6 +17,17 @@ export interface CalendarTranslations {
     open: string;
     singular: string;
     plural: string;
+    today: string;
+    through: string;
+  };
+  help: {
+    show: string;
+    hide: string;
+    day: { mouse: string; touch: string };
+    countDay: { mouse: string; touch: string };
+    stay: { mouse: string; touch: string };
+    totals: string;
+    movements: string;
   };
   statusFiltersAriaLabel: string;
   filters: {
@@ -76,6 +87,10 @@ export interface CalendarTranslations {
       departure: string;
       continuing: string;
     };
+    scheduled: {
+      arrival: string;
+      departure: string;
+    };
     notices: string;
     pendingReview: string;
     preparationError: string;
@@ -101,6 +116,28 @@ export const CALENDAR_TRANSLATIONS = {
       open: 'Ingresos para preparar',
       singular: '{{count}} ingreso para preparar',
       plural: '{{count}} ingresos para preparar',
+      today: 'Lo que queda de hoy',
+      through: 'Hasta el {{date}} inclusive',
+    },
+    help: {
+      show: 'Mostrar ayuda del calendario',
+      hide: 'Ocultar ayuda del calendario',
+      day: {
+        mouse: 'Hacé clic en la fecha o un espacio libre para abrir el resumen del día.',
+        touch: 'Tocá la fecha o un espacio libre para abrir el resumen del día.',
+      },
+      countDay: {
+        mouse: 'Hacé clic en el total, la fecha o un espacio libre para abrir el resumen del día.',
+        touch: 'Tocá el total, la fecha o un espacio libre para abrir el resumen del día.',
+      },
+      stay: {
+        mouse: 'Hacé clic en un nombre para abrir la estadía.',
+        touch: 'Tocá un nombre para abrir la estadía.',
+      },
+      totals:
+        'El total cuenta una vez a cada gato previsto en cualquier momento del día. ↓ indica entradas y ↑ salidas.',
+      movements:
+        'La marca a la izquierda indica una entrada prevista y la de la derecha, una salida prevista.',
     },
     statusFiltersAriaLabel: 'Filtros de estado del calendario',
     filters: {
@@ -160,6 +197,10 @@ export const CALENDAR_TRANSLATIONS = {
         departure: 'Salidas',
         continuing: 'Estadías que continúan',
       },
+      scheduled: {
+        arrival: 'Llegadas previstas',
+        departure: 'Salidas previstas',
+      },
       notices: 'Para resolver',
       pendingReview: 'Ficha para revisar',
       preparationError: 'No pudimos cargar los pendientes de este día.',
@@ -175,7 +216,7 @@ export const CALENDAR_TRANSLATIONS = {
       today: 'Today',
     },
     actions: {
-      quote: 'Get a quote',
+      quote: 'Quote a stay',
       createStay: 'Create stay',
       retry: 'Retry',
     },
@@ -183,6 +224,28 @@ export const CALENDAR_TRANSLATIONS = {
       open: 'Arrivals to prepare',
       singular: '{{count}} arrival to prepare',
       plural: '{{count}} arrivals to prepare',
+      today: 'Rest of today',
+      through: 'Through {{date}}',
+    },
+    help: {
+      show: 'Show calendar help',
+      hide: 'Hide calendar help',
+      day: {
+        mouse: 'Click the date or an empty space to open the daily summary.',
+        touch: 'Tap the date or an empty space to open the daily summary.',
+      },
+      countDay: {
+        mouse: 'Click the total, the date or an empty space to open the daily summary.',
+        touch: 'Tap the total, the date or an empty space to open the daily summary.',
+      },
+      stay: {
+        mouse: 'Click a name to open the stay.',
+        touch: 'Tap a name to open the stay.',
+      },
+      totals:
+        'The total counts each cat scheduled for any part of the day once. ↓ shows arrivals and ↑ departures.',
+      movements:
+        'A marker on the left shows a scheduled arrival. A marker on the right shows a scheduled departure.',
     },
     statusFiltersAriaLabel: 'Calendar status filters',
     filters: {
@@ -198,11 +261,11 @@ export const CALENDAR_TRANSLATIONS = {
           description: 'Cat names on every day of their stay.',
         },
         'daily-counts': {
-          label: 'Daily counts',
+          label: 'Daily totals',
           description: 'Shows a compact summary of the total cats for each day.',
         },
         'entry-exit-markers': {
-          label: 'Arrivals & exits',
+          label: 'Arrivals and departures',
           description: 'Shows only the start and end of each stay.',
         },
       },
@@ -241,6 +304,10 @@ export const CALENDAR_TRANSLATIONS = {
         arrival: 'Arrivals',
         departure: 'Departures',
         continuing: 'Continuing stays',
+      },
+      scheduled: {
+        arrival: 'Scheduled arrivals',
+        departure: 'Scheduled departures',
       },
       notices: 'Needs attention',
       pendingReview: 'Submission to review',

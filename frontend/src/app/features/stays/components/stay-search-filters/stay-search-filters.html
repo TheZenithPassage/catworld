@@ -1,9 +1,18 @@
 <div class="stay-search-filters" [attr.aria-label]="text().stays.filters.searchAriaLabel">
+  <p class="search-help">
+    {{ text().entityLookup.applySearchFilters(text().stays.filters.apply) }}
+    <span aria-live="polite">
+      @if (entitySearchPending()) {
+        {{ text().entityLookup.searchChangesPending }}
+      }
+    </span>
+  </p>
   <div class="search-filter">
     <app-remote-entity-selector
       #catSelector
       [adapter]="catAdapter"
       [label]="text().stays.filters.cat"
+      [selectionInstruction]="text().entityLookup.chooseCat"
       (stateChange)="onCatStateChange($event)"
     />
   </div>
@@ -13,6 +22,7 @@
       #ownerSelector
       [adapter]="ownerAdapter"
       [label]="text().stays.filters.owner"
+      [selectionInstruction]="text().entityLookup.chooseOwner"
       (stateChange)="onOwnerStateChange($event)"
     />
   </div>

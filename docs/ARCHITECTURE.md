@@ -1081,14 +1081,17 @@ styling.
 
 The authenticated shell uses Material buttons and menus with inline SVG icons.
 Desktop navigation uses a collapsible sidebar. The browser remembers an explicit
-choice in `catworld.navigation.collapsed`. Up to 767 CSS pixels wide, a bottom
+choice in `catworld.navigation.collapsed`. The available height between the brand
+and utilities determines how many destinations fit. More appears for overflow.
+Up to 767 CSS pixels wide, a bottom
 bar keeps Calendar, Stays, Cats and Owners visible. More holds the remaining
 authorized destinations, language and theme switches, and sign-out. Both
 layouts derive navigation from the same role-aware list.
 
 Day and record details, long dialog editors and media viewers use the available
 phone viewport. Short confirmations stay compact. On desktop the day dialog
-opens at the right edge of the month.
+opens at the right edge of the month. The dark theme gives floating dialogs
+a warm edge and dims the preceding layer. Full-screen surfaces omit the edge.
 
 The root application configuration provides Angular animations for Material
 overlays and interactive shell components.
@@ -1202,9 +1205,22 @@ The calendar links to `/stays/quote` and `/stays/new`. Pricing controls open
 when requested in direct creation. Quote conversion carries the chosen amount
 and quote inputs through the same-tab creation flow. Angular keeps exact
 monetary values as decimal strings and refreshes stale calculations while
-retaining the draft. Schedule edits preserve existing agreements. The
+retaining the draft. An expired rate selection returns the same
+`STALE_PRICING_CONFIRMATION` conflict as an outdated quote. Refreshing the
+reference leaves the quoted amount intact until the operator changes it.
+New bookings and pending first agreements share one
+editable final amount and reason. The server supplies the reference subtotal
+and itemized contributions. A change to an extra updates the final amount
+by the change in its contribution. The same-tab creation flow retains draft
+inputs separately from the last successful preview while registering an owner
+or cat. Schedule edits preserve existing agreements. The
 dedicated Pricing & Payments page owns first-price confirmation after
 creation, corrections and focused payment actions.
+
+Creation from the Stays overview carries its filtered URL and page through
+related registrations. Both cancellation and save return to that URL. On save,
+transient router navigation information opens the created stay in its detail
+dialog without changing the search results or reopening it on reload.
 
 ### Reusable Entity Lookup and Selection
 
@@ -1507,11 +1523,12 @@ outside the loaded logical interval cannot present incomplete operational result
 The month heading and view controls precede the grid. The collapsed filter
 summary reflects applied criteria. Toggling the panel preserves pending edits.
 Daily labels use a per-stay stripe and tinted background. The first and last
-days of the sequence communicate the boundaries. Entry/exit mode uses blue
-arrival and burnt orange departure markers with start/end alignment. A
-same-day stay has both markers. A required boundary transfer adds a compact
-white car badge. Localized accessible event names continue to state boundary and
-transfer meaning even though decorative direction arrows are not rendered.
+days of the sequence communicate the boundaries. Entry/exit markers and daily
+counts share the arrival and departure theme roles. Entry/exit mode uses
+start/end alignment and counts use arrows. A same-day stay has both markers.
+Transfers use a car silhouette above the name on phones and beside it on
+desktop. The daily summary and stay detail name the scheduled transfer leg.
+Localized accessible event names include boundary and transfer meaning.
 Individual Stay labels use fluid typography and compact horizontal spacing to
 prioritize real cat-name characters; when the supported minimum size is reached,
 overflow is clipped without reserving space for an ellipsis.
@@ -1534,7 +1551,7 @@ exceptions on specific components.
 
 ## Internal Operations Tasks
 
-The More menu links to `/operations/tasks` for ADMIN and STAFF. The default
+The navigation includes `/operations/tasks` for ADMIN and STAFF. The default
 tab groups all open tasks. Separate tabs show one group, including resolved
 tasks. Operators create tasks in a dialog with a short description, an
 optional due date and one optional link. A shared search field finds owners,
@@ -1808,10 +1825,12 @@ requested page has disappeared, the URL records the last available page.
 The Outstanding view uses `GET /api/payments/outstanding?month=YYYY-MM&page=0`
 by default and `scope=all` without a month to show outstanding stays across
 months. Both scopes include non-cancelled stays with a positive balance or an
-explicitly pending price, ordered by scheduled arrival. Arrivals that have
-started are identified using the business clock. All active payments reduce
+explicitly pending price, ordered by scheduled arrival. Each row includes the
+backend-calculated stay `status` alongside the existing `started` flag. The
+month groups stays by scheduled arrival. All active payments reduce
 the stay balance regardless of their payment dates. The totals distinguish the
 sum of known balances from the count of stays with a pending price.
 The optional `pricePendingOnly=true` parameter filters the rows before counting,
 paging and page clamping. `knownTotal` and `pendingPriceCount` still summarize
-the complete month or all-month scope for the selected owner or cat.
+the complete month or all-month scope for the selected owner or cat. The
+interface hides the known balance total while showing only pending prices.

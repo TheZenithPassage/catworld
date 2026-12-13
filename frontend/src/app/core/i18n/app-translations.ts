@@ -1,3 +1,4 @@
+import { VALIDATION_TRANSLATIONS } from './translations/validation.translations';
 import { AppLanguage } from './app-language';
 import { CATALOGS_TRANSLATIONS } from './translations/catalogs.translations';
 import { MONTHLY_PAYMENTS_TRANSLATIONS } from './translations/monthly-payments.translations';
@@ -36,6 +37,7 @@ import {
 import { OPERATIONS_TASKS_TRANSLATIONS } from './translations/operations-tasks.translations';
 
 export interface AppTranslations {
+  validation: (typeof VALIDATION_TRANSLATIONS)[AppLanguage];
   app: AppShellTranslations;
   monthlyPayments: (typeof MONTHLY_PAYMENTS_TRANSLATIONS)['es' | 'en'];
   auth: AuthTranslations;
@@ -57,6 +59,7 @@ export interface AppTranslations {
 
 export const APP_TRANSLATIONS = {
   es: {
+    validation: VALIDATION_TRANSLATIONS.es,
     app: APP_SHELL_TRANSLATIONS.es,
     monthlyPayments: MONTHLY_PAYMENTS_TRANSLATIONS.es,
     auth: AUTH_TRANSLATIONS.es,
@@ -76,6 +79,7 @@ export const APP_TRANSLATIONS = {
     operationsTasks: OPERATIONS_TASKS_TRANSLATIONS.es,
   },
   en: {
+    validation: VALIDATION_TRANSLATIONS.en,
     app: APP_SHELL_TRANSLATIONS.en,
     monthlyPayments: MONTHLY_PAYMENTS_TRANSLATIONS.en,
     auth: AUTH_TRANSLATIONS.en,

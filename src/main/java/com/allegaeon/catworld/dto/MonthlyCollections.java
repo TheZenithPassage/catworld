@@ -1,6 +1,7 @@
 package com.allegaeon.catworld.dto;
 
 import com.allegaeon.catworld.dto.overview.OverviewPage;
+import com.allegaeon.catworld.model.StayStatus;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -10,5 +11,5 @@ public record MonthlyCollections(OverviewPage<StayBalance> stays, String knownTo
 
     public record StayBalance(UUID stayId, LocalDateTime arrival, String ownerName, List<String> cats,
                              String agreedAmount, String paidAmount, String remainingAmount, String notes,
-                             boolean started) {}
+                             boolean started, StayStatus status) {}
 }

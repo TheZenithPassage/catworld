@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { formFieldError } from '../../../../shared/forms/form-field-error';
 import {
   AfterViewInit,
   Component,
@@ -331,7 +331,12 @@ export class CatCreatePage implements AfterViewInit {
         error: (error: unknown) => {
           this.error.set(
             catPhotoErrorMessage(error, this.text().cats.photo.errors) ??
-              this.getApiErrorMessage(error, this.text().cats.create.errors.createFailed),
+              formFieldError(
+                error,
+                this.text().cats.form,
+                this.text().validation,
+                this.text().cats.create.errors.createFailed,
+              ),
           );
         },
       });
@@ -509,40 +514,5 @@ export class CatCreatePage implements AfterViewInit {
   private clearRootFlow(): void {
     const flowId = this.route.snapshot.queryParamMap.get(CREATION_FLOW_QUERY_PARAM);
     if (flowId && this.creationFlow.root(flowId) === 'cat') this.creationFlow.clear(flowId);
-  }
-
-  private getApiErrorMessage(error: unknown, fallbackMessage: string): string {
-    if (!(error instanceof HttpErrorResponse)) {
-      return fallbackMessage;
-    }
-
-    const responseBody: unknown = error.error;
-
-    if (!responseBody) {
-      return fallbackMessage;
-    }
-
-    if (typeof responseBody === 'string') {
-      return responseBody.trim() || fallbackMessage;
-    }
-
-    if (this.isValidationErrorMap(responseBody)) {
-      const messages = Object.entries(responseBody).map(
-        ([field, message]) => `${field}: ${message}`,
-      );
-
-      return messages.length > 0 ? messages.join('. ') : fallbackMessage;
-    }
-
-    return fallbackMessage;
-  }
-
-  private isValidationErrorMap(value: unknown): value is Record<string, string> {
-    return (
-      typeof value === 'object' &&
-      value !== null &&
-      !Array.isArray(value) &&
-      Object.values(value).every((message) => typeof message === 'string')
-    );
   }
 }

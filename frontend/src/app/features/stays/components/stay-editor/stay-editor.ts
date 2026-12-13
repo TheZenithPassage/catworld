@@ -415,6 +415,6 @@ export class StayEditor {
   }
 
   private getApiErrorMessage(error: unknown, fallbackMessage: string): string {
-    return stayFormError(error, fallbackMessage, this.text().stays.create.errors.bookingConflict);
+    return stayFormError(error, fallbackMessage, this.text());
   }
 }

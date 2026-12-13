@@ -1,6 +1,7 @@
 import {
   afterNextRender,
   Component,
+  computed,
   inject,
   input,
   output,
@@ -41,6 +42,12 @@ export class StaySearchFiltersComponent {
   validateDates(): boolean {
     return this.dates()?.validate() ?? true;
   }
+  validate(): boolean {
+    const datesValid = this.validateDates();
+    const catValid = this.catSelector()?.markSubmitted() ?? true;
+    const ownerValid = this.ownerSelector()?.markSubmitted() ?? true;
+    return datesValid && catValid && ownerValid;
+  }
   setDates(dates: StayDateFilters): void {
     this.emitFilters(dates);
   }
@@ -60,6 +67,13 @@ export class StaySearchFiltersComponent {
 
   readonly selectedCatId = signal<string | null>(null);
   readonly selectedOwnerId = signal<string | null>(null);
+  readonly entitySearchPending = computed(
+    () =>
+      this.catSelector()?.awaitingSelection() ||
+      this.ownerSelector()?.awaitingSelection() ||
+      this.selectedCatId() !== this.initialCatId() ||
+      this.selectedOwnerId() !== this.initialOwnerId(),
+  );
   constructor() {
     afterNextRender(() => {
       const catId = this.initialCatId();
@@ -76,7 +90,7 @@ export class StaySearchFiltersComponent {
     const changed = this.selectedCatId() !== state.selectedId;
     this.selectedCatId.set(state.selectedId);
 
-    if (state.value !== null) {
+    if (changed && state.value !== null) {
       this.ownerSelector()?.reset();
     }
 
@@ -87,7 +101,7 @@ export class StaySearchFiltersComponent {
     const changed = this.selectedOwnerId() !== state.selectedId;
     this.selectedOwnerId.set(state.selectedId);
 
-    if (state.value !== null) {
+    if (changed && state.value !== null) {
       this.catSelector()?.reset();
     }
 

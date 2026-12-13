@@ -21,15 +21,16 @@
       }
       <app-stay-quote-pricing
         [basis]="quoteBasis()"
-        [allowNoSuggestion]="true"
+        [firstPrice]="true"
+        (rounded)="price.round($event)"
         [previewQuote]="previewFirstPrice"
-        (draftChange)="updateFirstQuote($event)"
+        (draftChange)="price.update($event)"
       />
       <app-first-price-fields
-        [decision]="firstDecision()"
-        (decisionChange)="chooseFirstPrice($event)"
-        [suggestion]="firstQuote()?.preview?.total ?? null"
-        [disabled]="submitting()"
+        [decision]="price.decision()"
+        (decisionChange)="price.choose($event)"
+        [suggestion]="price.suggestion()"
+        [disabled]="submitting() || !price.quote()"
       />
     } @else {
       @if (!stay.pricePending) {
@@ -121,6 +122,7 @@
               }
             }
             @if (price.suggestedAmount; as suggestedAmount) {
+              @let formattedSuggestion = formatAmount(suggestedAmount);
               <button
                 mat-stroked-button
                 class="use-suggestion"
@@ -130,8 +132,8 @@
               >
                 {{
                   price.quotePricing
-                    ? bookingText().restoreOriginalAgreement
-                    : copy.useSuggestedAmount
+                    ? bookingText().restoreOriginalAgreement(formattedSuggestion)
+                    : copy.useSuggestedAmount(formattedSuggestion)
                 }}
               </button>
             }
@@ -140,8 +142,8 @@
       }
       @if (!pricePending()) {
         <mat-form-field appearance="outline">
-          <mat-label>{{ text().stays.pricing.agreement }}</mat-label
-          ><input
+          <mat-label>{{ stay.pricePending ? copy.finalPrice : copy.correctedPrice }}</mat-label>
+          <input
             matInput
             name="agreedAmount"
             inputmode="numeric"
@@ -156,7 +158,8 @@
           }
         </mat-form-field>
         @if (correctionSuggestion(); as suggestion) {
-          <p>{{ copy.suggestion }} {{ formatAmount(suggestion) }}</p>
+          @let formattedSuggestion = formatAmount(suggestion);
+          <p>{{ copy.suggestion }} {{ formattedSuggestion }}</p>
           <button
             mat-stroked-button
             class="use-suggestion"
@@ -164,7 +167,7 @@
             [disabled]="submitting()"
             (click)="amount.set(suggestion)"
           >
-            {{ copy.useSuggestedAmount }}
+            {{ copy.useSuggestedAmount(formattedSuggestion) }}
           </button>
         }
       }
@@ -218,7 +221,7 @@
       [disabled]="
         submitting() ||
         (firstPrice
-          ? !firstRequestDecision()
+          ? !price.request()
           : previewRefreshing() || (stay.pricePending && quote.status !== 'loaded'))
       "
     >

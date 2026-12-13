@@ -175,10 +175,13 @@ class MonthlyPaymentsControllerTest {
                 .andExpect(jsonPath("$.stays.items[0].stayId").value(olderPending.getId().toString()))
                 .andExpect(jsonPath("$.stays.items[0].paidAmount").value("20"))
                 .andExpect(jsonPath("$.stays.items[0].started").value(true))
+                .andExpect(jsonPath("$.stays.items[0].status").value("CHECKED_OUT"))
                 .andExpect(jsonPath("$.stays.items[1].stayId").value(started.getId().toString()))
                 .andExpect(jsonPath("$.stays.items[1].started").value(true))
+                .andExpect(jsonPath("$.stays.items[1].status").value("CHECKED_IN"))
                 .andExpect(jsonPath("$.stays.items[2].stayId").value(futureBalance.getId().toString()))
-                .andExpect(jsonPath("$.stays.items[2].started").value(false));
+                .andExpect(jsonPath("$.stays.items[2].started").value(false))
+                .andExpect(jsonPath("$.stays.items[2].status").value("RESERVED"));
 
         mvc.perform(get("/api/payments/outstanding").param("scope", "all").with(user("staff").roles("STAFF")))
                 .andExpect(status().isForbidden());

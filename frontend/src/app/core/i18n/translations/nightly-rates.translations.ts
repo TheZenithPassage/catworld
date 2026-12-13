@@ -76,7 +76,7 @@ export const NIGHTLY_RATES_TRANSLATIONS = {
     },
     periods: {
       label: 'Vigencia de las tarifas',
-      initial: 'Período inicial',
+      initial: 'Tarifa inicial',
       current: 'Vigente hoy',
       add: 'Agregar período',
       effectiveFrom: 'Vigente desde',
@@ -143,7 +143,7 @@ export const NIGHTLY_RATES_TRANSLATIONS = {
     },
     periods: {
       label: 'Rate period',
-      initial: 'Initial period',
+      initial: 'Initial rate',
       current: 'Current',
       add: 'Add period',
       effectiveFrom: 'Effective from',

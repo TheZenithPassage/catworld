@@ -1,8 +1,8 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatButton } from '@angular/material/button';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -27,7 +27,6 @@ interface ShellNavigationItem {
     RouterLink,
     RouterLinkActive,
     MatButton,
-    MatIconButton,
     MatMenu,
     MatMenuItem,
     MatMenuTrigger,
@@ -117,13 +116,11 @@ export class App {
       });
     }
 
-    return items;
-  });
-  readonly moreNavigationItems = computed<ShellNavigationItem[]>(() => {
-    const nav = this.text().app.nav;
-    const items = [
-      { path: '/operations/tasks', label: nav.operationsTasks, icon: 'M6 3h12v18H6ZM9 12l2 2 4-5' },
-    ];
+    items.push({
+      path: '/operations/tasks',
+      label: nav.operationsTasks,
+      icon: 'M6 3h12v18H6ZM9 12l2 2 4-5',
+    });
     if (this.authenticated()?.role === 'ADMIN') {
       items.push({
         path: '/sensitive-activity',
@@ -134,19 +131,38 @@ export class App {
     return items;
   });
 
-  readonly visibleItems = computed(() =>
-    this.mobile() ? this.navigationItems().slice(0, 4) : this.navigationItems(),
-  );
-  readonly overflowItems = computed(() =>
-    this.mobile()
-      ? [...this.navigationItems().slice(4), ...this.moreNavigationItems()]
-      : this.moreNavigationItems(),
-  );
+  private readonly navigation = viewChild<ElementRef<HTMLElement>>('navigation');
+  private readonly availableRows = signal(Infinity);
+  private readonly visibleCount = computed(() => {
+    if (this.mobile()) return 4;
+    const rows = this.availableRows();
+    return this.navigationItems().length > rows ? rows - 1 : rows;
+  });
+  readonly visibleItems = computed(() => this.navigationItems().slice(0, this.visibleCount()));
+  readonly overflowItems = computed(() => this.navigationItems().slice(this.visibleCount()));
   readonly moreActive = computed(() =>
     this.overflowItems().some((item) => this.currentPath().split(/[?#]/, 1)[0] === item.path),
   );
 
   constructor() {
+    effect((onCleanup) => {
+      const nav = this.navigation()?.nativeElement;
+      const row = nav?.firstElementChild;
+      if (!nav || !row || this.mobile() || typeof ResizeObserver === 'undefined') return;
+
+      const observer = new ResizeObserver(() => {
+        const gap = parseFloat(getComputedStyle(nav).rowGap);
+        const height = row.getBoundingClientRect().height;
+        if (height > 0) {
+          const rows = Math.floor((nav.getBoundingClientRect().height + gap) / (height + gap));
+          this.availableRows.set(Math.max(2, rows));
+        }
+      });
+      observer.observe(nav);
+      observer.observe(row);
+      onCleanup(() => observer.disconnect());
+    });
+
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),

@@ -242,6 +242,7 @@ describe('StayCreatePage', () => {
       notes: '',
       agreedAmount: draft.preview.total ?? '',
       pricingReason: draft.preview.adjustmentReason ?? '',
+      pricingReasonCode: draft.preview.adjustmentAmount.startsWith('-') ? 'DISCOUNT' : 'ROUNDING',
       quote: draft,
       arrivalTransferRequired: true,
       transferAssistanceActive: true,
@@ -354,8 +355,8 @@ describe('StayCreatePage', () => {
     expect(options.querySelectorAll(':scope > mat-checkbox')).toHaveLength(3);
     expect(options.querySelectorAll(':scope > .transfer-option')).toHaveLength(3);
     expect(options.querySelector('h3')).toBeNull();
-    expect(container.getAttribute('aria-label')).toBe(
-      component.text().stays.pricing.transferAssistance,
+    expect(container.querySelector('legend')?.textContent?.trim()).toBe(
+      component.text().stays.pricing.transferLegs,
     );
 
     const arrivalOption = options.querySelector('.transfer-option') as HTMLElement;
@@ -436,8 +437,8 @@ describe('StayCreatePage', () => {
     expect(component.startAt()).toBe(stayDraft.startAt);
     expect(component.endAt()).toBe(stayDraft.endAt);
     expect(component.notes()).toBe(stayDraft.notes);
-    expect(component.decision().agreedAmount).toBe(stayDraft.agreedAmount);
-    expect(component.decision().reason).toBe(stayDraft.pricingReason);
+    expect(component.price.decision().agreedAmount).toBe(stayDraft.agreedAmount);
+    expect(component.price.decision().reason).toBe(stayDraft.pricingReason);
 
     fixture.destroy();
 
@@ -643,9 +644,9 @@ describe('StayCreatePage', () => {
     component.submit();
     fixture.detectChanges();
 
-    expect(component.error()).toBe('endAt: must be after startAt');
+    expect(component.error()).toBe('Revisá el campo «Fecha/hora de fin».');
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      'endAt: must be after startAt',
+      'Revisá el campo «Fecha/hora de fin».',
     );
   });
 
@@ -803,7 +804,7 @@ describe('StayCreatePage', () => {
     dialogClosed.next(true);
 
     expect(matDialog.open).toHaveBeenCalledTimes(1);
-    expect(component.error()).toBe('Stay still conflicts');
+    expect(component.error()).toBe('Error al crear la estadía');
     expect(component.submitting()).toBe(false);
 
     component.submit();
@@ -832,7 +833,7 @@ describe('StayCreatePage', () => {
 
   it.each([false, true])(
     'converts an updated quote after owner and cat registration (adopt suggestion: %s)',
-    (adoptSuggestion) => {
+    async (adoptSuggestion) => {
       const flow = TestBed.inject(CreationFlowService);
       const id = arriveFromQuote(originalQuote);
       function arrive(path: string, params: Record<string, string> = {}): void {
@@ -850,7 +851,7 @@ describe('StayCreatePage', () => {
       }
 
       expect(component.expectedCatCount()).toBe(2);
-      expect(component.decision().agreedAmount).toBe('170000');
+      expect(component.price.decision().agreedAmount).toBe('170000');
       component.createRelated('owner', new Event('click', { cancelable: true }));
       returnFrom('/owners/new', { ownerId: 'owner-1' });
 
@@ -860,9 +861,14 @@ describe('StayCreatePage', () => {
       fixture.detectChanges();
 
       expect(component.selectedCatIds()).toEqual(['cat-1', 'cat-2']);
-      expect(component.decision().agreedAmount).toBe('170000');
-      expect(component.suggestion()).toBe('180000');
-      if (adoptSuggestion) component.choosePrice({ agreedAmount: '180000' });
+      expect(component.price.decision().agreedAmount).toBe('170000');
+      expect(component.price.suggestion()).toBe('180000');
+      await fixture.whenStable();
+      const useReference = fixture.nativeElement.querySelector(
+        'app-first-price-fields button',
+      ) as HTMLButtonElement;
+      expect(useReference.textContent?.trim()).toBe('Usar $\u00a0180.000');
+      if (adoptSuggestion) useReference.click();
       stayApiService.createStay.mockReturnValue(of(createdStay));
       component.submit();
 
@@ -887,7 +893,7 @@ describe('StayCreatePage', () => {
     },
   );
 
-  it('keeps the signed adjustment when adding litter to a converted quote', () => {
+  it('keeps the signed adjustment when adding litter to a converted quote', async () => {
     const request = {
       ...originalQuote.request,
       litterMode: 'OMITTED' as const,
@@ -916,19 +922,64 @@ describe('StayCreatePage', () => {
         total: (subtotal + BigInt(next.adjustmentAmount ?? '0')).toString(),
       });
     });
-    arriveFromQuote({ request, preview });
+    const flowId = arriveFromQuote({ request, preview });
     const priceFields = fixture.debugElement.query(By.directive(StayQuotePricing))
       .componentInstance as StayQuotePricing;
     priceFields.selectLitter('AMOUNT');
     priceFields.litterAmount.set('10500');
     fixture.detectChanges();
 
-    expect(component.suggestion()).toBe('168500');
-    expect(component.decision().agreedAmount).toBe('158000');
-    expect(component.currentQuote()?.request).toMatchObject({
-      litterAmount: '10500',
-      adjustmentAmount: '-1000',
-      adjustmentReason: 'Descuento',
+    expect(component.price.suggestion()).toBe('169500');
+    expect(component.price.request()).toEqual({
+      agreedAmount: '168500',
+      reasonCode: 'DISCOUNT',
+    });
+    expect(component.price.quote()?.request.adjustmentAmount).toBeUndefined();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('#quote-custom-total')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-first-price-fields input').value).toBe(
+      '168500',
+    );
+
+    const departure = component.endAt();
+    component.endAt.set('');
+    fixture.detectChanges();
+    expect(component.canSubmitPricing()).toBe(false);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('app-first-price-fields input').disabled).toBe(true);
+
+    component.createRelated('owner', new Event('click', { cancelable: true }));
+    const params = new URLSearchParams(queryParams);
+    routerEvents.next(new NavigationStart(1, '/owners/new?' + params, 'imperative'));
+    TestBed.inject(CreationFlowService).expectHop(flowId, '/owners/new', '/stays/new');
+    routerEvents.next(new NavigationStart(2, '/stays/new?' + params, 'imperative'));
+    fixture.destroy();
+    createComponent();
+    component.endAt.set(departure);
+    fixture.detectChanges();
+    expect(component.price.request()?.agreedAmount).toBe('168500');
+
+    const restored = fixture.debugElement.query(By.directive(StayQuotePricing))
+      .componentInstance as StayQuotePricing;
+    expect(restored.litterAmount()).toBe('10500');
+    restored.selectLitter('OMITTED');
+    fixture.detectChanges();
+    expect(component.price.request()).toEqual({ agreedAmount: '158000', reasonCode: 'DISCOUNT' });
+    stayApiService.previewQuote.mockReturnValue(
+      of({
+        ...preview,
+        accommodationAmount: '159000',
+        subtotal: '169000',
+        total: '169000',
+        adjustmentAmount: '0',
+        adjustmentReason: null,
+      }),
+    );
+    restored.refresh();
+    fixture.detectChanges();
+    expect(component.price.request()).toEqual({
+      agreedAmount: '158000',
+      reasonCode: 'QUOTE_CARRIED',
     });
   });
 
@@ -967,15 +1018,87 @@ describe('StayCreatePage', () => {
       .componentInstance as StayQuotePricing;
 
     expect(priceFields.litterMode()).toBe('ESTIMATE_PENDING');
-    expect(component.decision().agreedAmount).toBe('170000');
+    expect(component.price.decision().agreedAmount).toBe('170000');
     component.submit();
     expect(stayApiService.createStay).not.toHaveBeenCalled();
 
     priceFields.acceptEstimate();
     fixture.detectChanges();
-    expect(component.currentQuote()?.preview.litterAmount).toBe('21000');
-    expect(component.decision().agreedAmount).toBe('170000');
+    expect(component.price.quote()?.preview.litterAmount).toBe('21000');
+    expect(component.price.decision().agreedAmount).toBe('180500');
     expect(component.canSubmitPricing()).toBe(true);
+  });
+
+  it('keeps the quoted amount if the explicitly chosen rate expires before saving', () => {
+    const period = '2098-12-01';
+    const expired = new HttpErrorResponse({
+      status: 409,
+      error: { code: 'STALE_PRICING_CONFIRMATION' },
+    });
+    const selected = {
+      ...originalQuote.preview,
+      selectedRateEffectiveFrom: period,
+      rateOptions: [{ effectiveFrom: period, nightlyRate: '21286', nights: 7 }],
+    };
+    stayApiService.previewQuote.mockReturnValue(of(selected));
+    arriveFromQuote({
+      request: { ...originalQuote.request, selectedRateEffectiveFrom: period },
+      preview: selected,
+    });
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    component.onCatToggle('cat-2', true);
+    fixture.detectChanges();
+
+    stayApiService.createStay
+      .mockReturnValueOnce(throwError(() => expired))
+      .mockReturnValue(of(createdStay));
+    stayApiService.previewQuote
+      .mockReturnValueOnce(throwError(() => expired))
+      .mockReturnValue(of(refreshedQuote));
+    component.submit();
+    fixture.detectChanges();
+    expect(stayApiService.createStay).toHaveBeenCalledTimes(1);
+    expect(component.price.suggestion()).toBe('180000');
+    expect(component.price.quote()?.request.selectedRateEffectiveFrom).toBeUndefined();
+    expect(component.price.request()).toEqual({
+      agreedAmount: '170000',
+      reasonCode: 'QUOTE_CARRIED',
+    });
+    component.submit();
+    expect(stayApiService.createStay).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        quoteVersion: 'new-version',
+        pricingDecision: component.price.request(),
+      }),
+    );
+  });
+
+  it('restores a special price when an extra is re-added after a temporary negative total', () => {
+    arriveFromQuote(originalQuote);
+    const price = component.price;
+    const withLitter = price.quote()!;
+    const withoutLitter: StayQuoteDraft = {
+      request: { ...withLitter.request, litterMode: 'OMITTED', litterAmount: undefined },
+      preview: {
+        ...withLitter.preview,
+        litterMode: 'OMITTED',
+        litterAmount: '0',
+        subtotal: '169500',
+        total: '169500',
+      },
+    };
+    const special = { agreedAmount: '10000', reasonCode: 'SPECIAL_PRICE' } as const;
+    price.choose(special);
+    price.update(withoutLitter);
+    expect(price.request()).toBeNull();
+    price.update(withLitter);
+    expect(price.request()).toEqual(special);
+    price.choose({ agreedAmount: '-500' });
+    price.update(withoutLitter);
+    price.update(withLitter);
+    expect(price.request()).toBeNull();
+    expect(price.decision().agreedAmount).toBe('-500');
   });
 
   it('can keep a quoted amount when no current tariff is configured', () => {
@@ -995,7 +1118,7 @@ describe('StayCreatePage', () => {
     component.onCatToggle('cat-2', true);
     fixture.detectChanges();
 
-    expect(component.suggestion()).toBeNull();
+    expect(component.price.suggestion()).toBeNull();
     expect(component.canSubmitPricing()).toBe(true);
     component.submit();
     expect(stayApiService.createStay).toHaveBeenCalledWith(
@@ -1004,6 +1127,70 @@ describe('StayCreatePage', () => {
         pricingDecision: { agreedAmount: '170000' },
       }),
     );
+  });
+
+  it.each([
+    { subtotal: '180000', accommodation: '159500', reasonCode: 'QUOTE_CARRIED' },
+    { subtotal: '169500', accommodation: '149000', reasonCode: 'ROUNDING' },
+  ])(
+    'keeps the quoted amount when a suggestion of $subtotal reappears',
+    ({ subtotal, accommodation, reasonCode }) => {
+      stayApiService.previewQuote.mockReturnValue(
+        of({
+          ...refreshedQuote,
+          nightlyAmount: null,
+          accommodationAmount: null,
+          subtotal: null,
+          total: null,
+        }),
+      );
+      arriveFromQuote(originalQuote);
+      selectOwner();
+      component.onCatToggle('cat-1', true);
+      component.onCatToggle('cat-2', true);
+      fixture.detectChanges();
+      expect(component.price.suggestion()).toBeNull();
+
+      stayApiService.previewQuote.mockReturnValue(
+        of({
+          ...refreshedQuote,
+          accommodationAmount: accommodation,
+          subtotal,
+          total: subtotal,
+        }),
+      );
+      const quotePricing = fixture.debugElement.query(By.directive(StayQuotePricing))
+        .componentInstance as StayQuotePricing;
+      quotePricing.refresh();
+      fixture.detectChanges();
+
+      expect(component.price.suggestion()).toBe(subtotal);
+      expect(component.price.request()).toEqual({ agreedAmount: '170000', reasonCode });
+      stayApiService.createStay.mockReturnValue(of(createdStay));
+      component.submit();
+      expect(stayApiService.createStay).toHaveBeenCalledWith(
+        expect.objectContaining({ pricingDecision: { agreedAmount: '170000', reasonCode } }),
+      );
+    },
+  );
+
+  it.each([false, true])('returns to the same Stays search and page (save: %s)', (save) => {
+    const returnUrl = '/stays?catId=other&page=2&statusFilter=CHECKED_OUT';
+    queryParams = { returnUrl };
+    createComponent();
+    if (save) {
+      selectOwner();
+      component.onCatToggle('cat-1', true);
+      component.startAt.set('2099-01-02T10:00');
+      component.endAt.set('2099-01-09T10:00');
+      stayApiService.createStay.mockReturnValue(of(createdStay));
+      component.submit();
+    } else {
+      component.cancel();
+    }
+    expect(router.navigateByUrl).toHaveBeenCalledWith(returnUrl, {
+      info: { fromStayCreation: true, createdStayId: save ? createdStay.stayId : undefined },
+    });
   });
 
   it('prefills a direct reservation and cancels back to the calendar with its filters', () => {

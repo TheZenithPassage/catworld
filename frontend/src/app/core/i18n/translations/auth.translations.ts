@@ -47,17 +47,18 @@ export const AUTH_TRANSLATIONS = {
       enter: 'Entrar a la demo',
       sharedData:
         'Esta es la demo de CatWorld. Podés explorar la aplicación y hacer cambios con datos ficticios. Los cambios se comparten con otros visitantes y se restablecen periódicamente.',
-      inventedCredentials: 'Para entrar con una cuenta de prueba, usá credenciales inventadas.',
+      inventedCredentials:
+        'Si creaste una cuenta de prueba, ingresá con el usuario y la contraseña de esa cuenta.',
       nextScheduledCheck: 'Próximo intento de reinicio',
-      resetNow: 'Reiniciar ahora',
+      resetNow: 'Solicitar reinicio',
       confirmReset: 'El reinicio borra los cambios de todos los visitantes. ¿Querés continuar?',
       resetting: 'Solicitando reinicio…',
       resetStatus: {
         CLEAN: 'La demo ya está en su estado inicial.',
-        QUEUED: 'El reinicio está en curso.',
+        QUEUED: 'Se pidió el reinicio. Está pendiente.',
         COOLDOWN: 'Hay que esperar un momento antes de solicitar otro reinicio.',
         LIMIT_REACHED:
-          'Se alcanzó el límite de reinicios de hoy. Contactá a quien te compartió la demo si necesitás otro',
+          'Se alcanzó el límite de reinicios de hoy. Contactá a quien te compartió la demo si necesitás otro.',
       },
       statusUnavailable: 'No se pudo consultar el estado de la demo.',
       retry: 'Reintentar',
@@ -89,14 +90,14 @@ export const AUTH_TRANSLATIONS = {
       enter: 'Enter demo',
       sharedData:
         'This is the CatWorld demo. You can explore the app and make changes using fictional data. Changes are shared with other visitors and reset periodically.',
-      inventedCredentials: 'Use made-up credentials to sign in with a test account.',
+      inventedCredentials: 'If you created a test account, sign in with its username and password.',
       nextScheduledCheck: 'Next scheduled reset attempt',
-      resetNow: 'Reset now',
+      resetNow: 'Request reset',
       confirmReset: 'Resetting the demo erases changes made by all visitors. Continue?',
       resetting: 'Requesting reset…',
       resetStatus: {
         CLEAN: 'The demo is already in its initial state.',
-        QUEUED: 'The reset is in progress.',
+        QUEUED: 'The reset request is waiting to be processed.',
         COOLDOWN: 'Wait a moment before requesting another reset.',
         LIMIT_REACHED:
           'Today’s reset limit has been reached. Contact the person who shared the demo if you need another reset.',

@@ -22,6 +22,7 @@
   --text: #29231f;
   --muted: #68594c;
   --line: #e7d9cc;
+  --control-line: #988678;
   --surface: #fff;
   --heading: #502447;
   --accent: #e8893f;
@@ -94,9 +95,13 @@ fieldset {
   border: 0;
 }
 
+#cats {
+  display: grid;
+  gap: 1rem;
+}
+
 .cat-card {
   position: relative;
-  margin-bottom: 0.8rem;
   border: 1px solid var(--line);
   border-radius: 0.85rem;
   background: var(--surface);
@@ -124,7 +129,37 @@ fieldset {
 }
 
 .cat-content {
+  display: grid;
+  gap: 1.15rem;
   padding: clamp(0.9rem, 3vw, 1.25rem);
+}
+
+.cat-request {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.cat-sections {
+  display: grid;
+  gap: 1.35rem;
+}
+
+.cat-section + .cat-section {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 1.25rem;
+}
+
+.cat-section h2 {
+  margin: 0 0 0.85rem;
+  color: var(--heading);
+  font-family: Fraunces, Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+.cat-section .field:has(textarea) {
+  grid-column: 1 / -1;
 }
 
 .cat-state {
@@ -174,8 +209,11 @@ fieldset {
 }
 
 .optional-fields:not(:first-child) {
-  margin-block-start: 1rem;
   border-block-start: 1px solid var(--line);
+}
+
+.optional-fields > .cat-request {
+  margin-block-end: 0.75rem;
 }
 
 .optional-fields > summary {
@@ -228,6 +266,10 @@ fieldset {
   max-block-size: 12rem;
   overflow: auto;
   padding: 0.2rem;
+}
+
+.catalog-guidance {
+  margin-block: 0.15rem 0;
 }
 
 .catalog-suggestions button {
@@ -336,7 +378,7 @@ textarea {
   width: 100%;
   min-width: 0;
   padding: 0.5rem 0.6rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 0.55rem;
   color: var(--text);
   background: var(--surface);
@@ -378,9 +420,21 @@ button:disabled {
 }
 
 .attachments {
-  margin-top: 1.1rem;
-  padding-top: 0.9rem;
-  border-top: 1px solid var(--line);
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 0.8rem;
+}
+
+.attachments .field > .hint {
+  margin-block: 0 0.35rem;
+}
+
+.attachments .field > .photo-capacity {
+  margin-block: 0.25rem 0;
+}
+
+.selected-photos:empty {
+  display: none;
 }
 
 .file-picker-input {
@@ -405,7 +459,7 @@ button:disabled {
   align-items: center;
   min-block-size: 2.75rem;
   padding: 0.55rem 0.9rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 0.5rem;
   color: var(--heading);
   cursor: pointer;
@@ -445,8 +499,8 @@ button:disabled {
   gap: 0.7rem;
 }
 
-.retained-photos {
-  margin: 0 0 0.8rem;
+.attachments :is(.retained-photos, .selected-photos) {
+  margin: 0;
 }
 
 .photo-preview {
@@ -686,7 +740,6 @@ textarea[aria-invalid='true'] {
   align-items: start;
   justify-content: space-between;
   gap: 0.6rem;
-  margin-bottom: 0.8rem;
 }
 
 .educational-help:has(.help-explanation:not([hidden])) {

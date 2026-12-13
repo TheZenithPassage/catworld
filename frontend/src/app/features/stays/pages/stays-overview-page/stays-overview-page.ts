@@ -1,4 +1,14 @@
-import { Component, DestroyRef, effect, inject, signal, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
@@ -45,6 +55,12 @@ export class StaysOverviewPage {
   private readonly api = inject(StayApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly createLink = viewChild.required('createLink', {
+    read: ElementRef<HTMLAnchorElement>,
+  });
+  readonly returnUrl = computed(
+    () => this.router.lastSuccessfulNavigation()?.finalUrl?.toString() ?? '/stays',
+  );
   private readonly destroyRef = inject(DestroyRef);
   private readonly i18n = inject(I18nService);
   private readonly businessTime = inject(BusinessTimeService);
@@ -74,6 +90,16 @@ export class StaysOverviewPage {
   readonly totalElements = signal(0);
   readonly pageSize = 10;
   constructor() {
+    const info = this.router.currentNavigation()?.extras.info as
+      | { fromStayCreation?: boolean; createdStayId?: string }
+      | undefined;
+    if (info?.fromStayCreation) {
+      // One navigation only. Keep the results and pager independent of the new stay.
+      afterNextRender(() => {
+        this.createLink().nativeElement.focus();
+        if (info.createdStayId) this.openStay(info.createdStayId);
+      });
+    }
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.requestId++;
@@ -211,8 +237,11 @@ export class StaysOverviewPage {
     return s.arrivalTransferRequired === true || s.departureTransferRequired === true;
   }
   openDetail(s: StayOverviewItem): void {
+    this.openStay(s.id);
+  }
+  private openStay(stayId: string): void {
     this.details
-      .open({ entityType: 'stay', entityId: s.id })
+      .open({ entityType: 'stay', entityId: stayId })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.loadStays());
   }
@@ -242,10 +271,19 @@ export class StaysOverviewPage {
   }
   clearFilters(): void {
     this.searchControls()?.clear();
+    const filters = getDefaultStaySearchFilters();
+    this.draftSearchFilters.set(filters);
+    const { catId, ownerId, dateFrom, dateTo, dateMatchMode } = this.searchFilters();
+    if (!catId && !ownerId && !dateFrom && !dateTo && dateMatchMode === filters.dateMatchMode)
+      return;
+    this.searchFilters.set(filters);
+    this.page.set(0);
+    this.syncPage();
+    this.loadStays(0);
   }
   applyFilters(): void {
     if (
-      this.searchControls()?.validateDates() === false ||
+      this.searchControls()?.validate() === false ||
       !isStayDateRangeValid(this.draftSearchFilters())
     )
       return;

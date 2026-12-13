@@ -16,6 +16,7 @@ export interface CatsTranslations {
     openDetails: string;
     photo: string;
     viewPhoto: string;
+    identification: string;
     noProfilePhoto: string;
     photoLoading: string;
     photoMissing: string;
@@ -208,6 +209,7 @@ export const CATS_TRANSLATIONS = {
       openDetails: 'Ver detalles',
       photo: 'Foto de perfil',
       viewPhoto: 'Ver foto de perfil',
+      identification: 'Datos del gato',
       noProfilePhoto: 'Sin foto de perfil',
       photoLoading: 'Cargando foto...',
       photoMissing: 'Este gato no tiene foto.',
@@ -280,7 +282,7 @@ export const CATS_TRANSLATIONS = {
       careInstructions: 'Indicaciones extra',
 
       careInstructionsTooLong: 'Las indicaciones extra no pueden superar los 2.000 caracteres',
-      lastInternalDewormerName: 'Nombre del último desparasitante interno',
+      lastInternalDewormerName: 'Último desparasitante interno',
       lastInternalDewormingDate: 'Fecha de la última desparasitación interna',
       lastExternalDewormerName: 'Última pipeta antipulgas',
       lastExternalDewormingDate: 'Fecha de la última pipeta antipulgas',
@@ -312,7 +314,8 @@ export const CATS_TRANSLATIONS = {
         dimensionsTooLarge:
           'Las dimensiones de la foto son demasiado grandes. Seleccioná una imagen más pequeña.',
         undecodable: 'No se pudo leer la foto. Seleccioná otro archivo de imagen válido.',
-        demoUploadLimitReached: 'Se alcanzó el límite de carga de fotos de hoy para la demo.',
+        demoUploadLimitReached:
+          'La demo alcanzó su límite de fotos. Podés volver a subir fotos cuando se reinicie la demo.',
         intentConflict:
           'No se puede reemplazar y eliminar la foto a la vez. Revisá la selección e intentá de nuevo.',
       },
@@ -409,6 +412,7 @@ export const CATS_TRANSLATIONS = {
       openDetails: 'View details',
       photo: 'Profile photo',
       viewPhoto: 'View profile photo',
+      identification: 'Cat details',
       noProfilePhoto: 'No profile photo',
       photoLoading: 'Loading photo...',
       photoMissing: 'This cat has no photo.',
@@ -481,7 +485,7 @@ export const CATS_TRANSLATIONS = {
       careInstructions: 'Extra instructions',
 
       careInstructionsTooLong: 'Extra instructions must not exceed 2,000 characters',
-      lastInternalDewormerName: 'Last internal dewormer name',
+      lastInternalDewormerName: 'Last internal dewormer',
       lastInternalDewormingDate: 'Last internal deworming date',
       lastExternalDewormerName: 'Last flea spot-on treatment',
       lastExternalDewormingDate: 'Date of last flea treatment',
@@ -512,7 +516,8 @@ export const CATS_TRANSLATIONS = {
           'This format is not supported. Select a JPEG, PNG, WebP, HEIC, or HEIF photo.',
         dimensionsTooLarge: 'The photo dimensions are too large. Select a smaller image.',
         undecodable: 'The photo could not be read. Select another valid image file.',
-        demoUploadLimitReached: 'The demo has reached today’s photo upload limit.',
+        demoUploadLimitReached:
+          'The demo has reached its photo upload limit. You can upload photos again after the demo resets.',
         intentConflict:
           'The photo cannot be replaced and removed at the same time. Review the selection and try again.',
       },

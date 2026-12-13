@@ -141,8 +141,7 @@ describe('App', () => {
     expect(links.some((link) => link.getAttribute('href') === '/accounts')).toBe(true);
     expect(links.some((link) => link.getAttribute('href') === '/catalogs')).toBe(true);
     expect(links.some((link) => link.getAttribute('href') === '/nightly-rates')).toBe(true);
-    expect(links.some((link) => link.getAttribute('href') === '/sensitive-activity')).toBe(false);
-    expect(fixture.componentInstance.moreNavigationItems().map(({ path }) => path)).toEqual([
+    expect(links.slice(-2).map((link) => link.getAttribute('href'))).toEqual([
       '/operations/tasks',
       '/sensitive-activity',
     ]);
@@ -165,9 +164,7 @@ describe('App', () => {
     expect(links.some((link) => link.getAttribute('href') === '/catalogs')).toBe(false);
     expect(links.some((link) => link.getAttribute('href') === '/nightly-rates')).toBe(true);
     expect(links.some((link) => link.getAttribute('href') === '/sensitive-activity')).toBe(false);
-    expect(fixture.componentInstance.moreNavigationItems().map(({ path }) => path)).toEqual([
-      '/operations/tasks',
-    ]);
+    expect(links.at(-1)?.getAttribute('href')).toBe('/operations/tasks');
   });
 
   it('keeps the public shell while an authenticated session remains on the login route', async () => {

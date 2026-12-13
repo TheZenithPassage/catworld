@@ -65,6 +65,8 @@ export interface StayDetailResponse {
   notes: string | null;
   canEdit: boolean;
   canCancel: boolean;
+  arrivalTransferRequired?: boolean;
+  departureTransferRequired?: boolean;
   actualMovements?: StayActualMovements;
   owner: OwnerRelationshipItem;
   cats: RelationshipPreview<CatRelationshipItem>;

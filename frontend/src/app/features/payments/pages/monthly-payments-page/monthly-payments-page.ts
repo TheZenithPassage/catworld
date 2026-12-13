@@ -32,6 +32,9 @@ import { OverviewPage } from '../../../../shared/pagination/overview-page';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { CatLookup } from '../../../cats/models/cat.model';
 import { OwnerLookup } from '../../../owners/models/owner.model';
+import type { StayOverviewStatus } from '../../../stays/models/stay.model';
+import { formatPesos } from '../../../stays/utils/stay-money.util';
+import { BACKEND_STAY_STATUS } from '../../../stays/utils/stay-status.util';
 
 const MONTH_FORMAT = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/;
 // The API uses a signed 32-bit offset and ten records per page.
@@ -62,6 +65,7 @@ interface OutstandingStay {
   remainingAmount: string | null;
   notes: string | null;
   started: boolean;
+  status: StayOverviewStatus;
 }
 
 interface MonthlyCollections {
@@ -141,6 +145,12 @@ export class MonthlyPaymentsPage {
   private readonly catSelector = viewChild<RemoteEntitySelector<CatLookup>>('catSelector');
 
   readonly text = computed(() => this.i18n.text().monthlyPayments);
+  readonly lookupText = computed(() => this.i18n.text().entityLookup);
+  readonly awaitingEntitySelection = computed(
+    () => this.ownerSelector()?.awaitingSelection() || this.catSelector()?.awaitingSelection(),
+  );
+  private readonly entityFilterNavigation = signal<Promise<boolean> | null>(null);
+  readonly entityFilterUpdating = computed(() => this.entityFilterNavigation() !== null);
   readonly month = computed(() => {
     const value = this.params().get('month');
     return value && MONTH_FORMAT.test(value)
@@ -291,7 +301,7 @@ export class MonthlyPaymentsPage {
   selectEntity(key: 'ownerId' | 'catId', state: EntityLookupState<OwnerLookup | CatLookup>): void {
     const { selectedId, rawContentPresent } = state;
     if ((!selectedId && rawContentPresent) || selectedId === this.query()[key]) return;
-    this.navigateWithFilters({
+    this.updateEntityFilter({
       ...this.query(),
       ownerId: key === 'ownerId' ? selectedId : null,
       catId: key === 'catId' ? selectedId : null,
@@ -300,7 +310,7 @@ export class MonthlyPaymentsPage {
   }
 
   clearEntity(): void {
-    this.navigateWithFilters({ ...this.query(), ownerId: null, catId: null, page: 0 });
+    this.updateEntityFilter({ ...this.query(), ownerId: null, catId: null, page: 0 });
   }
 
   togglePricePendingOnly(): void {
@@ -328,7 +338,19 @@ export class MonthlyPaymentsPage {
   }
 
   amount(value: string): string {
-    return new Intl.NumberFormat(this.i18n.dateLocale()).format(BigInt(value));
+    return formatPesos(value, this.i18n.formattingLocale());
+  }
+
+  statusLabel(status: StayOverviewStatus): string {
+    return this.i18n.text().stays.status[BACKEND_STAY_STATUS[status]];
+  }
+
+  private updateEntityFilter(filters: PaymentFilters): void {
+    const navigation = this.router.navigateByUrl(this.filtersUrl(filters), { replaceUrl: true });
+    this.entityFilterNavigation.set(navigation);
+    void navigation.finally(() => {
+      if (this.entityFilterNavigation() === navigation) this.entityFilterNavigation.set(null);
+    });
   }
 
   private navigateWithFilters(filters: PaymentFilters): void {

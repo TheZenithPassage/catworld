@@ -52,38 +52,59 @@
       </a>
     </div>
 
-    <a
-      routerLink="/operations/arrivals"
-      [queryParams]="{ returnUrl: returnUrl() }"
-      class="preparation-link"
-    >
-      {{ preparationLabel() }}
-      <span aria-hidden="true">›</span>
-    </a>
+    <div class="preparation">
+      <a
+        routerLink="/operations/arrivals"
+        [queryParams]="{ returnUrl: returnUrl() }"
+        class="preparation-link"
+        aria-describedby="calendar-preparation-scope"
+      >
+        {{ preparationLabel() }}
+        <span aria-hidden="true">›</span>
+      </a>
+      <span id="calendar-preparation-scope" class="preparation-scope">{{
+        preparationScope()
+      }}</span>
+    </div>
   </header>
 
   <div class="calendar-controls">
-    <mat-button-toggle-group
-      class="view-selector"
-      [attr.aria-label]="text().calendar.displayModes.title"
-      [hideSingleSelectionIndicator]="true"
-      [value]="displayMode()"
-      (change)="setDisplayMode($event.value)"
-    >
-      @for (mode of displayModeOptions; track mode) {
-        <mat-button-toggle
-          [value]="mode"
-          [aria-labelledby]="'calendar-view-label-' + mode + ' calendar-view-description-' + mode"
-        >
-          <span [id]="'calendar-view-label-' + mode">{{
-            text().calendar.displayModes.options[mode].label
-          }}</span>
-          <span hidden [id]="'calendar-view-description-' + mode">{{
-            text().calendar.displayModes.options[mode].description
-          }}</span>
-        </mat-button-toggle>
-      }
-    </mat-button-toggle-group>
+    <div class="calendar-view-controls">
+      <mat-button-toggle-group
+        class="view-selector cw-segments"
+        [attr.aria-label]="text().calendar.displayModes.title"
+        [hideSingleSelectionIndicator]="true"
+        [value]="displayMode()"
+        (change)="setDisplayMode($event.value)"
+      >
+        @for (mode of displayModeOptions; track mode) {
+          <mat-button-toggle
+            [value]="mode"
+            [aria-labelledby]="'calendar-view-label-' + mode + ' calendar-view-description-' + mode"
+          >
+            <span class="view-label" [id]="'calendar-view-label-' + mode">{{
+              text().calendar.displayModes.options[mode].label
+            }}</span>
+            <span hidden [id]="'calendar-view-description-' + mode">{{
+              text().calendar.displayModes.options[mode].description
+            }}</span>
+          </mat-button-toggle>
+        }
+      </mat-button-toggle-group>
+      <button
+        #helpButton
+        mat-icon-button
+        type="button"
+        class="calendar-help-button"
+        [attr.aria-expanded]="helpOpen()"
+        aria-controls="calendar-help"
+        [aria-label]="helpOpen() ? text().calendar.help.hide : text().calendar.help.show"
+        [title]="helpOpen() ? text().calendar.help.hide : text().calendar.help.show"
+        (click)="setHelpOpen(!helpOpen())"
+      >
+        <span aria-hidden="true">?</span>
+      </button>
+    </div>
     <div class="filter-disclosure">
       <button
         mat-stroked-button
@@ -102,7 +123,7 @@
 
   <div id="calendar-filters" class="calendar-filters" [hidden]="!filtersOpen()">
     <div
-      class="status-filters"
+      class="status-filters cw-stay-statuses"
       role="group"
       [attr.aria-label]="text().calendar.statusFiltersAriaLabel"
     >
@@ -110,6 +131,10 @@
         <mat-checkbox
           class="status-filter"
           [checked]="isStatusVisible(option.status)"
+          (click)="
+            $event.target === $event.currentTarget &&
+              setStatusVisibility(option.status, !isStatusVisible(option.status))
+          "
           (change)="setStatusVisibility(option.status, $event.checked)"
         >
           {{ text().stays.status[option.status] }}
@@ -145,6 +170,23 @@
       <app-ui-state kind="empty" [message]="text().calendar.emptyFiltered"></app-ui-state>
     }
   }
+  @let help = text().calendar.help;
+  <div id="calendar-help" class="calendar-help" [hidden]="!helpOpen()">
+    <p>
+      <span class="help-mouse">{{ helpMessages().mouse }}</span>
+      <span class="help-touch">{{ helpMessages().touch }}</span>
+    </p>
+    <button
+      mat-icon-button
+      type="button"
+      class="calendar-help-button calendar-help-close"
+      [aria-label]="help.hide"
+      [title]="help.hide"
+      (click)="setHelpOpen(false); helpButton.focus()"
+    >
+      <span aria-hidden="true">×</span>
+    </button>
+  </div>
   <div [class]="'calendar-wrapper calendar-wrapper--' + displayMode()">
     <full-calendar [options]="calendarOptions()" [events]="calendarEvents()"></full-calendar>
   </div>

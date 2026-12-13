@@ -208,7 +208,7 @@ describe('StayQuotePage', () => {
     });
     fixture.detectChanges();
 
-    clickAction('$ 170.000');
+    clickAction('$\u00a0170.000');
     const rounded = request();
     expect(rounded.request.body).toMatchObject({
       litterMode: 'ESTIMATE_ACCEPTED',
@@ -417,7 +417,6 @@ describe('returning to the original stay quote', () => {
           adjustmentReason: null,
           total: '280500',
         });
-        http.expectOne('/api/stays/quote-preview').flush(preview);
       }
 
       function nextNavigation() {

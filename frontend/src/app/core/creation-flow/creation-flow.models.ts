@@ -2,7 +2,7 @@ import type {
   CatCatalogSelection,
   CatLitterPreference,
 } from '../../features/cats/models/cat.model';
-import type { StayQuoteDraft } from '../../features/stays/models/stay-quote.model';
+import type { StayQuoteDraft, StayQuoteInputs } from '../../features/stays/models/stay-quote.model';
 import type { FirstPriceReasonCode } from '../../features/stays/models/stay.model';
 
 export const CREATION_FLOW_QUERY_PARAM = 'creationFlowId';
@@ -54,6 +54,9 @@ export interface StayCreationDraft {
   transferWaived?: boolean;
   quote?: StayQuoteDraft;
   pricingQuote?: StayQuoteDraft;
+  pricingInputs?: StayQuoteInputs;
+  priceFromQuote?: boolean;
+  invalidPriceEntry?: boolean;
   pricingRequested?: boolean;
   chosenPrice?: boolean;
   pricingReasonCode?: FirstPriceReasonCode;

@@ -1246,9 +1246,9 @@ describe('CatCreatePage', () => {
     component.submit();
     fixture.detectChanges();
 
-    expect(component.error()).toBe('name: already exists');
+    expect(component.error()).toBe('Revisá el campo «Nombre».');
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      'name: already exists',
+      'Revisá el campo «Nombre».',
     );
   });
 

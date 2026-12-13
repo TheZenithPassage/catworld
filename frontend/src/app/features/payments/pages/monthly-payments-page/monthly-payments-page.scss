@@ -64,6 +64,15 @@
   overflow-wrap: anywhere;
 }
 
+.total-explanation {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.pending-price-filter button {
+  max-inline-size: 100%;
+}
+
 .table-scroll {
   max-width: 100%;
   overflow-x: auto;
@@ -99,7 +108,7 @@ tr:last-child td {
   background: color-mix(in srgb, var(--color-surface-muted) 55%, var(--color-surface));
 }
 
-.started-label {
+.status-label {
   display: block;
   margin-top: 0.2rem;
   color: var(--color-text-muted);
@@ -121,4 +130,84 @@ td.money {
   max-inline-size: 22rem;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.cell-label {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .payment-filters > mat-form-field {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .pending-price-filter button {
+    min-height: 2.5rem;
+    height: auto;
+    padding-block: 0.5rem;
+  }
+
+  td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  td.money {
+    white-space: normal;
+    text-align: start;
+  }
+
+  td:not(:last-child) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    font-size: 0.94rem;
+  }
+
+  .cell-label {
+    display: inline;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+
+  td.owner {
+    grid-row: 1;
+    font-size: 1.04rem;
+    font-weight: 700;
+    color: var(--color-text-heading);
+  }
+
+  .cats {
+    grid-row: 2;
+  }
+
+  .date {
+    grid-row: 3;
+  }
+
+  .status-label {
+    flex-basis: 100%;
+  }
+
+  td.row-total {
+    border-top: 1px solid var(--color-border);
+    padding-top: 0.5rem;
+    font-size: 1.12rem;
+    color: var(--color-text-heading);
+  }
+
+  td.notes {
+    max-inline-size: none;
+    white-space: pre-wrap;
+  }
+
+  td:last-child {
+    justify-self: end;
+  }
 }

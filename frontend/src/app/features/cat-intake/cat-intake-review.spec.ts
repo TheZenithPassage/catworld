@@ -557,9 +557,7 @@ describe('CatIntakeReview', () => {
     expect(root.querySelector('[data-adjust]')).not.toBeNull();
     expect(root.querySelector('[name="color"]')).toBeNull();
     expect(root.querySelector<HTMLSelectElement>('[name="decision-color"]')?.value).toBe('keep');
-    expect(root.querySelector('.proof-grid')?.textContent).not.toContain(
-      'excluido de la aprobación',
-    );
+    expect(root.querySelector('.proof-grid')?.textContent).not.toContain('No se guardará');
     expect(api.approve).not.toHaveBeenCalled();
     root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     expect(api.approve).toHaveBeenCalledWith(

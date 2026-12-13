@@ -8,7 +8,6 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
-import { of, switchMap } from 'rxjs';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import {
   CREATION_FLOW_QUERY_PARAM,
@@ -26,29 +25,24 @@ import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { OwnerLookup } from '../../../owners/models/owner.model';
 import {
   FirstPriceFields,
-  firstPriceRequestDecision,
+  FirstPriceEditor,
 } from '../../components/first-price-fields/first-price-fields';
 import { StayQuotePricing } from '../../components/stay-quote-pricing/stay-quote-pricing';
 import { STAY_BOOKING_TRANSLATIONS } from '../../models/stay-booking.translations';
-import type {
-  StayQuoteBasis,
-  StayQuoteDraft,
-  StayQuotePreviewRequest,
-} from '../../models/stay-quote.model';
+import type { StayQuoteBasis, StayQuoteDraft } from '../../models/stay-quote.model';
 import {
   VaccineConflictDialog,
   VaccineConflictDialogData,
 } from '../../components/vaccine-conflict-dialog/vaccine-conflict-dialog';
 import {
   CreateStayRequest,
-  FirstPriceDecision,
   isStalePricingConfirmationError,
   isVaccineConflictError,
   VaccineConflictResponse,
 } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { calendarReturnUrl } from '../../utils/stay-return-url';
-import { isValidWholeMoney, sameWholeMoney } from '../../utils/stay-money.util';
+import { stayCreationReturnUrl } from '../../utils/stay-return-url';
+import { isValidWholeMoney } from '../../utils/stay-money.util';
 
 @Component({
   selector: 'app-stay-create-page',
@@ -92,12 +86,11 @@ export class StayCreatePage implements AfterViewInit {
     this.prefillDate('endAt') ?? this.getDefaultDateTimeLocalValue(7, this.startAt()),
   );
   readonly notes = signal('');
-  readonly decision = signal<FirstPriceDecision>({ agreedAmount: '' });
-  private readonly chosenPrice = signal(false);
+  readonly price = new FirstPriceEditor();
   readonly pricingRequested = signal(false);
   readonly sourceQuote = signal<StayQuoteDraft | null>(null);
   readonly seedQuote = signal<StayQuoteDraft | undefined>(undefined);
-  readonly currentQuote = signal<StayQuoteDraft | null>(null);
+  readonly seedInputs = signal<StayCreationDraft['pricingInputs']>(undefined);
   readonly stalePricing = signal(false);
   readonly depositAmount = signal('');
   readonly depositDate = signal(this.businessTime.currentLocalDateTime().slice(0, 10));
@@ -115,93 +108,16 @@ export class StayCreatePage implements AfterViewInit {
     catCount: this.expectedCatCount() ?? this.selectedCatIds().length,
     ...this.transferInputs(),
   }));
-  readonly suggestion = computed(() => this.currentQuote()?.preview.total ?? null);
-  readonly carryQuote = computed(() => {
-    const source = this.sourceQuote();
-    const refreshed = this.currentQuote();
-    return (
-      source?.preview.total != null &&
-      refreshed !== null &&
-      sameWholeMoney(this.decision().agreedAmount, source.preview.total) &&
-      this.sameQuoteInputs(source.request, refreshed.request)
-    );
-  });
-  readonly pricingDecision = computed(
-    () =>
-      this.currentQuote() &&
-      firstPriceRequestDecision(this.decision(), this.suggestion(), this.carryQuote()),
-  );
   readonly canSubmitPricing = computed(
-    () => !this.pricingRequested() || this.pricingDecision() !== null,
+    () => !this.pricingRequested() || this.price.request() !== null,
   );
   readonly datesValid = computed(
     () => Date.parse(this.endAt() + 'Z') > Date.parse(this.startAt() + 'Z'),
   );
 
-  readonly previewQuote = (request: StayQuotePreviewRequest) => this.previewBookingQuote(request);
-
-  private previewBookingQuote(request: StayQuotePreviewRequest) {
-    const source = this.sourceQuote();
-    if (
-      !source?.request.adjustmentAmount ||
-      !this.sameQuoteInputs(source.request, request) ||
-      request.selectedRateEffectiveFrom !== source.request.selectedRateEffectiveFrom ||
-      request.specialNightlyAmount !== source.request.specialNightlyAmount ||
-      request.adjustmentAmount !== source.request.adjustmentAmount ||
-      request.adjustmentReason !== source.request.adjustmentReason
-    ) {
-      return this.stayApiService.previewQuote(request);
-    }
-
-    // A changed reference for the same quote invites a new suggestion.
-    // Editing an extra keeps the existing adjustment independent of that contribution.
-    const unadjusted = { ...request, adjustmentAmount: undefined, adjustmentReason: undefined };
-    return this.stayApiService.previewQuote(unadjusted).pipe(
-      switchMap((preview) => {
-        const accommodationRateChanged =
-          preview.accommodationAmount !== source.preview.accommodationAmount &&
-          preview.transferAmount === source.preview.transferAmount &&
-          preview.litterAmount === source.preview.litterAmount;
-        return accommodationRateChanged ? of(preview) : this.stayApiService.previewQuote(request);
-      }),
-    );
-  }
-
-  private sameQuoteInputs(
-    first: StayQuotePreviewRequest,
-    second: StayQuotePreviewRequest,
-  ): boolean {
-    return (
-      first.startAt === second.startAt &&
-      first.endAt === second.endAt &&
-      first.catCount === second.catCount &&
-      Boolean(first.arrivalTransferRequired) === Boolean(second.arrivalTransferRequired) &&
-      Boolean(first.departureTransferRequired) === Boolean(second.departureTransferRequired) &&
-      Boolean(first.transferWaived) === Boolean(second.transferWaived) &&
-      (first.litterMode ?? 'OMITTED') === (second.litterMode ?? 'OMITTED') &&
-      first.litterAmount === second.litterAmount &&
-      first.litterQuantityKg === second.litterQuantityKg
-    );
-  }
-
-  updateQuote(draft: StayQuoteDraft | null): void {
-    if (draft && draft.request.adjustmentAmount && draft.preview.adjustmentAmount === '0') {
-      this.quotePricing()?.clearAdjustment();
-      draft = {
-        ...draft,
-        request: { ...draft.request, adjustmentAmount: undefined, adjustmentReason: undefined },
-      };
-    }
-    this.currentQuote.set(draft);
-    if (draft?.preview.total != null && !this.chosenPrice()) {
-      this.decision.set({ agreedAmount: draft.preview.total });
-    }
-  }
-
-  choosePrice(decision: FirstPriceDecision): void {
-    this.chosenPrice.set(true);
-    this.decision.set(decision);
-  }
+  readonly pricingBasis = computed(() =>
+    this.datesValid() && this.quoteBasis().catCount > 0 ? this.quoteBasis() : null,
+  );
 
   readonly submitting = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
@@ -220,7 +136,7 @@ export class StayCreatePage implements AfterViewInit {
   private vaccineOverrideRecoveryBasis: string | null = null;
   private returnQuerySelectionApplicable = true;
   private pendingRestoredRelationships: Pick<StayCreationDraft, 'ownerId' | 'catIds'> | null = null;
-  private returnUrl = calendarReturnUrl(
+  private returnUrl = stayCreationReturnUrl(
     this.router,
     this.route.snapshot.queryParamMap.get('returnUrl'),
   );
@@ -354,8 +270,9 @@ export class StayCreatePage implements AfterViewInit {
     this.pricingRequested.set(requested);
     this.clearVaccineOverrideRecovery();
     if (!requested) {
-      this.seedQuote.set(this.currentQuote() ?? this.seedQuote());
-      this.currentQuote.set(null);
+      this.seedInputs.set(this.quotePricing()?.captureInputs() ?? this.seedInputs());
+      this.seedQuote.set(this.price.previous);
+      this.price.quote.set(null);
     }
   }
 
@@ -405,8 +322,8 @@ export class StayCreatePage implements AfterViewInit {
       return;
     }
 
-    const quote = this.currentQuote();
-    const pricingDecision = this.pricingDecision();
+    const quote = this.price.quote();
+    const pricingDecision = this.price.request();
     if (this.pricingRequested() && (!quote || !pricingDecision)) {
       this.error.set(this.text().stays.pricing.errors.confirmationRequired);
       return;
@@ -488,10 +405,10 @@ export class StayCreatePage implements AfterViewInit {
     this.submitting.set(true);
 
     this.stayApiService.createStay(request).subscribe({
-      next: () => {
+      next: (created) => {
         this.submitting.set(false);
         this.clearRootFlow();
-        this.returnToOrigin();
+        this.returnToOrigin(created.stayId);
       },
       error: (error: unknown) => {
         this.submitting.set(false);
@@ -500,8 +417,7 @@ export class StayCreatePage implements AfterViewInit {
         if (isStalePricingConfirmationError(error)) {
           this.vaccineOverrideRecoveryBasis = request.overrideVaccineConflicts ? basis : null;
           this.stalePricing.set(true);
-          this.chosenPrice.set(true);
-          this.currentQuote.set(null);
+          this.price.refresh();
           this.quotePricing()?.refresh();
           return;
         }
@@ -561,9 +477,9 @@ export class StayCreatePage implements AfterViewInit {
     return JSON.stringify([
       this.quoteBasis(),
       [...this.selectedCatIds()].sort(),
-      this.currentQuote()?.request,
+      this.price.quote()?.request,
       this.pricingRequested(),
-      this.decision(),
+      this.price.decision(),
       this.depositAmount(),
       this.depositDate(),
     ]);
@@ -589,17 +505,20 @@ export class StayCreatePage implements AfterViewInit {
       startAt: this.startAt(),
       endAt: this.endAt(),
       notes: this.notes(),
-      agreedAmount: this.decision().agreedAmount,
-      pricingReason: this.decision().reason ?? '',
-      pricingReasonCode: this.decision().reasonCode,
+      agreedAmount: this.price.decision().agreedAmount,
+      pricingReason: this.price.decision().reason ?? '',
+      pricingReasonCode: this.price.decision().reasonCode,
       pricingRequested: this.pricingRequested(),
-      chosenPrice: this.chosenPrice(),
+      chosenPrice: this.price.chosen,
       transferAssistanceActive: this.transferAssistanceActive(),
       arrivalTransferRequired: this.arrivalTransferRequired(),
       departureTransferRequired: this.departureTransferRequired(),
       transferWaived: this.transferWaived(),
       quote: this.sourceQuote() ?? undefined,
-      pricingQuote: this.currentQuote() ?? this.seedQuote(),
+      pricingQuote: this.price.previous,
+      pricingInputs: this.quotePricing()?.captureInputs() ?? this.seedInputs(),
+      priceFromQuote: this.price.fromQuote,
+      invalidPriceEntry: this.price.invalidEntry,
       depositAmount: this.depositAmount(),
       depositDate: this.depositDate(),
       returnUrl: this.returnUrl ?? undefined,
@@ -610,18 +529,26 @@ export class StayCreatePage implements AfterViewInit {
     this.startAt.set(draft.startAt);
     this.endAt.set(draft.endAt);
     this.notes.set(draft.notes);
-    this.decision.set({
-      agreedAmount: draft.agreedAmount,
-      reasonCode: draft.pricingReasonCode,
-      reason: draft.pricingReason,
-    });
     this.sourceQuote.set(draft.quote ?? null);
-    this.chosenPrice.set(draft.chosenPrice ?? Boolean(draft.quote));
     this.seedQuote.set(draft.pricingQuote ?? draft.quote);
+    this.price.restore(
+      {
+        agreedAmount: draft.agreedAmount,
+        reasonCode: draft.pricingReasonCode,
+        reason: draft.pricingReason,
+      },
+      draft.chosenPrice ?? Boolean(draft.quote),
+      this.seedQuote(),
+      (draft.priceFromQuote ?? Boolean(draft.quote))
+        ? (draft.quote?.preview.adjustmentAmount ?? null)
+        : null,
+      draft.invalidPriceEntry,
+    );
+    this.seedInputs.set(draft.pricingInputs);
     this.pricingRequested.set(draft.pricingRequested ?? Boolean(draft.quote));
     this.depositAmount.set(draft.depositAmount ?? '');
     if (draft.depositDate) this.depositDate.set(draft.depositDate);
-    this.returnUrl = calendarReturnUrl(this.router, draft.returnUrl) ?? this.returnUrl;
+    this.returnUrl = stayCreationReturnUrl(this.router, draft.returnUrl) ?? this.returnUrl;
     this.transferAssistanceActive.set(
       draft.transferAssistanceActive ??
         Boolean(draft.arrivalTransferRequired || draft.departureTransferRequired),
@@ -656,14 +583,16 @@ export class StayCreatePage implements AfterViewInit {
   }
 
   private getCreateStayErrorMessage(error: unknown): string {
-    return stayFormError(
-      error,
-      this.text().stays.create.errors.createFailed,
-      this.text().stays.create.errors.bookingConflict,
-    );
+    return stayFormError(error, this.text().stays.create.errors.createFailed, this.text());
   }
 
-  private returnToOrigin(): void {
+  private returnToOrigin(createdStayId?: string): void {
+    if (this.returnUrl?.startsWith('/stays')) {
+      void this.router.navigateByUrl(this.returnUrl, {
+        info: { fromStayCreation: true, createdStayId },
+      });
+      return;
+    }
     void (this.returnUrl
       ? this.router.navigateByUrl(this.returnUrl)
       : this.router.navigate(['/stays']));

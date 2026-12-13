@@ -110,9 +110,21 @@ describe('StaySearchFiltersComponent', () => {
     expect(emittedFilters).toEqual([]);
 
     catRequests[0].result.next({ items: [cat], page: 0, pageSize: 5, totalElements: 1 });
+    expect(component.validate()).toBe(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('mat-error').textContent).toContain(
+      component.text().entityLookup.chooseCat,
+    );
+    expect(fixture.nativeElement.querySelector('.search-help').textContent).toContain(
+      component.text().entityLookup.searchChangesPending,
+    );
+    expect(inputs[0].value).toBe('mil');
+    expect(emittedFilters).toEqual([]);
+
     component.catSelector()?.select(cat);
     fixture.detectChanges();
 
+    expect(component.validate()).toBe(true);
     expect(emittedFilters).toContainEqual(
       expect.objectContaining({ catId: 'cat-current', ownerId: null }),
     );

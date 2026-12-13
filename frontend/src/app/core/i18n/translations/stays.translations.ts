@@ -24,6 +24,7 @@ export interface StaysTranslations {
     accommodation: string;
     transfer: string;
     transferAssistance: string;
+    transferLegs: string;
     transferRate: string;
     transferUnavailable: string;
     litter: {
@@ -32,7 +33,6 @@ export interface StaysTranslations {
       choices: Record<'OWN' | 'HALF' | 'ONE', string>;
       perKg: (rate: string) => string;
       totalKg: (weight: string) => string;
-      charge: (amount: string) => string;
       unavailable: string;
       change: string;
       unconfirmed: string;
@@ -42,6 +42,8 @@ export interface StaysTranslations {
     transferWaived: string;
     suggestion: string;
     agreement: string;
+    finalPrice: string;
+    correctedPrice: string;
     currentAgreement: string;
     reason: string;
     reasonDifferentPlaceholder: string;
@@ -52,7 +54,7 @@ export interface StaysTranslations {
     confirmPendingPrice: string;
     pendingPriceSubmitting: string;
     pendingPriceNoLongerPending: string;
-    useSuggestedAmount: string;
+    useSuggestedAmount: (amount: string) => string;
     useCurrentRate: string;
     useOriginalRate: string;
     returnWithoutRate: string;
@@ -101,6 +103,7 @@ export interface StaysTranslations {
     description: string;
     empty: string;
     amount: string;
+    amountHint: string;
     date: string;
     note: string;
     state: string;
@@ -133,6 +136,8 @@ export interface StaysTranslations {
       reasonRequired: string;
       validation: string;
       overpayment: string;
+      registerOverpayment: string;
+      editOverpayment: string;
       totalLimit: string;
       activeFloor: string;
       permission: string;
@@ -241,6 +246,7 @@ export interface StaysTranslations {
     owner: string;
     selectOwner: string;
     createOwner: string;
+    selectOwnerForCats: string;
     catsForOwner: string;
     noCatsForOwner: string;
     createCat: string;
@@ -339,31 +345,33 @@ export const STAYS_TRANSLATIONS = {
       accommodation: 'Alojamiento',
       transfer: 'Traslado',
       transferAssistance: 'Asistencia de traslado',
+      transferLegs: 'Tramos de traslado',
       transferRate: 'Tarifa de traslado aplicada',
       transferUnavailable: 'No hay tarifa de traslado disponible; el traslado aporta 0.',
       litter: {
-        title: 'Piedritas',
+        title: 'Piedritas de CatWorld',
         catLabel: (name) => `Piedritas para ${name}`,
         choices: {
           OWN: 'Trae sus propias piedritas',
           HALF: 'Usa las de CatWorld (½ kg/día)',
           ONE: 'Usa las de CatWorld (1 kg/día)',
         },
-        perKg: (rate) => `Tarifa de piedritas de ${rate} pesos por kg`,
+        perKg: (rate) => `Tarifa de piedritas de ${rate} por kg`,
         totalKg: (weight) => `${weight} kg en la estadía`,
-        charge: (amount) => `${amount} pesos`,
         unavailable:
           'La cotización está incompleta porque falta la tarifa de piedritas de CatWorld.',
         change: 'Cambiar',
         unconfirmed: 'Por confirmar',
       },
-      arrivalTransfer: 'Requiere traslado de llegada',
-      departureTransfer: 'Requiere traslado de salida',
-      transferWaived: 'Traslado exento',
-      suggestion: 'Monto sugerido',
-      agreement: 'Monto acordado',
-      currentAgreement: 'Monto acordado actual',
-      reason: 'Motivo económico',
+      arrivalTransfer: 'Traslado de ida',
+      departureTransfer: 'Traslado de vuelta',
+      transferWaived: 'Traslados sin cargo',
+      suggestion: 'Precio sugerido',
+      agreement: 'Precio acordado',
+      finalPrice: 'Precio final',
+      correctedPrice: 'Precio corregido',
+      currentAgreement: 'Precio acordado actual',
+      reason: 'Motivo del precio',
       reasonDifferentPlaceholder: 'Indicá el motivo si no se usa el monto sugerido',
       reasonSuggestedPlaceholder: 'Motivo opcional',
       unavailable: 'No disponible',
@@ -373,7 +381,7 @@ export const STAYS_TRANSLATIONS = {
       pendingPriceSubmitting: 'Confirmando precio…',
       pendingPriceNoLongerPending:
         'El precio ya no está pendiente. Volvé al detalle para actualizarlo.',
-      useSuggestedAmount: 'Usar monto sugerido',
+      useSuggestedAmount: (amount) => `Usar ${amount}`,
       useCurrentRate: 'Usar tarifa actual',
       useOriginalRate: 'Usar tarifa original',
       returnWithoutRate: 'Volver sin tarifa',
@@ -390,8 +398,8 @@ export const STAYS_TRANSLATIONS = {
       noPaymentInformation: 'No hay información de pago',
       totalPaid: 'Total pagado',
       remaining: 'Pendiente',
-      correctAgreement: 'Corregir monto',
-      correctionTitle: 'Corregir monto acordado',
+      correctAgreement: 'Corregir precio acordado',
+      correctionTitle: 'Corregir precio acordado',
       correctionReason: 'Motivo de la corrección',
       correctionSubmitting: 'Guardando corrección...',
       correct: 'Guardar corrección',
@@ -422,6 +430,7 @@ export const STAYS_TRANSLATIONS = {
       description: 'Historial operativo y estado económico de la estadía.',
       empty: 'No hay pagos registrados.',
       amount: 'Monto',
+      amountHint: 'Ingresá el monto en pesos enteros usando solo dígitos.',
       date: 'Fecha de pago',
       note: 'Nota',
       state: 'Estado',
@@ -458,6 +467,8 @@ export const STAYS_TRANSLATIONS = {
         reasonRequired: 'Indicá un motivo.',
         validation: 'El pago no cumple la validación del servidor.',
         overpayment: 'El pago supera el monto acordado.',
+        registerOverpayment: 'El monto que ingresaste supera el saldo pendiente.',
+        editOverpayment: 'Con este cambio, el total pagado superaría el precio acordado.',
         totalLimit: 'El total de pagos supera el límite admitido.',
         activeFloor: 'El cambio dejaría el acuerdo por debajo de los pagos activos.',
         permission: 'No tenés permiso para realizar esta acción.',
@@ -587,6 +598,7 @@ export const STAYS_TRANSLATIONS = {
       owner: 'Dueño',
       selectOwner: 'Seleccioná un dueño',
       createOwner: 'Crear dueño',
+      selectOwnerForCats: 'Elegí al dueño para ver sus gatos.',
       catsForOwner: 'Gatos de',
       noCatsForOwner: 'No se encontraron gatos para este dueño.',
       createCat: 'Crear gato',
@@ -684,30 +696,32 @@ export const STAYS_TRANSLATIONS = {
       accommodation: 'Accommodation',
       transfer: 'Transfer',
       transferAssistance: 'Transfer assistance',
+      transferLegs: 'Transfer legs',
       transferRate: 'Retained transfer rate',
       transferUnavailable: 'No transfer rate is available; transfer contributes 0.',
       litter: {
-        title: 'Litter',
+        title: 'CatWorld litter',
         catLabel: (name) => `Litter for ${name}`,
         choices: {
           OWN: 'Supplied by the owner (0 kg/day)',
           HALF: 'CatWorld (½ kg/day)',
           ONE: 'CatWorld (1 kg/day)',
         },
-        perKg: (rate) => `Litter rate of ${rate} pesos per kg`,
+        perKg: (rate) => `Litter rate of ${rate} per kg`,
         totalKg: (weight) => `${weight} kg for the stay`,
-        charge: (amount) => `${amount} pesos`,
         unavailable: 'The quote is incomplete because the CatWorld litter rate is unavailable.',
         change: 'Change',
         unconfirmed: 'To confirm',
       },
-      arrivalTransfer: 'Arrival transfer required',
-      departureTransfer: 'Departure transfer required',
-      transferWaived: 'Transfer waived',
-      suggestion: 'Suggested amount',
-      agreement: 'Agreed amount',
-      currentAgreement: 'Current agreed amount',
-      reason: 'Economic reason',
+      arrivalTransfer: 'Arrival transfer',
+      departureTransfer: 'Departure transfer',
+      transferWaived: 'No transfer charge',
+      suggestion: 'Suggested price',
+      agreement: 'Agreed price',
+      finalPrice: 'Final price',
+      correctedPrice: 'Corrected price',
+      currentAgreement: 'Current agreed price',
+      reason: 'Reason for the price',
       reasonDifferentPlaceholder: 'Explain the reason when not using the suggested amount',
       reasonSuggestedPlaceholder: 'Optional reason',
       unavailable: 'Unavailable',
@@ -717,7 +731,7 @@ export const STAYS_TRANSLATIONS = {
       pendingPriceSubmitting: 'Confirming price…',
       pendingPriceNoLongerPending:
         'The price is already set. Return to the stay to see the update.',
-      useSuggestedAmount: 'Use suggested amount',
+      useSuggestedAmount: (amount) => `Use ${amount}`,
       useCurrentRate: 'Use current rate',
       useOriginalRate: 'Use original rate',
       returnWithoutRate: 'Return without rate',
@@ -734,8 +748,8 @@ export const STAYS_TRANSLATIONS = {
       noPaymentInformation: 'No payment information available',
       totalPaid: 'Total paid',
       remaining: 'Remaining',
-      correctAgreement: 'Correct agreement',
-      correctionTitle: 'Correct agreed amount',
+      correctAgreement: 'Correct agreed price',
+      correctionTitle: 'Correct agreed price',
       correctionReason: 'Correction reason',
       correctionSubmitting: 'Saving correction...',
       correct: 'Save correction',
@@ -766,6 +780,7 @@ export const STAYS_TRANSLATIONS = {
       description: 'Operational history and current stay finances.',
       empty: 'No payments registered.',
       amount: 'Amount',
+      amountHint: 'Enter a whole amount in pesos using digits only.',
       date: 'Payment date',
       note: 'Note',
       state: 'State',
@@ -802,6 +817,8 @@ export const STAYS_TRANSLATIONS = {
         reasonRequired: 'Provide a reason.',
         validation: 'The payment did not pass server validation.',
         overpayment: 'The payment exceeds the agreed amount.',
+        registerOverpayment: 'The amount you entered exceeds the outstanding balance.',
+        editOverpayment: 'This change would make the total paid exceed the agreed price.',
         totalLimit: 'The payment total exceeds the supported limit.',
         activeFloor: 'The change would put the agreement below active payments.',
         permission: 'You do not have permission to perform this action.',
@@ -931,6 +948,7 @@ export const STAYS_TRANSLATIONS = {
       owner: 'Owner',
       selectOwner: 'Select an owner',
       createOwner: 'Create owner',
+      selectOwnerForCats: 'Choose the owner to see their cats.',
       catsForOwner: 'Cats of',
       noCatsForOwner: 'No cats found for this owner.',
       createCat: 'Create cat',

@@ -57,19 +57,19 @@
             </div>
             <div>
               <dt>{{ copy.retainedRate }}</dt>
-              <dd>{{ currentStay.retainedNightlyRate ?? copy.unavailable }}</dd>
+              <dd>{{ formatAmount(currentStay.retainedNightlyRate) }}</dd>
             </div>
             <div>
               <dt>{{ copy.transfer }}</dt>
-              <dd>{{ currentStay.transferSuggestedAmount ?? copy.unavailable }}</dd>
+              <dd>{{ formatAmount(currentStay.transferSuggestedAmount) }}</dd>
             </div>
             <div>
               <dt>{{ copy.litter.title }}</dt>
-              <dd>{{ litter.subtotal ?? copy.unavailable }}</dd>
+              <dd>{{ formatAmount(litter.subtotal) }}</dd>
             </div>
             <div>
               <dt>{{ copy.suggestion }}</dt>
-              <dd>{{ currentStay.suggestedAmount ?? copy.unavailable }}</dd>
+              <dd>{{ formatAmount(currentStay.suggestedAmount) }}</dd>
             </div>
           </dl>
           <app-stay-litter [litter]="litter" [cats]="currentStay.cats" />

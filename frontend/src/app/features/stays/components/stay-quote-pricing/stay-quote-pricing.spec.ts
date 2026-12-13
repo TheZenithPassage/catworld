@@ -8,6 +8,7 @@ import type {
   StayQuotePreview,
   StayQuotePreviewRequest,
 } from '../../models/stay-quote.model';
+import { FirstPriceEditor } from '../first-price-fields/first-price-fields';
 import { StayQuotePricing } from './stay-quote-pricing';
 
 describe('StayQuotePricing', () => {
@@ -71,6 +72,61 @@ describe('StayQuotePricing', () => {
   });
 
   afterEach(() => http.verify());
+
+  it.each([false, true])(
+    'counts litter once after rounding a pending estimate (rate available: %s)',
+    (available) => {
+      const price = new FirstPriceEditor();
+      const pricing = fixture.componentInstance;
+      pricing.rounded.subscribe((selection) => price.round(selection));
+      pricing.draftChange.subscribe((draft) => price.update(draft));
+      fixture.componentRef.setInput('firstPrice', true);
+      previewRequest().flush(accepted);
+      fixture.detectChanges();
+
+      pricing.selectLitter('ESTIMATE_PENDING');
+      fixture.detectChanges();
+      const upper = available
+        ? { total: '170000', adjustmentAmount: '500' }
+        : { total: '160000', adjustmentAmount: '1000' };
+      previewRequest().flush({
+        ...accepted,
+        litterMode: 'ESTIMATE_PENDING',
+        litterAmount: '0',
+        litterEstimate: available
+          ? accepted.litterEstimate
+          : { quantityKg: '1.5', ratePerKg: null, amount: null },
+        subtotal: '159000',
+        total: '159000',
+        rounding: {
+          baseAmount: available ? '169500' : '159000',
+          includesLitterEstimate: available,
+          upper,
+          lower: null,
+        },
+      });
+      fixture.detectChanges();
+      expect(price.request()).toBeNull();
+      pricing.applyRounding(upper);
+      fixture.detectChanges();
+      if (!available) {
+        expect(price.request()).toBeNull();
+        pricing.selectLitter('AMOUNT');
+        pricing.litterAmount.set('10500');
+        fixture.detectChanges();
+      }
+      previewRequest().flush({
+        ...accepted,
+        litterMode: available ? 'ESTIMATE_ACCEPTED' : 'AMOUNT',
+        total: '169500',
+      });
+      fixture.detectChanges();
+      expect(price.request()).toEqual({
+        agreedAmount: available ? '170000' : '170500',
+        reasonCode: 'ROUNDING',
+      });
+    },
+  );
 
   it('requires explicit acceptance if a reopened estimate costs more', () => {
     previewRequest().flush(repriced);
@@ -142,7 +198,7 @@ describe('StayQuotePricing', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.draft()).toBeNull();
 
-    fixture.componentRef.setInput('allowNoSuggestion', true);
+    fixture.componentRef.setInput('firstPrice', true);
     fixture.detectChanges();
     expect(fixture.componentInstance.draft()?.preview.version).toBe('no-rate');
 
@@ -151,7 +207,7 @@ describe('StayQuotePricing', () => {
     const tiedQuote = {
       ...noRate,
       rateOptions: [
-        { effectiveFrom: '2026-01-01', nights: 1, nightlyRate: '53000' },
+        { effectiveFrom: '1000-01-01', nights: 1, nightlyRate: '53000' },
         { effectiveFrom: '2026-12-17', nights: 1, nightlyRate: null },
       ],
       rateTie: true,
@@ -161,6 +217,8 @@ describe('StayQuotePricing', () => {
     expect(fixture.componentInstance.draft()).toBeNull();
 
     const rates = (fixture.nativeElement as HTMLElement).querySelector('select')!;
+    expect(rates.options[1].textContent).toContain('Tarifa inicial');
+    expect(rates.options[1].textContent).not.toContain('1000');
     rates.value = '2026-12-17';
     rates.dispatchEvent(new Event('change'));
     fixture.detectChanges();
@@ -202,7 +260,7 @@ describe('StayQuotePricing', () => {
 
     expect(fixture.componentInstance.draft()).toBeNull();
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.textContent).toContain('$ 12.000');
+    expect(host.textContent).toContain('$\u00a012.000');
     const includeEstimate = [...host.querySelectorAll('button')].find(
       (button) => button.textContent.trim() === 'Incluir importe estimado',
     )!;

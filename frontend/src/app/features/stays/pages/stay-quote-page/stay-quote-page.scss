@@ -65,6 +65,12 @@
   gap: 0.5rem;
   padding-block-start: 1rem;
   border-block-start: 1px solid var(--color-border);
+
+  @media (max-width: 767px) {
+    button {
+      flex: auto;
+    }
+  }
 }
 
 @media (max-width: 22rem) {

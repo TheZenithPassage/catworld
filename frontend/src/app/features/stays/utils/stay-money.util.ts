@@ -1,3 +1,17 @@
+/// <reference lib="es2023.intl" />
+
+export function formatPesos(value: string | bigint, locale: string, signed = false): string {
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'ARS',
+    currencyDisplay: 'narrowSymbol',
+    useGrouping: 'always',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+    signDisplay: signed ? 'exceptZero' : 'auto',
+  }).format(value as bigint | `${number}`);
+}
+
 export function isValidWholeMoney(value: string): boolean {
   if (!/^\d+$/.test(value)) {
     return false;
