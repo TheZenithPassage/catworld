@@ -31,6 +31,16 @@ class StayQuoteAgreementTest {
     }
 
     @Test
+    void discountCannotExplainAnIncreaseAboveTheVerifiedSubtotal() {
+        assertThrows(BadRequestException.class, () -> StayQuoteAgreement.resolve(
+                money("160000"), money("150000"), money("150000"), null,
+                PricingReasonCode.DISCOUNT, null, true));
+        var discounted = StayQuoteAgreement.resolve(money("140000"), money("150000"),
+                money("150000"), null, PricingReasonCode.DISCOUNT, null, false);
+        assertEquals(money("-10000"), discounted.adjustmentAmount());
+    }
+
+    @Test
     void otherReasonNeedsWritingEvenWithAReasonInThePreview() {
         assertThrows(BadRequestException.class, () -> StayQuoteAgreement.resolve(
                 money("170000"), money("169500"), money("170000"), "Redondeo",

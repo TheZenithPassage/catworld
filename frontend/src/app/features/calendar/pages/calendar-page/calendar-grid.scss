@@ -128,13 +128,13 @@
 
 :host ::ng-deep .fc .fc-daygrid-event:not(.daily-count-event) .fc-event-title {
   overflow: hidden;
-  text-overflow: clip;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 :host ::ng-deep .stay-event__name-list {
-  position: relative;
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
 }
 
@@ -149,18 +149,22 @@
 
 :host ::ng-deep .stay-event__name-list--abbreviated {
   .stay-event__full-names {
+    grid-area: 1 / 1;
     visibility: hidden;
   }
 
   .stay-event__abbreviated-names {
-    position: absolute;
-    inset: 0;
+    grid-area: 1 / 1;
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    line-height: 1.13;
   }
 
   .stay-event__first-name {
     min-inline-size: 0;
     overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .stay-event__more-names {

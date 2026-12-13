@@ -121,6 +121,10 @@
     min-inline-size: 0;
   }
 
+  mat-button-toggle:first-child {
+    flex-shrink: 0;
+  }
+
   mat-button-toggle:has(:focus-visible) {
     outline: 2px solid currentColor;
     outline-offset: -3px;

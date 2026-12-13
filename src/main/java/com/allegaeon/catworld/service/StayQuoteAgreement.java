@@ -19,6 +19,9 @@ record StayQuoteAgreement(BigDecimal amount, BigDecimal adjustmentAmount,
         BigDecimal amount = WholeMonetaryAmount.canonicalize(agreedAmount);
         BigDecimal adjustment = subtotal == null ? null : amount.subtract(subtotal);
         String reason = writtenReason == null || writtenReason.isBlank() ? null : writtenReason.strip();
+        if (reasonCode == PricingReasonCode.DISCOUNT && adjustment != null && adjustment.signum() > 0) {
+            throw new BadRequestException("A discount cannot increase the suggested price");
+        }
         if (reasonCode == PricingReasonCode.OTHER && reason == null) {
             throw new BadRequestException("A written reason is required for this pricing decision");
         }
