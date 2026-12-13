@@ -410,7 +410,7 @@ def schedule(today, owners, rng, future_rate):
         (6, 11, 13, 16, "pending-price"),
         (-4, 16, 4, 10, "estimate"),
         (-2, 15, 3, 10, "ordinary"),
-        (-1, 10, 1, 18, "ordinary"),
+        (-1, 10, 1, 18, "extended"),
         (1, 15, 6, 16, "ordinary"),
         (4, 16, 8, 15, "discount"),
         (5, 14, 7, 10, "rounding"),
@@ -423,8 +423,11 @@ def schedule(today, owners, rng, future_rate):
         (-2, 13, 1, 10, "ordinary"),
     )
     for owner, (start_day, hour, end_day, end_hour, scenario) in zip(owners, nearby):
-        yield Visit(owner, tuple(owner.cats), at(today + timedelta(days=start_day), hour),
-                    at(today + timedelta(days=end_day), end_hour), scenario)
+        stay = Visit(owner, tuple(owner.cats), at(today + timedelta(days=start_day), hour),
+                     at(today + timedelta(days=end_day), end_hour), scenario)
+        yield stay
+        if scenario == "extended":
+            yield Visit(owner, stay.cats, stay.end, stay.end + timedelta(days=2), "extension")
     owner = owners[24]
     yield Visit(owner, tuple(owner.cats), at(today - timedelta(days=8), 11),
                 at(today - timedelta(days=3), 15), "recent-balance")
@@ -561,6 +564,10 @@ def choose_note(visit, today, rng):
         return "La familia trae las transportadoras. Coordinar el traslado de regreso con Joaquín."
     if visit.scenario == "arrival-transfer":
         return "Pasar a buscar a Yuyo y Menta. La familia retira a los dos al final de la estadía."
+    if visit.scenario == "extended":
+        return "La familia cambió la fecha de regreso. Bruma y Milo se quedan dos noches más."
+    if visit.scenario == "extension":
+        return "Dos noches extra por el cambio de vuelo. Retiran a los dos juntos."
     if visit.scenario == "waived-litter":
         return "Guardar la medicación de Chispa con su bolso para el retiro."
     if rng.random() < 0.63:
@@ -581,6 +588,8 @@ def add_stays(rows, today, rng, owners, periods):
         nights = (end_day - start_day).days
         booked_on = max(visit.owner.registered_on, min(start_day, today) - timedelta(days=rng.randint(8, 41)))
         cancelled_at = None
+        if scenario == "extension":
+            booked_on = today - timedelta(days=1)
         if scenario.startswith("cancelled"):
             cancelled_at = at(min(start_day - timedelta(days=2), today - timedelta(days=1)), 11)
             booked_on = min(booked_on, cancelled_at.date() - timedelta(days=2))
@@ -925,6 +934,9 @@ SEED_STATUS = (
     (f"{count_rows('stays', 'cancelled_at IS NULL')} > 1000", 1),
     (f"{count_rows('stays', 'cancelled_at IS NOT NULL')} > 0", 1),
     (f"{count_rows('stay_payments')} > 1000", 1),
+    ("""EXISTS (SELECT 1 FROM stays a JOIN stay_cat ca ON ca.stay_id = a.id
+                 JOIN stay_cat cb ON cb.cat_id = ca.cat_id JOIN stays b ON b.id = cb.stay_id
+                 WHERE a.cancelled_at IS NULL AND b.cancelled_at IS NULL AND a.end_at = b.start_at)""", 1),
     (count_rows("stay_payment_annulments"), 2),
     (count_rows("nightly_reference_rates"), 60),
     (count_rows("nightly_reference_rate_changes"), 54),
