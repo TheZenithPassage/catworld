@@ -1,3 +1,6 @@
+import { Guidance, HelpTarget } from '../../../../shared/guidance/guidance';
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { StayGuide } from '../../../../core/creation-flow/stay-guide';
 import { Location } from '@angular/common';
 import {
   afterEveryRender,
@@ -94,6 +97,8 @@ const LAST_PREPARATION_DATE = Date.parse('9999-12-31');
 @Component({
   selector: 'app-calendar-page',
   imports: [
+    HelpTarget,
+    SectionHelp,
     FullCalendarModule,
     MatButton,
     MatButtonToggleModule,
@@ -123,7 +128,12 @@ export class CalendarPage implements OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly calendarPreferencesStorageKey = 'catworld.calendar.preferences';
-  private readonly helpStorageKey = 'catworld.calendar.help-dismissed';
+  readonly guide = inject(Guidance);
+  readonly stayGuide = inject(StayGuide);
+  readonly helpReady = signal(false);
+  private readonly showingSavedStay = !!this.stayGuide.saved();
+  readonly narrowDays = signal(false);
+  private readonly helpDays = new Map<HTMLElement, HTMLElement>();
   private readonly storedCalendarPreferences = this.readStoredCalendarPreferences();
   private readonly query = this.route.snapshot.queryParamMap;
   private readonly initialDay = this.readQueryDate('day');
@@ -182,20 +192,6 @@ export class CalendarPage implements OnDestroy {
 
   readonly displayMode = signal<CalendarDisplayMode>(this.readInitialDisplayMode());
   readonly filtersOpen = signal(false);
-  readonly helpOpen = signal(this.readHelpOpen());
-  readonly helpMessages = computed(() => {
-    const help = this.text().calendar.help;
-    const mode = this.displayMode();
-    const day = mode === 'daily-counts' ? help.countDay : help.day;
-    const explanation =
-      mode === 'daily-counts' ? help.totals : mode === 'entry-exit-markers' ? help.movements : '';
-    const message = (input: 'mouse' | 'touch') =>
-      [mode === 'daily-counts' ? '' : help.stay[input], day[input], explanation]
-        .filter(Boolean)
-        .join(' ');
-    return { mouse: message('mouse'), touch: message('touch') };
-  });
-
   readonly visibleMonth = signal<string | null>(this.initialMonth);
   readonly monthLabel = computed(() => {
     const month = this.visibleMonth();
@@ -325,6 +321,7 @@ export class CalendarPage implements OnDestroy {
     initialDate: this.initialMonth ?? undefined,
     locale: this.language() === 'es' ? esLocale : enGbLocale,
     firstDay: 1,
+    dayHeaderFormat: { weekday: this.narrowDays() ? 'narrow' : 'short' },
     height: 'auto',
     displayEventTime: false,
     displayEventEnd: false,
@@ -354,7 +351,16 @@ export class CalendarPage implements OnDestroy {
       const day = this.toDateValue(date);
       const number = el.querySelector<HTMLElement>('.fc-daygrid-day-number');
       number?.setAttribute('role', 'button');
-      if (number) number.tabIndex = 0;
+      if (number) {
+        number.tabIndex = 0;
+        this.helpDays.set(el, number);
+        const label = new Intl.DateTimeFormat(this.i18nService.dateLocale(), {
+          day: 'numeric',
+          month: 'long',
+          timeZone: 'UTC',
+        }).format(date);
+        this.guide.register(number, 'day', label);
+      }
       el.addEventListener('keydown', (event) => {
         if (event.target === number && (event.key === 'Enter' || event.key === ' ')) {
           event.preventDefault();
@@ -372,6 +378,11 @@ export class CalendarPage implements OnDestroy {
         number?.focus({ preventScroll: true });
         this.openDay(day);
       });
+    },
+    dayCellWillUnmount: ({ el }) => {
+      const number = this.helpDays.get(el);
+      if (number) this.guide.remove(number);
+      this.helpDays.delete(el);
     },
     eventClick: ({ event, jsEvent }) => {
       if (event.extendedProps['eventKind'] === 'daily-count') {
@@ -395,6 +406,15 @@ export class CalendarPage implements OnDestroy {
       el.setAttribute('role', 'button');
       el.tabIndex = 0;
       el.style.cursor = 'pointer';
+      this.guide.register(
+        el,
+        event.extendedProps['eventKind'] === 'daily-count'
+          ? 'count'
+          : this.displayMode() === 'entry-exit-markers'
+            ? 'movement'
+            : 'booking',
+        event.title,
+      );
       if (event.extendedProps['eventKind'] === 'daily-count') {
         return;
       }
@@ -405,6 +425,7 @@ export class CalendarPage implements OnDestroy {
       this.stayLabelObserver?.observe(el);
     },
     eventWillUnmount: ({ el }) => {
+      this.guide.remove(el);
       this.mountedStayEventAccessibility.delete(el);
       this.stayLabelObserver?.unobserve(el);
     },
@@ -554,6 +575,7 @@ export class CalendarPage implements OnDestroy {
       .subscribe(() => {
         if (this.destroyRef.destroyed || this.dayDialog !== ref) return;
         this.dayDialog = undefined;
+        this.stayGuide.finish();
         this.selectedDay.set(null);
         this.replaceHistoryEntry(this.returnUrl());
       });
@@ -565,9 +587,11 @@ export class CalendarPage implements OnDestroy {
       const calendar = this.calendar()?.getApi();
       if (!calendar || typeof ResizeObserver === 'undefined') return;
       let width = calendar.el.clientWidth;
+      this.narrowDays.set(width < 270);
       const observer = new ResizeObserver(() => {
         if (width === calendar.el.clientWidth) return;
         width = calendar.el.clientWidth;
+        this.narrowDays.set(width < 270);
         calendar.updateSize();
       });
       observer.observe(calendar.el);
@@ -576,6 +600,13 @@ export class CalendarPage implements OnDestroy {
     afterNextRender(() => this.loadPreparationCount());
     afterEveryRender(() => this.refreshMountedStayEventAccessibility());
     effect(() => {
+      if (
+        this.showingSavedStay &&
+        this.visibleMonth() === this.initialMonth &&
+        this.displayMode() === this.readInitialDisplayMode() &&
+        this.statusFilterOptions.every(({ status }) => this.statusVisibility()[status])
+      )
+        return;
       this.storeCalendarPreferences({
         displayMode: this.displayMode(),
         visibleMonth: this.visibleMonth(),
@@ -594,6 +625,9 @@ export class CalendarPage implements OnDestroy {
     this.dayDialog?.close();
     this.disconnectStickyMonth();
     this.stayLabelObserver?.disconnect();
+    for (const el of this.helpDays.values()) this.guide.remove(el);
+    for (const el of this.mountedStayEventAccessibility.keys()) this.guide.remove(el);
+    this.helpDays.clear();
     this.mountedStayEventAccessibility.clear();
   }
 
@@ -710,22 +744,9 @@ export class CalendarPage implements OnDestroy {
     element.setAttribute('aria-label', accessibleLabel);
   }
 
-  setHelpOpen(open: boolean): void {
-    this.helpOpen.set(open);
-    try {
-      if (open) localStorage.removeItem(this.helpStorageKey);
-      else localStorage.setItem(this.helpStorageKey, 'true');
-    } catch {
-      // The control still works when browser storage is unavailable.
-    }
-  }
-
-  private readHelpOpen(): boolean {
-    try {
-      return localStorage.getItem(this.helpStorageKey) !== 'true';
-    } catch {
-      return true;
-    }
+  startGuide(): void {
+    this.stayGuide.start();
+    void this.router.navigate(['/stays/new'], { queryParams: { returnUrl: this.returnUrl() } });
   }
 
   navigateMonth(action: 'prev' | 'next' | 'today'): void {
@@ -764,6 +785,7 @@ export class CalendarPage implements OnDestroy {
         next: (response) => {
           if (id !== this.requestId) return;
           this.stays.set(response.body ?? []);
+          if (!this.initialDay) this.helpReady.set(true);
           this.loading.set(false);
           const delay = stayStatusRefreshDelay(response.headers);
           if (delay !== undefined)

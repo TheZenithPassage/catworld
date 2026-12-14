@@ -155,6 +155,22 @@
   [class.content-region--geometry-locked]="preservedContentHeight() !== null"
   [style.--preserved-content-height.px]="preservedContentHeight()"
 >
+  @if (stayDetail(); as stay) {
+    @if (guide.saved() === stay.entityId() && stay.pricingAvailable() && !stay.editor()) {
+      <p class="guided-pricing">
+        <span class="guided-direct">{{
+          guide.text().pricing.replace('{pricing}', text().stays.detail.pricing)
+        }}</span>
+        <span class="guided-menu">{{
+          guide
+            .text()
+            .menu.replace('{actions}', text().entityDetail.actions)
+            .replace('{pricing}', text().stays.detail.pricing)
+        }}</span>
+        <button mat-button type="button" (click)="guide.finish()">{{ guide.text().exit }}</button>
+      </p>
+    }
+  }
   @if (entry().kind === 'cat-photo') {
     <section class="cat-photo-viewer">
       @switch (photoState()) {

@@ -1,0 +1,84 @@
+@if (guide.presentation(); as session) {
+  @if (guide.mode() === 'markers') {
+    @for (marker of markers(); track marker.point.topic) {
+      <button
+        type="button"
+        class="guide-marker"
+        [attr.data-topic]="marker.point.topic"
+        [style.left.px]="marker.left"
+        [style.top.px]="marker.top"
+        [attr.aria-label]="title(marker.point)"
+        [title]="title(marker.point)"
+        (click)="explain(marker.point.topic)"
+      >
+        ?
+      </button>
+    }
+    <button type="button" mat-flat-button class="guide-hide" (click)="guide.close()">
+      {{ copy().hide }} ×
+    </button>
+  } @else if (selected(); as point) {
+    @let tour = guide.mode() === 'tour';
+    <div
+      class="guide-mask"
+      (wheel)="$event.preventDefault()"
+      (click)="dismiss()"
+      aria-hidden="true"
+    >
+      <div #halo class="guide-halo"></div>
+    </div>
+    <section
+      #card
+      class="guide-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="guide-title"
+      aria-describedby="guide-body"
+      tabindex="-1"
+      cdkTrapFocus
+      [cdkTrapFocusAutoCapture]="true"
+    >
+      <div class="guide-top">
+        <span
+          >{{ copy().help }}
+          @if (tour) {
+            · {{ index() + 1 }} {{ copy().of }} {{ steps().length }}
+          }
+        </span>
+        <button mat-button type="button" (click)="dismiss()">
+          {{ tour ? copy().exit : copy().close }} ×
+        </button>
+      </div>
+      <div aria-live="polite">
+        <h3 id="guide-title">{{ title(point) }}</h3>
+        <p id="guide-body">{{ body(point) }}</p>
+      </div>
+      @if (tour) {
+        @if (session.automatic) {
+          <label
+            ><input #stop type="checkbox" (change)="session.disable?.(stop.checked)" />
+            {{ copy().disable }}</label
+          >
+        }
+        @if (index() === steps().length - 1 && session.task; as task) {
+          <button
+            type="button"
+            mat-stroked-button
+            class="guide-task"
+            (click)="guide.close(false); task.start()"
+          >
+            {{ task.label }}
+          </button>
+        }
+        <footer>
+          @if (index() > 0) {
+            <button mat-button type="button" (click)="step(-1)">{{ copy().back }}</button>
+          }
+          <button mat-flat-button type="button" (click)="step(1)">
+            {{ index() === steps().length - 1 ? copy().done : copy().next }}
+          </button>
+        </footer>
+      }
+    </section>
+  }
+}

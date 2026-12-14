@@ -97,11 +97,13 @@ fieldset {
 
 #cats {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
 .cat-card {
   position: relative;
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: 0.85rem;
   background: var(--surface);
@@ -156,6 +158,10 @@ fieldset {
   font-family: Fraunces, Georgia, serif;
   font-size: 1.25rem;
   font-weight: 650;
+}
+
+.fields > .educational-help {
+  grid-column: 1 / -1;
 }
 
 .cat-section .field:has(textarea) {
@@ -760,12 +766,47 @@ textarea[aria-invalid='true'] {
 }
 
 .educational-help .help-toggle {
-  flex: 0 0 2.75rem;
-  padding: 0;
+  flex: 0 0 auto;
+  max-width: 100%;
+  min-width: 2.75rem;
+  padding: 0.4rem 0.7rem;
   border-color: transparent;
-  border-radius: 50%;
+  border-radius: 0.6rem;
   color: var(--blue-text);
   background: var(--blue-soft);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 24rem) {
+  .page {
+    width: calc(100% - 1rem);
+  }
+  .remove-cat {
+    position: static;
+    max-inline-size: none;
+    margin: 0 0.9rem 0.9rem;
+    width: calc(100% - 1.8rem);
+  }
+  .cat-card:has(> .remove-cat:not([hidden])) > details > summary {
+    min-block-size: 0;
+    padding-inline-end: 1.1rem;
+  }
+  .birth-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .birth-toggle {
+    max-width: none;
+  }
+  .profile-photo-controls label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 15rem) {
+  .educational-help:has(.help-explanation:not([hidden])) {
+    flex-wrap: wrap;
+  }
 }
 
 @media (max-width: 767px) {
@@ -787,5 +828,43 @@ textarea[aria-invalid='true'] {
 
   .photo-viewer img {
     max-height: calc(100dvh - 5rem);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    background: #191714;
+    --text: #f3e9df;
+    --muted: #c5b5a7;
+    --line: #645345;
+    --control-line: #ac9581;
+    --surface: #24201c;
+    --heading: #efc8e8;
+    --accent: #ffb77d;
+    --accent-hover: #ffca9e;
+    --accent-text: #42240c;
+    --accent-soft: #683a16;
+    --blue-soft: #21434a;
+    --blue-text: #bcebf1;
+    --focus: #efc8e8;
+    --color-success: #98d69c;
+    --color-success-strong: #b7e9b9;
+    --color-success-text: #c9eccb;
+    --color-success-soft: #203e29;
+  }
+  .error,
+  .field .field-error {
+    color: #ffb4ab;
+  }
+  .error,
+  input[aria-invalid='true'],
+  select[aria-invalid='true'],
+  textarea[aria-invalid='true'],
+  .file-picker-input[aria-invalid='true'] + .file-picker-row .file-picker-button {
+    border-color: #ffb4ab;
+  }
+  .file-picker-input[aria-invalid='true'] + .file-picker-row .file-picker-button {
+    color: #ffb4ab;
   }
 }

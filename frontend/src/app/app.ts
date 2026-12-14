@@ -1,3 +1,4 @@
+import { GuideLayer } from './shared/guidance/guide-layer';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
@@ -12,6 +13,7 @@ import { I18nService } from './core/i18n/i18n.service';
 import { ThemeService } from './core/theme/theme.service';
 
 const SIDEBAR_PREFERENCE = 'catworld.navigation.collapsed';
+const MOBILE_DESTINATION_LIMIT = 4;
 
 interface ShellNavigationItem {
   path: string;
@@ -22,6 +24,7 @@ interface ShellNavigationItem {
 @Component({
   selector: 'app-root',
   imports: [
+    GuideLayer,
     NgTemplateOutlet,
     RouterOutlet,
     RouterLink,
@@ -132,9 +135,15 @@ export class App {
   });
 
   private readonly navigation = viewChild<ElementRef<HTMLElement>>('navigation');
+  private readonly mobileNavigationSizing =
+    viewChild<ElementRef<HTMLElement>>('mobileNavigationSizing');
   private readonly availableRows = signal(Infinity);
+  private readonly mobileVisibleCount = signal(0);
+  readonly mobileCandidates = computed(() =>
+    this.navigationItems().slice(0, MOBILE_DESTINATION_LIMIT),
+  );
   private readonly visibleCount = computed(() => {
-    if (this.mobile()) return 4;
+    if (this.mobile()) return this.mobileVisibleCount();
     const rows = this.availableRows();
     return this.navigationItems().length > rows ? rows - 1 : rows;
   });
@@ -145,6 +154,32 @@ export class App {
   );
 
   constructor() {
+    effect((onCleanup) => {
+      const nav = this.navigation()?.nativeElement;
+      const sizing = this.mobileNavigationSizing()?.nativeElement;
+      if (!nav || !sizing || typeof ResizeObserver === 'undefined') return;
+
+      const [more, ...destinations] = Array.from(sizing.children);
+      const observer = new ResizeObserver(() => {
+        const available = nav.getBoundingClientRect().width;
+        if (available === 0) return;
+
+        const gap = parseFloat(getComputedStyle(nav).columnGap) || 0;
+        let used = more.getBoundingClientRect().width;
+        let count = 0;
+        for (const destination of destinations) {
+          used += destination.getBoundingClientRect().width + gap;
+          if (used > available) break;
+          count++;
+        }
+        this.mobileVisibleCount.set(count);
+      });
+      observer.observe(nav);
+      observer.observe(more, { box: 'border-box' });
+      for (const destination of destinations) observer.observe(destination, { box: 'border-box' });
+      onCleanup(() => observer.disconnect());
+    });
+
     effect((onCleanup) => {
       const nav = this.navigation()?.nativeElement;
       const row = nav?.firstElementChild;

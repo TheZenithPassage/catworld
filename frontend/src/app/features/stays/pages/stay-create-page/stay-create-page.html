@@ -1,8 +1,12 @@
 <section class="stay-create-page">
   <header class="page-header create-page-header">
-    <div class="create-page-header__copy">
+    <div class="create-page-header__copy heading-with-help">
       <h2>{{ text().stays.create.title }}</h2>
-      <p>{{ text().stays.create.description }}</p>
+      <app-section-help
+        section="stay"
+        [taskLabel]="guide.step() ? undefined : help.text().accompany"
+        (task)="guide.start(!!selectedOwnerId(), !!selectedCatIds().length)"
+      />
     </div>
     <div class="form-actions create-page-actions--header">
       <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
@@ -24,7 +28,10 @@
       <app-ui-state kind="error" [message]="errorMessage"></app-ui-state>
     }
 
-    <div class="field-with-action">
+    @if (guide.step() === 'owner') {
+      <app-stay-tip [next]="selectedOwnerId() ? 'cats' : undefined" />
+    }
+    <div class="field-with-action" cwHelp="owner">
       <app-remote-entity-selector
         [adapter]="ownerLookupAdapter"
         [label]="text().stays.create.owner"
@@ -48,7 +55,10 @@
     }
 
     @if (selectedOwnerId()) {
-      <div class="cat-group">
+      @if (guide.step() === 'cats') {
+        <app-stay-tip previous="owner" next="dates" [ready]="selectedCatIds().length > 0" />
+      }
+      <div class="cat-group" cwHelp="cats">
         <h3 id="stay-cat-selection-title" class="cat-group-title">
           {{ text().stays.create.catsForOwner }} {{ selectedOwner()?.fullName
           }}<app-deceased-marker [deceased]="selectedOwner()?.deceased" />
@@ -90,7 +100,10 @@
       <p class="select-owner-hint">{{ text().stays.create.selectOwnerForCats }}</p>
     }
 
-    <div class="date-transfer-row">
+    @if (guide.step() === 'dates') {
+      <app-stay-tip previous="cats" next="transfer" [ready]="datesValid()" />
+    }
+    <div class="date-transfer-row" cwHelp="dates">
       <mat-form-field appearance="outline">
         <mat-label>{{ text().stays.create.startDateTime }}</mat-label>
         <input
@@ -115,7 +128,10 @@
         />
       </mat-form-field>
 
-      <div class="transfer-assistance-control">
+      @if (guide.step() === 'transfer') {
+        <app-stay-tip previous="dates" next="price" />
+      }
+      <div class="transfer-assistance-control" cwHelp="transfer">
         <mat-checkbox
           class="transfer-option"
           [checked]="transferAssistanceActive()"
@@ -155,8 +171,16 @@
       </fieldset>
     }
 
+    @if (guide.step() === 'price') {
+      <app-stay-tip
+        previous="transfer"
+        next="deposit"
+        [pricing]="pricingRequested()"
+        [ready]="canSubmitPricing()"
+      />
+    }
     <section class="pricing-panel" aria-live="polite">
-      <div class="pricing-panel-heading">
+      <div class="pricing-panel-heading" [cwHelp]="pricingRequested() ? 'agreement' : 'price'">
         <h3>{{ bookingText().price }}</h3>
       </div>
       @if (pricingRequested()) {
@@ -207,7 +231,10 @@
       }
     </section>
 
-    <mat-form-field appearance="outline">
+    @if (guide.step() === 'deposit') {
+      <app-stay-tip previous="price" next="save" />
+    }
+    <mat-form-field appearance="outline" cwHelp="deposit">
       <mat-label>{{ bookingText().deposit }}</mat-label>
       <input
         matInput
@@ -246,6 +273,9 @@
       }
     </mat-form-field>
 
+    @if (guide.step() === 'save') {
+      <app-stay-tip previous="deposit" />
+    }
     <div class="form-actions create-page-actions--bottom">
       <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
         {{ text().stays.create.cancel }}

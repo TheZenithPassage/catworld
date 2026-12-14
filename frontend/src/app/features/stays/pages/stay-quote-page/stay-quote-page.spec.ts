@@ -373,7 +373,11 @@ describe('returning to the original stay quote', () => {
 
       const returning = nextNavigation();
       if (action === 'cancel') {
-        (harness.routeNativeElement?.querySelector('button') as HTMLButtonElement).click();
+        harness
+          .routeNativeElement!.querySelector<HTMLButtonElement>(
+            '.create-page-actions--header button[type="button"]',
+          )!
+          .click();
       } else {
         if (action === 'browser Back after account change') {
           auth.loginDemo({ username: 'operator-b', role: 'STAFF' }, 'second');

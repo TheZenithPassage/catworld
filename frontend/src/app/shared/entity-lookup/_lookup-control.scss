@@ -1,6 +1,8 @@
+@use '@angular/cdk' as cdk;
 @use '@angular/material' as mat;
 
 @mixin selection {
+  @include cdk.a11y-visually-hidden();
   .lookup-suffix {
     display: inline-flex;
     flex: 0 0 auto;

@@ -1,16 +1,18 @@
 .stay-quote-page,
 .quote-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
 .stay-quote-page {
   max-inline-size: 72rem;
+  container-type: inline-size;
 }
 
 .quote-form {
   min-width: 0;
-  padding: clamp(0.85rem, 3vw, 1.5rem);
+  padding: clamp(0.5rem, 3cqi, 1.5rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -27,14 +29,19 @@
 }
 
 .quote-dates {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
 }
 
 .quote-schedule mat-form-field {
+  flex: 1 1 7.5rem;
   min-width: 0;
   font-variant-numeric: tabular-nums;
+}
+
+.quote-schedule mat-form-field:has(input[type='date']) {
+  flex: 1.4 1 10rem;
 }
 
 .quote-warning {
@@ -65,16 +72,4 @@
   gap: 0.5rem;
   padding-block-start: 1rem;
   border-block-start: 1px solid var(--color-border);
-
-  @media (max-width: 767px) {
-    button {
-      flex: auto;
-    }
-  }
-}
-
-@media (max-width: 22rem) {
-  .quote-dates {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

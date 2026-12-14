@@ -7,6 +7,7 @@
 
 .arrivals-page,
 .arrival-list {
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
@@ -101,7 +102,7 @@
 .dates {
   display: grid;
   font-variant-numeric: tabular-nums;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: 0.35rem 1.5rem;
 }
 
@@ -153,10 +154,4 @@
 
 .review-link {
   padding-block: 0.5rem;
-}
-
-@media (max-width: 32rem) {
-  .dates {
-    grid-template-columns: 1fr;
-  }
 }

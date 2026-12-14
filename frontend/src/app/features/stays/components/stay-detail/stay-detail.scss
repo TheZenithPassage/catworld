@@ -16,7 +16,7 @@
   text-underline-offset: 0.2em;
 }
 
-@media (max-width: 36rem) {
+@container (max-width: 36rem) {
   .stay-actions .detail-actions-end:not(:empty) {
     display: flex;
     button {

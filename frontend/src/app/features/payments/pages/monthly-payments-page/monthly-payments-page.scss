@@ -6,6 +6,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+  container: payments / inline-size;
 }
 
 .page-header h2,
@@ -20,7 +21,7 @@
 }
 
 .payments-panel {
-  padding: 1rem;
+  padding: clamp(0.5rem, 3cqi, 1rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -31,6 +32,15 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem 1rem;
+}
+
+.payment-filters > mat-form-field {
+  flex: 1 1 12rem;
+  max-width: 18rem;
+}
+
+.payment-filters mat-button-toggle {
+  white-space: normal;
 }
 
 .payment-results {
@@ -79,6 +89,7 @@
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+  container: record-list / inline-size;
 }
 
 table {
@@ -88,9 +99,13 @@ table {
 
 th,
 td {
-  padding: 0.65rem 0.8rem;
+  padding: 0.65rem clamp(0.45rem, 1.4cqi, 0.8rem);
   text-align: start;
   border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+td {
+  overflow-wrap: anywhere;
 }
 
 th {
@@ -118,11 +133,11 @@ tr:last-child td {
 .money {
   text-align: end;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 td.money {
   font-weight: 650;
+  white-space: nowrap;
 }
 
 .notes {
@@ -136,23 +151,32 @@ td.money {
   display: none;
 }
 
-@media (max-width: 767px) {
+@container payments (max-width: 30rem) {
+  .payment-filters mat-button-toggle-group {
+    width: 100%;
+  }
+
+  .payment-filters mat-button-toggle {
+    flex: 1 1 auto;
+  }
+
   .payment-filters > mat-form-field {
     width: 100%;
-    min-width: 0;
+    max-width: none;
   }
+}
 
-  .pending-price-filter button {
-    min-height: 2.5rem;
-    height: auto;
-    padding-block: 0.5rem;
+@container payments (max-width: 14rem) {
+  .payment-filters mat-button-toggle-group {
+    flex-direction: column;
   }
+}
 
+@container record-list (max-width: 47rem) {
   td {
     min-width: 0;
     padding: 0;
     border: 0;
-    overflow-wrap: anywhere;
   }
 
   td.money {
@@ -203,6 +227,7 @@ td.money {
   }
 
   td.notes {
+    min-inline-size: 0;
     max-inline-size: none;
     white-space: pre-wrap;
   }

@@ -137,43 +137,22 @@ describe('CalendarPage', () => {
     );
     preparation.readDaysAhead.mockReturnValue(daysAhead);
     createComponent();
-    component.setHelpOpen(false);
     fixture.detectChanges();
 
     expect(preparation.load).toHaveBeenLastCalledWith(daysAhead);
     expect(fixture.nativeElement.querySelector('.preparation-scope').textContent).toBe(scope);
   });
 
-  it('updates help by view and remembers one dismissal across views and visits', () => {
+  it('keeps the help entry in the month heading across view changes', () => {
     createComponent();
-    let help = fixture.nativeElement.querySelector('#calendar-help') as HTMLElement;
-    expect(help.hidden).toBe(false);
-    expect(help.textContent).toContain('Tocá un nombre para abrir la estadía.');
-
+    const entry = () =>
+      fixture.nativeElement.querySelector('.calendar-heading .help-entry') as HTMLButtonElement;
+    expect(entry().textContent).toContain('Ayuda');
     component.setDisplayMode('daily-counts');
+    TestBed.inject(I18nService).toggleLanguage();
     fixture.detectChanges();
-    expect(help.textContent).toContain('Tocá el total');
-    expect(help.textContent).toContain('↓ indica entradas y ↑ salidas');
-    help.querySelector('button')?.click();
-    fixture.detectChanges();
-    expect(help.hidden).toBe(true);
-
-    fixture.destroy();
-    TestBed.inject(I18nService).language.set('en');
-    createComponent();
-    component.setDisplayMode('entry-exit-markers');
-    fixture.detectChanges();
-    help = fixture.nativeElement.querySelector('#calendar-help') as HTMLElement;
-    expect(help.hidden).toBe(true);
-    const helpButton = fixture.nativeElement.querySelector(
-      '.calendar-view-controls .calendar-help-button',
-    ) as HTMLButtonElement;
-    expect(helpButton.getAttribute('aria-label')).toBe('Show calendar help');
-    helpButton.click();
-    fixture.detectChanges();
-    expect(helpButton.getAttribute('aria-expanded')).toBe('true');
-    expect(help.hidden).toBe(false);
-    expect(help.textContent).toContain('scheduled departure');
+    expect(entry().textContent).toContain('Help');
+    expect(entry().getAttribute('aria-expanded')).toBe('false');
   });
 
   it('uses Material status filters and preserves status visibility changes', () => {
@@ -283,7 +262,7 @@ describe('CalendarPage', () => {
     expect(date.value).toBe('2099-01-03');
     panel.querySelector<HTMLButtonElement>('.apply-filters')!.click();
     fixture.detectChanges();
-    expect(summary.textContent).toContain('Coincide con el período (Desde 03/01/2099)');
+    expect(summary.textContent).toContain('Al menos un día del período (Desde 03/01/2099)');
 
     date.value = '2099-01-18';
     date.dispatchEvent(new Event('input'));
@@ -1387,8 +1366,8 @@ describe('CalendarPage', () => {
   });
 
   it.each([
-    ['en', 'No stays in the displayed period.'],
-    ['es', 'No hay estadías en el período mostrado.'],
+    ['en', 'No stays on these dates.'],
+    ['es', 'No hay estadías en estas fechas.'],
   ] as const)(
     'describes an empty bounded view in %s and keeps navigation available',
     async (language, message) => {

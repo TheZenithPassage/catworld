@@ -157,7 +157,7 @@ describe('shared Stay date interaction without page or entity state', () => {
     expect(select.disabled).toBe(true);
     expect(select.value).toBe('OVERLAPS');
     expect(select.options.map((o) => o.viewValue)).toEqual([
-      'Overlaps the period',
+      'At least one day in the period',
       'Starts and ends within the period',
       'Covers the entire period',
     ]);
@@ -206,7 +206,7 @@ describe('shared Stay date interaction without page or entity state', () => {
     const fields = fixture.nativeElement.querySelectorAll('mat-form-field');
     expect(fields[0].querySelector('mat-error')).toBeNull();
     expect(fields[1].querySelector('mat-error')?.textContent).toContain(
-      'To must not be earlier than From',
+      'The “To” date must be on or after “From.”',
     );
     await enter(1, '2030-02-02');
     expect(fields[1].querySelector('mat-error')).toBeNull();

@@ -1,5 +1,6 @@
 .cat-photo-input {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   justify-items: center;
   width: 100%;
@@ -8,6 +9,7 @@
   border-block: 1px solid var(--color-border);
   box-sizing: border-box;
   text-align: center;
+  container-type: inline-size;
 }
 .cat-photo-input h3,
 .cat-photo-input p {
@@ -63,7 +65,24 @@
 
 .cat-photo-framing label {
   display: grid;
-  grid-template-columns: minmax(8rem, auto) minmax(0, 1fr);
-  align-items: center;
+  gap: 0.2rem 0.5rem;
+}
+
+.cat-photo-framing {
+  display: grid;
   gap: 0.5rem;
+  width: min(100%, 22rem);
+}
+
+.cat-photo-framing input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+@container (min-width: 19rem) {
+  .cat-photo-framing label {
+    grid-template-columns: minmax(8rem, auto) minmax(0, 1fr);
+    align-items: center;
+  }
 }

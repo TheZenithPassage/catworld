@@ -1,7 +1,6 @@
 import { inject, Injector } from '@angular/core';
 import { CanDeactivateFn, Route, Routes } from '@angular/router';
 import { from, of, switchMap } from 'rxjs';
-import { OwnerCreatePage } from './features/owners/pages/owner-create-page/owner-create-page';
 import { OwnerEditPage } from './features/owners/pages/owner-edit-page/owner-edit-page';
 import { VetCreatePage } from './features/vets/pages/vet-create-page/vet-create-page';
 import { VetEditPage } from './features/vets/pages/vet-edit-page/vet-edit-page';
@@ -106,7 +105,10 @@ export const routes: Routes = [
   {
     path: 'owners/new',
     canActivate: [authGuard],
-    component: OwnerCreatePage,
+    loadComponent: () =>
+      import('./features/owners/pages/owner-create-page/owner-create-page').then(
+        (m) => m.OwnerCreatePage,
+      ),
   },
   {
     path: 'owners/:id/edit',

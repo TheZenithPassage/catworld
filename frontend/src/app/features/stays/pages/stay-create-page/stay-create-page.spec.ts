@@ -603,6 +603,49 @@ describe('StayCreatePage', () => {
     );
   });
 
+  it('allows leaving guidance without changing the booking or creating records', () => {
+    createComponent();
+    component.guide.start();
+    selectOwner();
+    component.onCatToggle('cat-2', true);
+    component.notes.set('Keep the draft');
+    fixture.detectChanges();
+    expect(component.guide.step()).toBe('cats');
+    (fixture.nativeElement.querySelector('app-stay-tip button') as HTMLButtonElement).click();
+    expect(component.guide.step()).toBeNull();
+    expect(component.selectedCatIds()).toEqual(['cat-2']);
+    expect(component.notes()).toBe('Keep the draft');
+    expect(stayApiService.createStay).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('offers the saved stay on its actual arrival day only after confirmation', () => {
+    queryParams = { returnUrl: '/calendar?month=2099-07&statuses=0000' };
+    createComponent();
+    stayApiService.createStay.mockReturnValue(of(createdStay));
+    component.guide.start();
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    component.startAt.set(createdStay.startAt);
+    component.endAt.set(createdStay.endAt);
+    component.submit();
+    expect(stayApiService.createStay).toHaveBeenCalledOnce();
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    dialogClosed.next(true);
+    expect(component.guide.saved()).toBe(createdStay.stayId);
+    expect(router.navigate).toHaveBeenCalledWith(
+      ['/calendar'],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({
+          day: '2099-01-02',
+          month: '2099-01',
+          statuses: '1111',
+        }),
+      }),
+    );
+  });
+
   it('creates a direct stay without requesting or committing a rate', () => {
     createComponent();
     stayApiService.createStay.mockReturnValue(of(createdStay));

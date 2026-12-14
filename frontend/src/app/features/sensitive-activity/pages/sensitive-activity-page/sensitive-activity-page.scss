@@ -1,6 +1,8 @@
 .activity-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+  container-type: inline-size;
 }
 .activity-page header h2 {
   margin-bottom: 0.35rem;
@@ -66,9 +68,6 @@ mat-paginator {
 }
 
 @media (max-width: 560px) {
-  .filter-actions button {
-    flex: 1 1 auto;
-  }
   .summary-heading {
     display: grid;
   }
@@ -78,6 +77,7 @@ mat-paginator {
       padding-inline: 0;
     }
     ::ng-deep .mat-mdc-paginator-range-actions {
+      width: 100%;
       flex-wrap: wrap;
       justify-content: center;
     }
@@ -99,7 +99,7 @@ mat-paginator {
 }
 .filter-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: 1rem;
 }
 .filter-grid > * {
@@ -113,7 +113,7 @@ mat-paginator {
 .stay-candidates,
 .exact-stay {
   margin-top: 1rem;
-  padding: 1rem;
+  padding: clamp(0.5rem, 3cqi, 1rem);
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: 0.5rem;
   min-width: 0;
@@ -129,6 +129,7 @@ mat-paginator {
 }
 .candidate-list li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
   padding-block: 0.75rem;
@@ -136,7 +137,7 @@ mat-paginator {
 }
 .stay-description {
   display: flex;
-  flex: 1;
+  flex: 1 1 12rem;
   flex-direction: column;
   gap: 0.35rem;
   min-width: 0;
@@ -145,25 +146,11 @@ mat-paginator {
 .search-feedback {
   color: var(--mat-sys-on-surface-variant);
 }
-@media (max-width: 600px) {
-  .filter-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .candidate-list li {
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .stay-candidates,
-  .exact-stay {
-    padding: 0.75rem;
-  }
-}
-
 .filter-container {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
-  padding: 1rem;
+  padding: clamp(0.5rem, 3cqi, 1rem);
   min-width: 0;
 }
 .filter-container summary {
@@ -189,19 +176,10 @@ app-stay-date-filters {
 .exact-stay .filter-actions {
   margin-top: 1rem;
 }
-.page-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
 .pending-state {
   padding: 1.5rem;
   text-align: center;
   color: var(--mat-sys-on-surface-variant);
-}
-@media (max-width: 600px) {
-  .page-actions {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 [hidden] {

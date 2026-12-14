@@ -1,5 +1,19 @@
+import { StayGuide } from '../../../../core/creation-flow/stay-guide';
+import { StayTip } from '../../../../shared/guidance/stay-tip';
+import { Guidance, HelpTarget } from '../../../../shared/guidance/guidance';
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { StaySavedDialog } from './stay-saved-dialog';
 import { stayFormError } from '../../utils/stay-form-error';
-import { AfterViewInit, Component, computed, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  AfterViewInit,
+  DestroyRef,
+  Component,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { ErrorStateMatcher } from '@angular/material/core';
@@ -47,6 +61,9 @@ import { isValidWholeMoney } from '../../utils/stay-money.util';
 @Component({
   selector: 'app-stay-create-page',
   imports: [
+    HelpTarget,
+    SectionHelp,
+    StayTip,
     DeceasedMarker,
     FormsModule,
     MatButton,
@@ -64,6 +81,7 @@ import { isValidWholeMoney } from '../../utils/stay-money.util';
   styleUrl: './stay-create-page.scss',
 })
 export class StayCreatePage implements AfterViewInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly stayApiService = inject(StayApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -75,6 +93,8 @@ export class StayCreatePage implements AfterViewInit {
   private readonly quotePricing = viewChild(StayQuotePricing);
   private readonly ownerSelector = viewChild.required(RemoteEntitySelector<OwnerLookup>);
 
+  readonly guide = inject(StayGuide);
+  readonly help = inject(Guidance);
   readonly text = this.i18nService.text;
   readonly ownerLookupAdapter = inject(OwnerLookupAdapter);
   readonly selectedOwner = signal<OwnerLookup | null>(null);
@@ -163,6 +183,7 @@ export class StayCreatePage implements AfterViewInit {
     if (owner === this.selectedOwner()) return;
     this.resetOwnerDependentState();
     this.selectedOwner.set(owner);
+    if (this.guide.step()) this.guide.start(!!owner);
 
     const pendingRelationships = this.pendingRestoredRelationships;
     if (owner && pendingRelationships?.ownerId === owner.id) {
@@ -371,6 +392,7 @@ export class StayCreatePage implements AfterViewInit {
   cancel(): void {
     if (this.submitting()) return;
     const flowId = this.route.snapshot.queryParamMap.get(CREATION_FLOW_QUERY_PARAM);
+    this.guide.finish();
     if (this.creationFlow.returnToStayQuote(flowId)) return;
     this.clearRootFlow();
     this.returnToOrigin();
@@ -408,7 +430,27 @@ export class StayCreatePage implements AfterViewInit {
       next: (created) => {
         this.submitting.set(false);
         this.clearRootFlow();
-        this.returnToOrigin(created.stayId);
+        if (!this.guide.step()) {
+          this.returnToOrigin(created.stayId);
+          return;
+        }
+        this.guide.finish();
+        this.dialog
+          .open(StaySavedDialog, { width: '26rem', maxWidth: 'calc(100vw - 1rem)' })
+          .afterClosed()
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe((show) => {
+            if (!show) {
+              this.returnToOrigin(created.stayId);
+              return;
+            }
+            this.guide.saved.set(created.stayId);
+            const day = (created.startAt ?? request.startAt).slice(0, 10);
+            void this.router.navigate(['/calendar'], {
+              queryParams: { month: day.slice(0, 7), day, view: 'daily-labels', statuses: '1111' },
+              replaceUrl: true,
+            });
+          });
       },
       error: (error: unknown) => {
         this.submitting.set(false);

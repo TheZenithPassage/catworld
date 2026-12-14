@@ -1,5 +1,6 @@
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
+import { MatButtonHarness } from '@angular/material/button/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -112,7 +113,10 @@ describe('CatIntakeReview', () => {
     expect(page.detail()?.id).toBe('proposal-1');
     expect(harness.routeNativeElement?.textContent).toContain('Proposed Food');
     expect(harness.routeNativeElement?.querySelector('[name="foodBrand"]')).toBeNull();
-    harness.routeNativeElement?.querySelector<HTMLButtonElement>('button')?.click();
+    const back = await TestbedHarnessEnvironment.loader(harness.fixture).getHarness(
+      MatButtonHarness.with({ text: 'Volver a pendientes' }),
+    );
+    await back.click();
     await harness.fixture.whenStable();
 
     expect(TestBed.inject(Router).url).toBe('/cat-intake');
@@ -282,12 +286,15 @@ describe('CatIntakeReview', () => {
     );
   });
 
-  it('leaves a proposal pending on back and requires confirmation to dismiss', () => {
+  it('leaves a proposal pending on back and requires confirmation to dismiss', async () => {
     api.dismiss.mockReturnValue(of(undefined));
     fixture.nativeElement.querySelector('[data-review-item]').click();
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    root.querySelector('button')!.click();
+    const back = await TestbedHarnessEnvironment.loader(fixture).getHarness(
+      MatButtonHarness.with({ text: 'Volver a pendientes' }),
+    );
+    await back.click();
     fixture.detectChanges();
     expect(api.dismiss).not.toHaveBeenCalled();
 

@@ -175,7 +175,7 @@ describe('MonthlyPaymentsPage', () => {
       harness.detectChanges();
       const filterButton = () =>
         harness.routeNativeElement!.querySelector<HTMLButtonElement>(
-          '.pending-price-filter button',
+          '.pending-price-filter button[aria-pressed]',
         )!;
       const filteredRequest = () =>
         http.expectOne(
@@ -189,7 +189,7 @@ describe('MonthlyPaymentsPage', () => {
 
       expect(filterButton().textContent).toContain('1 estadía con precio por definir');
       expect(harness.routeNativeElement!.querySelector('.monthly-total')?.textContent).toContain(
-        'estadías con precio acordado en esta selección',
+        'Solo incluye estadías con precio acordado.',
       );
       filterButton().click();
       await harness.fixture.whenStable();
@@ -216,7 +216,7 @@ describe('MonthlyPaymentsPage', () => {
       });
       harness.detectChanges();
       expect(harness.routeNativeElement!.textContent).toContain(
-        'No quedan estadías con precio por definir',
+        'No hay precios por definir con estos filtros.',
       );
       filterButton().click();
       await harness.fixture.whenStable();
@@ -295,7 +295,7 @@ describe('MonthlyPaymentsPage', () => {
     typeCat('Lu');
     expect(results().querySelector('.monthly-total')).toBeNull();
     expect(results().querySelector('[role="status"]')?.textContent).toContain(
-      'Completá la selección para ver los pagos.',
+      'Elegí un gato o un dueño de la lista, o borrá lo que escribiste para ver los pagos.',
     );
     expect(router.parseUrl(router.url).queryParams['ownerId']).toBe(owner.id);
     http.expectNone((req) => req.url.includes('/payments/'));

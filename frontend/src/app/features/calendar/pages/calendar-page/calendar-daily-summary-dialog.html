@@ -33,6 +33,9 @@
           <ul class="daily-summary-participants">
             @for (movement of movements; track movement.stay.stayId) {
               <li class="daily-summary-participant">
+                @if (kind === 'arrival' && guide.saved() === movement.stay.stayId) {
+                  <p class="guided-arrival" tabindex="-1">{{ guide.text().day }}</p>
+                }
                 <div class="daily-summary-participant__identity">
                   <button
                     mat-button

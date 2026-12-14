@@ -46,7 +46,12 @@
         : text().stays.filters.invalidDate
   }}</mat-error>
 </mat-form-field>
-<mat-form-field appearance="outline" subscriptSizing="dynamic" class="date-mode-filter">
+<mat-form-field
+  appearance="outline"
+  subscriptSizing="dynamic"
+  class="date-mode-filter"
+  cwHelp="period"
+>
   <mat-label>{{ text().stays.filters.dateMatchMode }}</mat-label>
   <mat-select
     [disabled]="!modeAvailable()"

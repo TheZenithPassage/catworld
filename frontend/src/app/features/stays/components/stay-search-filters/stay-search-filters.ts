@@ -20,6 +20,7 @@ import { EntityLookupState } from '../../../../shared/entity-lookup/entity-looku
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
 import {
   getDefaultStaySearchFilters,
+  isStayDateRangeValid,
   StayDateFilters,
   StaySearchFilters,
 } from '../../utils/stay-search-filter.util';
@@ -38,6 +39,7 @@ export class StaySearchFiltersComponent {
   readonly text = this.i18nService.text;
   readonly filtersChange = output<StaySearchFilters>();
   readonly dateFilters = input<StayDateFilters>(getDefaultStaySearchFilters());
+  readonly appliedDateFilters = input<StayDateFilters>(getDefaultStaySearchFilters());
   readonly dates = viewChild(StayDateFiltersComponent);
   validateDates(): boolean {
     return this.dates()?.validate() ?? true;
@@ -67,13 +69,25 @@ export class StaySearchFiltersComponent {
 
   readonly selectedCatId = signal<string | null>(null);
   readonly selectedOwnerId = signal<string | null>(null);
-  readonly entitySearchPending = computed(
-    () =>
+  readonly searchChangesPending = computed(() => {
+    const draftDates = this.dateFilters();
+    if (
       this.catSelector()?.awaitingSelection() ||
       this.ownerSelector()?.awaitingSelection() ||
+      !isStayDateRangeValid(draftDates)
+    ) {
+      return false;
+    }
+
+    const appliedDates = this.appliedDateFilters();
+    return (
       this.selectedCatId() !== this.initialCatId() ||
-      this.selectedOwnerId() !== this.initialOwnerId(),
-  );
+      this.selectedOwnerId() !== this.initialOwnerId() ||
+      (draftDates.dateFrom || null) !== (appliedDates.dateFrom || null) ||
+      (draftDates.dateTo || null) !== (appliedDates.dateTo || null) ||
+      (draftDates.dateMatchMode ?? 'OVERLAPS') !== (appliedDates.dateMatchMode ?? 'OVERLAPS')
+    );
+  });
   constructor() {
     afterNextRender(() => {
       const catId = this.initialCatId();

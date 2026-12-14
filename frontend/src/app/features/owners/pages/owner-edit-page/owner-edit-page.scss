@@ -1,3 +1,9 @@
+:host {
+  display: block;
+  min-width: 0;
+  container-type: inline-size;
+}
+
 .owner-edit-page {
   display: grid;
   gap: 1rem;
@@ -6,6 +12,7 @@
 
 .page-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 1rem;
   align-items: flex-start;
@@ -19,16 +26,12 @@
   margin-bottom: 0;
 }
 
-.form-back-link {
-  flex: 0 0 auto;
-}
-
 .owner-form {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   width: 100%;
-  padding: clamp(0.85rem, 3vw, 1.25rem);
+  padding: clamp(0.5rem, 3cqi, 1.25rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -43,17 +46,8 @@
   grid-column: 1 / -1;
 }
 
-@media (max-width: 760px) {
-  .page-header {
-    flex-direction: column;
-  }
-
+@container (min-width: 34rem) {
   .owner-form {
-    grid-template-columns: 1fr;
-  }
-
-  .owner-form .form-actions,
-  .owner-form app-ui-state {
-    grid-column: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

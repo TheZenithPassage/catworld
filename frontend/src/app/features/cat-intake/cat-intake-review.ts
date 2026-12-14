@@ -1,3 +1,5 @@
+import { SectionHelp } from '../../shared/guidance/section-help';
+import { HelpTarget } from '../../shared/guidance/guidance';
 import type { CatPhotoFrame } from '../cats/models/cat.model';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, TemplateRef, computed, inject, signal } from '@angular/core';
@@ -89,6 +91,8 @@ interface ReviewGroup {
 @Component({
   selector: 'app-cat-intake-review',
   imports: [
+    SectionHelp,
+    HelpTarget,
     CatProfileOptionField,
     MatButton,
     MatDialogActions,

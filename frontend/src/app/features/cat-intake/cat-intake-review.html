@@ -1,7 +1,7 @@
 <section class="review-page">
   <header class="page-header">
     <h2>{{ copy().title }}</h2>
-    <p>{{ copy().intro }}</p>
+    <app-section-help section="review" />
   </header>
 
   @if (notice(); as message) {
@@ -24,7 +24,7 @@
       <button mat-button type="button" (click)="open(id)">{{ copy().retry }}</button>
     } @else if (detail(); as detail) {
       <section class="review-detail">
-        <div class="detail-heading">
+        <div cwHelp="proposal" class="detail-heading">
           <div>
             <h3>{{ detail.catName }}</h3>
             <p>{{ detail.ownerName }} · {{ detail.catId ? copy().update : copy().create }}</p>
@@ -434,7 +434,7 @@
     @if (returnUrl()) {
       <button mat-button type="button" (click)="leave()">{{ copy().backCalendar }}</button>
     }
-    <h3>{{ copy().pending }}</h3>
+    <h3 cwHelp="proposal">{{ copy().pending }}</h3>
     @if (loading()) {
       <p role="status">{{ copy().loading }}</p>
     } @else if (listFailed()) {

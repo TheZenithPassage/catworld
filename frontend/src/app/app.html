@@ -9,7 +9,7 @@
         [attr.aria-expanded]="!collapsed()"
         (click)="toggleSidebar()"
       >
-        <svg aria-hidden="true" viewBox="0 0 28 36">
+        <svg aria-hidden="true" viewBox="0 0 28 52">
           <defs>
             <linearGradient id="nav-tab">
               <stop stop-color="var(--color-nav)" />
@@ -17,11 +17,11 @@
             </linearGradient>
           </defs>
           <path
-            d="M12 0C12 4 14.5 6 18 8.5L25 13.5Q31 18 25 22.5L18 27.5C14.5 30 12 32 12 36Z"
+            d="M11 0C11 9 14.5 13.5 18.5 17L25.5 22.5Q28 24.5 28 27Q28 29.5 25.5 31.5L18.5 37C14.5 40.5 11 45 11 52Z"
             fill="url(#nav-tab)"
             stroke="none"
           />
-          <path [attr.d]="collapsed() ? 'm13 13.5 5 4.5-5 4.5' : 'm18 13.5-5 4.5 5 4.5'" />
+          <path [attr.d]="collapsed() ? 'm13 22.5 5 4.5-5 4.5' : 'm18 22.5-5 4.5 5 4.5'" />
         </svg>
       </button>
     }
@@ -70,7 +70,19 @@
           </button>
         }
       </nav>
-      <mat-menu #moreMenu="matMenu" [xPosition]="mobile() ? 'before' : 'after'">
+      @if (mobile()) {
+        <div #mobileNavigationSizing class="mobile-navigation-sizing" aria-hidden="true">
+          <span class="nav-item">{{ text().app.nav.more }}</span>
+          @for (item of mobileCandidates(); track item.path) {
+            <span class="nav-item">{{ item.label }}</span>
+          }
+        </div>
+      }
+      <mat-menu
+        #moreMenu="matMenu"
+        class="cw-navigation-menu"
+        [xPosition]="mobile() ? 'before' : 'after'"
+      >
         @for (item of overflowItems(); track item.path) {
           <a
             mat-menu-item
@@ -128,6 +140,11 @@
 }
 
 <main class="app-main" [class.public-main]="!authenticatedShell()"><router-outlet /></main>
+@if (authenticatedShell()) {
+  @defer (on immediate) {
+    <app-guide-layer />
+  }
+}
 
 <ng-template #languageToggle>
   <button

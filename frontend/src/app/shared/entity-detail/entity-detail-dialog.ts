@@ -1,3 +1,4 @@
+import { StayGuide } from '../../core/creation-flow/stay-guide';
 import { Location } from '@angular/common';
 import {
   afterNextRender,
@@ -86,6 +87,7 @@ type PhotoState = 'loading' | 'success' | 'missing' | 'error';
   styleUrl: './entity-detail-dialog.scss',
 })
 export class EntityDetailDialog {
+  protected readonly guide = inject(StayGuide);
   private readonly ownerApi = inject(OwnerApiService);
   private readonly vetApi = inject(VetApiService);
   private readonly catApi = inject(CatApiService);
@@ -357,12 +359,12 @@ export class EntityDetailDialog {
     const content = this.contentRegion()?.nativeElement;
     const header = this.element.nativeElement.querySelector('.dialog-header');
     const contentStyle = content ? view.getComputedStyle(content) : null;
-    const horizontalPadding = contentStyle
-      ? parseFloat(contentStyle.paddingLeft) + parseFloat(contentStyle.paddingRight)
-      : 48;
-    const verticalPadding = contentStyle
-      ? parseFloat(contentStyle.paddingTop) + parseFloat(contentStyle.paddingBottom)
-      : 48;
+    const padding = (first?: string, second?: string): number => {
+      const total = parseFloat(first ?? '') + parseFloat(second ?? '');
+      return Number.isFinite(total) ? total : 48;
+    };
+    const horizontalPadding = padding(contentStyle?.paddingLeft, contentStyle?.paddingRight);
+    const verticalPadding = padding(contentStyle?.paddingTop, contentStyle?.paddingBottom);
     const headerHeight = header?.getBoundingClientRect().height ?? 72;
     const availableWidth = Math.max(1, view.innerWidth - outerMargin - horizontalPadding);
     const availableHeight = Math.max(

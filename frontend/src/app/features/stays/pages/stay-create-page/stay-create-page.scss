@@ -1,7 +1,9 @@
 .stay-create-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   max-inline-size: 68rem;
+  container: stay-create / inline-size;
 }
 
 .page-header h2,
@@ -11,10 +13,10 @@
 
 .stay-form {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   width: 100%;
-  padding: clamp(0.85rem, 3vw, 1.25rem);
+  padding: clamp(0.5rem, 3cqi, 1.25rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -26,14 +28,18 @@
 }
 
 .field-with-action {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.75rem;
-  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: flex-start;
   min-width: 0;
   margin-bottom: 0.5rem;
   padding-bottom: 1rem;
   border-bottom: 1px solid var(--color-border);
+}
+
+.field-with-action app-remote-entity-selector {
+  flex: 1 1 13rem;
 }
 
 .stay-form > app-ui-state,
@@ -56,7 +62,7 @@
 
 .date-transfer-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) max-content;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   align-items: start;
 }
@@ -68,14 +74,13 @@
 .transfer-assistance-control {
   display: flex;
   min-width: 0;
-  min-height: 3.5rem;
   align-items: center;
 }
 
 .transfer-options-container {
   min-width: 0;
   margin: 0;
-  padding: 1rem;
+  padding: clamp(0.5rem, 3cqi, 1rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface-alt);
@@ -88,7 +93,7 @@
 
 .transfer-options {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: 0.75rem 1rem;
   min-width: 0;
 }
@@ -96,7 +101,7 @@
 .transfer-option {
   position: relative;
   width: 100%;
-  padding: 0.2rem 1rem 0.2rem 0.65rem;
+  padding: 0.2rem 0.45rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -114,12 +119,7 @@
   margin-bottom: 0.75rem;
 }
 
-.form-actions button {
-  width: 100%;
-}
-
 .related-action {
-  justify-self: start;
   margin-top: 0.5rem;
 }
 
@@ -148,7 +148,7 @@
 
 .cat-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: 0.75rem;
   align-items: center;
 }
@@ -156,7 +156,7 @@
 .cat-option {
   position: relative;
   width: 100%;
-  padding: 0.2rem 1rem 0.2rem 0.65rem;
+  padding: 0.2rem 0.45rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -177,6 +177,7 @@
 .cat-option-label {
   font-size: 0.9rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .create-cat-option {
@@ -211,60 +212,30 @@
   text-align: center;
 }
 
-@media (max-width: 700px) {
+@container stay-create (min-width: 33rem) {
   .stay-form {
-    grid-template-columns: 1fr;
-  }
-
-  .cat-options {
-    display: flex;
-    flex-wrap: wrap;
-  }
-
-  .cat-option,
-  .create-cat-option {
-    flex: 1 1 calc(50% - 0.375rem);
-    width: auto;
-  }
-
-  .cat-option {
-    min-width: min(100%, max-content);
-  }
-
-  .stay-form > app-ui-state,
-  .stay-form > .field-with-action,
-  .stay-form > .cat-group,
-  .stay-form > .select-owner-hint,
-  .stay-form > .date-transfer-row,
-  .stay-form > .transfer-options-container,
-  .stay-form > .pricing-panel,
-  .stay-form > mat-form-field:has(textarea),
-  .stay-form > .form-actions {
-    grid-column: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@container (max-width: 42rem) {
+@container (min-width: 29rem) {
   .date-transfer-row {
-    grid-template-columns: 1fr;
-  }
-
-  .transfer-assistance-control,
-  .transfer-assistance-control mat-checkbox {
-    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .transfer-assistance-control {
-    min-height: auto;
+    grid-column: 1 / -1;
+  }
+}
+
+@container (min-width: 45rem) {
+  .date-transfer-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) max-content;
   }
 
-  .transfer-options-container legend {
-    padding-inline: 0.35rem;
-    font-weight: 600;
-  }
-
-  .transfer-options {
-    grid-template-columns: 1fr;
+  .transfer-assistance-control {
+    grid-column: auto;
+    min-height: 3.5rem;
   }
 }
 
@@ -308,34 +279,12 @@
 
 @media (max-width: 520px) {
   .stay-form {
-    padding: 1rem;
     border-radius: var(--radius-md);
   }
 }
 
-@media (max-width: 360px) {
-  .field-with-action {
-    grid-template-columns: 1fr;
-    gap: 0;
-    margin-bottom: 1rem;
-  }
-
-  .cat-group {
-    margin-bottom: 1rem;
-  }
-
-  .cat-options {
-    flex-direction: column;
-  }
-
-  .cat-option,
-  .create-cat-option {
-    flex: 0 0 auto;
-    width: 100%;
-  }
-
+@container (max-width: 23rem) {
   .related-action {
-    width: 100%;
     margin-top: 0;
   }
 }

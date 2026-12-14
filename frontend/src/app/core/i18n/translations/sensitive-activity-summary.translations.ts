@@ -3,8 +3,8 @@ import { AppLanguage } from '../app-language';
 
 export const ACTIVITY_SUMMARY_TRANSLATIONS: Record<AppLanguage, ActivitySummaryCopy> = {
   en: {
-    preparing: 'Preparing filter description…',
-    invalid: 'Review the filters to describe a valid query.',
+    preparing: 'Loading filter details…',
+    invalid: 'Check the filters before applying them.',
     unavailable: {
       actor: 'an unavailable account',
       owner: 'an unavailable owner',
@@ -63,8 +63,8 @@ export const ACTIVITY_SUMMARY_TRANSLATIONS: Record<AppLanguage, ActivitySummaryC
     },
   },
   es: {
-    preparing: 'Preparando la descripción de los filtros…',
-    invalid: 'Revisá los filtros para describir una consulta válida.',
+    preparing: 'Cargando los detalles de los filtros…',
+    invalid: 'Revisá los filtros antes de aplicarlos.',
     unavailable: {
       actor: 'una cuenta no disponible',
       owner: 'un dueño no disponible',

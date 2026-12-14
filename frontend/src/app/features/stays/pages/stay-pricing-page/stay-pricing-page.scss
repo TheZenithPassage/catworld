@@ -1,9 +1,12 @@
 .stay-pricing-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+  container-type: inline-size;
 }
 .page-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 1rem;
   align-items: flex-start;
@@ -31,9 +34,9 @@
 }
 .stay-context {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: 1rem;
-  padding: 1rem;
+  padding: clamp(0.5rem, 3cqi, 1rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -47,20 +50,4 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
   font-weight: 650;
-}
-@media (max-width: 800px) {
-  .stay-context {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 520px) {
-  .page-header {
-    flex-direction: column;
-  }
-  .stay-context {
-    grid-template-columns: 1fr;
-  }
-  .form-back-link {
-    width: 100%;
-  }
 }

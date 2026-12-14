@@ -15,6 +15,10 @@
   white-space: normal !important;
 }
 
+:host ::ng-deep .fc :is(.fc-col-header, .fc-daygrid-body table) {
+  table-layout: fixed;
+}
+
 :host ::ng-deep .fc :is(td, th) {
   border-color: var(--color-border);
   white-space: normal !important;
@@ -25,6 +29,8 @@
 }
 
 :host ::ng-deep .fc .fc-col-header-cell-cushion {
+  display: block;
+  overflow: hidden;
   padding: 0.5rem 0.15rem;
   color: var(--color-text-heading);
   font-size: clamp(0.68rem, 2.2vw, 0.77rem);
@@ -32,6 +38,7 @@
   letter-spacing: 0.035em;
   text-transform: uppercase;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 :host ::ng-deep .fc .fc-daygrid-day {

@@ -1,3 +1,5 @@
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { ActivitySummarySnapshot, composeActivitySummary } from '../../models/filter-summary';
 import { ACTIVITY_SUMMARY_TRANSLATIONS } from '../../../../core/i18n/translations/sensitive-activity-summary.translations';
 import { StayDateFiltersComponent } from '../../../../shared/stay-date-filters/stay-date-filters';
@@ -86,6 +88,8 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 @Component({
   selector: 'app-sensitive-activity-page',
   imports: [
+    SectionHelp,
+    HelpTarget,
     FormsModule,
     RemoteEntitySelector,
     StayDateFiltersComponent,

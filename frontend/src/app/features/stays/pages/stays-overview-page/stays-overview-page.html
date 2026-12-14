@@ -1,8 +1,8 @@
 <section class="stays-overview-page">
   <header class="page-header">
-    <div>
+    <div class="heading-with-help">
       <h2>{{ text().stays.overview.title }}</h2>
-      <p>{{ text().stays.overview.description }}</p>
+      <app-section-help section="stays" [intro]="['states', 'period']" />
     </div>
     <a
       #createLink
@@ -14,6 +14,7 @@
     >
   </header>
   <div
+    cwHelp="states"
     class="status-filters cw-stay-statuses"
     role="group"
     [attr.aria-label]="text().stays.overview.statusFiltersAriaLabel"
@@ -30,6 +31,7 @@
   </div>
   <app-stay-search-filters
     [dateFilters]="draftSearchFilters()"
+    [appliedDateFilters]="searchFilters()"
     [initialCatId]="searchFilters().catId"
     [initialOwnerId]="searchFilters().ownerId"
     (filtersChange)="setSearchFilters($event)"

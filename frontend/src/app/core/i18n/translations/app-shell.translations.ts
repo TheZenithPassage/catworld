@@ -36,8 +36,8 @@ export const APP_SHELL_TRANSLATIONS = {
   es: {
     brand: 'CatWorld',
     navigationLabel: 'Navegación principal',
-    expandNavigation: 'Ampliar navegación',
-    collapseNavigation: 'Plegar navegación',
+    expandNavigation: 'Expandir menú',
+    collapseNavigation: 'Contraer menú',
     nav: {
       more: 'Más',
       operationsTasks: 'Pendientes internos',
@@ -51,7 +51,7 @@ export const APP_SHELL_TRANSLATIONS = {
       catalogs: 'Catálogos',
       nightlyRates: 'Tarifas por noche',
       payments: 'Pagos',
-      sensitiveActivity: 'Actividad sensible',
+      sensitiveActivity: 'Historial de precios y pagos',
     },
     language: {
       switchToEnglish: 'Cambiar a inglés',
@@ -67,22 +67,22 @@ export const APP_SHELL_TRANSLATIONS = {
   en: {
     brand: 'CatWorld',
     navigationLabel: 'Primary navigation',
-    expandNavigation: 'Expand navigation',
-    collapseNavigation: 'Collapse navigation',
+    expandNavigation: 'Expand menu',
+    collapseNavigation: 'Collapse menu',
     nav: {
       more: 'More',
       operationsTasks: 'Internal tasks',
       stays: 'Stays',
       calendar: 'Calendar',
       cats: 'Cats',
-      catIntake: 'Cat submissions',
+      catIntake: 'Cat forms',
       owners: 'Owners',
       vets: 'Vets',
       accounts: 'Accounts',
       catalogs: 'Catalogs',
       nightlyRates: 'Nightly rates',
       payments: 'Payments',
-      sensitiveActivity: 'Sensitive activity',
+      sensitiveActivity: 'Price and payment history',
     },
     language: {
       switchToEnglish: 'Switch to English',

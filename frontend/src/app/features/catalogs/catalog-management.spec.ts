@@ -1,6 +1,8 @@
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { MatButtonHarness } from '@angular/material/button/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 
 import { API_BASE_URL } from '../../core/config/api.config';
@@ -116,17 +118,28 @@ describe('CatalogManagement', () => {
     expect(remove, 'Eliminar My brand').not.toBeNull();
     remove!.click();
     await fixture.whenStable();
-    let dialog = document.querySelector('mat-dialog-container')!;
+    const dialog = document.querySelector('mat-dialog-container')!;
     expect(dialog.textContent).toContain('sus variedades');
-    expect(dialog.textContent).toContain('propuestas pendientes');
-    dialog.querySelector<HTMLButtonElement>('mat-dialog-actions button')!.click();
+    expect(dialog.textContent).toContain('envíos pendientes');
+    const actions =
+      await TestbedHarnessEnvironment.documentRootLoader(fixture).getChildLoader(
+        'mat-dialog-actions',
+      );
+    await (await actions.getHarness(MatButtonHarness.with({ text: 'Cancelar' }))).click();
     await fixture.whenStable();
     http.expectNone(endpoint + '/foodBrand/brand');
 
     remove!.click();
     await fixture.whenStable();
-    dialog = document.querySelector('mat-dialog-container')!;
-    dialog.querySelector<HTMLButtonElement>('mat-dialog-actions button:last-child')!.click();
+    const confirmActions =
+      await TestbedHarnessEnvironment.documentRootLoader(fixture).getChildLoader(
+        'mat-dialog-actions',
+      );
+    await (
+      await confirmActions.getHarness(
+        MatButtonHarness.with({ text: 'Eliminar de forma permanente' }),
+      )
+    ).click();
     await fixture.whenStable();
     const deletion = http.expectOne(endpoint + '/foodBrand/brand');
     expect(deletion.request.method).toBe('DELETE');

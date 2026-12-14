@@ -2,7 +2,6 @@
   <header class="page-header create-page-header">
     <div class="create-page-header__copy">
       <h2>{{ text().owners.create.title }}</h2>
-      <p>{{ text().owners.create.description }}</p>
     </div>
     <div class="form-actions create-page-actions--header">
       <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
@@ -13,6 +12,7 @@
       </button>
     </div>
   </header>
+  <app-stay-tip related="newOwner" />
 
   <form id="owner-create-form" class="owner-form" (ngSubmit)="submit()">
     @if (error(); as errorMessage) {

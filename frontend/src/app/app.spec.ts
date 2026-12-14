@@ -1,7 +1,9 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter, Router } from '@angular/router';
+import { of } from 'rxjs';
 
 import { App } from './app';
 import { AuthSessionService } from './core/auth/auth-session.service';
@@ -37,6 +39,7 @@ describe('App', () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
     localStorage.removeItem('catworld.theme');
     localStorage.removeItem('catworld.language');
     delete document.documentElement.dataset['theme'];
@@ -165,6 +168,63 @@ describe('App', () => {
     expect(links.some((link) => link.getAttribute('href') === '/nightly-rates')).toBe(true);
     expect(links.some((link) => link.getAttribute('href') === '/sensitive-activity')).toBe(false);
     expect(links.at(-1)?.getAttribute('href')).toBe('/operations/tasks');
+  });
+
+  it('moves complete mobile destinations into More as available width changes', () => {
+    TestBed.overrideProvider(BreakpointObserver, {
+      useValue: { observe: () => of({ matches: true }) },
+    });
+    let updateSize = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(update: () => void) {
+          updateSize = update;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    TestBed.inject(AuthSessionService).login(
+      { username: 'staff', role: 'STAFF' },
+      { username: 'staff', password: 'secret' },
+    );
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+
+    const shell: HTMLElement = fixture.nativeElement;
+    const nav = shell.querySelector('nav')!;
+    const items = shell.querySelectorAll<HTMLElement>('.mobile-navigation-sizing .nav-item');
+    let width = 187;
+    nav.style.columnGap = '2px';
+    vi.spyOn(nav, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width));
+    const itemWidths = [44, 64, 54, 44, 48];
+    items.forEach((item, index) => {
+      vi.spyOn(item, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, itemWidths[index]));
+    });
+
+    const linksIn = (container: ParentNode) =>
+      Array.from(container.querySelectorAll('a'), (link) => link.getAttribute('href'));
+    updateSize();
+    fixture.detectChanges();
+    expect(linksIn(nav)).toEqual(['/calendar', '/stays']);
+    nav.querySelector('button')!.click();
+    fixture.detectChanges();
+    const menu = document.querySelector('[role="menu"]')!;
+    expect(linksIn(menu)).toEqual([
+      '/cats',
+      '/owners',
+      '/vets',
+      '/nightly-rates',
+      '/operations/tasks',
+    ]);
+    expect(menu.querySelectorAll('button[role="menuitem"]')).toHaveLength(3);
+
+    width = 300;
+    updateSize();
+    fixture.detectChanges();
+    expect(linksIn(nav)).toEqual(['/calendar', '/stays', '/cats', '/owners']);
+    expect(linksIn(menu)).toEqual(['/vets', '/nightly-rates', '/operations/tasks']);
   });
 
   it('keeps the public shell while an authenticated session remains on the login route', async () => {

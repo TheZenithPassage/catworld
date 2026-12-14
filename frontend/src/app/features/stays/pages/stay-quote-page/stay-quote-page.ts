@@ -1,3 +1,5 @@
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
@@ -15,7 +17,16 @@ import { StayQuoteBasis, StayQuoteDraft } from '../../models/stay-quote.model';
 
 @Component({
   selector: 'app-stay-quote-page',
-  imports: [MatButton, MatCheckbox, MatFormField, MatInput, MatLabel, StayQuotePricing],
+  imports: [
+    SectionHelp,
+    HelpTarget,
+    MatButton,
+    MatCheckbox,
+    MatFormField,
+    MatInput,
+    MatLabel,
+    StayQuotePricing,
+  ],
   templateUrl: './stay-quote-page.html',
   styleUrl: './stay-quote-page.scss',
 })

@@ -100,7 +100,7 @@ describe('NightlyRateManagementPage', () => {
     expect(text).not.toContain('Exactly three cats');
     expect(text).toContain('45');
     expect(text).toContain('Temporarily unavailable');
-    expect(text).toContain('not a per-cat amount');
+    expect(text).toContain('covers all cats on the same stay');
     expect(text).not.toContain('Amount for each arrival or departure leg.');
   });
 
@@ -108,7 +108,7 @@ describe('NightlyRateManagementPage', () => {
     await create('STAFF');
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelectorAll('mat-card').length).toBe(8);
-    expect(root.textContent).toContain('Transfer assistance');
+    expect(root.textContent).toContain('Transfers');
     expect(root.textContent).toContain('CatWorld litter');
     expect(root.querySelector('input')).toBeNull();
     expect(root.querySelector('.rate-actions')).toBeNull();
@@ -120,7 +120,7 @@ describe('NightlyRateManagementPage', () => {
     expect(root.querySelectorAll('mat-card').length).toBe(8);
     expect(root.querySelectorAll('input[id^="nightly-rate-"]').length).toBe(6);
     expect(root.querySelector('#nightly-rate-ONE_CAT_15_TO_29')).not.toBeNull();
-    expect(root.textContent).toContain('Transfer assistance');
+    expect(root.textContent).toContain('Transfers');
     expect(root.textContent).toContain('Change');
     expect(root.textContent).toContain('Configure');
     expect(root.textContent).toContain('Clear rate');
@@ -251,7 +251,7 @@ describe('NightlyRateManagementPage', () => {
   });
 
   it.each([
-    [400, 'server rejected'],
+    [400, 'We couldn’t save that amount. Check it and try again.'],
     [403, 'no longer have permission'],
   ])('shows backend status %i visibly and preserves the entered value', async (status, message) => {
     await create();
@@ -261,7 +261,8 @@ describe('NightlyRateManagementPage', () => {
     component.setEntry('TWO_CATS', '75');
     component.save('TWO_CATS');
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain(message);
+    const alert = fixture.nativeElement.querySelector('#nightly-rate-action-error[role="alert"]');
+    expect(alert?.textContent).toContain(message);
     expect(component.entry('TWO_CATS')).toBe('75');
   });
 

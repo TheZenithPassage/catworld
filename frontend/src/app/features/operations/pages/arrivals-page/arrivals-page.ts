@@ -1,3 +1,5 @@
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -28,7 +30,7 @@ import {
 
 @Component({
   selector: 'app-arrivals-page',
-  imports: [MatButton, RouterLink, UiStateComponent],
+  imports: [SectionHelp, HelpTarget, MatButton, RouterLink, UiStateComponent],
   templateUrl: './arrivals-page.html',
   styleUrl: './arrivals-page.scss',
 })

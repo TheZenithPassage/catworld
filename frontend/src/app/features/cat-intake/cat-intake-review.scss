@@ -5,6 +5,7 @@
 .review-page {
   max-inline-size: 68rem;
   padding-block-end: 1.5rem;
+  container-type: inline-size;
 }
 
 .review-page h2,
@@ -30,7 +31,7 @@
 
 .owner-group,
 .review-detail {
-  padding: 1rem;
+  padding: clamp(0.5rem, 3cqi, 1rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -84,17 +85,21 @@
 
 .field-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: 0.8rem;
 }
 
 .review-field,
 .proofs {
   min-width: 0;
-  padding: 0.85rem;
+  padding: clamp(0.5rem, 3cqi, 0.85rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface-alt);
+}
+
+.review-field {
+  container-type: inline-size;
 }
 
 .conflicting {
@@ -103,8 +108,14 @@
 
 .comparison {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
+}
+
+@container (min-width: 15rem) {
+  .comparison {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .comparison dd,

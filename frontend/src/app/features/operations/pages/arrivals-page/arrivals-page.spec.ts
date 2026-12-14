@@ -84,7 +84,7 @@ describe('ArrivalsPage', () => {
     const page: HTMLElement = fixture.nativeElement;
     const days = page.querySelector<HTMLInputElement>('input[inputmode="numeric"]')!;
     expect(days.value).toBe('7');
-    expect(page.textContent).toContain('No hay ingresos que necesiten preparación');
+    expect(page.textContent).toContain('No hay llegadas que necesiten preparación');
 
     days.value = '-1';
     days.dispatchEvent(new Event('input'));
@@ -121,7 +121,11 @@ describe('ArrivalsPage', () => {
     expectPreparation().flush([]);
     fixture.detectChanges();
     const page: HTMLElement = fixture.nativeElement;
-    page.querySelector<HTMLButtonElement>('header button')!.click();
+    const refresh = Array.from(page.querySelectorAll<HTMLButtonElement>('header button')).find(
+      (button) => button.textContent.trim() === 'Actualizar',
+    );
+    expect(refresh).toBeDefined();
+    refresh!.click();
 
     expectPreparation().flush([
       {
@@ -203,7 +207,7 @@ describe('ArrivalsPage', () => {
     expect(link.pathname).toBe('/cat-intake');
     expect(new URLSearchParams(link.search).get('reviewId')).toBe('proposal-1');
     expect(new URLSearchParams(link.search).get('returnUrl')).toBe(returnUrl);
-    expect(link.textContent).toContain('Revisar propuesta de ficha');
+    expect(link.textContent).toContain('Revisar ficha recibida');
   });
 
   it('opens the authorized household invitation with the stay whose vaccines need attention', () => {

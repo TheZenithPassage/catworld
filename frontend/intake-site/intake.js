@@ -147,7 +147,7 @@ function educationalHelp(id, title, explanation) {
   help.append(details, toggle);
   function render(expanded) {
     details.hidden = !expanded;
-    toggle.textContent = expanded ? '×' : '?';
+    toggle.textContent = expanded ? '×' : title;
     toggle.setAttribute('aria-expanded', String(expanded));
     toggle.setAttribute('aria-label', copy.toggleHelp(title, expanded));
   }
@@ -1139,6 +1139,9 @@ function addCard(
       foodFields.append(ui.control);
     } else {
       section.append(ui.control);
+      if (isNew && key === 'breed') {
+        section.append(educationalHelp('identity', copy.identityHelpTitle, copy.identityHelpBody));
+      }
     }
     inputs.set(key, ui);
   }

@@ -1,4 +1,7 @@
+import { StayGuide } from '../../../../core/creation-flow/stay-guide';
 import {
+  afterNextRender,
+  ElementRef,
   Component,
   computed,
   DestroyRef,
@@ -55,6 +58,8 @@ export interface CalendarDailySummaryData {
   encapsulation: ViewEncapsulation.None,
 })
 export class CalendarDailySummaryDialog implements OnDestroy {
+  readonly guide = inject(StayGuide);
+  private readonly host = inject(ElementRef<HTMLElement>);
   readonly data = inject<CalendarDailySummaryData>(MAT_DIALOG_DATA);
 
   private readonly i18nService = inject(I18nService);
@@ -97,6 +102,13 @@ export class CalendarDailySummaryDialog implements OnDestroy {
 
   constructor() {
     this.loadPreparation();
+    if (this.guide.saved()) {
+      afterNextRender(() =>
+        this.host.nativeElement
+          .querySelector('.guided-arrival')
+          ?.scrollIntoView?.({ block: 'center', behavior: 'instant' }),
+      );
+    }
   }
 
   ngOnDestroy(): void {

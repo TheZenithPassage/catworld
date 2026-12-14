@@ -1,6 +1,8 @@
 .nightly-rates-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+  container-type: inline-size;
 }
 .page-header {
   display: grid;
@@ -30,6 +32,7 @@
   gap: 1rem;
   > mat-form-field {
     justify-self: start;
+    max-width: 100%;
   }
 }
 .new-rate-error {
@@ -37,7 +40,7 @@
 }
 .rate-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: 1rem;
 }
 .rate-card,
@@ -47,7 +50,7 @@
 .rate-card mat-card-content {
   display: grid;
   gap: 1rem;
-  padding-top: 1rem;
+  padding: 1rem clamp(0.5rem, 3cqi, 1rem);
 }
 .current-rate {
   margin: 0;
@@ -68,7 +71,7 @@
   gap: 0.75rem;
 }
 .rate-actions {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
 }
 .field-error {
   margin: -0.5rem 0 0;
@@ -82,8 +85,10 @@
   background: var(--mat-sys-error-container);
   overflow-wrap: anywhere;
 }
-@media (max-width: 800px) {
-  .rate-grid {
-    grid-template-columns: 1fr;
+
+@container (max-width: 22rem) {
+  // Limit the scrollable extent of scaled floating labels in narrow outlines.
+  mat-form-field {
+    overflow-x: clip;
   }
 }

@@ -20,15 +20,6 @@ export interface CalendarTranslations {
     today: string;
     through: string;
   };
-  help: {
-    show: string;
-    hide: string;
-    day: { mouse: string; touch: string };
-    countDay: { mouse: string; touch: string };
-    stay: { mouse: string; touch: string };
-    totals: string;
-    movements: string;
-  };
   statusFiltersAriaLabel: string;
   filters: {
     title: string;
@@ -119,26 +110,6 @@ export const CALENDAR_TRANSLATIONS = {
       today: 'Lo que queda de hoy',
       through: 'Hasta el {{date}} inclusive',
     },
-    help: {
-      show: 'Mostrar ayuda del calendario',
-      hide: 'Ocultar ayuda del calendario',
-      day: {
-        mouse: 'Hacé clic en la fecha o un espacio libre para abrir el resumen del día.',
-        touch: 'Tocá la fecha o un espacio libre para abrir el resumen del día.',
-      },
-      countDay: {
-        mouse: 'Hacé clic en el total, la fecha o un espacio libre para abrir el resumen del día.',
-        touch: 'Tocá el total, la fecha o un espacio libre para abrir el resumen del día.',
-      },
-      stay: {
-        mouse: 'Hacé clic en un nombre para abrir la estadía.',
-        touch: 'Tocá un nombre para abrir la estadía.',
-      },
-      totals:
-        'El total cuenta una vez a cada gato previsto en cualquier momento del día. ↓ indica entradas y ↑ salidas.',
-      movements:
-        'La marca a la izquierda indica una entrada prevista y la de la derecha, una salida prevista.',
-    },
     statusFiltersAriaLabel: 'Filtros de estado del calendario',
     filters: {
       title: 'Filtros',
@@ -154,18 +125,18 @@ export const CALENDAR_TRANSLATIONS = {
         },
         'daily-counts': {
           label: 'Totales diarios',
-          description: 'Muestra un resumen compacto del total de gatos de cada día.',
+          description: 'El total de gatos previstos cada día.',
         },
         'entry-exit-markers': {
           label: 'Entradas y salidas',
-          description: 'Muestra solo el inicio y el final de cada estadía.',
+          description: 'Las llegadas y salidas previstas.',
         },
       },
     },
     loading: 'Cargando calendario...',
-    empty: 'No hay estadías en el período mostrado.',
-    emptyFiltered: 'Ninguna estadía coincide con los filtros seleccionados.',
-    errorLoading: 'Error al cargar el calendario',
+    empty: 'No hay estadías en estas fechas.',
+    emptyFiltered: 'No hay estadías con estos filtros. Probá cambiarlos o limpiarlos.',
+    errorLoading: 'No pudimos cargar el calendario.',
     openStayInList: 'Abrir los detalles de la estadía',
     compactMarkerLabels: {
       start: 'Entrada',
@@ -191,7 +162,7 @@ export const CALENDAR_TRANSLATIONS = {
       title: 'Resumen diario',
       totalSingular: 'Total: {{count}} gato',
       totalPlural: 'Total: {{count}} gatos',
-      empty: 'No hay estadías para este día con los filtros seleccionados.',
+      empty: 'No hay estadías para mostrar este día.',
       movements: {
         arrival: 'Llegadas',
         departure: 'Salidas',
@@ -203,7 +174,7 @@ export const CALENDAR_TRANSLATIONS = {
       },
       notices: 'Para resolver',
       pendingReview: 'Ficha para revisar',
-      preparationError: 'No pudimos cargar los pendientes de este día.',
+      preparationError: 'No pudimos ver qué falta preparar para este día.',
       close: 'Cerrar',
     },
   },
@@ -227,26 +198,6 @@ export const CALENDAR_TRANSLATIONS = {
       today: 'Rest of today',
       through: 'Through {{date}}',
     },
-    help: {
-      show: 'Show calendar help',
-      hide: 'Hide calendar help',
-      day: {
-        mouse: 'Click the date or an empty space to open the daily summary.',
-        touch: 'Tap the date or an empty space to open the daily summary.',
-      },
-      countDay: {
-        mouse: 'Click the total, the date or an empty space to open the daily summary.',
-        touch: 'Tap the total, the date or an empty space to open the daily summary.',
-      },
-      stay: {
-        mouse: 'Click a name to open the stay.',
-        touch: 'Tap a name to open the stay.',
-      },
-      totals:
-        'The total counts each cat scheduled for any part of the day once. ↓ shows arrivals and ↑ departures.',
-      movements:
-        'A marker on the left shows a scheduled arrival. A marker on the right shows a scheduled departure.',
-    },
     statusFiltersAriaLabel: 'Calendar status filters',
     filters: {
       title: 'Filters',
@@ -262,18 +213,18 @@ export const CALENDAR_TRANSLATIONS = {
         },
         'daily-counts': {
           label: 'Daily totals',
-          description: 'Shows a compact summary of the total cats for each day.',
+          description: 'The total number of cats scheduled each day.',
         },
         'entry-exit-markers': {
           label: 'Arrivals and departures',
-          description: 'Shows only the start and end of each stay.',
+          description: 'Scheduled arrivals and departures.',
         },
       },
     },
     loading: 'Loading calendar...',
-    empty: 'No stays in the displayed period.',
-    emptyFiltered: 'No stays match the selected filters.',
-    errorLoading: 'Error loading calendar',
+    empty: 'No stays on these dates.',
+    emptyFiltered: 'No stays match these filters. Try changing or clearing them.',
+    errorLoading: 'We couldn’t load the calendar.',
     openStayInList: 'Open stay details',
     compactMarkerLabels: {
       start: 'Check-in',
@@ -299,7 +250,7 @@ export const CALENDAR_TRANSLATIONS = {
       title: 'Daily summary',
       totalSingular: 'Total: {{count}} cat',
       totalPlural: 'Total: {{count}} cats',
-      empty: 'No stays for this day match the selected filters.',
+      empty: 'No stays to show for this day.',
       movements: {
         arrival: 'Arrivals',
         departure: 'Departures',
@@ -311,7 +262,7 @@ export const CALENDAR_TRANSLATIONS = {
       },
       notices: 'Needs attention',
       pendingReview: 'Submission to review',
-      preparationError: 'Could not load items needing attention for this day.',
+      preparationError: 'We couldn’t check what needs to be prepared for this day.',
       close: 'Close',
     },
   },

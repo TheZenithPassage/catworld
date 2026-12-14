@@ -45,11 +45,11 @@ describe('PermanentDeletionConfirmationDialog', () => {
 
     expect(compiled.querySelector('h2')?.textContent?.trim()).toBe('Delete permanently');
     expect(compiled.querySelector('.dialog-description')?.textContent).toContain(
-      'You are about to permanently delete',
+      'You’re about to delete',
     );
     expect(compiled.querySelector('.deletion-subject')?.textContent).toBe('Milo <img src=x>');
     expect(compiled.querySelector('.dialog-description')?.textContent).toContain(
-      'This action cannot be undone.',
+      'You can’t recover it after deleting it.',
     );
     expect(compiled.querySelector('img')).toBeNull();
   });

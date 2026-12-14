@@ -1,0 +1,121 @@
+:host {
+  color: var(--color-text);
+}
+.guide-mask,
+.guide-halo,
+.guide-marker,
+.guide-card,
+.guide-hide {
+  position: fixed;
+  z-index: 980;
+}
+.guide-mask {
+  touch-action: none;
+  inset: 0;
+  overflow: hidden;
+}
+.guide-halo {
+  border-radius: 0.8rem;
+  outline: 3px solid var(--color-primary);
+  box-shadow: 0 0 0 150vmax rgb(20 9 21 / 67%);
+  pointer-events: none;
+}
+.guide-marker,
+.guide-hide,
+.guide-card {
+  box-shadow:
+    var(--dialog-edge),
+    0 5px 24px #10091440;
+}
+.guide-marker {
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  cursor: pointer;
+  background: var(--color-nav);
+  color: var(--color-nav-text);
+  border: 2px solid var(--color-nav-accent);
+  border-radius: 50%;
+  font: 700 1rem/1 var(--font-body, sans-serif);
+}
+.guide-hide {
+  right: 0.75rem;
+  bottom: calc(5rem + env(safe-area-inset-bottom));
+  max-width: calc(100vw - 1.5rem);
+}
+.guide-card {
+  background: var(--color-surface);
+  border-radius: 1rem;
+  padding: 0.65rem 1.1rem 1rem;
+  box-sizing: border-box;
+  width: min(23rem, 100% - 1rem);
+  max-height: calc(100dvh - 1rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  &:focus {
+    outline: none;
+  }
+}
+.guide-top,
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+}
+.guide-top span {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+h3 {
+  font: 600 1.3rem/1.2 var(--font-display, Georgia);
+  color: var(--color-text-heading);
+  margin: 0.35rem 0;
+}
+p {
+  font-size: 0.96rem;
+  line-height: 1.55;
+  margin: 0;
+}
+label {
+  display: flex;
+  gap: 0.45rem;
+  color: var(--color-text-muted);
+  font-size: 0.83rem;
+  margin-top: 0.85rem;
+  align-items: flex-start;
+  cursor: pointer;
+}
+input {
+  accent-color: var(--color-text-heading);
+  flex: none;
+  margin: 0.1rem 0 0;
+  width: 1rem;
+  height: 1rem;
+}
+footer,
+.guide-task {
+  margin-top: 0.85rem;
+}
+footer {
+  justify-content: flex-end;
+}
+@media (max-width: 22rem) {
+  .guide-card {
+    padding: 0.65rem;
+  }
+  h3 {
+    font-size: 1.12rem;
+  }
+  p {
+    font-size: 0.875rem;
+    line-height: 1.42;
+  }
+  .guide-top button,
+  footer button {
+    padding-inline: 0.6rem;
+  }
+}

@@ -11,8 +11,7 @@ export interface EntityLookupTranslations {
   selected: string;
   chooseCat: string;
   chooseOwner: string;
-  applySearchFilters: (applyLabel: string) => string;
-  searchChangesPending: string;
+  searchChangesPending: (applyLabel: string) => string;
   paymentFilterPending: string;
   progress: (loaded: number, total: number) => string;
 }
@@ -21,35 +20,35 @@ export const ENTITY_LOOKUP_TRANSLATIONS = {
   es: {
     clear: 'Borrar selección',
     loading: 'Buscando…',
-    noResults: 'No se encontraron resultados.',
-    loadFailed: 'No se pudieron cargar los resultados.',
+    noResults: 'No encontramos coincidencias. Probá con otro nombre.',
+    loadFailed: 'No pudimos completar la búsqueda.',
     retry: 'Reintentar',
-    required: 'Seleccioná un resultado.',
-    unresolved: 'Seleccioná un resultado o borrá el texto.',
+    required: 'Elegí una opción de la lista.',
+    unresolved: 'Elegí una opción de la lista o borrá el texto.',
     selected: 'Selección confirmada',
     chooseCat: 'Elegí un gato de la lista o borrá el texto.',
     chooseOwner: 'Elegí un dueño de la lista o borrá el texto.',
-    applySearchFilters: (applyLabel) =>
-      `Elegí un gato o un dueño de la lista. Tocá «${applyLabel}» para aplicar la búsqueda.`,
-    searchChangesPending: 'Los resultados siguen mostrando la búsqueda aplicada.',
-    paymentFilterPending: 'Completá la selección para ver los pagos.',
+    searchChangesPending: (applyLabel) =>
+      `Seguís viendo los resultados anteriores. Usá «${applyLabel}» para actualizarlos.`,
+    paymentFilterPending:
+      'Elegí un gato o un dueño de la lista, o borrá lo que escribiste para ver los pagos.',
     progress: (loaded, total) => `${loaded} de ${total} resultados cargados.`,
   },
   en: {
     clear: 'Clear selection',
     loading: 'Searching…',
-    noResults: 'No results found.',
-    loadFailed: 'Results could not be loaded.',
+    noResults: 'No matches. Try another name.',
+    loadFailed: 'We couldn’t complete the search.',
     retry: 'Retry',
-    required: 'Select a result.',
-    unresolved: 'Select a result or clear the text.',
+    required: 'Choose an option from the list.',
+    unresolved: 'Choose an option from the list or clear the text.',
     selected: 'Selection confirmed',
     chooseCat: 'Choose a cat from the list or clear the text.',
     chooseOwner: 'Choose an owner from the list or clear the text.',
-    applySearchFilters: (applyLabel) =>
-      `Choose a cat or owner from the list. Select “${applyLabel}” to apply the search.`,
-    searchChangesPending: 'Results still show the last applied search.',
-    paymentFilterPending: 'Finish selecting a cat or owner to see payments.',
+    searchChangesPending: (applyLabel) =>
+      `You’re still seeing the previous results. Select “${applyLabel}” to update them.`,
+    paymentFilterPending:
+      'Choose a cat or owner from the list, or clear what you typed to see payments.',
     progress: (loaded, total) => `${loaded} of ${total} results loaded.`,
   },
 } satisfies Record<AppLanguage, EntityLookupTranslations>;

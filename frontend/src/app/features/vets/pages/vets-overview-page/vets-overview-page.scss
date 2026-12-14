@@ -1,5 +1,6 @@
 .vets-overview-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
@@ -71,7 +72,7 @@
   flex-wrap: wrap;
   gap: 0.75rem;
   align-items: center;
-  padding: 0.9rem;
+  padding: clamp(0.5rem, 3vw, 0.9rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -79,21 +80,5 @@
 
 .search-field {
   width: min(100%, 32rem);
-  flex: 1 1 24rem;
-}
-
-@media (max-width: 600px) {
-  .overview-search {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .search-field {
-    width: 100%;
-    flex: none;
-  }
-
-  .clear-action {
-    width: 100%;
-  }
+  flex: 1 1 16rem;
 }

@@ -1,3 +1,4 @@
+import { HelpTarget } from '../guidance/guidance';
 import { describeStayDates } from './stay-date-description';
 import {
   afterEveryRender,
@@ -32,6 +33,7 @@ type DateInputState = 'EMPTY' | 'EDITING' | 'VALID' | 'INVALID';
 @Component({
   selector: 'app-stay-date-filters',
   imports: [
+    HelpTarget,
     FormsModule,
     MatFormField,
     MatLabel,

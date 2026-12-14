@@ -2,6 +2,13 @@
   <header #heading class="calendar-heading">
     <div class="month-controls">
       <h2 class="month-title" aria-live="polite">{{ monthLabel() }}</h2>
+      <app-section-help
+        section="calendar"
+        [ready]="helpReady()"
+        [intro]="['day', 'booking', 'movement', 'count', 'views', 'prep', 'quote']"
+        [taskLabel]="guide.text().create"
+        (task)="startGuide()"
+      />
       <div
         class="month-navigation"
         role="group"
@@ -44,7 +51,12 @@
     </div>
 
     <div class="header-actions">
-      <a mat-stroked-button routerLink="/stays/quote" [queryParams]="{ returnUrl: returnUrl() }">
+      <a
+        cwHelp="quote"
+        mat-stroked-button
+        routerLink="/stays/quote"
+        [queryParams]="{ returnUrl: returnUrl() }"
+      >
         {{ text().calendar.actions.quote }}
       </a>
       <a mat-flat-button routerLink="/stays/new" [queryParams]="{ returnUrl: returnUrl() }">
@@ -56,6 +68,7 @@
       <a
         routerLink="/operations/arrivals"
         [queryParams]="{ returnUrl: returnUrl() }"
+        cwHelp="prep"
         class="preparation-link"
         aria-describedby="calendar-preparation-scope"
       >
@@ -71,6 +84,7 @@
   <div class="calendar-controls">
     <div class="calendar-view-controls">
       <mat-button-toggle-group
+        cwHelp="views"
         class="view-selector cw-segments"
         [attr.aria-label]="text().calendar.displayModes.title"
         [hideSingleSelectionIndicator]="true"
@@ -91,25 +105,13 @@
           </mat-button-toggle>
         }
       </mat-button-toggle-group>
-      <button
-        #helpButton
-        mat-icon-button
-        type="button"
-        class="calendar-help-button"
-        [attr.aria-expanded]="helpOpen()"
-        aria-controls="calendar-help"
-        [aria-label]="helpOpen() ? text().calendar.help.hide : text().calendar.help.show"
-        [title]="helpOpen() ? text().calendar.help.hide : text().calendar.help.show"
-        (click)="setHelpOpen(!helpOpen())"
-      >
-        <span aria-hidden="true">?</span>
-      </button>
     </div>
     <div class="filter-disclosure">
       <button
         mat-stroked-button
         type="button"
         [attr.aria-expanded]="filtersOpen()"
+        cwHelp="filters"
         aria-controls="calendar-filters"
         aria-describedby="calendar-applied-filters"
         (click)="filtersOpen.set(!filtersOpen())"
@@ -123,6 +125,7 @@
 
   <div id="calendar-filters" class="calendar-filters" [hidden]="!filtersOpen()">
     <div
+      cwHelp="states"
       class="status-filters cw-stay-statuses"
       role="group"
       [attr.aria-label]="text().calendar.statusFiltersAriaLabel"
@@ -143,6 +146,7 @@
     </div>
     <app-stay-search-filters
       [dateFilters]="draftSearchFilters()"
+      [appliedDateFilters]="searchFilters()"
       [initialCatId]="searchFilters().catId"
       [initialOwnerId]="searchFilters().ownerId"
       (filtersChange)="setSearchFilters($event)"
@@ -170,23 +174,6 @@
       <app-ui-state kind="empty" [message]="text().calendar.emptyFiltered"></app-ui-state>
     }
   }
-  @let help = text().calendar.help;
-  <div id="calendar-help" class="calendar-help" [hidden]="!helpOpen()">
-    <p>
-      <span class="help-mouse">{{ helpMessages().mouse }}</span>
-      <span class="help-touch">{{ helpMessages().touch }}</span>
-    </p>
-    <button
-      mat-icon-button
-      type="button"
-      class="calendar-help-button calendar-help-close"
-      [aria-label]="help.hide"
-      [title]="help.hide"
-      (click)="setHelpOpen(false); helpButton.focus()"
-    >
-      <span aria-hidden="true">×</span>
-    </button>
-  </div>
   <div [class]="'calendar-wrapper calendar-wrapper--' + displayMode()">
     <full-calendar [options]="calendarOptions()" [events]="calendarEvents()"></full-calendar>
   </div>

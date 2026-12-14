@@ -39,7 +39,7 @@ $catworld-material-theme: (
   --color-nav: #45213e;
   --color-nav-text: #f4e3ef;
   --color-nav-active: #6a3b60;
-  --color-nav-tab: color-mix(in srgb, var(--color-nav), var(--color-nav-active) 48%);
+  --color-nav-tab: color-mix(in srgb, var(--color-nav), var(--color-nav-active) 42%);
   --color-nav-accent: #ffb77d;
   --color-background: #fff9f1;
   --color-surface: #ffffff;
@@ -65,7 +65,9 @@ $catworld-material-theme: (
   --color-secondary-soft: #e4f8fb;
   --color-arrival: #126684;
   --color-departure: #a3411a;
-  --dialog-edge: 0 0 0 0 transparent;
+  --color-floating-edge: #957b70;
+  --dialog-edge: 0 0 0 1px var(--color-floating-edge);
+  --floating-shadow: var(--dialog-edge), 0 6px 24px rgb(33 11 31 / 0.24);
 
   --color-danger: #b42318;
   --color-danger-soft: #fff0ed;
@@ -186,7 +188,7 @@ html[data-theme='dark'] {
   --color-secondary-soft: #21434a;
   --color-arrival: #80d5f3;
   --color-departure: #ffa776;
-  --dialog-edge: 0 0 0 1px var(--color-border-strong);
+  --color-floating-edge: var(--color-border-strong);
   --color-danger: #ffb4ab;
   --color-danger-soft: #5c2723;
   --color-warning-soft: #504119;
@@ -258,6 +260,11 @@ textarea {
   margin-block: 0.2rem;
 }
 
+mat-form-field {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
 // A scaled date label can extend the layout viewport beyond its visible outline.
 mat-form-field:has(input[type='date'], input[type='datetime-local']) {
   overflow-x: clip;
@@ -319,9 +326,73 @@ html {
       supporting-text-color: var(--color-text),
     )
   );
+  @include mat.menu-overrides(
+    (
+      container-color: var(--color-surface),
+      container-elevation-shadow: var(--floating-shadow),
+      item-label-text-color: var(--color-text),
+      item-icon-color: var(--color-text-muted),
+    )
+  );
+  @include mat.select-overrides(
+    (
+      panel-background-color: var(--color-surface),
+      container-elevation-shadow: var(--floating-shadow),
+    )
+  );
+  @include mat.autocomplete-overrides(
+    (
+      background-color: var(--color-surface),
+      container-elevation-shadow: var(--floating-shadow),
+    )
+  );
+  @include mat.option-overrides(
+    (
+      label-text-color: var(--color-text),
+      selected-state-label-text-color: var(--color-text),
+      selected-state-layer-color: var(--color-secondary-soft),
+    )
+  );
+  @include mat.optgroup-overrides(
+    (
+      label-text-color: var(--color-text-muted),
+    )
+  );
+  @include mat.datepicker-overrides(
+    (
+      calendar-container-background-color: var(--color-surface),
+      calendar-container-text-color: var(--color-text),
+      calendar-header-text-color: var(--color-text-muted),
+      calendar-period-button-text-color: var(--color-text),
+      calendar-container-elevation-shadow: var(--floating-shadow),
+      calendar-container-touch-elevation-shadow: var(--floating-shadow),
+    )
+  );
+  @include mat.timepicker-overrides(
+    (
+      container-background-color: var(--color-surface),
+      container-elevation-shadow: var(--floating-shadow),
+    )
+  );
+}
+
+html .cw-navigation-menu {
+  max-width: min(280px, calc(100vw - 1rem));
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 767px) {
+  :is(a, button):is([mat-button], [mat-stroked-button], [mat-flat-button]) {
+    height: auto;
+    min-height: 2.5rem;
+    min-width: min(64px, 100%);
+    max-width: 100%;
+    padding-block: 0.45rem;
+    padding-inline: clamp(0.35rem, 3vw, 1rem);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   // A full-size working surface replaces the inline desktop dimensions of MatDialog.
   html .cw-full-dialog {
     mat-dialog-content {
@@ -342,6 +413,23 @@ html {
     max-height: 100dvh !important;
   }
 }
+
+@media (max-width: 22rem) {
+  html {
+    @include mat.dialog-overrides(
+      (
+        container-min-width: 0,
+        headline-padding: 6px 0.65rem 0.5rem,
+        content-padding: 0.75rem 0.65rem,
+        with-actions-content-padding: 0.75rem 0.65rem 0,
+        actions-padding: 0.75rem 0.65rem,
+        subhead-size: 1.25rem,
+        subhead-line-height: 1.25,
+      )
+    );
+  }
+}
+
 html {
   scroll-padding-bottom: 1rem;
 }
@@ -374,12 +462,6 @@ main h2 {
 .calendar-help,
 .empty-options {
   color: var(--color-text-muted);
-}
-
-@media (max-width: 900px) {
-  .page-header {
-    display: grid;
-  }
 }
 
 @media (max-width: 520px) {
@@ -428,44 +510,44 @@ main h2 {
 
 .create-page-header__copy {
   display: grid;
-  flex: 1 1 24rem;
+  flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
   gap: 0.25rem;
 }
 
 .create-page-actions--header {
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
-  margin-left: auto;
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
   padding-top: 0;
+}
+
+.page-header .heading-with-help {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 0.85rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+@media (max-width: 32rem) {
+  .create-page-actions--header {
+    display: grid;
+    flex-basis: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  }
 }
 
 .create-page-actions--bottom {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
 }
 
 .create-page-actions--bottom > button {
   width: 100%;
-}
-
-@media (max-width: 704px) {
-  .create-page-actions--header {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .create-page-actions--header > button {
-    width: 100%;
-  }
-}
-
-@media (max-width: 700px) {
-  .create-page-actions--bottom {
-    grid-template-columns: 1fr;
-  }
 }
 
 .calendar-page > p {
@@ -497,9 +579,9 @@ main h2 {
   }
 }
 
-// Native and Material tables share the same phone layout. Keep the headers
+// Native and Material tables share the same narrow layout. Keep the headers
 // available to assistive technology even when the cells show their own labels.
-@media (max-width: 767px) {
+@container record-list (max-width: 47rem) {
   table.cw-record-table {
     display: block;
     min-width: 0;
@@ -522,7 +604,7 @@ main h2 {
       grid-template-columns: var(--record-columns, minmax(0, 1fr));
       gap: 0.5rem 0.75rem;
       height: auto;
-      padding: 1rem;
+      padding: clamp(0.5rem, 3cqi, 1rem);
     }
 
     tbody tr + tr {
@@ -580,4 +662,12 @@ app-calendar-page .fc {
   --fc-non-business-color: var(--color-surface-muted);
   --fc-more-link-bg-color: var(--color-surface-muted);
   --fc-more-link-text-color: var(--color-text);
+  --fc-popover-header-bg-color: var(--color-surface-muted);
+  --fc-popover-body-bg-color: var(--color-surface);
+}
+
+app-calendar-page .fc .fc-popover {
+  color: var(--color-text);
+  border-color: var(--color-floating-edge);
+  box-shadow: var(--floating-shadow);
 }

@@ -1,6 +1,7 @@
 <section class="activity-page">
   <header class="page-header">
     <h2>{{ text().sensitiveActivity.title }}</h2>
+    <app-section-help section="activity" [intro]="['events', 'visit', 'period']" />
     <p>{{ text().sensitiveActivity.description }}</p>
   </header>
 
@@ -39,7 +40,7 @@
           />
         </div>
       </section>
-      <section class="filter-group" aria-labelledby="occurred-heading">
+      <section class="filter-group" cwHelp="events" aria-labelledby="occurred-heading">
         <h3 id="occurred-heading">{{ text().sensitiveActivity.filters.eventOccurred }}</h3>
         <div class="filter-grid">
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -151,7 +152,7 @@
           }
           <span class="stay-subtitle">{{ text().sensitiveActivity.filters.staySubtitle }}</span>
         </summary>
-        <h3>{{ text().sensitiveActivity.filters.stayPeriod }}</h3>
+        <h3 cwHelp="visit">{{ text().sensitiveActivity.filters.stayPeriod }}</h3>
         <app-stay-date-filters
           [filters]="dateFilters()"
           (filtersChange)="updateStayDates($event)"

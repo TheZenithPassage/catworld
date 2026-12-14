@@ -556,7 +556,7 @@ describe('SensitiveActivityPage', () => {
     fixture.detectChanges();
 
     const alert = fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement | null;
-    expect(alert?.textContent).toContain('unrecognized format');
+    expect(alert?.textContent).toContain('We couldn’t display the history. Try again.');
     expect(fixture.nativeElement.querySelectorAll('article')).toHaveLength(0);
   });
 
@@ -702,7 +702,7 @@ describe('SensitiveActivityPage', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(
       Array.from(root.querySelectorAll('.filter-group h3')).map((h) => h.textContent?.trim()),
-    ).toEqual(['Event moment', 'Stay period']);
+    ).toEqual(['When the change happened', 'Stay period']);
     expect(root.querySelectorAll('app-remote-entity-selector')).toHaveLength(3);
     expect(root.querySelector('[name="actorId"]')).toBeNull();
     expect(button('Find specific stay').disabled).toBe(true);
@@ -1052,7 +1052,7 @@ describe('SensitiveActivityPage', () => {
     const c = fixture.componentInstance;
     expect(c.eventCompatibilityInvalid()).toBe(true);
     expect(c.hideStayControls()).toBe(false);
-    expect(c.filterSummary()).toContain('Review the filters');
+    expect(c.filterSummary()).toBe('Check the filters before applying them.');
     c.applyFilters();
     expect(api.getActivity).not.toHaveBeenCalled();
     expect(c.filters().stayFrom).toBe('2026-08-10');
@@ -1122,7 +1122,7 @@ describe('SensitiveActivityPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const c = fixture.componentInstance;
-    expect(c.filterSummary()).toBe('Preparing filter description…');
+    expect(c.filterSummary()).toBe('Loading filter details…');
     response.error(new Error('unavailable'));
     fixture.detectChanges();
     expect(c.filterSummary()).toBe('Showing sensitive economic changes by an unavailable account.');

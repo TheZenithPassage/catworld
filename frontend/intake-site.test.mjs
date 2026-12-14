@@ -1215,7 +1215,11 @@ test('remembers dismissed vaccine help on the next invitation and can reopen it'
   assert.equal(explanation.hidden, false);
   panel.querySelector('button').click();
   assert.equal(explanation.hidden, true);
-  assert.equal(panel.querySelector('button').textContent.trim(), '?');
+  assert.equal(panel.querySelector('button').textContent.trim(), '¿Qué comprobante sirve?');
+  assert.match(
+    portal.form.querySelector('input[multiple]').closest('label').textContent,
+    /Adjuntá al menos una foto del comprobante/,
+  );
 
   const next = await openForm(t, invitation, {
     storage: Object.entries(portal.window.localStorage),
@@ -1225,6 +1229,18 @@ test('remembers dismissed vaccine help on the next invitation and can reopen it'
   assert.equal(nextExplanation.hidden, true);
   nextPanel.querySelector('button').click();
   assert.equal(nextExplanation.hidden, false);
+});
+
+test('new cat identity help explains uncertain birth and breed and can be reopened', async (t) => {
+  const portal = await openForm(t, { allowNewCats: true, cats: [] });
+  const panel = portal.form.querySelector('[data-help="identity"]');
+  assert.match(panel.textContent, /elegila si aparece en la lista/);
+  assert.match(panel.textContent, /Solo sé el año/);
+  panel.querySelector('button').click();
+  assert.equal(panel.querySelector('.help-explanation').hidden, true);
+  assert.match(panel.querySelector('button').textContent, /raza y la fecha/);
+  panel.querySelector('button').click();
+  assert.equal(panel.querySelector('.help-explanation').hidden, false);
 });
 
 test('an existing portrait can be sent independently of requested vaccine dates and proof', async (t) => {

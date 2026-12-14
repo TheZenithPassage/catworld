@@ -1,12 +1,14 @@
 <section class="monthly-payments">
   <header class="page-header">
     <h2>{{ text().title }}</h2>
+    <app-section-help section="payments" [intro]="['payments', 'paymentMonth']" />
     <p>{{ view() === 'received' ? text().receivedDescription : text().outstandingDescription }}</p>
   </header>
 
   <div class="payments-panel payment-filters">
     <mat-button-toggle-group
       class="cw-segments"
+      cwHelp="payments"
       [value]="view()"
       (change)="selectView($event.value)"
       [attr.aria-label]="text().views"
@@ -17,6 +19,7 @@
 
     <mat-button-toggle-group
       class="cw-segments"
+      cwHelp="paymentMonth"
       [value]="scope()"
       (change)="selectScope($event.value)"
       [attr.aria-label]="text().period"

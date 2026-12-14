@@ -1,3 +1,4 @@
+import { StayTip } from '../../../../shared/guidance/stay-tip';
 import { formFieldError } from '../../../../shared/forms/form-field-error';
 import {
   AfterViewInit,
@@ -59,6 +60,7 @@ import { catPhotoRequestError } from '../../utils/cat-photo-file';
 @Component({
   selector: 'app-cat-create-page',
   imports: [
+    StayTip,
     FormsModule,
     MatButton,
     MatError,

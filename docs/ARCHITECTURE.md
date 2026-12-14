@@ -1083,15 +1083,32 @@ The authenticated shell uses Material buttons and menus with inline SVG icons.
 Desktop navigation uses a collapsible sidebar. The browser remembers an explicit
 choice in `catworld.navigation.collapsed`. The available height between the brand
 and utilities determines how many destinations fit. More appears for overflow.
-Up to 767 CSS pixels wide, a bottom
-bar keeps Calendar, Stays, Cats and Owners visible. More holds the remaining
-authorized destinations, language and theme switches, and sign-out. Both
-layouts derive navigation from the same role-aware list.
+Up to 767 CSS pixels wide, the bottom bar fits as many of the first four
+translated destinations as their labels allow. More keeps all remaining
+authorized destinations in order, followed by language, theme and sign-out.
+Both layouts derive navigation from the same role-aware list.
 
 Day and record details, long dialog editors and media viewers use the available
 phone viewport. Short confirmations stay compact. On desktop the day dialog
 opens at the right edge of the month. The dark theme gives floating dialogs
 a warm edge and dims the preceding layer. Full-screen surfaces omit the edge.
+
+### Contextual help and stay guidance
+
+In the administration, `SectionHelp` offers a tour, contextual markers or a
+guided action when the feature supplies one. Register the actual control with
+`cwHelp` and a topic from `shared/guidance/guidance.translations.ts`. Specify
+the tour order at the section. FullCalendar uses the same registry from its
+mount and unmount hooks. The shared layer follows rendered controls and skips
+hidden or missing examples. The browser remembers which introductions have
+appeared and whether to suppress them for this account.
+
+`StayGuide` tracks only the current explanation and the saved stay to point out.
+The normal forms own validation and writes. `CreationFlowService` still owns
+drafts across related forms. Leaving guidance changes none of those values.
+The private family form keeps its optional explanations beside the task.
+
+### Shared controls
 
 The root application configuration provides Angular animations for Material
 overlays and interactive shell components.

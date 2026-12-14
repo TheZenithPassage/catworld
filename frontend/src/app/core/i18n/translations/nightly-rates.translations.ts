@@ -3,7 +3,6 @@ import { NightlyReferenceRateKey } from '../../../features/nightly-rates/models/
 
 export interface NightlyRatesTranslations {
   title: string;
-  description: string;
   totalPriceExplanation: string;
   loading: string;
   loadError: string;
@@ -58,10 +57,8 @@ export interface NightlyRatesTranslations {
 
 export const NIGHTLY_RATES_TRANSLATIONS = {
   es: {
-    title: 'Tarifas por noche de referencia',
-    description: 'Consultá las tarifas por cantidad de gatos, duración y fecha de vigencia.',
-    totalPriceExplanation:
-      'Cada valor es el precio total de toda la estadía por noche para esa categoría, no un monto por gato.',
+    title: 'Tarifas por noche',
+    totalPriceExplanation: 'La tarifa por noche cubre a todos los gatos de una misma estadía.',
     loading: 'Cargando las tarifas por noche…',
     loadError: 'No se pudieron cargar las tarifas por noche actuales.',
     retry: 'Reintentar',
@@ -75,7 +72,7 @@ export const NIGHTLY_RATES_TRANSLATIONS = {
       THREE_PLUS_CATS: 'Tres o más gatos',
     },
     periods: {
-      label: 'Vigencia de las tarifas',
+      label: 'Vigencia',
       initial: 'Tarifa inicial',
       current: 'Vigente hoy',
       add: 'Agregar período',
@@ -89,7 +86,7 @@ export const NIGHTLY_RATES_TRANSLATIONS = {
         'Los importes se copian del período seleccionado. Revisalos antes de guardar.',
     },
     form: {
-      rateLabel: 'Precio total por noche',
+      rateLabel: 'Precio por noche',
       configure: 'Configurar',
       change: 'Cambiar',
       clear: 'Quitar tarifa',
@@ -102,14 +99,15 @@ export const NIGHTLY_RATES_TRANSLATIONS = {
       },
     },
     errors: {
-      validation: 'El servidor rechazó el monto. Revisalo e intentá de nuevo.',
+      validation: 'No pudimos guardar ese monto. Revisalo y volvé a intentar.',
       forbidden: 'Ya no tenés permiso para cambiar esta tarifa.',
-      conflict: 'La tarifa cambió al mismo tiempo. Volvé a intentarlo con los valores actuales.',
+      conflict:
+        'La tarifa cambió mientras la editabas. Revisá el valor actual antes de volver a guardar.',
       mutation: 'No se pudo guardar el cambio. Intentá de nuevo.',
-      refresh: 'El cambio se guardó, pero no se pudieron actualizar las tarifas actuales.',
+      refresh: 'Guardamos el cambio. Recargá la página para ver las tarifas actualizadas.',
     },
     transfer: {
-      title: 'Asistencia de traslado',
+      title: 'Traslados',
       rateLabel: 'Precio por trayecto',
       unavailable: 'No disponible',
       configure: 'Configurar',
@@ -125,10 +123,8 @@ export const NIGHTLY_RATES_TRANSLATIONS = {
     },
   },
   en: {
-    title: 'Nightly reference rates',
-    description: 'View rates by cat count, length of stay and effective date.',
-    totalPriceExplanation:
-      'Each value is the total whole-stay price per night for that category, not a per-cat amount.',
+    title: 'Nightly rates',
+    totalPriceExplanation: 'The nightly rate covers all cats on the same stay.',
     loading: 'Loading nightly rates…',
     loadError: 'The current nightly rates could not be loaded.',
     retry: 'Retry',
@@ -168,14 +164,15 @@ export const NIGHTLY_RATES_TRANSLATIONS = {
       },
     },
     errors: {
-      validation: 'The server rejected this amount. Review it and try again.',
+      validation: 'We couldn’t save that amount. Check it and try again.',
       forbidden: 'You no longer have permission to change this rate.',
-      conflict: 'The rate changed at the same time. Try again with the current values.',
+      conflict:
+        'The rate changed while you were editing. Check the current value before saving again.',
       mutation: 'The change could not be saved. Try again.',
-      refresh: 'The change was saved, but the current rates could not be refreshed.',
+      refresh: 'The change was saved. Reload the page to see the updated rates.',
     },
     transfer: {
-      title: 'Transfer assistance',
+      title: 'Transfers',
       rateLabel: 'Price per leg',
       unavailable: 'Unavailable',
       configure: 'Configure',

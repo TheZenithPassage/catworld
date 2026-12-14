@@ -1,7 +1,9 @@
 .catalog-management {
   max-width: 56rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+  container-type: inline-size;
 
   h2,
   p {
@@ -29,6 +31,12 @@
   margin-block-start: 0.55rem;
 }
 
+@container (max-width: 26rem) {
+  .entry-form button {
+    margin-block-start: 0;
+  }
+}
+
 .feedback {
   color: var(--color-text-muted);
 }
@@ -46,7 +54,7 @@
   background: var(--color-surface);
 
   li {
-    padding: 0.65rem 1rem;
+    padding: 0.65rem clamp(0.5rem, 3cqi, 1rem);
   }
 
   li + li {

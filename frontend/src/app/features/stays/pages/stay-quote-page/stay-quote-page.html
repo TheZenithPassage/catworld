@@ -2,11 +2,12 @@
   @let labels = copy();
   <header class="page-header">
     <h2>{{ labels.title }}</h2>
+    <app-section-help section="quote" />
   </header>
 
   <div class="quote-form">
     <div class="quote-schedule">
-      <div class="quote-dates">
+      <div cwHelp="estimate" class="quote-dates">
         <mat-form-field subscriptSizing="dynamic" floatLabel="always">
           <mat-label>{{ labels.startDate }}</mat-label>
           <input
@@ -107,6 +108,7 @@
       <button
         mat-flat-button
         type="button"
+        cwHelp="quote"
         id="quote-book"
         [disabled]="!draft()"
         (click)="toBooking()"

@@ -90,7 +90,7 @@ describe('CatIntakeInvitationDialog', () => {
     expect(root.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(
       'https://fichas.catworld.com.ar/#private',
     );
-    expect(root.textContent).toContain('Sin responder en el enlace vigente');
+    expect(root.textContent).toContain('Todavía sin responder');
     expect(root.textContent).toContain('Envío pendiente de revisión');
     http.verify();
   });

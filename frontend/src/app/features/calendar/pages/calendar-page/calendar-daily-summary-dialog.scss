@@ -196,3 +196,25 @@ html[data-theme='dark'] .calendar-day-backdrop {
     text-underline-offset: 0.15em;
   }
 }
+
+.daily-summary-participant:has(.guided-arrival) {
+  flex-wrap: wrap;
+}
+@media (max-width: 22rem) {
+  app-calendar-daily-summary-dialog .daily-summary-participant {
+    flex-wrap: wrap;
+  }
+  app-calendar-daily-summary-dialog .daily-summary-participant__identity {
+    flex: 1 1 9rem;
+  }
+}
+.guided-arrival {
+  flex-basis: 100%;
+  background: var(--color-surface-blue);
+  padding: 0.75rem;
+  border-inline-start: 0.25rem solid var(--color-arrival);
+  border-radius: var(--radius-md);
+  margin: 0;
+  color: var(--color-text);
+  line-height: 1.45;
+}

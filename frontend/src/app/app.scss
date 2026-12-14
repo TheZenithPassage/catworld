@@ -106,7 +106,7 @@ svg {
   }
   svg {
     width: 1.75rem;
-    height: 2.25rem;
+    height: 3.25rem;
     stroke-width: 2.2;
   }
 }
@@ -209,22 +209,43 @@ nav {
     inset: auto 0 0;
     height: auto;
     width: auto;
-    padding: 0.3rem 0.25rem calc(0.3rem + env(safe-area-inset-bottom));
+    padding-block: 0.3rem calc(0.3rem + env(safe-area-inset-bottom));
+    padding-inline: max(0.25rem, env(safe-area-inset-left)) max(0.25rem, env(safe-area-inset-right));
   }
   nav {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    display: flex;
     gap: 0.15rem;
+  }
+  // Measure the same labels, font and minimum target widths independently of the visible row.
+  .mobile-navigation-sizing {
+    position: absolute;
+    inset: 0 auto auto 0;
+    display: flex;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
   }
   .sidebar .nav-content {
     flex-direction: column;
     gap: 0.25rem;
   }
-  .sidebar .nav-item {
+  .sidebar .nav-item,
+  .sidebar .nav-item.active-link {
+    flex: 1 0 auto;
     justify-content: center;
-    padding: 0.42rem 0;
+    min-width: 2.75rem;
+    padding: 0.42rem 0.2rem;
     font-size: clamp(0.65rem, 2.8vw, 0.78rem);
-    font-weight: 550;
+    font-weight: 600;
+    letter-spacing: normal;
+    white-space: nowrap;
     min-height: 3.35rem;
+  }
+  .mobile-navigation-sizing .nav-item {
+    display: block;
+    flex: none;
+    width: max-content;
   }
   .app-main {
     padding: 1rem 0.85rem calc(5.5rem + env(safe-area-inset-bottom));

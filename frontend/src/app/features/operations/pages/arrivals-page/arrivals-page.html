@@ -1,6 +1,7 @@
 <section class="arrivals-page" aria-labelledby="arrivals-title">
   <header class="page-header">
     <h2 id="arrivals-title">{{ copy().title }}</h2>
+    <app-section-help section="arrivals" />
     <div class="page-actions">
       @if (state() === 'ready') {
         <button mat-stroked-button type="button" (click)="loadPreparation()">
@@ -12,7 +13,7 @@
   </header>
 
   <details class="arrival-settings">
-    <summary>{{ copy().settings }}</summary>
+    <summary cwHelp="arrivalRange">{{ copy().settings }}</summary>
     <div class="arrival-filters">
       <label class="days-ahead">
         {{ copy().daysAhead }}

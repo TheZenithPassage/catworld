@@ -1,3 +1,5 @@
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { HelpTarget } from '../../../../shared/guidance/guidance';
 import {
   afterNextRender,
   Component,
@@ -41,6 +43,8 @@ import {
 @Component({
   selector: 'app-stays-overview-page',
   imports: [
+    SectionHelp,
+    HelpTarget,
     MatButton,
     MatCheckbox,
     MatPaginator,

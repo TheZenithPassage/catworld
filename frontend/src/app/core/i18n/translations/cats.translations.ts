@@ -118,7 +118,6 @@ export interface CatsTranslations {
   };
   create: {
     title: string;
-    description: string;
     loadingOwners: string;
     cancel: string;
     submit: string;
@@ -135,7 +134,6 @@ export interface CatsTranslations {
   };
   edit: {
     title: string;
-    description: string;
     backToCats: string;
     reload: string;
     loading: string;
@@ -156,7 +154,6 @@ export interface CatsTranslations {
   };
   overview: {
     title: string;
-    description: string;
     create: string;
     loading: string;
     retry: string;
@@ -201,7 +198,7 @@ export const CATS_TRANSLATIONS = {
     detail: {
       title: 'Detalles del gato',
       loading: 'Cargando gato...',
-      loadFailed: 'Error al cargar el gato',
+      loadFailed: 'No pudimos cargar la ficha.',
       retry: 'Reintentar',
       edit: 'Editar',
       cancel: 'Cancelar',
@@ -213,7 +210,7 @@ export const CATS_TRANSLATIONS = {
       noProfilePhoto: 'Sin foto de perfil',
       photoLoading: 'Cargando foto...',
       photoMissing: 'Este gato no tiene foto.',
-      photoLoadFailed: 'Error al cargar la foto.',
+      photoLoadFailed: 'No pudimos cargar la foto.',
       photoAlt: (catName) => `Foto de ${catName}`,
     },
     informationalPhotos: {
@@ -238,7 +235,7 @@ export const CATS_TRANSLATIONS = {
       birthDate: 'Fecha de nacimiento',
       birthYear: 'Año de nacimiento',
       birthYearOnly: 'Solo sé el año',
-      birthYearInvalid: 'Introducí un año de cuatro cifras, hasta el año actual',
+      birthYearInvalid: 'Ingresá un año de cuatro cifras, hasta el año actual.',
       sex: 'Sexo',
       selectSex: 'Seleccioná sexo',
       male: 'Macho',
@@ -298,7 +295,7 @@ export const CATS_TRANSLATIONS = {
       removeSelection: 'Quitar selección',
       pendingRemoval: 'La foto guardada se eliminará al guardar.',
       undoRemoval: 'Deshacer eliminación',
-      previewUnavailable: 'La vista previa no está disponible; el archivo se enviará al guardar.',
+      previewUnavailable: 'No pudimos mostrar la vista previa. La foto se cargará cuando guardes.',
       previewAlt: 'Encuadre de la foto de perfil',
       framing: ['Posición horizontal', 'Posición vertical', 'Zoom'],
       errors: {
@@ -306,7 +303,7 @@ export const CATS_TRANSLATIONS = {
         localUnsupportedFormat: 'Seleccioná una foto JPEG, PNG, WebP, HEIC o HEIF.',
         fileTooLarge: 'La foto supera el límite de 32 MiB. Seleccioná un archivo más pequeño.',
         requestTooLarge:
-          'El guardado admite hasta 33 MiB en total. Quitá alguna foto nueva o usá archivos más pequeños.',
+          'Podés cargar hasta 33 MiB de fotos por vez. Quitá alguna o elegí archivos más chicos.',
         tooManyAttachments:
           'La cantidad de fotos nuevas supera el límite de un guardado. Guardá algunas y adjuntá las restantes después.',
         unsupportedFormat:
@@ -322,55 +319,52 @@ export const CATS_TRANSLATIONS = {
     },
     create: {
       title: 'Crear gato',
-      description: 'Registrar un nuevo gato.',
       loadingOwners: 'Cargando dueños...',
       cancel: 'Cancelar',
       submit: 'Crear gato',
       submitting: 'Creando...',
       errors: {
-        loadFormDataFailed: 'Error al cargar los datos del formulario',
-        nameRequired: 'El nombre es obligatorio',
-        birthDateRequired: 'La fecha de nacimiento es obligatoria',
-        sexRequired: 'El sexo es obligatorio',
-        ownerRequired: 'El dueño es obligatorio',
-        createFailed: 'Error al crear el gato',
+        loadFormDataFailed: 'No pudimos cargar los datos para crear la ficha.',
+        nameRequired: 'Ingresá el nombre del gato.',
+        birthDateRequired: 'Ingresá la fecha de nacimiento o elegí «Solo sé el año».',
+        sexRequired: 'Elegí el sexo.',
+        ownerRequired: 'Elegí un dueño de la lista.',
+        createFailed: 'No pudimos crear la ficha. Volvé a intentarlo.',
         notesTooLong: 'Las notas no pueden superar los 10.000 caracteres',
       },
     },
     edit: {
       title: 'Editar gato',
-      description: 'Actualizar información del gato.',
       backToCats: 'Volver',
       reload: 'Recargar ficha',
       loading: 'Cargando gato...',
       submit: 'Guardar cambios',
       submitting: 'Guardando...',
       errors: {
-        catIdMissing: 'Falta el id del gato',
-        loadFormDataFailed: 'Error al cargar los datos del formulario del gato',
-        dataNotLoaded: 'Los datos del gato no están cargados',
+        catIdMissing: 'No encontramos el gato que querés editar.',
+        loadFormDataFailed: 'No pudimos abrir la ficha para editarla.',
+        dataNotLoaded: 'Volvé a abrir la ficha antes de editarla.',
         staleEdit:
           'La ficha cambió mientras la editabas. Si la recargás, se perderán los cambios sin guardar.',
-        nameRequired: 'El nombre es obligatorio',
-        birthDateRequired: 'La fecha de nacimiento es obligatoria',
-        sexRequired: 'El sexo es obligatorio',
-        ownerRequired: 'El dueño es obligatorio',
-        updateFailed: 'Error al actualizar el gato',
+        nameRequired: 'Ingresá el nombre del gato.',
+        birthDateRequired: 'Ingresá la fecha de nacimiento o elegí «Solo sé el año».',
+        sexRequired: 'Elegí el sexo.',
+        ownerRequired: 'Elegí un dueño de la lista.',
+        updateFailed: 'No pudimos guardar la ficha. Volvé a intentarlo.',
         notesTooLong: 'Las notas no pueden superar los 10.000 caracteres',
       },
     },
     overview: {
       title: 'Gatos',
-      description: 'Desde aquí podés administrar los gatos registrados y crear nuevos.',
       create: 'Crear gato',
       loading: 'Cargando gatos...',
       retry: 'Reintentar',
-      empty: 'No hay gatos registrados.',
+      empty: 'Todavía no hay gatos registrados.',
       searchLabel: 'Buscar',
       searchPlaceholder: 'Buscar por gato o dueño',
       clearSearch: 'Limpiar',
-      emptyFiltered: 'Ningún gato coincide con la búsqueda.',
-      errorLoading: 'Error al cargar gatos',
+      emptyFiltered: 'No encontramos gatos. Probá con otro nombre de gato o de dueño.',
+      errorLoading: 'No pudimos cargar la lista de gatos.',
       table: {
         name: 'Nombre',
         owner: 'Dueño',
@@ -404,7 +398,7 @@ export const CATS_TRANSLATIONS = {
     detail: {
       title: 'Cat details',
       loading: 'Loading cat...',
-      loadFailed: 'Error loading cat',
+      loadFailed: 'We couldn’t load the cat’s profile.',
       retry: 'Retry',
       edit: 'Edit',
       cancel: 'Cancel',
@@ -416,7 +410,7 @@ export const CATS_TRANSLATIONS = {
       noProfilePhoto: 'No profile photo',
       photoLoading: 'Loading photo...',
       photoMissing: 'This cat has no photo.',
-      photoLoadFailed: 'Error loading photo.',
+      photoLoadFailed: 'We couldn’t load the photo.',
       photoAlt: (catName) => `Photo of ${catName}`,
     },
     informationalPhotos: {
@@ -501,7 +495,7 @@ export const CATS_TRANSLATIONS = {
       removeSelection: 'Remove selection',
       pendingRemoval: 'The saved photo will be removed when you save.',
       undoRemoval: 'Undo removal',
-      previewUnavailable: 'Preview is unavailable; the file will still be uploaded when you save.',
+      previewUnavailable: 'We couldn’t show a preview. The photo will upload when you save.',
       previewAlt: 'Profile photo framing',
       framing: ['Horizontal position', 'Vertical position', 'Zoom'],
       errors: {
@@ -509,7 +503,7 @@ export const CATS_TRANSLATIONS = {
         localUnsupportedFormat: 'Select a JPEG, PNG, WebP, HEIC, or HEIF photo.',
         fileTooLarge: 'The photo exceeds the 32 MiB limit. Select a smaller file.',
         requestTooLarge:
-          'A save request can be up to 33 MiB. Remove a new photo or use smaller files.',
+          'You can upload up to 33 MiB of photos at once. Remove a new photo or choose smaller files.',
         tooManyAttachments:
           'There are too many new photos for one save. Save some now and attach the rest afterward.',
         unsupportedFormat:
@@ -524,55 +518,52 @@ export const CATS_TRANSLATIONS = {
     },
     create: {
       title: 'Create cat',
-      description: 'Register a new cat.',
       loadingOwners: 'Loading owners...',
       cancel: 'Cancel',
       submit: 'Create cat',
       submitting: 'Creating...',
       errors: {
-        loadFormDataFailed: 'Error loading form data',
-        nameRequired: 'Name is required',
-        birthDateRequired: 'Birth date is required',
-        sexRequired: 'Sex is required',
-        ownerRequired: 'Owner is required',
-        createFailed: 'Error creating cat',
+        loadFormDataFailed: 'We couldn’t load the information for the new profile.',
+        nameRequired: 'Enter the cat’s name.',
+        birthDateRequired: 'Enter the birth date or choose “I only know the year.”',
+        sexRequired: 'Choose the sex.',
+        ownerRequired: 'Choose an owner from the list.',
+        createFailed: 'We couldn’t create the profile. Try again.',
         notesTooLong: 'Notes must not exceed 10,000 characters',
       },
     },
     edit: {
       title: 'Edit cat',
-      description: 'Update cat information.',
       backToCats: 'Back to cats',
       reload: 'Reload profile',
       loading: 'Loading cat...',
       submit: 'Save changes',
       submitting: 'Saving...',
       errors: {
-        catIdMissing: 'Cat id is missing',
-        loadFormDataFailed: 'Error loading cat form data',
-        dataNotLoaded: 'Cat data is not loaded',
+        catIdMissing: 'We couldn’t find the cat you want to edit.',
+        loadFormDataFailed: 'We couldn’t open the profile for editing.',
+        dataNotLoaded: 'Reopen the cat’s profile before editing.',
         staleEdit:
           'This profile changed while you were editing. Reloading discards unsaved changes.',
-        nameRequired: 'Name is required',
-        birthDateRequired: 'Birth date is required',
-        sexRequired: 'Sex is required',
-        ownerRequired: 'Owner is required',
-        updateFailed: 'Error updating cat',
+        nameRequired: 'Enter the cat’s name.',
+        birthDateRequired: 'Enter the birth date or choose “I only know the year.”',
+        sexRequired: 'Choose the sex.',
+        ownerRequired: 'Choose an owner from the list.',
+        updateFailed: 'We couldn’t save the profile. Try again.',
         notesTooLong: 'Notes must not exceed 10,000 characters',
       },
     },
     overview: {
       title: 'Cats',
-      description: 'From here you can manage registered cats and create new ones.',
       create: 'Create cat',
       loading: 'Loading cats...',
       retry: 'Retry',
-      empty: 'No cats registered.',
+      empty: 'No cats have been added yet.',
       searchLabel: 'Search',
       searchPlaceholder: 'Search by cat or owner',
       clearSearch: 'Clear',
-      emptyFiltered: 'No cats match the search.',
-      errorLoading: 'Error loading cats',
+      emptyFiltered: 'No cats match. Try another cat or owner name.',
+      errorLoading: 'We couldn’t load the cats list.',
       table: {
         name: 'Name',
         owner: 'Owner',

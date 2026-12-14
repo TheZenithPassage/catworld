@@ -1094,7 +1094,7 @@ describe('EntityDetailDialog', () => {
         { provide: OwnerApiService, useValue: api },
         { provide: VetApiService, useValue: vetApi },
         { provide: StayApiService, useValue: stayApi },
-        { provide: Router, useValue: { url: '/', navigate: vi.fn() } },
+        { provide: Router, useValue: { events: EMPTY, url: '/', navigate: vi.fn() } },
       ],
     });
     const createUrl = vi
@@ -1655,6 +1655,7 @@ describe('EntityDetailDialog', () => {
     'navigates to pricing from $selector with the exact origin $returnUrl',
     async ({ selector, returnUrl }) => {
       const router = {
+        events: EMPTY,
         url: returnUrl ? '/calendar' : '/stays?selectedStayId=stay-1&owner=Ada%20Lovelace',
         navigate: vi.fn().mockResolvedValue(true),
       };
@@ -2404,7 +2405,7 @@ describe('EntityDetailDialog cat photo destination', () => {
             beforeClosed: () => beforeClosed.asObservable(),
           },
         },
-        { provide: Router, useValue: { url: '/', navigate: vi.fn() } },
+        { provide: Router, useValue: { events: EMPTY, url: '/', navigate: vi.fn() } },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(EntityDetailDialog);

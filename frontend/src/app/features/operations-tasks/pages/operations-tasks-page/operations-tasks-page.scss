@@ -105,7 +105,7 @@ p {
 
 @media (max-width: 600px) {
   button[mat-tab-link] {
-    min-width: 0;
-    padding-inline: 0.25rem;
+    min-width: max-content;
+    padding-inline: 0.6rem;
   }
 }

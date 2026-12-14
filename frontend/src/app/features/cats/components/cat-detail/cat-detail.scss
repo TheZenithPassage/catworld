@@ -1,5 +1,6 @@
 .detail-identity {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: clamp(0.85rem, 3vw, 1.4rem);
   min-width: 0;
@@ -11,6 +12,7 @@
 }
 
 .detail-identity > div {
+  flex: 1 1 9rem;
   min-width: 0;
 }
 
@@ -28,7 +30,6 @@
   margin-block-start: 0.25rem;
   color: var(--color-text-muted);
   font-size: 0.875rem;
-  white-space: nowrap;
 }
 
 .profile-photo-thumbnail {

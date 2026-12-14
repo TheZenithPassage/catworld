@@ -21,9 +21,6 @@
   <div class="sign-in">
     <header class="page-header">
       <h2>{{ demoMode() ? text().auth.demo.title : text().auth.login.title }}</h2>
-      @if (!demoMode()) {
-        <p>{{ text().auth.login.description }}</p>
-      }
     </header>
 
     @if (demoMode()) {

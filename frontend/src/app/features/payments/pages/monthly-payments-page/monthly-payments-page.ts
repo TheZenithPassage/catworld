@@ -1,3 +1,5 @@
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { HttpClient } from '@angular/common/http';
 import {
   afterRenderEffect,
@@ -116,6 +118,8 @@ export function businessMonth(now: Date, timeZone: string): string {
 @Component({
   selector: 'app-monthly-payments-page',
   imports: [
+    SectionHelp,
+    HelpTarget,
     MatButton,
     MatButtonToggle,
     MatButtonToggleGroup,
