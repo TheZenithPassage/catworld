@@ -11,7 +11,6 @@
   gap: 1rem;
 }
 
-.page-header,
 .task-item,
 .task-actions {
   display: flex;
@@ -20,13 +19,8 @@
   gap: 0.75rem;
 }
 
-.page-header,
 .task-item {
   justify-content: space-between;
-}
-
-.page-header {
-  gap: 0.75rem 1rem;
 }
 
 h2,
@@ -105,12 +99,18 @@ p {
 }
 
 @container (max-width: 28rem) {
-  .page-header > button,
   .task-actions {
     width: 100%;
   }
   .task-actions > button {
     flex: 1 0 auto;
+  }
+}
+
+@container (max-width: 21rem) {
+  .task-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .tab-grid {

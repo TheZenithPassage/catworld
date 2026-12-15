@@ -1,5 +1,5 @@
-<section class="stays-overview-page">
-  <header class="page-header">
+<section class="stays-overview-page cw-page">
+  <header class="page-header page-header--split">
     <div class="heading-with-help">
       <h2>{{ text().stays.overview.title }}</h2>
       <app-section-help section="stays" [intro]="['findStay', 'states', 'period']" />
@@ -15,7 +15,7 @@
   </header>
   <div
     cwHelp="states"
-    class="status-filters cw-stay-statuses"
+    class="status-filters"
     role="group"
     [attr.aria-label]="text().stays.overview.statusFiltersAriaLabel"
   >

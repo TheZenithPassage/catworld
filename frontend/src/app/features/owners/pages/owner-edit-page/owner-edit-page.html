@@ -1,6 +1,6 @@
-<section class="owner-edit-page">
+<section class="owner-edit-page cw-page cw-page--form">
   @if (routed()) {
-    <header class="page-header">
+    <header class="page-header page-header--split">
       <div>
         <h2>{{ text().owners.edit.title }}</h2>
       </div>
@@ -63,27 +63,29 @@
           />
         </mat-form-field>
 
-        <mat-form-field appearance="outline">
-          <mat-label>{{ text().owners.form.secondaryPhone }}</mat-label>
-          <input
-            matInput
-            type="text"
-            name="secondaryPhone"
-            [ngModel]="secondaryPhone()"
-            (ngModelChange)="secondaryPhone.set($event)"
-          />
-        </mat-form-field>
+        <div class="profile-pair">
+          <mat-form-field appearance="outline">
+            <mat-label>{{ text().owners.form.secondaryPhone }}</mat-label>
+            <input
+              matInput
+              type="text"
+              name="secondaryPhone"
+              [ngModel]="secondaryPhone()"
+              (ngModelChange)="secondaryPhone.set($event)"
+            />
+          </mat-form-field>
 
-        <mat-form-field appearance="outline">
-          <mat-label>{{ text().owners.form.secondaryPhoneName }}</mat-label>
-          <input
-            matInput
-            type="text"
-            name="secondaryPhoneName"
-            [ngModel]="secondaryPhoneName()"
-            (ngModelChange)="secondaryPhoneName.set($event)"
-          />
-        </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ text().owners.form.secondaryPhoneName }}</mat-label>
+            <input
+              matInput
+              type="text"
+              name="secondaryPhoneName"
+              [ngModel]="secondaryPhoneName()"
+              (ngModelChange)="secondaryPhoneName.set($event)"
+            />
+          </mat-form-field>
+        </div>
 
         <mat-form-field appearance="outline">
           <mat-label>{{ text().owners.form.instagram }}</mat-label>

@@ -1,4 +1,4 @@
-<section #workspace class="owner-create-page">
+<section #workspace class="owner-create-page cw-page cw-page--form">
   <header class="page-header create-page-header">
     <div class="create-page-header__copy">
       <h2>{{ text().owners.create.title }}</h2>
@@ -62,27 +62,29 @@
       />
     </mat-form-field>
 
-    <mat-form-field appearance="outline">
-      <mat-label>{{ text().owners.form.secondaryPhone }}</mat-label>
-      <input
-        matInput
-        type="text"
-        name="secondaryPhone"
-        [ngModel]="secondaryPhone()"
-        (ngModelChange)="secondaryPhone.set($event)"
-      />
-    </mat-form-field>
+    <div class="profile-pair">
+      <mat-form-field appearance="outline">
+        <mat-label>{{ text().owners.form.secondaryPhone }}</mat-label>
+        <input
+          matInput
+          type="text"
+          name="secondaryPhone"
+          [ngModel]="secondaryPhone()"
+          (ngModelChange)="secondaryPhone.set($event)"
+        />
+      </mat-form-field>
 
-    <mat-form-field appearance="outline">
-      <mat-label>{{ text().owners.form.secondaryPhoneName }}</mat-label>
-      <input
-        matInput
-        type="text"
-        name="secondaryPhoneName"
-        [ngModel]="secondaryPhoneName()"
-        (ngModelChange)="secondaryPhoneName.set($event)"
-      />
-    </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>{{ text().owners.form.secondaryPhoneName }}</mat-label>
+        <input
+          matInput
+          type="text"
+          name="secondaryPhoneName"
+          [ngModel]="secondaryPhoneName()"
+          (ngModelChange)="secondaryPhoneName.set($event)"
+        />
+      </mat-form-field>
+    </div>
 
     <mat-form-field appearance="outline">
       <mat-label>{{ text().owners.form.instagram }}</mat-label>

@@ -1,4 +1,16 @@
-// The page or dialog provides the width. The form owns the gaps between controls.
+// Profile creation and editing use the same frame, including embedded editors.
+@mixin page {
+  :host {
+    display: block;
+    min-inline-size: 0;
+  }
+
+  .cw-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+}
 @mixin layout($two-columns: 34rem) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -22,6 +34,14 @@
     min-width: 0;
   }
 
+  > .profile-pair {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: start;
+    gap: inherit;
+  }
+
   > app-ui-state,
   > mat-form-field:has(textarea),
   > .form-actions {
@@ -38,6 +58,10 @@
 
   @container (max-width: 28rem) {
     border-radius: var(--radius-md);
+
+    textarea[name='notes'] {
+      height: 3lh;
+    }
 
     > .form-actions > button:only-child {
       width: 100%;

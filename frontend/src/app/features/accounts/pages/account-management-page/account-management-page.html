@@ -1,4 +1,4 @@
-<section class="account-management-page">
+<section class="account-management-page cw-page cw-page--wide">
   <header class="page-header">
     <h2>{{ text().accounts.title }}</h2>
   </header>
@@ -69,7 +69,12 @@
   } @else if (accounts().length === 0) {
     <p>{{ text().accounts.empty }}</p>
   } @else {
-    <div class="accounts-table-wrapper">
+    <div
+      cwRecordList
+      class="accounts-table-wrapper"
+      role="region"
+      [attr.aria-label]="text().accounts.title"
+    >
       <table mat-table [dataSource]="accounts()" class="accounts-table cw-record-table">
         <ng-container matColumnDef="username">
           <th mat-header-cell *matHeaderCellDef>{{ text().accounts.table.username }}</th>

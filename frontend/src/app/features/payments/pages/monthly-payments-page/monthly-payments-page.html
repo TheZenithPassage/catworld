@@ -1,4 +1,4 @@
-<section class="monthly-payments">
+<section class="monthly-payments cw-page cw-page--wide">
   <header class="page-header">
     <div class="heading-with-help">
       <h2>{{ text().title }}</h2>
@@ -90,6 +90,7 @@
         <app-ui-state kind="empty" [message]="text().emptyReceived" />
       } @else {
         <div
+          cwRecordList
           class="table-scroll"
           role="region"
           [attr.aria-label]="text().receivedTotal"
@@ -195,7 +196,13 @@
           "
         />
       } @else {
-        <div class="table-scroll" role="region" [attr.aria-label]="text().outstanding" tabindex="0">
+        <div
+          cwRecordList
+          class="table-scroll"
+          role="region"
+          [attr.aria-label]="text().outstanding"
+          tabindex="0"
+        >
           <table class="cw-record-table cw-record-table--wide">
             <thead>
               <tr>
@@ -228,7 +235,7 @@
                     <span class="cell-label" aria-hidden="true">{{ text().cats }}</span>
                     {{ stay.cats.join(', ') || '—' }}
                   </td>
-                  <td class="money">
+                  <td class="money" [class.pending-price]="stay.agreedAmount === null">
                     <span class="cell-label" aria-hidden="true">{{ text().agreedAmount }}</span>
                     {{
                       stay.agreedAmount === null ? text().pendingPrice : amount(stay.agreedAmount)

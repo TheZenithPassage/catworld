@@ -19,6 +19,7 @@ import {
   isPermanentDeletionConfirmed,
   PermanentDeletionConfirmationDialog,
 } from '../../../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
+import { RecordList } from '../../../../shared/record-list';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { UserAccount } from '../../models/user-account.model';
 import { UserAccountApiService } from '../../services/user-account-api.service';
@@ -32,6 +33,7 @@ import { UserAccountApiService } from '../../services/user-account-api.service';
     MatInput,
     MatLabel,
     MatTableModule,
+    RecordList,
     UiStateComponent,
   ],
   templateUrl: './account-management-page.html',

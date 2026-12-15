@@ -1,3 +1,5 @@
+@use '../../../../shared/record-layout';
+
 .account-management-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -35,15 +37,12 @@
 
 .accounts-table-wrapper {
   max-width: 100%;
-  overflow-x: auto;
   border-radius: var(--radius-lg);
-  container: record-list / inline-size;
 }
 
 .accounts-table {
   width: 100%;
   table-layout: auto;
-  overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -83,6 +82,12 @@
 
 .role-select {
   width: min(100%, 10rem);
+}
+
+@container record-list (width > #{record-layout.$compact}) {
+  .mat-column-username {
+    min-inline-size: 10rem;
+  }
 }
 
 .username-cell {
@@ -155,7 +160,7 @@
   }
 }
 
-@container record-list (max-width: 47rem) {
+@container record-list (max-width: #{record-layout.$compact}) {
   .accounts-table {
     --record-columns: minmax(0, 1fr) auto;
   }

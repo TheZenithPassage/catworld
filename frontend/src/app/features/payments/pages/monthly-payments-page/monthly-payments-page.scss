@@ -1,3 +1,5 @@
+@use '../../../../shared/record-layout';
+
 :host {
   display: block;
 }
@@ -91,16 +93,15 @@
 
 .table-scroll {
   max-width: 100%;
-  overflow-x: auto;
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: var(--radius-md);
   background: var(--color-surface);
-  container: record-list / inline-size;
 }
 
 table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
 th,
@@ -110,7 +111,8 @@ td {
   border-bottom: 1px solid var(--mat-sys-outline-variant);
 }
 
-td {
+.owner,
+.cats {
   overflow-wrap: anywhere;
 }
 
@@ -129,7 +131,8 @@ tr:last-child td {
   background: color-mix(in srgb, var(--color-surface-muted) 55%, var(--color-surface));
 }
 
-.date-value {
+.date-value,
+.status-label {
   white-space: nowrap;
 }
 
@@ -148,6 +151,11 @@ tr:last-child td {
 td.money {
   font-weight: 650;
   white-space: nowrap;
+
+  &.pending-price {
+    white-space: normal;
+    text-wrap: balance;
+  }
 }
 
 .notes {
@@ -161,10 +169,10 @@ td.money {
   display: none;
 }
 
-@container record-list (width > 56rem) {
+@container record-list (width > #{record-layout.$wide}) {
   .owner,
   .cats {
-    min-width: 6rem;
+    min-width: 8.5rem;
   }
 }
 
@@ -210,7 +218,7 @@ td.money {
   }
 }
 
-@container record-list (max-width: 56rem) {
+@container record-list (max-width: #{record-layout.$wide}) {
   td {
     min-width: 0;
     padding: 0;
@@ -219,6 +227,7 @@ td.money {
 
   td.money {
     white-space: normal;
+    overflow-wrap: anywhere;
     text-align: start;
   }
 
@@ -275,7 +284,7 @@ td.money {
   }
 }
 
-@container record-list (36rem <= width <= 56rem) {
+@container record-list (36rem <= width <= #{record-layout.$wide}) {
   table {
     --record-columns: repeat(2, minmax(0, 1fr));
   }

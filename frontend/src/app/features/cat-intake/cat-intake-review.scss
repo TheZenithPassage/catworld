@@ -3,9 +3,10 @@
 @include dialog-layout.photo-viewer;
 
 .review-page {
-  max-inline-size: 68rem;
   padding-block-end: 1.5rem;
-  container-type: inline-size;
+  > .page-header {
+    margin-block-end: 1rem;
+  }
 }
 
 .review-page h2,

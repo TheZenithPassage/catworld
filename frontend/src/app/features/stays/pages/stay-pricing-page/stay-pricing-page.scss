@@ -4,13 +4,6 @@
   gap: 1rem;
   container-type: inline-size;
 }
-.page-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: flex-start;
-}
 .stay-context div {
   display: grid;
   gap: 0.25rem;
@@ -27,9 +20,6 @@
 }
 .stay-pricing-page > button {
   justify-self: start;
-}
-.form-back-link {
-  flex: 0 0 auto;
 }
 .stay-context {
   display: grid;

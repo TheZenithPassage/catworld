@@ -1040,8 +1040,19 @@ Global styles are limited to:
 - Truly shared utilities.
 - Integration boundaries for external libraries.
 
-Component SCSS remains responsible for local layout, responsive composition
-and product-specific presentation.
+Use the [page composition rules](https://github.com/TheZenithPassage/product-context/blob/main/products/catworld/skills/catworld-frontend/SKILL.md#page-composition)
+when choosing the working width. In `app/shared/_page-layout.scss`, `.cw-page`
+centers a list in the space left by navigation. Its `--form`, `--work` and
+`--wide` variants support profiles, multi-part forms and comparisons. The
+same stylesheet aligns headings, actions and searches. Create and edit screens
+for cats, owners and vets share the grid and field spacing in `_profile-form.scss`.
+Component SCSS owns the remaining local layout.
+
+Payments and Accounts use `cwRecordList` around a `.cw-record-table`. Container
+queries use the thresholds in `_record-layout.scss` to switch the table and
+its cells to labelled records together. When the table fits, the page scrolls
+and column headings stick to the viewport. Only an oversized comparison
+scrolls inside its own region, with the headings pinned there.
 
 Shared utilities should stay small, semantic and broadly useful across
 approved migrated surfaces. They should not become a parallel component system.
@@ -1051,7 +1062,10 @@ use Angular Material.
 
 FullCalendar remains a custom integration where Material does not provide the
 relevant calendar interaction or structure. FullCalendar-specific styling stays
-explicitly separate from Material component customization.
+explicitly separate from Material component customization. The compact month
+tracks a marker at the weekday header's sticky offset. The marker shares the
+month height with the header so changes to controls above the grid do not
+trigger an early handoff.
 
 ### Material Completion and Native Boundaries
 

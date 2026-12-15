@@ -110,10 +110,14 @@ const LAST_PREPARATION_DATE = Date.parse('9999-12-31');
     UiStateComponent,
   ],
   templateUrl: './calendar-page.html',
-  styleUrls: ['./calendar-page.scss', './calendar-grid.scss'],
+  styleUrls: [
+    './calendar-page.scss',
+    './calendar-grid.scss',
+    '../../../../shared/stay-status-filters.scss',
+  ],
 })
 export class CalendarPage implements OnDestroy {
-  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+  private readonly monthBoundary = viewChild<ElementRef<HTMLElement>>('monthBoundary');
   private readonly calendar = viewChild(FullCalendarComponent);
 
   private readonly stayApiService = inject(StayApiService);
@@ -1031,15 +1035,15 @@ export class CalendarPage implements OnDestroy {
     this.stickyMonthElement = stickyMonth;
     this.updateStickyMonthLabel();
 
-    const heading = this.heading()?.nativeElement;
-    if (heading && typeof IntersectionObserver !== 'undefined') {
+    const boundary = this.monthBoundary()?.nativeElement;
+    if (boundary && typeof IntersectionObserver !== 'undefined') {
       this.stickyMonthObserver = new IntersectionObserver(([entry]) => {
         stickyMonth.classList.toggle(
           'calendar-sticky-month--visible',
           entry.boundingClientRect.bottom <= 0,
         );
       });
-      this.stickyMonthObserver.observe(heading);
+      this.stickyMonthObserver.observe(boundary);
     }
   }
 

@@ -4,9 +4,21 @@
 }
 
 :host ::ng-deep .fc .fc-scrollgrid {
-  overflow: hidden;
   border-color: var(--color-border);
   border-radius: var(--radius-md);
+}
+
+// Round the painted layers, leaving the sticky month and popovers free to extend outside.
+:host ::ng-deep .fc .fc-scrollgrid-section-header > th:not(:has(.calendar-sticky-month--visible)) {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+
+:host ::ng-deep .fc .fc-scrollgrid-section-body > td {
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+:host ::ng-deep .fc .fc-scrollgrid-section > :is(td, th) > .fc-scroller-harness {
+  border-radius: inherit;
 }
 
 :host ::ng-deep .fc table {

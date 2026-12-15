@@ -428,7 +428,7 @@ describe('CalendarPage', () => {
     const month = root.querySelector<HTMLElement>('.calendar-sticky-month')!;
     const header = month.parentElement!;
     const initialStyle = header.getAttribute('style');
-    expect(observe).toHaveBeenCalledWith(root.querySelector('.calendar-heading'));
+    expect(observe).toHaveBeenCalledWith(root.querySelector('.calendar-wrapper .month-boundary'));
     for (const bottom of [-1, 100, -20, 200]) {
       intersect([{ boundingClientRect: { bottom } }]);
       expect(month.classList.contains('calendar-sticky-month--visible')).toBe(bottom <= 0);

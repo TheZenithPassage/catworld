@@ -55,7 +55,7 @@ import {
     UiStateComponent,
   ],
   templateUrl: './stays-overview-page.html',
-  styleUrl: './stays-overview-page.scss',
+  styleUrls: ['./stays-overview-page.scss', '../../../../shared/stay-status-filters.scss'],
 })
 export class StaysOverviewPage {
   private readonly api = inject(StayApiService);

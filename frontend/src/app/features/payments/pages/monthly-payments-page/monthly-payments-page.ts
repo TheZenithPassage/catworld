@@ -32,6 +32,7 @@ import {
 import { EntityLookupState } from '../../../../shared/entity-lookup/entity-lookup.models';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
 import { OverviewPage } from '../../../../shared/pagination/overview-page';
+import { RecordList } from '../../../../shared/record-list';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { CatLookup } from '../../../cats/models/cat.model';
 import { OwnerLookup } from '../../../owners/models/owner.model';
@@ -131,6 +132,7 @@ export function businessMonth(now: Date, timeZone: string): string {
     PaginatorLayout,
     RemoteEntitySelector,
     RouterLink,
+    RecordList,
     UiStateComponent,
   ],
   templateUrl: './monthly-payments-page.html',

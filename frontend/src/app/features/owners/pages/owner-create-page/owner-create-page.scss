@@ -1,26 +1,7 @@
 @use '../../../../shared/profile-form';
 
-:host {
-  display: block;
-  min-width: 0;
-  container-type: inline-size;
-}
-
-.owner-create-page {
-  display: grid;
-  gap: 1rem;
-  max-inline-size: 56rem;
-}
-
-.page-header h2,
-.page-header p {
-  margin-bottom: 0;
-}
+@include profile-form.page;
 
 .owner-form {
   @include profile-form.layout;
-
-  > mat-form-field:has(input[name='address']) {
-    grid-column: 1 / -1;
-  }
 }

@@ -1,37 +1,7 @@
 @use '../../../../shared/profile-form';
 
-:host {
-  display: block;
-  min-width: 0;
-  container-type: inline-size;
-}
-
-.owner-edit-page {
-  display: grid;
-  gap: 1rem;
-  max-inline-size: 56rem;
-}
-
-.page-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: flex-start;
-}
-
-.page-header h2 {
-  margin-bottom: 0.25rem;
-}
-
-.page-header p {
-  margin-bottom: 0;
-}
+@include profile-form.page;
 
 .owner-form {
   @include profile-form.layout;
-
-  > mat-form-field:has(input[name='address']) {
-    grid-column: 1 / -1;
-  }
 }

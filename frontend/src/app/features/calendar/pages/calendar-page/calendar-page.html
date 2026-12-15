@@ -1,56 +1,50 @@
-<section class="calendar-page" [attr.aria-label]="text().calendar.title">
-  <header #heading class="calendar-heading">
-    <div class="month-controls">
-      <h2 class="month-title" aria-live="polite">{{ monthLabel() }}</h2>
-      <app-section-help
-        section="calendar"
-        [ready]="helpReady()"
-        [welcome]="guide.text().welcome"
-        [intro]="['booking', 'movement', 'count', 'day', 'views', 'prep', 'bookingActions']"
-        [taskLabel]="guide.text().create"
-        (task)="startGuide()"
-      />
-      <div
-        class="month-navigation"
-        role="group"
-        [attr.aria-label]="text().calendar.navigation.label"
+<section class="calendar-page cw-page cw-page--wide" [attr.aria-label]="text().calendar.title">
+  <header class="calendar-heading">
+    <h2 class="month-title" aria-live="polite">{{ monthLabel() }}</h2>
+    <div class="month-navigation" role="group" [attr.aria-label]="text().calendar.navigation.label">
+      <button
+        mat-icon-button
+        type="button"
+        [aria-label]="text().calendar.navigation.previous"
+        (click)="navigateMonth('prev')"
       >
-        <button
-          mat-icon-button
-          type="button"
-          [aria-label]="text().calendar.navigation.previous"
-          (click)="navigateMonth('prev')"
-        >
-          <span aria-hidden="true">‹</span>
-        </button>
-        <button
-          mat-icon-button
-          type="button"
-          [aria-label]="text().calendar.navigation.next"
-          (click)="navigateMonth('next')"
-        >
-          <span aria-hidden="true">›</span>
-        </button>
-        <button
-          mat-stroked-button
-          type="button"
-          class="calendar-today"
-          (click)="navigateMonth('today')"
-        >
-          {{ text().calendar.navigation.today }}
-        </button>
-        <span class="calendar-loading-indicator">
-          @if (loading()) {
-            <mat-progress-spinner
-              mode="indeterminate"
-              [diameter]="16"
-              [attr.aria-label]="text().calendar.loading"
-            ></mat-progress-spinner>
-          }
-        </span>
-      </div>
+        <span aria-hidden="true">‹</span>
+      </button>
+      <button
+        mat-icon-button
+        type="button"
+        [aria-label]="text().calendar.navigation.next"
+        (click)="navigateMonth('next')"
+      >
+        <span aria-hidden="true">›</span>
+      </button>
+      <button
+        mat-stroked-button
+        type="button"
+        class="calendar-today"
+        (click)="navigateMonth('today')"
+      >
+        {{ text().calendar.navigation.today }}
+      </button>
+      <span class="calendar-loading-indicator">
+        @if (loading()) {
+          <mat-progress-spinner
+            mode="indeterminate"
+            [diameter]="16"
+            [attr.aria-label]="text().calendar.loading"
+          ></mat-progress-spinner>
+        }
+      </span>
     </div>
-
+    <app-section-help
+      class="month-help"
+      section="calendar"
+      [ready]="helpReady()"
+      [welcome]="guide.text().welcome"
+      [intro]="['booking', 'movement', 'count', 'day', 'views', 'prep', 'bookingActions']"
+      [taskLabel]="guide.text().create"
+      (task)="startGuide()"
+    />
     <div class="header-actions" cwHelp="bookingActions">
       <a mat-stroked-button routerLink="/stays/quote" [queryParams]="{ returnUrl: returnUrl() }">
         {{ text().calendar.actions.quote }}
@@ -59,7 +53,6 @@
         {{ text().calendar.actions.createStay }}
       </a>
     </div>
-
     <div class="preparation">
       <a
         routerLink="/operations/arrivals"
@@ -77,30 +70,28 @@
   </header>
 
   <div class="calendar-controls">
-    <div class="calendar-view-controls">
-      <mat-button-toggle-group
-        cwHelp="views"
-        class="view-selector cw-segments"
-        [attr.aria-label]="text().calendar.displayModes.title"
-        [hideSingleSelectionIndicator]="true"
-        [value]="displayMode()"
-        (change)="setDisplayMode($event.value)"
-      >
-        @for (mode of displayModeOptions; track mode) {
-          <mat-button-toggle
-            [value]="mode"
-            [aria-labelledby]="'calendar-view-label-' + mode + ' calendar-view-description-' + mode"
-          >
-            <span class="view-label" [id]="'calendar-view-label-' + mode">{{
-              text().calendar.displayModes.options[mode].label
-            }}</span>
-            <span hidden [id]="'calendar-view-description-' + mode">{{
-              text().calendar.displayModes.options[mode].description
-            }}</span>
-          </mat-button-toggle>
-        }
-      </mat-button-toggle-group>
-    </div>
+    <mat-button-toggle-group
+      cwHelp="views"
+      class="view-selector cw-segments"
+      [attr.aria-label]="text().calendar.displayModes.title"
+      [hideSingleSelectionIndicator]="true"
+      [value]="displayMode()"
+      (change)="setDisplayMode($event.value)"
+    >
+      @for (mode of displayModeOptions; track mode) {
+        <mat-button-toggle
+          [value]="mode"
+          [aria-labelledby]="'calendar-view-label-' + mode + ' calendar-view-description-' + mode"
+        >
+          <span class="view-label" [id]="'calendar-view-label-' + mode">{{
+            text().calendar.displayModes.options[mode].label
+          }}</span>
+          <span hidden [id]="'calendar-view-description-' + mode">{{
+            text().calendar.displayModes.options[mode].description
+          }}</span>
+        </mat-button-toggle>
+      }
+    </mat-button-toggle-group>
     <div class="filter-disclosure">
       <button
         mat-stroked-button
@@ -121,7 +112,7 @@
   <div id="calendar-filters" class="calendar-filters" [hidden]="!filtersOpen()">
     <div
       cwHelp="states"
-      class="status-filters cw-stay-statuses"
+      class="status-filters"
       role="group"
       [attr.aria-label]="text().calendar.statusFiltersAriaLabel"
     >
@@ -170,6 +161,7 @@
     }
   }
   <div [class]="'calendar-wrapper calendar-wrapper--' + displayMode()">
+    <span #monthBoundary class="month-boundary" aria-hidden="true"></span>
     <full-calendar [options]="calendarOptions()" [events]="calendarEvents()"></full-calendar>
   </div>
 </section>

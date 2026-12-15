@@ -1,20 +1,6 @@
 @use '../../../../shared/profile-form';
 
-:host {
-  display: block;
-  min-width: 0;
-  container-type: inline-size;
-}
-
-.cat-create-page {
-  display: grid;
-  gap: 1.5rem;
-}
-
-.page-header h2,
-.page-header p {
-  margin-bottom: 0;
-}
+@include profile-form.page;
 
 .cat-form {
   @include profile-form.layout(40rem);
