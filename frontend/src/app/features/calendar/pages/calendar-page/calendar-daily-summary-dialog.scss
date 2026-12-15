@@ -75,11 +75,6 @@ html[data-theme='dark'] .calendar-day-backdrop {
     }
   }
 
-  .daily-summary-close {
-    color: var(--color-text-heading);
-    font-size: 1.5rem;
-  }
-
   .daily-summary-date {
     text-wrap: balance;
     margin: 0;
@@ -184,16 +179,9 @@ html[data-theme='dark'] .calendar-day-backdrop {
 
   .summary-link {
     justify-self: start;
-    height: auto;
-    min-width: 0;
     padding-inline: 0;
-    color: var(--color-text-heading);
-    font: inherit;
     font-size: 0.94rem;
     font-weight: 700;
-    text-align: start;
-    text-decoration: underline;
-    text-underline-offset: 0.15em;
   }
 }
 

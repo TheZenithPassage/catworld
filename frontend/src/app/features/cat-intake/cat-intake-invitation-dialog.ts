@@ -12,6 +12,8 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
+import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
 import { MatCheckbox } from '@angular/material/checkbox';
 import {
   MAT_DIALOG_DATA,
@@ -49,6 +51,9 @@ export interface CatIntakeInvitationDialogData {
   selector: 'app-cat-intake-invitation-dialog',
   imports: [
     MatButton,
+    MatFormField,
+    MatLabel,
+    MatInput,
     MatCheckbox,
     MatDialogActions,
     MatDialogClose,
@@ -66,7 +71,7 @@ export class CatIntakeInvitationDialog {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly ref = inject(MatDialogRef<CatIntakeInvitationDialog>);
-  private readonly linkInput = viewChild<ElementRef<HTMLInputElement>>('linkInput');
+  private readonly linkInput = viewChild('linkInput', { read: ElementRef<HTMLInputElement> });
 
   readonly data = inject<CatIntakeInvitationDialogData>(MAT_DIALOG_DATA);
   private readonly translations = computed(() => CAT_INTAKE_TRANSLATIONS[this.i18n.language()]);

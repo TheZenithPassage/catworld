@@ -94,10 +94,6 @@ p {
   color: var(--color-danger);
 }
 
-.task-actions button:not(:disabled) {
-  color: var(--color-primary-hover);
-}
-
 @container (max-width: 28rem) {
   .task-actions {
     width: 100%;

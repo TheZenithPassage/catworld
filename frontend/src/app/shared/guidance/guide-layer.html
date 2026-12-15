@@ -49,10 +49,9 @@
         <button mat-button type="button" (click)="dismiss()">{{ welcome.skip }}</button>
       </div>
       @if (session.automatic) {
-        <label
-          ><input #stop type="checkbox" (change)="session.disable?.(stop.checked)" />
-          {{ copy().disable }}</label
-        >
+        <mat-checkbox (change)="session.disable?.($event.checked)">
+          {{ copy().disable }}
+        </mat-checkbox>
       }
     </section>
   } @else if (selected(); as point) {
@@ -93,10 +92,9 @@
       </div>
       @if (tour) {
         @if (session.automatic && !session.welcome) {
-          <label
-            ><input #stop type="checkbox" (change)="session.disable?.(stop.checked)" />
-            {{ copy().disable }}</label
-          >
+          <mat-checkbox (change)="session.disable?.($event.checked)">
+            {{ copy().disable }}
+          </mat-checkbox>
         }
         @if (index() === steps().length - 1 && session.task; as task) {
           <button

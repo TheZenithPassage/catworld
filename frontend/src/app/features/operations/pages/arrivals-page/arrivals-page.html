@@ -17,9 +17,10 @@
   <details class="arrival-settings">
     <summary cwHelp="arrivalRange">{{ copy().settings }}</summary>
     <div class="arrival-filters">
-      <label class="days-ahead">
-        {{ copy().daysAhead }}
+      <mat-form-field class="days-ahead" appearance="outline">
+        <mat-label>{{ copy().daysAhead }}</mat-label>
         <input
+          matInput
           #days
           type="text"
           inputmode="numeric"
@@ -30,7 +31,7 @@
           [attr.aria-describedby]="invalidDaysAhead() ? 'arrivals-days-error' : null"
           (input)="changeDaysAhead(days.value)"
         />
-      </label>
+      </mat-form-field>
       @if (invalidDaysAhead()) {
         <p id="arrivals-days-error" class="days-error" role="status">
           {{ copy().invalidDaysAhead }}
@@ -58,7 +59,8 @@
             <div>
               <h3>
                 <button
-                  class="detail-link"
+                  mat-button
+                  class="detail-link cw-inline-link"
                   type="button"
                   (click)="openDetail('owner', stay.owner.id)"
                 >
@@ -119,7 +121,12 @@
                 "
               >
                 <h4>
-                  <button class="detail-link" type="button" (click)="openDetail('cat', cat.id)">
+                  <button
+                    mat-button
+                    class="detail-link cw-inline-link"
+                    type="button"
+                    (click)="openDetail('cat', cat.id)"
+                  >
                     {{ cat.name }}
                   </button>
                 </h4>
@@ -132,7 +139,7 @@
                 }
                 @for (review of cat.pendingReviews ?? []; track review.id) {
                   <a
-                    class="review-link"
+                    class="review-link cw-inline-link"
                     routerLink="/cat-intake"
                     [queryParams]="{ reviewId: review.id, returnUrl }"
                   >

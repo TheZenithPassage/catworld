@@ -496,7 +496,9 @@ describe('CatIntakeReview', () => {
           .querySelector('[name="decision-' + key + '"]')!
           .closest('.review-field')
           ?.querySelector('.field-decision');
-      expect(result('foodBrand')?.querySelector('dt')?.textContent).toBe('Valor que se guardará');
+      expect(result('foodBrand')?.querySelector('dt')?.textContent).toBe(
+        fixture.componentInstance.copy().reviewed,
+      );
       expect(result('foodBrand')?.querySelector('dd')?.textContent).toBe('Purina Pro Plan');
       expect(result('birthDate')?.querySelector('dd')?.textContent).toMatch(/13.*10.*2022/);
       expect(result('color')?.querySelector('dd')?.textContent).toBe('Sin dato registrado');
@@ -622,7 +624,9 @@ describe('CatIntakeReview', () => {
       'Sin pelo',
       'Semilargo histórico',
     ]);
-    expect(root.querySelector('input[name="color"]')?.closest('label.control')).toBeTruthy();
+    const color = root.querySelector<HTMLInputElement>('input[name="color"]')!;
+    expect(color.value).toBe('White');
+    expect(color.labels?.[0]?.textContent).toContain(fixture.componentInstance.copy().reviewed);
   });
 
   it('requires at least one field or photo to approve an existing proposal', () => {

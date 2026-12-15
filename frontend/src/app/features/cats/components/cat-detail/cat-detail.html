@@ -46,6 +46,7 @@
         <dd>
           <button
             mat-button
+            class="cw-inline-link"
             type="button"
             [disabled]="deleting()"
             (click)="navigate.emit({ entityType: 'owner', entityId: cat.ownerId })"
@@ -60,6 +61,7 @@
           @if (cat.vetId) {
             <button
               mat-button
+              class="cw-inline-link"
               type="button"
               [disabled]="deleting()"
               (click)="navigate.emit({ entityType: 'vet', entityId: cat.vetId })"

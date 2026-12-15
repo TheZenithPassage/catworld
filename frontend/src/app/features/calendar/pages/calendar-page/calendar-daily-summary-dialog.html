@@ -4,11 +4,11 @@
     <button
       mat-icon-button
       type="button"
-      class="daily-summary-close"
+      class="daily-summary-close cw-dismiss"
       [aria-label]="text().calendar.dailySummary.close"
       [mat-dialog-close]="true"
     >
-      <span aria-hidden="true">×</span>
+      <span class="clear-glyph" aria-hidden="true">×</span>
     </button>
   </div>
   <h2 id="calendar-day-title" class="daily-summary-date">{{ formattedDate() }}</h2>
@@ -40,7 +40,7 @@
                   <button
                     mat-button
                     type="button"
-                    class="summary-link"
+                    class="summary-link cw-inline-link"
                     (click)="data.openStay(movement.stay.stayId)"
                   >
                     {{ catNames(movement) }}
@@ -81,7 +81,12 @@
           @for (cat of stay.cats; track cat.id) {
             @for (warning of cat.vaccineWarnings; track warning.vaccineType) {
               <li class="daily-summary-notice">
-                <button mat-button type="button" class="summary-link" (click)="openCat(cat.id)">
+                <button
+                  mat-button
+                  type="button"
+                  class="summary-link cw-inline-link"
+                  (click)="openCat(cat.id)"
+                >
                   {{ cat.name }}
                 </button>
                 <span>{{ vaccineLabel(warning) }}</span>
@@ -90,7 +95,7 @@
             @for (review of cat.pendingReviews ?? []; track review.id) {
               <li class="daily-summary-notice">
                 <a
-                  class="summary-link"
+                  class="summary-link cw-inline-link"
                   routerLink="/cat-intake"
                   [queryParams]="{ reviewId: review.id, returnUrl: data.returnUrl }"
                 >

@@ -1076,6 +1076,12 @@ Material form fields use dynamic subscript sizing by default. The parent
 layout owns spacing between fields. Hints and validation messages take up
 their rendered height only while present.
 
+In the administration, section help and other outlined actions use
+`mat-stroked-button`. Project an icon with `matButtonIcon` so Material
+keeps it aligned with the label. Use `cw-inline-link` on inline links and
+text buttons that open related records. Icon buttons that clear a value
+or close a detail share `cw-dismiss` and an accessible name for the action.
+
 Retained native markup is limited to explicit boundaries:
 
 - Native `<select>` elements may remain inside `mat-form-field` with
@@ -1085,6 +1091,10 @@ Retained native markup is limited to explicit boundaries:
 - Plain router links handle inline navigation, such as the preparation count,
   and the home logo. These retain text flow and image proportions without
   the padding or interaction styling of a button.
+- A photo thumbnail doubles as its preview button. The framing slider uses
+  a native range input for continuous adjustment. Help markers and the
+  sidebar toggle attach to the edges of their targets and keep their own
+  shape and placement.
 - FullCalendar owns its internal buttons, tables and event markup. CatWorld
   styles that vendor boundary only through the calendar component integration
   styles, not through global native-control selectors.

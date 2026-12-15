@@ -17,10 +17,17 @@
       <p>{{ copy().replacement }}</p>
     }
     @if (link(); as url) {
-      <label class="private-link">
-        {{ copy().link }}
-        <input #linkInput type="text" [value]="url" readonly (focus)="linkInput.select()" />
-      </label>
+      <mat-form-field appearance="outline" class="private-link">
+        <mat-label>{{ copy().link }}</mat-label>
+        <input
+          matInput
+          #linkInput
+          type="text"
+          [value]="url"
+          readonly
+          (focus)="linkInput.select()"
+        />
+      </mat-form-field>
       <button mat-stroked-button type="button" (click)="copyLink(linkInput)">
         {{ copy().copy }}
       </button>

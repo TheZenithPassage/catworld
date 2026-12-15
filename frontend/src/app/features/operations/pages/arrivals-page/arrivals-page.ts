@@ -4,6 +4,8 @@ import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
+import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { filter, fromEvent, Subscription } from 'rxjs';
@@ -30,7 +32,16 @@ import {
 
 @Component({
   selector: 'app-arrivals-page',
-  imports: [SectionHelp, HelpTarget, MatButton, RouterLink, UiStateComponent],
+  imports: [
+    SectionHelp,
+    HelpTarget,
+    MatButton,
+    MatFormField,
+    MatLabel,
+    MatInput,
+    RouterLink,
+    UiStateComponent,
+  ],
   templateUrl: './arrivals-page.html',
   styleUrl: './arrivals-page.scss',
 })

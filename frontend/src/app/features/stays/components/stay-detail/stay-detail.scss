@@ -2,20 +2,6 @@
 
 @include dialog-layout.scrollable('.movement-info');
 
-.detail-fields .movement-link {
-  display: inline;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--mat-sys-primary);
-  font: inherit;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
 @container (max-width: 36rem) {
   .stay-actions .detail-actions-end:not(:empty) {
     display: flex;

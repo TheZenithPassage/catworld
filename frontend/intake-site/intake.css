@@ -589,7 +589,11 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
-.photo-viewer .photo-viewer-close {
+.photo-viewer .photo-viewer-close,
+.educational-help .help-toggle[aria-expanded='true'] {
+  display: grid;
+  place-items: center;
+  margin-inline-start: auto;
   flex: 0 0 2.75rem;
   padding: 0;
   border-color: var(--line);
@@ -772,11 +776,6 @@ textarea[aria-invalid='true'] {
   flex: 0 0 auto;
   max-width: 100%;
   min-width: 2.75rem;
-  padding: 0.4rem 0.7rem;
-  border-color: transparent;
-  border-radius: 0.6rem;
-  color: var(--blue-text);
-  background: var(--blue-soft);
   text-align: start;
   overflow-wrap: anywhere;
 }

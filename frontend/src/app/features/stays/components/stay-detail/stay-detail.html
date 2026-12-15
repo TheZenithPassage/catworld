@@ -109,7 +109,8 @@
             <dd>
               <button
                 type="button"
-                class="movement-link"
+                mat-button
+                class="movement-link cw-inline-link"
                 (click)="openMovementDetails(type, movementInfo)"
               >
                 <time [attr.datetime]="actual.occurredAt">{{ actualDate(actual.occurredAt) }}</time>
@@ -135,6 +136,7 @@
         <dd>
           <button
             mat-button
+            class="cw-inline-link"
             type="button"
             [disabled]="deleting()"
             (click)="navigate.emit({ entityType: 'owner', entityId: stay.owner.id })"

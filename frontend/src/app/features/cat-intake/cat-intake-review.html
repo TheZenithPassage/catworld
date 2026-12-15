@@ -98,20 +98,20 @@
                           }
                         </button>
                         @if (adjusting()) {
-                          <label class="choice">
-                            <input
-                              type="checkbox"
-                              [name]="'photo-' + photo.id"
-                              [attr.aria-label]="
-                                isPortrait
-                                  ? copy().keepPortrait
-                                  : copy().photoAction(copy().keepPhoto, photoLabel)
-                              "
-                              [checked]="photo.selected"
-                              (change)="setPhoto(photo.id, $any($event.target).checked)"
-                            />
+                          <mat-checkbox
+                            class="choice"
+                            [disabled]="!!saving()"
+                            [name]="'photo-' + photo.id"
+                            [aria-label]="
+                              isPortrait
+                                ? copy().keepPortrait
+                                : copy().photoAction(copy().keepPhoto, photoLabel)
+                            "
+                            [checked]="photo.selected"
+                            (change)="setPhoto(photo.id, $event.checked)"
+                          >
                             {{ isPortrait ? copy().keepPortrait : copy().keepPhoto }}
-                          </label>
+                          </mat-checkbox>
                         } @else {
                           <p class="photo-note">
                             {{ photo.selected ? copy().photoSelected : copy().photoExcluded }}
@@ -208,9 +208,10 @@
                     <p class="field-decision">{{ copy().retiredOption }}</p>
                   }
                   @if (canChoose) {
-                    <label class="control">
-                      {{ copy().decision }}
+                    <mat-form-field appearance="outline" class="control">
+                      <mat-label>{{ copy().decision }}</mat-label>
                       <select
+                        matNativeControl
                         [name]="'decision-' + row.field.key"
                         [value]="row.decision"
                         (change)="setDecision(row.field.key, $any($event.target).value)"
@@ -221,7 +222,7 @@
                         <option value="apply">{{ copy().useReviewed }}</option>
                         <option value="keep">{{ keepLabel(row.field.key, detail.current) }}</option>
                       </select>
-                    </label>
+                    </mat-form-field>
                   }
                   @if (row.decision === 'keep') {
                     <dl class="field-decision">
@@ -251,9 +252,10 @@
                       />
                     } @else {
                       @if (row.field.key === 'litterBrand') {
-                        <label class="control">
-                          {{ copy().litterSource }}
+                        <mat-form-field appearance="outline" class="control">
+                          <mat-label>{{ copy().litterSource }}</mat-label>
                           <select
+                            matNativeControl
                             name="litter-source"
                             [value]="litterChoice(row.value)"
                             (change)="setLitterSource($any($event.target).value)"
@@ -264,7 +266,7 @@
                             <option value="shared">{{ catCopy().form.sharedLitter }}</option>
                             <option value="own">{{ catCopy().form.ownLitter }}</option>
                           </select>
-                        </label>
+                        </mat-form-field>
                         @if (litterChoice(row.value) === 'own') {
                           <app-cat-profile-option-field
                             field="litterDetail"
@@ -278,9 +280,10 @@
                           />
                         }
                       } @else if (row.field.key === 'birthDate') {
-                        <label class="control">
-                          {{ copy().birthPrecision }}
+                        <mat-form-field appearance="outline" class="control">
+                          <mat-label>{{ copy().birthPrecision }}</mat-label>
                           <select
+                            matNativeControl
                             name="birth-precision"
                             [value]="birthKey()"
                             (change)="setBirthKey($any($event.target).value)"
@@ -288,13 +291,14 @@
                             <option value="birthDate">{{ copy().exactDate }}</option>
                             <option value="birthYear">{{ copy().yearOnly }}</option>
                           </select>
-                        </label>
+                        </mat-form-field>
                       }
                       @if (row.field.key !== 'litterBrand') {
-                        <label class="control">
-                          {{ copy().reviewed }}
+                        <mat-form-field appearance="outline" class="control">
+                          <mat-label>{{ copy().reviewed }}</mat-label>
                           @if (row.field.kind === 'sex') {
                             <select
+                              matNativeControl
                               [name]="row.field.key"
                               required
                               [value]="row.value"
@@ -306,6 +310,7 @@
                             </select>
                           } @else if (row.field.kind === 'coat') {
                             <select
+                              matNativeControl
                               name="coat"
                               (change)="setValue('coat', $any($event.target).value)"
                             >
@@ -328,6 +333,7 @@
                             </select>
                           } @else if (row.field.kind === 'textarea') {
                             <textarea
+                              matInput
                               [name]="row.field.key"
                               [attr.maxlength]="maxLength(row.field)"
                               [value]="row.value"
@@ -336,6 +342,7 @@
                             ></textarea>
                           } @else if (row.field.key === 'birthDate' && birthKey() === 'birthYear') {
                             <input
+                              matInput
                               name="birthYear"
                               type="text"
                               inputmode="numeric"
@@ -345,12 +352,13 @@
                               (input)="setValue('birthDate', $any($event.target).value)"
                             />
                             @if (row.value.trim() && !validBirthYear(row.value)) {
-                              <span class="conflict-note">{{
+                              <mat-hint class="conflict-note">{{
                                 catCopy().form.birthYearInvalid
-                              }}</span>
+                              }}</mat-hint>
                             }
                           } @else {
                             <input
+                              matInput
                               [name]="row.field.key"
                               [type]="row.field.kind"
                               [attr.maxlength]="maxLength(row.field)"
@@ -359,7 +367,7 @@
                               (input)="setValue(row.field.key, $any($event.target).value)"
                             />
                           }
-                        </label>
+                        </mat-form-field>
                       }
                     }
                     @if (missingAppliedValue(row, detail.catId !== null)) {

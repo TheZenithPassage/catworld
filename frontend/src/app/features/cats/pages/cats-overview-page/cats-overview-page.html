@@ -70,7 +70,7 @@
           <div>
             <h3>{{ cat.name }}<app-deceased-marker [deceased]="cat.deceased" /></h3>
             <a
-              class="owner-search-link"
+              class="owner-search-link cw-inline-link"
               routerLink="/owners"
               [queryParams]="{ search: cat.ownerName, selectedOwnerId: cat.ownerId }"
               (click)="$event.stopPropagation()"

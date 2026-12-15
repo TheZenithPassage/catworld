@@ -239,6 +239,27 @@ textarea {
   outline-offset: 3px;
 }
 
+button.cw-dismiss {
+  display: inline-grid;
+  flex: 0 0 auto;
+  padding: 0;
+  place-items: center;
+  color: var(--color-text-muted);
+  line-height: 0;
+
+  .clear-glyph {
+    display: inline-grid;
+    width: 1em;
+    height: 1em;
+    place-items: center;
+    font-family: Arial, sans-serif;
+    font-size: 1.75rem;
+    font-weight: 300;
+    line-height: 1;
+    transform: translateY(-0.0625rem);
+  }
+}
+
 .cw-transfer-icon {
   display: inline-block;
   flex: none;
@@ -470,6 +491,52 @@ html .cw-navigation-menu {
         subhead-line-height: 1.25,
       )
     );
+  }
+}
+
+a.cw-inline-link,
+button.cw-inline-link[mat-button]:not(:disabled) {
+  color: var(--color-text-heading);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+
+  &:hover {
+    text-decoration-thickness: 0.12em;
+  }
+}
+
+button.cw-inline-link[mat-button] {
+  justify-content: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 2.5rem;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.field-with-action {
+  container: related-field / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+
+  // Align with the input even when feedback adds a line below it.
+  > .related-action {
+    margin-block-start: 0.5rem;
+  }
+
+  @container related-field (max-width: 20rem) {
+    > * {
+      grid-column: 1 / -1;
+    }
+
+    > .related-action {
+      margin-block-start: 0;
+    }
   }
 }
 

@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { MatButton } from '@angular/material/button';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatDialog } from '@angular/material/dialog';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
@@ -17,15 +18,16 @@ import { HelpTopic } from './guidance.translations';
 
 @Component({
   selector: 'app-section-help',
-  imports: [MatMenu, MatMenuItem, MatMenuTrigger],
+  imports: [MatButton, MatMenu, MatMenuItem, MatMenuTrigger],
   template: ` <button
       #origin
+      mat-stroked-button
       type="button"
       class="help-entry"
       [matMenuTriggerFor]="options"
       (menuOpened)="refreshPreference()"
     >
-      <span aria-hidden="true">?</span>{{ copy().help }}
+      <span matButtonIcon class="help-symbol" aria-hidden="true">?</span>{{ copy().help }}
     </button>
     <mat-menu #options="matMenu">
       @if (welcome(); as greeting) {
@@ -52,27 +54,9 @@ import { HelpTopic } from './guidance.translations';
     :host {
       display: inline-flex;
       vertical-align: middle;
-      font: 600 0.85rem/1.2 var(--font-body, sans-serif);
-      letter-spacing: normal;
     }
-    .help-entry {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      cursor: pointer;
-      padding: 0.45rem 0.6rem;
-      min-height: 2.5rem;
-      border-radius: 1.5rem;
-      border: 1px solid var(--color-border-strong);
-      background: var(--color-surface);
-      font: inherit;
-      color: var(--color-text-heading);
-    }
-    .help-entry:hover,
-    .help-entry[aria-expanded='true'] {
-      background: var(--color-plum-soft);
-    }
-    .help-entry span {
+    .help-symbol {
+      margin-inline-end: 0.4rem;
       display: grid;
       place-items: center;
       width: 1.1rem;
@@ -90,7 +74,7 @@ export class SectionHelp {
   readonly ready = input(true);
   readonly taskLabel = input<string>();
   readonly task = output<void>();
-  private readonly origin = viewChild<ElementRef<HTMLButtonElement>>('origin');
+  private readonly origin = viewChild.required('origin', { read: ElementRef<HTMLButtonElement> });
   private readonly guidance = inject(Guidance);
   private readonly preferences = inject(HelpPreferences);
   private readonly auth = inject(AuthSessionService);
@@ -136,7 +120,7 @@ export class SectionHelp {
     const label = this.taskLabel();
     this.guidance.begin(
       {
-        origin: this.origin()!.nativeElement,
+        origin: this.origin().nativeElement,
         topics: this.intro(),
         welcome: this.welcome(),
         automatic,

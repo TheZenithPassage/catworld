@@ -134,18 +134,14 @@
       }
     }
     <button
-      class="close-button"
+      class="close-button cw-dismiss"
       mat-icon-button
       type="button"
       mat-dialog-close
       [disabled]="submitting()"
       [attr.aria-label]="closeLabel()"
     >
-      <span aria-hidden="true" class="close-icon">
-        <svg viewBox="0 0 24 24" focusable="false">
-          <path d="M6 6l12 12M18 6 6 18" />
-        </svg>
-      </span>
+      <span class="clear-glyph" aria-hidden="true">×</span>
     </button>
   </div>
 </header>

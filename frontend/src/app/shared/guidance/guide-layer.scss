@@ -31,9 +31,8 @@
     text-wrap: balance;
     margin: 0.9rem 0 0.65rem;
   }
-  label {
+  mat-checkbox {
     text-align: left;
-    justify-content: center;
     border-top: 1px solid var(--color-border);
     padding-top: 1rem;
     margin-top: 0.6rem;
@@ -160,21 +159,9 @@ p {
   line-height: 1.55;
   margin: 0;
 }
-label {
-  display: flex;
-  gap: 0.45rem;
-  color: var(--color-text-muted);
-  font-size: 0.83rem;
-  margin-top: 0.85rem;
-  align-items: flex-start;
-  cursor: pointer;
-}
-input {
-  accent-color: var(--color-text-heading);
-  flex: none;
-  margin: 0.1rem 0 0;
-  width: 1rem;
-  height: 1rem;
+mat-checkbox {
+  display: block;
+  margin-top: 0.6rem;
 }
 footer,
 .guide-task {
@@ -206,7 +193,7 @@ footer {
       font-size: 1.35rem;
       margin-block: 0.5rem;
     }
-    label {
+    mat-checkbox {
       margin-top: 0.35rem;
       padding-top: 0.6rem;
     }
@@ -228,14 +215,14 @@ footer {
     gap: 0.5rem 1rem;
     padding-inline: 1rem;
     h2,
-    label {
+    mat-checkbox {
       margin: 0;
     }
     p {
       font-size: 0.91rem;
       line-height: 1.4;
     }
-    label,
+    mat-checkbox,
     .welcome-actions {
       grid-column: 1 / -1;
     }

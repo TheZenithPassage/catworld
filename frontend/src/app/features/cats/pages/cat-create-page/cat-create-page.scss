@@ -10,19 +10,3 @@
     grid-column: 1 / -1;
   }
 }
-
-.field-with-action {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
-  align-items: flex-start;
-  min-width: 0;
-}
-
-.field-with-action app-remote-entity-selector {
-  flex: 1 1 13rem;
-}
-
-.related-action {
-  margin-top: 0.5rem;
-}

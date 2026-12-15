@@ -95,37 +95,6 @@ h2[mat-dialog-title]::before {
   flex: 0 0 auto;
 }
 
-.back-button {
-  color: var(--color-primary-hover);
-  font-weight: 750;
-}
-
-.close-button {
-  display: inline-grid;
-  flex: 0 0 auto;
-  padding: 0;
-  color: var(--color-text-muted);
-  line-height: 0;
-  place-items: center;
-}
-
-.close-icon {
-  display: inline-grid;
-  width: 100%;
-  height: 100%;
-  place-items: center;
-}
-
-.close-icon svg {
-  display: block;
-  width: 1.35rem;
-  height: 1.35rem;
-  fill: none;
-  stroke: currentcolor;
-  stroke-linecap: round;
-  stroke-width: 2;
-}
-
 mat-dialog-content {
   position: relative;
   min-width: 0;
