@@ -8,7 +8,7 @@
   <div class="quote-form">
     <div class="quote-schedule">
       <div cwHelp="estimate" class="quote-dates">
-        <mat-form-field subscriptSizing="dynamic" floatLabel="always">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
           <mat-label>{{ labels.startDate }}</mat-label>
           <input
             matInput
@@ -18,8 +18,11 @@
             [value]="startDate()"
             (change)="startDate.set(arrivalDate.value)"
           />
+          @if (scheduleValidation('quote-start-date'); as message) {
+            <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+          }
         </mat-form-field>
-        <mat-form-field subscriptSizing="dynamic" floatLabel="always">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
           <mat-label>{{ labels.startTime }}</mat-label>
           <input
             matInput
@@ -29,10 +32,13 @@
             [value]="startTime()"
             (change)="startTime.set(arrivalTime.value)"
           />
+          @if (scheduleValidation('quote-start-time'); as message) {
+            <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+          }
         </mat-form-field>
       </div>
       <div class="quote-dates">
-        <mat-form-field subscriptSizing="dynamic" floatLabel="always">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
           <mat-label>{{ labels.endDate }}</mat-label>
           <input
             matInput
@@ -42,8 +48,11 @@
             [value]="endDate()"
             (change)="endDate.set(departureDate.value)"
           />
+          @if (scheduleValidation('quote-end-date'); as message) {
+            <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+          }
         </mat-form-field>
-        <mat-form-field subscriptSizing="dynamic" floatLabel="always">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
           <mat-label>{{ labels.endTime }}</mat-label>
           <input
             matInput
@@ -53,9 +62,12 @@
             [value]="endTime()"
             (change)="endTime.set(departureTime.value)"
           />
+          @if (scheduleValidation('quote-end-time'); as message) {
+            <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+          }
         </mat-form-field>
       </div>
-      <mat-form-field subscriptSizing="dynamic">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ labels.catCount }}</mat-label>
         <input
           matInput
@@ -67,14 +79,11 @@
           [value]="catCount()"
           (change)="catCount.set(cats.value)"
         />
+        @if (scheduleValidation('quote-cat-count'); as message) {
+          <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+        }
       </mat-form-field>
     </div>
-    @if (!datesValid()) {
-      <p class="quote-warning" role="alert">{{ labels.datesInvalid }}</p>
-    }
-    @if (!catCountValid()) {
-      <p class="quote-warning" role="alert">{{ labels.catsInvalid }}</p>
-    }
 
     @let transferCopy = pricingCopy();
     <fieldset class="quote-transfers">
@@ -100,7 +109,6 @@
       [initialRequest]="returningQuote?.draft?.request"
       [initialPreview]="returningQuote?.draft?.preview"
       [initialShowBreakdown]="returningQuote?.showBreakdown ?? false"
-      (draftChange)="draft.set($event)"
     />
 
     <div class="quote-actions">
@@ -110,7 +118,7 @@
         type="button"
         cwHelp="quote"
         id="quote-book"
-        [disabled]="!draft()"
+        [disabled]="navigating()"
         (click)="toBooking()"
       >
         {{ labels.book }}

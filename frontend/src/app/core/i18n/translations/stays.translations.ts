@@ -80,7 +80,6 @@ export interface StaysTranslations {
     errors: {
       invalidAmount: string;
       reasonRequired: string;
-      confirmationRequired: string;
       previewRequired: string;
       previewFailed: string;
       stale: string;
@@ -403,7 +402,6 @@ export const STAYS_TRANSLATIONS = {
       errors: {
         invalidAmount: 'Ingresá un monto en pesos enteros, desde $0 y con hasta 19 dígitos.',
         reasonRequired: 'Indicá por qué elegiste un precio distinto al sugerido.',
-        confirmationRequired: 'Revisá el precio y usá «Confirmar precio» para seguir.',
         previewRequired: 'Esperá a que se calcule el precio sugerido antes de confirmar.',
         previewFailed: 'No pudimos calcular el precio sugerido.',
         stale:
@@ -751,7 +749,6 @@ export const STAYS_TRANSLATIONS = {
       errors: {
         invalidAmount: 'Enter a whole peso amount of zero or more, up to 19 digits.',
         reasonRequired: 'Enter a reason for using a different price.',
-        confirmationRequired: 'Review the price and select “Confirm price” to continue.',
         previewRequired: 'Wait for the suggested price to be calculated before confirming.',
         previewFailed: 'We couldn’t calculate the suggested price.',
         stale:

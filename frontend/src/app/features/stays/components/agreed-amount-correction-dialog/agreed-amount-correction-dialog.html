@@ -22,6 +22,7 @@
       <app-stay-quote-pricing
         [basis]="quoteBasis()"
         [firstPrice]="true"
+        [pendingAgreement]="true"
         (rounded)="price.round($event)"
         [previewQuote]="previewFirstPrice"
         (draftChange)="price.update($event)"
@@ -30,6 +31,7 @@
         [decision]="price.decision()"
         (decisionChange)="price.choose($event)"
         [suggestion]="price.suggestion()"
+        [minimumAmount]="stay.totalPaid"
         [disabled]="submitting() || !price.quote()"
       />
     } @else {
@@ -197,7 +199,9 @@
       }
     }
     @if (error(); as message) {
-      <app-ui-state kind="error" [message]="message" />
+      <div data-first-price-error tabindex="-1">
+        <app-ui-state kind="error" [message]="message" />
+      </div>
     }
   </mat-dialog-content>
   <mat-dialog-actions align="end">
@@ -206,11 +210,13 @@
       type="button"
       [disabled]="submitting()"
       [mat-dialog-close]="
-        stay.pricePending && quote.status === 'no-longer-pending' ? 'reload' : undefined
+        firstPriceUnavailable() || (stay.pricePending && quote.status === 'no-longer-pending')
+          ? 'reload'
+          : undefined
       "
     >
       {{
-        stay.pricePending && quote.status === 'no-longer-pending'
+        firstPriceUnavailable() || (stay.pricePending && quote.status === 'no-longer-pending')
           ? text().stays.pricingPage.back
           : copy.cancelCorrection
       }}
@@ -221,7 +227,7 @@
       [disabled]="
         submitting() ||
         (firstPrice
-          ? !price.request()
+          ? firstPriceUnavailable()
           : previewRefreshing() || (stay.pricePending && quote.status !== 'loaded'))
       "
     >

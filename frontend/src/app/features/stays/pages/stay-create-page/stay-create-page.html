@@ -1,4 +1,4 @@
-<section class="stay-create-page">
+<section #workspace class="stay-create-page">
   <header class="page-header create-page-header">
     <div class="create-page-header__copy heading-with-help">
       <h2>{{ text().stays.create.title }}</h2>
@@ -12,12 +12,7 @@
       <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
         {{ text().stays.create.cancel }}
       </button>
-      <button
-        mat-flat-button
-        type="submit"
-        form="stay-create-form"
-        [disabled]="submitting() || !canSubmitPricing()"
-      >
+      <button mat-flat-button type="submit" form="stay-create-form" [disabled]="submitting()">
         {{ submitting() ? text().stays.create.submitting : text().stays.create.submit }}
       </button>
     </div>
@@ -25,12 +20,9 @@
 
   <form id="stay-create-form" class="stay-form" (ngSubmit)="submit()">
     @if (error(); as errorMessage) {
-      <app-ui-state kind="error" [message]="errorMessage"></app-ui-state>
+      <app-ui-state tabindex="-1" kind="error" [message]="errorMessage"></app-ui-state>
     }
 
-    @if (guide.step() === 'owner') {
-      <app-stay-tip [next]="selectedOwnerId() ? 'cats' : undefined" />
-    }
     <div class="field-with-action" cwHelp="owner">
       <app-remote-entity-selector
         [adapter]="ownerLookupAdapter"
@@ -55,16 +47,23 @@
     }
 
     @if (selectedOwnerId()) {
-      @if (guide.step() === 'cats') {
-        <app-stay-tip previous="owner" next="dates" [ready]="selectedCatIds().length > 0" />
-      }
-      <div class="cat-group" cwHelp="cats">
+      <div
+        class="cat-group"
+        cwHelp="cats"
+        tabindex="-1"
+        role="group"
+        aria-labelledby="stay-cat-selection-title"
+        [attr.aria-describedby]="attempted() === 'cats' && catsIssue() ? 'cats-error' : null"
+      >
         <h3 id="stay-cat-selection-title" class="cat-group-title">
           {{ text().stays.create.catsForOwner }} {{ selectedOwner()?.fullName
           }}<app-deceased-marker [deceased]="selectedOwner()?.deceased" />
         </h3>
 
-        <div class="cat-selection" role="group" aria-labelledby="stay-cat-selection-title">
+        @if (attempted() === 'cats' && catsIssue(); as issue) {
+          <p id="cats-error" role="alert" class="field-issue">{{ issue }}</p>
+        }
+        <div class="cat-selection">
           @if (availableCats().length === 0) {
             <p class="empty-options">{{ text().stays.create.noCatsForOwner }}</p>
           }
@@ -100,37 +99,38 @@
       <p class="select-owner-hint">{{ text().stays.create.selectOwnerForCats }}</p>
     }
 
-    @if (guide.step() === 'dates') {
-      <app-stay-tip previous="cats" next="transfer" [ready]="datesValid()" />
-    }
-    <div class="date-transfer-row" cwHelp="dates">
-      <mat-form-field appearance="outline">
-        <mat-label>{{ text().stays.create.startDateTime }}</mat-label>
-        <input
-          matInput
-          type="datetime-local"
-          name="startAt"
-          required
-          [ngModel]="startAt()"
-          (ngModelChange)="onStartAtChange($event)"
-        />
-      </mat-form-field>
+    <div class="date-transfer-row">
+      <div class="dates" data-feedback-group cwHelp="dates">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ text().stays.create.startDateTime }}</mat-label>
+          <input
+            matInput
+            type="datetime-local"
+            [attr.aria-describedby]="attempted() === 'dates' && dateIssue() ? 'dates-error' : null"
+            name="startAt"
+            required
+            [ngModel]="startAt()"
+            (ngModelChange)="onStartAtChange($event)"
+          />
+        </mat-form-field>
 
-      <mat-form-field appearance="outline">
-        <mat-label>{{ text().stays.create.endDateTime }}</mat-label>
-        <input
-          matInput
-          type="datetime-local"
-          name="endAt"
-          required
-          [ngModel]="endAt()"
-          (ngModelChange)="onEndAtChange($event)"
-        />
-      </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ text().stays.create.endDateTime }}</mat-label>
+          <input
+            matInput
+            type="datetime-local"
+            [attr.aria-describedby]="attempted() === 'dates' && dateIssue() ? 'dates-error' : null"
+            name="endAt"
+            required
+            [ngModel]="endAt()"
+            (ngModelChange)="onEndAtChange($event)"
+          />
+        </mat-form-field>
 
-      @if (guide.step() === 'transfer') {
-        <app-stay-tip previous="dates" next="price" />
-      }
+        @if (attempted() === 'dates' && dateIssue(); as issue) {
+          <p id="dates-error" role="alert" class="field-issue">{{ issue.message }}</p>
+        }
+      </div>
       <div class="transfer-assistance-control" cwHelp="transfer">
         <mat-checkbox
           class="transfer-option"
@@ -143,7 +143,7 @@
     </div>
 
     @if (transferAssistanceActive()) {
-      <fieldset class="transfer-options-container">
+      <fieldset class="transfer-options-container" cwTask="transfer">
         <legend>{{ text().stays.pricing.transferLegs }}</legend>
         <div class="transfer-options">
           <mat-checkbox
@@ -171,21 +171,19 @@
       </fieldset>
     }
 
-    @if (guide.step() === 'price') {
-      <app-stay-tip
-        previous="transfer"
-        next="deposit"
-        [pricing]="pricingRequested()"
-        [ready]="canSubmitPricing()"
-      />
-    }
-    <section class="pricing-panel" aria-live="polite">
-      <div class="pricing-panel-heading" [cwHelp]="pricingRequested() ? 'agreement' : 'price'">
+    <section class="pricing-panel" cwTask="price" aria-live="polite">
+      <div
+        class="pricing-panel-heading"
+        cwTask=""
+        [cwHelp]="pricingRequested() ? 'agreement' : 'price'"
+      >
         <h3>{{ bookingText().price }}</h3>
       </div>
       @if (pricingRequested()) {
         @if (stalePricing()) {
-          <p class="pricing-warning" role="status">{{ text().stays.pricing.stale }}</p>
+          <p class="pricing-warning" tabindex="-1" role="status">
+            {{ text().stays.pricing.stale }}
+          </p>
         }
         <div class="price-editor" [hidden]="!pricingBasis()">
           <app-stay-quote-pricing
@@ -231,32 +229,41 @@
       }
     </section>
 
-    @if (guide.step() === 'deposit') {
-      <app-stay-tip previous="price" next="save" />
-    }
-    <mat-form-field appearance="outline" cwHelp="deposit">
-      <mat-label>{{ bookingText().deposit }}</mat-label>
-      <input
-        matInput
-        name="depositAmount"
-        inputmode="numeric"
-        [ngModel]="depositAmount()"
-        (ngModelChange)="depositAmount.set($event)"
-      />
-    </mat-form-field>
-    @if (depositAmount()) {
+    <div class="deposit" data-feedback-group cwHelp="deposit">
       <mat-form-field appearance="outline">
-        <mat-label>{{ bookingText().depositDate }}</mat-label>
+        <mat-label>{{ bookingText().deposit }}</mat-label>
         <input
           matInput
-          type="date"
-          name="depositDate"
-          required
-          [ngModel]="depositDate()"
-          (ngModelChange)="depositDate.set($event)"
+          [attr.aria-describedby]="
+            attempted() === 'deposit' && depositIssue() ? 'deposit-error' : null
+          "
+          name="depositAmount"
+          inputmode="numeric"
+          [ngModel]="depositAmount()"
+          (ngModelChange)="depositAmount.set($event)"
         />
       </mat-form-field>
-    }
+      @if (depositAmount()) {
+        <mat-form-field appearance="outline">
+          <mat-label>{{ bookingText().depositDate }}</mat-label>
+          <input
+            matInput
+            type="date"
+            [attr.aria-describedby]="
+              attempted() === 'deposit' && depositIssue() ? 'deposit-error' : null
+            "
+            name="depositDate"
+            required
+            [ngModel]="depositDate()"
+            (ngModelChange)="depositDate.set($event)"
+          />
+        </mat-form-field>
+      }
+
+      @if (attempted() === 'deposit' && depositIssue(); as issue) {
+        <p id="deposit-error" role="alert" class="field-issue">{{ issue.message }}</p>
+      }
+    </div>
 
     <mat-form-field appearance="outline">
       <mat-label>{{ text().stays.create.notes }}</mat-label>
@@ -266,28 +273,21 @@
         rows="4"
         [errorStateMatcher]="notesErrorStateMatcher"
         [ngModel]="notes()"
-        (ngModelChange)="updateNotes($event)"
+        (ngModelChange)="notes.set($event)"
       ></textarea>
       @if (notesError(); as message) {
         <mat-error>{{ message }}</mat-error>
       }
     </mat-form-field>
 
-    @if (guide.step() === 'save') {
-      <app-stay-tip previous="deposit" />
-    }
-    <div class="form-actions create-page-actions--bottom">
+    <div class="form-actions create-page-actions--bottom" cwTask="save">
       <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
         {{ text().stays.create.cancel }}
       </button>
-      <button
-        id="create-stay-submit"
-        mat-flat-button
-        type="submit"
-        [disabled]="submitting() || !canSubmitPricing()"
-      >
+      <button id="create-stay-submit" mat-flat-button type="submit" [disabled]="submitting()">
         {{ submitting() ? text().stays.create.submitting : text().stays.create.submit }}
       </button>
     </div>
   </form>
 </section>
+<app-stay-tip [area]="workspace" [pricing]="pricingRequested()" (move)="moveGuide($event)" />

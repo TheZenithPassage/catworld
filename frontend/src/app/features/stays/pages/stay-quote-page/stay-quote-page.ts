@@ -3,7 +3,7 @@ import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
 
@@ -11,9 +11,10 @@ import { CREATION_FLOW_QUERY_PARAM } from '../../../../core/creation-flow/creati
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { StayQuotePricing } from '../../components/stay-quote-pricing/stay-quote-pricing';
 import { STAY_QUOTE_TRANSLATIONS } from '../../components/stay-quote-pricing/stay-quote.translations';
-import { StayQuoteBasis, StayQuoteDraft } from '../../models/stay-quote.model';
+import { StayQuoteBasis } from '../../models/stay-quote.model';
 
 @Component({
   selector: 'app-stay-quote-page',
@@ -23,6 +24,7 @@ import { StayQuoteBasis, StayQuoteDraft } from '../../models/stay-quote.model';
     MatButton,
     MatCheckbox,
     MatFormField,
+    MatHint,
     MatInput,
     MatLabel,
     StayQuotePricing,
@@ -37,6 +39,7 @@ export class StayQuotePage {
   private readonly businessTime = inject(BusinessTimeService);
   private readonly i18n = inject(I18nService);
   private readonly pricing = viewChild(StayQuotePricing);
+  private readonly feedback = new FormFeedback();
 
   private readonly params = this.route.snapshot.queryParamMap;
   readonly returningQuote = this.creationFlow.consumeStayQuote();
@@ -60,7 +63,7 @@ export class StayQuotePage {
   readonly departureTransfer = signal(Boolean(this.returningRequest?.departureTransferRequired));
   readonly transferWaived = signal(Boolean(this.returningRequest?.transferWaived));
   readonly hasTransfer = computed(() => this.arrivalTransfer() || this.departureTransfer());
-  readonly draft = signal<StayQuoteDraft | null>(null);
+  readonly navigating = signal(false);
 
   readonly startAt = computed(() => this.startDate() + 'T' + this.startTime());
   readonly endAt = computed(() => this.endDate() + 'T' + this.endTime());
@@ -70,6 +73,24 @@ export class StayQuotePage {
   readonly catCountValid = computed(() => {
     const count = Number(this.catCount());
     return Number.isInteger(count) && count >= 1 && count <= 2_147_483_647;
+  });
+  private readonly scheduleIssue = computed(() => {
+    const labels = this.copy();
+    if (!this.startDate() || !this.startTime()) {
+      return {
+        field: this.startDate() ? 'quote-start-time' : 'quote-start-date',
+        message: labels.startInvalid,
+      };
+    }
+    if (!this.endDate() || !this.endTime()) {
+      return {
+        field: this.endDate() ? 'quote-end-time' : 'quote-end-date',
+        message: labels.endInvalid,
+      };
+    }
+    if (!this.datesValid()) return { field: 'quote-end-date', message: labels.datesInvalid };
+    if (!this.catCountValid()) return { field: 'quote-cat-count', message: labels.catsInvalid };
+    return null;
   });
 
   readonly basis = computed<StayQuoteBasis | null>(() =>
@@ -89,8 +110,17 @@ export class StayQuotePage {
     void this.router.navigateByUrl(this.returnUrl);
   }
 
+  scheduleValidation(field: string): string | null {
+    const issue = this.scheduleIssue();
+    return this.feedback.attempted() && issue?.field === field ? issue.message : null;
+  }
+
   toBooking(): void {
-    const draft = this.draft();
+    if (this.navigating()) return;
+    const issue = this.scheduleIssue();
+    this.feedback.report(issue ? `#${issue.field}` : null);
+    if (issue) return;
+    const draft = this.pricing()?.validate();
     if (!draft || draft.preview.total === null) return;
 
     const { request, preview } = draft;
@@ -123,9 +153,10 @@ export class StayQuotePage {
     };
     this.creationFlow.captureStay(flowId, stayDraft);
     this.creationFlow.expectHop(flowId, '/stays/quote', '/stays/new');
-    void this.router.navigate(['/stays/new'], {
-      queryParams: { [CREATION_FLOW_QUERY_PARAM]: flowId },
-    });
+    this.navigating.set(true);
+    void this.router
+      .navigate(['/stays/new'], { queryParams: { [CREATION_FLOW_QUERY_PARAM]: flowId } })
+      .finally(() => this.navigating.set(false));
   }
 
   private dateTimeParam(name: string): string | null {

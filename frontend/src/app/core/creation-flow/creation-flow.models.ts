@@ -40,6 +40,17 @@ export interface CatCreationDraft {
   informationalPhotos?: File[];
 }
 
+export const STAY_SECTIONS = [
+  'owner',
+  'cats',
+  'dates',
+  'transfer',
+  'price',
+  'deposit',
+  'save',
+] as const;
+export type StaySection = (typeof STAY_SECTIONS)[number];
+
 export interface StayCreationDraft {
   ownerId: string;
   catIds: string[];

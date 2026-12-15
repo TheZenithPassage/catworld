@@ -185,6 +185,7 @@ nav {
   padding: clamp(1.25rem, 2.4vw, 2.75rem);
   padding-inline-start: clamp(1.75rem, 2.4vw, 2.75rem);
   max-width: 110rem;
+  margin-block-end: var(--task-guide-space, 0px);
 }
 .app-main.public-main {
   align-content: center;
@@ -248,6 +249,7 @@ nav {
     width: max-content;
   }
   .app-main {
+    --guide-bottom-edge: calc(4.5rem + env(safe-area-inset-bottom));
     padding: 1rem 0.85rem calc(5.5rem + env(safe-area-inset-bottom));
   }
 }

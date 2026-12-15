@@ -1,27 +1,45 @@
 import { Component, computed, inject, input, model, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatOption, MatSelect } from '@angular/material/select';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { STAY_BOOKING_TRANSLATIONS } from '../../models/stay-booking.translations';
 import type { StayQuoteDraft, StayQuoteRoundingSelection } from '../../models/stay-quote.model';
 import type { FirstPriceDecision, FirstPriceReasonCode } from '../../models/stay.model';
 import { formatPesos, isValidWholeMoney, sameWholeMoney } from '../../utils/stay-money.util';
+import type { StayQuotePricing } from '../stay-quote-pricing/stay-quote-pricing';
+
+type FirstPriceIssue = 'amount' | 'reason' | 'otherReason' | 'floor';
+
+function firstPriceIssue(
+  decision: FirstPriceDecision,
+  suggestion: string | null,
+  carryQuote: boolean,
+  minimumAmount?: string,
+): FirstPriceIssue | null {
+  const { agreedAmount, reasonCode, reason } = decision;
+  if (!isValidWholeMoney(agreedAmount)) return 'amount';
+  if (minimumAmount !== undefined && BigInt(agreedAmount) < BigInt(minimumAmount)) return 'floor';
+  if (suggestion === null || sameWholeMoney(agreedAmount, suggestion) || carryQuote) return null;
+  if (!reasonCode || (reasonCode === 'DISCOUNT' && BigInt(agreedAmount) > BigInt(suggestion))) {
+    return 'reason';
+  }
+  return reasonCode === 'OTHER' && !reason?.trim() ? 'otherReason' : null;
+}
 
 function firstPriceRequestDecision(
   decision: FirstPriceDecision,
   suggestion: string | null,
   carryQuote = false,
 ): FirstPriceDecision | null {
+  if (firstPriceIssue(decision, suggestion, carryQuote)) return null;
   const { agreedAmount, reasonCode, reason } = decision;
-  if (!isValidWholeMoney(agreedAmount)) return null;
   if (suggestion === null || sameWholeMoney(agreedAmount, suggestion)) return { agreedAmount };
   if (carryQuote) return { agreedAmount, reasonCode: 'QUOTE_CARRIED' };
-  if (!reasonCode || (reasonCode === 'OTHER' && !reason?.trim())) return null;
-  if (reasonCode === 'DISCOUNT' && BigInt(agreedAmount) > BigInt(suggestion)) return null;
   return {
     agreedAmount,
     reasonCode,
@@ -85,6 +103,13 @@ export class FirstPriceEditor {
   refresh(): void {
     this.chosen = true;
     this.quote.set(null);
+  }
+
+  validate(quotePricing: StayQuotePricing, fields: FirstPriceFields): boolean {
+    const draft = quotePricing.validate();
+    if (!draft) return false;
+    if (draft !== this.quote()) this.update(draft);
+    return fields.validate(this.decision(), this.suggestion(), this.carried()) && !!this.request();
   }
 
   update(draft: StayQuoteDraft | null): void {
@@ -154,20 +179,37 @@ export class FirstPriceEditor {
 
 @Component({
   selector: 'app-first-price-fields',
-  imports: [FormsModule, MatButton, MatFormField, MatInput, MatLabel, MatOption, MatSelect],
-  styles: [':host { display: grid; gap: .5rem; }', 'button { justify-self: start; }'],
+  imports: [
+    FormsModule,
+    MatButton,
+    MatFormField,
+    MatHint,
+    MatInput,
+    MatLabel,
+    MatOption,
+    MatSelect,
+  ],
+  styles: [
+    ':host { display: grid; gap: .5rem; }',
+    'button { justify-self: start; }',
+    'mat-hint { color: var(--mat-sys-error); }',
+  ],
   template: `
     @let copy = text().stays.pricing;
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ copy.finalPrice }}</mat-label>
       <input
         matInput
+        data-price-field="amount"
         inputmode="numeric"
         [disabled]="disabled()"
         [ngModel]="decision().agreedAmount"
         [ngModelOptions]="{ standalone: true }"
         (ngModelChange)="changeAmount($event)"
       />
+      @if (amountValidation(); as message) {
+        <mat-hint role="alert">{{ message }}</mat-hint>
+      }
     </mat-form-field>
     @if (suggestion(); as amount) {
       @if (!amountValid() || needsReason()) {
@@ -181,9 +223,6 @@ export class FirstPriceEditor {
         </button>
       }
     }
-    @if (decision().agreedAmount && !amountValid()) {
-      <p role="status">{{ copy.errors.invalidAmount }}</p>
-    }
     @if (needsReason()) {
       @if (carryQuote()) {
         <p>{{ bookingText().quoteCarried }}</p>
@@ -191,6 +230,7 @@ export class FirstPriceEditor {
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ copy.reason }}</mat-label>
           <mat-select
+            data-price-field="reason"
             [disabled]="disabled()"
             [ngModel]="decision().reasonCode"
             [ngModelOptions]="{ standalone: true }"
@@ -200,18 +240,25 @@ export class FirstPriceEditor {
               <mat-option [value]="code">{{ bookingText()[code] }}</mat-option>
             }
           </mat-select>
+          @if (visibleIssue() === 'reason') {
+            <mat-hint role="alert">{{ copy.errors.reasonRequired }}</mat-hint>
+          }
         </mat-form-field>
         @if (decision().reasonCode === 'OTHER') {
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ bookingText().otherReason }}</mat-label>
             <textarea
               matInput
+              data-price-field="otherReason"
               rows="2"
               [disabled]="disabled()"
               [ngModel]="decision().reason ?? ''"
               [ngModelOptions]="{ standalone: true }"
               (ngModelChange)="changeReason($event)"
             ></textarea>
+            @if (visibleIssue() === 'otherReason') {
+              <mat-hint role="alert">{{ bookingText().otherReasonRequired }}</mat-hint>
+            }
           </mat-form-field>
         }
       }
@@ -220,6 +267,7 @@ export class FirstPriceEditor {
 })
 export class FirstPriceFields {
   private readonly i18n = inject(I18nService);
+  private readonly feedback = new FormFeedback();
   readonly text = this.i18n.text;
   readonly bookingText = computed(
     () => STAY_BOOKING_TRANSLATIONS[this.i18n.language() === 'en' ? 'en' : 'es'],
@@ -228,6 +276,22 @@ export class FirstPriceFields {
   readonly suggestion = input<string | null>(null);
   readonly carryQuote = input(false);
   readonly disabled = input(false);
+  readonly minimumAmount = input<string>();
+  readonly visibleIssue = computed(() =>
+    this.feedback.attempted() && !this.disabled()
+      ? firstPriceIssue(this.decision(), this.suggestion(), this.carryQuote(), this.minimumAmount())
+      : null,
+  );
+  readonly amountValidation = computed(() => {
+    if (this.visibleIssue() === 'floor') return this.text().stays.payments.errors.activeFloor;
+    if (
+      this.visibleIssue() === 'amount' ||
+      (!this.disabled() && this.decision().agreedAmount && !this.amountValid())
+    ) {
+      return this.text().stays.pricing.errors.invalidAmount;
+    }
+    return null;
+  });
   readonly amountValid = computed(() => isValidWholeMoney(this.decision().agreedAmount));
   readonly needsReason = computed(() => {
     const suggestion = this.suggestion();
@@ -252,6 +316,13 @@ export class FirstPriceFields {
 
   formatAmount(value: string): string {
     return formatPesos(value, this.i18n.formattingLocale());
+  }
+
+  validate(decision: FirstPriceDecision, suggestion: string | null, carryQuote: boolean): boolean {
+    const issue = firstPriceIssue(decision, suggestion, carryQuote, this.minimumAmount());
+    const field = issue === 'floor' ? 'amount' : issue;
+    this.feedback.report(field ? `[data-price-field="${field}"]` : null);
+    return issue === null;
   }
 
   changeAmount(agreedAmount: string): void {

@@ -1,5 +1,30 @@
+import { afterNextRender, ElementRef, inject, Injector, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import type { AppTranslations } from '../../core/i18n/app-translations';
+
+/** Resolve the control inside its own form after Angular renders the explanation. */
+export class FormFeedback {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
+  readonly attempted = signal(false);
+
+  report(selector: string | null, current = () => true): void {
+    this.attempted.set(!!selector);
+    if (!selector) return;
+    afterNextRender(
+      () => {
+        if (!current()) return;
+        const element = this.host.querySelector<HTMLElement>(selector);
+        if (!element?.isConnected) return;
+        element.focus({ preventScroll: true });
+        const field =
+          element.closest('[data-feedback-group]') ?? element.closest('mat-form-field') ?? element;
+        field.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      },
+      { injector: this.injector },
+    );
+  }
+}
 
 export function formFieldError(
   error: unknown,

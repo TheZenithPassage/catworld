@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideLocationMocks } from '@angular/common/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import {
   ActivatedRoute,
   convertToParamMap,
@@ -12,10 +13,12 @@ import {
 } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { filter, firstValueFrom } from 'rxjs';
+import { vi } from 'vitest';
 
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { OwnerCreatePage } from '../../../owners/pages/owner-create-page/owner-create-page';
+import { StayQuotePricing } from '../../components/stay-quote-pricing/stay-quote-pricing';
 import { StayCreatePage } from '../stay-create-page/stay-create-page';
 import { StayQuotePage } from './stay-quote-page';
 
@@ -111,6 +114,71 @@ describe('StayQuotePage', () => {
     changedArrivalTime.flush(response);
   });
 
+  it('reveals the first incomplete schedule field when trying to continue', () => {
+    const navigation = vi.spyOn(TestBed.inject(Router), 'navigate');
+    change('quote-end-time', '');
+    change('quote-cat-count', '0');
+
+    expect(element<HTMLButtonElement>('quote-book').disabled).toBe(false);
+    click('quote-book');
+
+    expect(navigation).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(element('quote-end-time'));
+    const content = fixture.nativeElement as HTMLElement;
+    expect(content.querySelector('mat-hint[role="alert"]')?.textContent).toContain(
+      'Completá la fecha y hora de salida.',
+    );
+    expect(content.querySelectorAll('mat-hint[role="alert"]')).toHaveLength(1);
+  });
+
+  it('keeps continuation available while the new preview loads and reveals a tie when it arrives', () => {
+    const navigation = vi.spyOn(TestBed.inject(Router), 'navigate');
+    change('quote-end-date', '2026-12-19');
+    const changed = request();
+
+    click('quote-book');
+    const content = fixture.nativeElement as HTMLElement;
+    expect(document.activeElement).toBe(content.querySelector('[data-quote-field="preview"]'));
+    expect(content.querySelector('[data-quote-field="preview"]')?.textContent).toContain(
+      'Calculando la cotización',
+    );
+    changed.flush({
+      ...response,
+      rateTie: true,
+      selectedRateEffectiveFrom: null,
+      nightlyAmount: null,
+      subtotal: null,
+      total: null,
+    });
+    fixture.detectChanges();
+
+    click('quote-book');
+    expect(navigation).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(content.querySelector('[data-quote-field="rate"]'));
+    expect(content.querySelector('mat-hint[role="alert"]')?.textContent).toContain('Elegí una');
+  });
+
+  it('focuses the missing adjustment reason and its explanation as they become required', () => {
+    const navigation = vi.spyOn(TestBed.inject(Router), 'navigate');
+    click('quote-custom-total');
+    change('quote-manual-total', '158000');
+    request().flush({ ...response, adjustmentAmount: '-1000', total: '158000' });
+    fixture.detectChanges();
+
+    click('quote-book');
+    expect(document.activeElement).toBe(element('quote-adjustment-reason'));
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'Elegí un motivo para el ajuste.',
+    );
+
+    change('quote-adjustment-reason', 'other');
+    click('quote-book');
+    expect(document.activeElement).toBe(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-quote-field="otherReason"]'),
+    );
+    expect(navigation).not.toHaveBeenCalled();
+  });
+
   it('keeps the signed discount and reason across litter amount, waiver, estimate and omission', () => {
     click('quote-custom-total');
     change('quote-manual-total', '158000');
@@ -162,7 +230,11 @@ describe('StayQuotePage', () => {
       litterEstimate: { quantityKg: '1.5', ratePerKg: '7000', amount: '10500' },
     });
     fixture.detectChanges();
-    expect(element<HTMLButtonElement>('quote-book').disabled).toBe(true);
+    const navigation = vi.spyOn(TestBed.inject(Router), 'navigate');
+    expect(element<HTMLButtonElement>('quote-book').disabled).toBe(false);
+    click('quote-book');
+    expect(navigation).not.toHaveBeenCalled();
+    expect(document.activeElement?.textContent).toContain('Incluir importe estimado');
 
     change('quote-litter-mode', 'OMITTED');
     const omitted = request();
@@ -291,6 +363,7 @@ describe('returning to the original stay quote', () => {
       router.setUpLocationChangeListener();
       const http = TestBed.inject(HttpTestingController);
       const auth = TestBed.inject(AuthSessionService);
+      TestBed.inject(I18nService).language.set('es');
       auth.loginDemo({ username: 'operator-a', role: 'ADMIN' }, 'first');
       const origin = '/stays/quote?startAt=2026-12-15&endAt=2026-12-18';
       const harness = await RouterTestingHarness.create();
@@ -305,6 +378,9 @@ describe('returning to the original stay quote', () => {
       quote.endDate.set('2026-12-20');
       quote.catCount.set('2');
       quote.arrivalTransfer.set(true);
+      const pricing = harness.routeDebugElement!.query(By.directive(StayQuotePricing))
+        .componentInstance as StayQuotePricing;
+      pricing.updateLitterQuantity('2.1');
       harness.detectChanges();
 
       const request = {
@@ -339,14 +415,32 @@ describe('returning to the original stay quote', () => {
         total: '279500',
         rounding: null,
       };
-      http.expectOne('/api/stays/quote-preview').flush(preview);
+      http
+        .expectOne('/api/stays/quote-preview')
+        .flush({ ...preview, litterMode: 'ESTIMATE_PENDING' });
+      harness.detectChanges();
+      pricing.acceptEstimate();
+      harness.detectChanges();
+      http.expectOne('/api/stays/quote-preview').flush({
+        ...preview,
+        adjustmentAmount: '0',
+        adjustmentReason: null,
+        total: '280500',
+      });
+      harness.detectChanges();
+      pricing.showCustomTotal.set(true);
+      pricing.updateTotal('279500');
+      pricing.selectReason('discount');
+      harness.detectChanges();
+      const finalQuote = http.expectOne('/api/stays/quote-preview');
+      expect(finalQuote.request.body).toMatchObject(request);
+      finalQuote.flush(preview);
       harness.detectChanges();
       harness.routeNativeElement
         ?.querySelector<HTMLButtonElement>('[aria-controls="quote-breakdown"]')
         ?.click();
       harness.detectChanges();
       expect(harness.routeNativeElement?.querySelector('#quote-breakdown')).not.toBeNull();
-      quote.draft.set({ request, preview });
 
       const bookingNavigation = nextNavigation();
       quote.toBooking();

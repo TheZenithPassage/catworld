@@ -597,10 +597,74 @@ describe('StayCreatePage', () => {
     fixture.detectChanges();
 
     expect(stayApiService.createStay).not.toHaveBeenCalled();
-    expect(component.error()).toBe(component.text().stays.create.errors.selectAtLeastOneCat);
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.cat-group'));
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
       component.text().stays.create.errors.selectAtLeastOneCat,
     );
+  });
+
+  it('lets both create actions identify the missing owner with and without a price', async () => {
+    createComponent();
+    const page = fixture.nativeElement as HTMLElement;
+    for (const withPrice of [false, true]) {
+      component.setPricingRequested(withPrice);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const actions = page.querySelectorAll<HTMLButtonElement>('button[type=submit]');
+      expect(actions).toHaveLength(2);
+      for (const action of actions) {
+        expect(action.disabled).toBe(false);
+        action.focus();
+        action.click();
+        fixture.detectChanges();
+        expect(document.activeElement).toBe(page.querySelector('app-remote-entity-selector input'));
+        expect(page.querySelector('mat-error')?.textContent).toContain(
+          component.text().entityLookup.required,
+        );
+      }
+    }
+    expect(stayApiService.createStay).not.toHaveBeenCalled();
+  });
+
+  it('follows explicit steps, keeps the transfer control in place and returns to a missing field on submit', () => {
+    createComponent();
+    const page = fixture.nativeElement as HTMLElement;
+    const transfer = page.querySelector('.transfer-assistance-control');
+    const next = () => {
+      page.querySelector<HTMLButtonElement>('app-task-guide footer button:last-child')!.click();
+      fixture.detectChanges();
+    };
+    component.guide.start();
+    fixture.detectChanges();
+    selectOwner();
+    fixture.detectChanges();
+    expect(component.guide.step()).toBe('owner');
+    next();
+    next();
+    expect(component.guide.step()).toBe('cats');
+    expect(page.querySelector('#cats-error')).not.toBeNull();
+    component.onCatToggle('cat-1', true);
+    next();
+    expect(component.guide.step()).toBe('dates');
+    next();
+    expect(component.guide.step()).toBe('transfer');
+    expect(page.querySelector('.date-transfer-row .cw-task-target')).toBe(transfer);
+    expect(page.querySelector('.date-transfer-row app-stay-tip')).toBeNull();
+    next();
+    next();
+    expect(component.guide.step()).toBe('deposit');
+    component.depositAmount.set('-1');
+    next();
+    expect(page.querySelector('#deposit-error')).not.toBeNull();
+    component.depositAmount.set('');
+    next();
+    expect(component.guide.step()).toBe('save');
+    component.onEndAtChange('');
+    component.submit();
+    fixture.detectChanges();
+    expect(component.guide.step()).toBe('dates');
+    expect(document.activeElement).toBe(page.querySelector('[name=endAt]'));
+    expect(stayApiService.createStay).not.toHaveBeenCalled();
   });
 
   it('allows leaving guidance without changing the booking or creating records', () => {
@@ -610,8 +674,8 @@ describe('StayCreatePage', () => {
     component.onCatToggle('cat-2', true);
     component.notes.set('Keep the draft');
     fixture.detectChanges();
-    expect(component.guide.step()).toBe('cats');
-    (fixture.nativeElement.querySelector('app-stay-tip button') as HTMLButtonElement).click();
+    expect(component.guide.step()).toBe('owner');
+    (fixture.nativeElement.querySelector('.exit-guide') as HTMLButtonElement).click();
     expect(component.guide.step()).toBeNull();
     expect(component.selectedCatIds()).toEqual(['cat-2']);
     expect(component.notes()).toBe('Keep the draft');
@@ -988,7 +1052,7 @@ describe('StayCreatePage', () => {
     const departure = component.endAt();
     component.endAt.set('');
     fixture.detectChanges();
-    expect(component.canSubmitPricing()).toBe(false);
+    expect(component.price.request()).toBeNull();
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('app-first-price-fields input').disabled).toBe(true);
 
@@ -1063,14 +1127,25 @@ describe('StayCreatePage', () => {
 
     expect(priceFields.litterMode()).toBe('ESTIMATE_PENDING');
     expect(component.price.decision().agreedAmount).toBe('170000');
+    component.guide.step.set('price');
+    fixture.detectChanges();
+    component.moveGuide(1);
+    fixture.detectChanges();
+    const accept = fixture.nativeElement.querySelector('[data-quote-field="estimate"]');
+    expect(component.guide.step()).toBe('price');
+    expect(document.activeElement).toBe(accept);
     component.submit();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(accept);
     expect(stayApiService.createStay).not.toHaveBeenCalled();
 
     priceFields.acceptEstimate();
     fixture.detectChanges();
     expect(component.price.quote()?.preview.litterAmount).toBe('21000');
     expect(component.price.decision().agreedAmount).toBe('180500');
-    expect(component.canSubmitPricing()).toBe(true);
+    expect(component.price.request()).not.toBeNull();
+    component.moveGuide(1);
+    expect(component.guide.step()).toBe('deposit');
   });
 
   it('keeps the quoted amount if the explicitly chosen rate expires before saving', () => {
@@ -1163,7 +1238,7 @@ describe('StayCreatePage', () => {
     fixture.detectChanges();
 
     expect(component.price.suggestion()).toBeNull();
-    expect(component.canSubmitPricing()).toBe(true);
+    expect(component.price.request()).not.toBeNull();
     component.submit();
     expect(stayApiService.createStay).toHaveBeenCalledWith(
       expect.objectContaining({

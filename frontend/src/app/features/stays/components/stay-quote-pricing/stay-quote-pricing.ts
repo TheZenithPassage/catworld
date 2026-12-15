@@ -11,11 +11,12 @@ import {
   untracked,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { Observable } from 'rxjs';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import {
   INITIAL_NIGHTLY_RATE_PERIOD,
@@ -31,19 +32,36 @@ import {
   StayQuoteRoundingSelection,
   StayQuoteInputs,
 } from '../../models/stay-quote.model';
+import { isStalePricingConfirmationError } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { formatPesos, isValidWholeMoney } from '../../utils/stay-money.util';
 import { STAY_QUOTE_TRANSLATIONS, StayQuoteReason } from './stay-quote.translations';
 
+type QuoteField =
+  | 'rate'
+  | 'special'
+  | 'nightly'
+  | 'litterMode'
+  | 'litterAmount'
+  | 'litterQuantity'
+  | 'estimate'
+  | 'manualTotal'
+  | 'reason'
+  | 'otherReason'
+  | 'adjustment'
+  | 'preview';
+type QuoteIssue = { field: QuoteField; message: string };
+
 @Component({
   selector: 'app-stay-quote-pricing',
-  imports: [MatButton, MatFormField, MatInput, MatLabel, UiStateComponent],
+  imports: [MatButton, MatFormField, MatHint, MatInput, MatLabel, UiStateComponent],
   templateUrl: './stay-quote-pricing.html',
   styleUrl: './stay-quote-pricing.scss',
 })
 export class StayQuotePricing implements OnInit {
   private readonly i18n = inject(I18nService);
   private readonly stayApi = inject(StayApiService);
+  private readonly feedback = new FormFeedback();
 
   readonly basis = input.required<StayQuoteBasis | null>();
   readonly initialRequest = input<StayQuotePreviewRequest | null>();
@@ -51,6 +69,7 @@ export class StayQuotePricing implements OnInit {
   readonly initialInputs = input<StayQuoteInputs>();
   readonly initialShowBreakdown = input(false);
   readonly firstPrice = input(false);
+  readonly pendingAgreement = input(false);
   readonly rounded = output<StayQuoteRoundingSelection | null>();
   readonly previewQuote = input<(request: StayQuotePreviewRequest) => Observable<StayQuotePreview>>(
     (request) => this.stayApi.previewQuote(request),
@@ -77,7 +96,8 @@ export class StayQuotePricing implements OnInit {
   private readonly refreshCount = signal(0);
   private acceptedLitterAmount: string | null = null;
   readonly loading = signal(false);
-  readonly error = signal<'loadError' | 'invalidAmounts' | null>(null);
+  readonly error = signal<'loadError' | 'invalidAmounts' | 'unavailable' | null>(null);
+  readonly unavailable = computed(() => this.error() === 'unavailable');
 
   readonly selectedRateEffectiveFrom = computed(() => {
     const selection = this.selectedRate();
@@ -93,21 +113,42 @@ export class StayQuotePricing implements OnInit {
     return choice ? this.copy().reasons[choice] : '';
   });
 
+  private readonly nightly = computed(() =>
+    this.useSpecialRate() ? this.specialNightlyAmount().trim() : '',
+  );
+  private readonly manualLitter = computed(() =>
+    this.litterMode() === 'AMOUNT' ? this.litterAmount().trim() : '',
+  );
+  private readonly estimateQuantity = computed(() =>
+    this.selectedLitterMode() === 'ESTIMATE_PENDING'
+      ? this.litterQuantity().trim().replace(',', '.')
+      : '',
+  );
+
+  private readonly invalidInput = computed<QuoteIssue | null>(() => {
+    const labels = this.copy();
+    const nightly = this.nightly();
+    if (nightly && !isValidWholeMoney(nightly)) {
+      return { field: 'nightly', message: labels.specialNightlyAmountInvalid };
+    }
+    const amount = this.manualLitter();
+    if (amount && !isValidWholeMoney(amount)) {
+      return { field: 'litterAmount', message: labels.litterAmountInvalid };
+    }
+    const quantity = this.estimateQuantity();
+    if (quantity && (!/^\d{1,19}(\.\d{1,3})?$/.test(quantity) || Number(quantity) <= 0)) {
+      return { field: 'litterQuantity', message: labels.litterQuantityInvalid };
+    }
+    return null;
+  });
+
   private readonly request = computed<StayQuotePreviewRequest | null>(() => {
     const basis = this.basis();
-    if (!basis) return null;
-
-    const nightly = this.useSpecialRate() ? this.specialNightlyAmount().trim() : '';
-    if (nightly && !isValidWholeMoney(nightly)) return null;
-
+    if (!basis || this.invalidInput()) return null;
+    const nightly = this.nightly();
     const mode = this.litterMode();
-    const litterAmount = this.litterAmount().trim();
-    if (mode === 'AMOUNT' && litterAmount && !isValidWholeMoney(litterAmount)) return null;
-
-    const estimateSelected = mode === 'ESTIMATE_PENDING' || mode === 'ESTIMATE_ACCEPTED';
-    const quantity = this.litterQuantity().trim().replace(',', '.');
-    if (estimateSelected && quantity && !/^\d{1,19}(\.\d{1,3})?$/.test(quantity)) return null;
-    if (estimateSelected && quantity && Number(quantity) <= 0) return null;
+    const litterAmount = this.manualLitter();
+    const quantity = this.estimateQuantity();
 
     return {
       ...basis,
@@ -117,14 +158,16 @@ export class StayQuotePricing implements OnInit {
       ...(nightly ? { specialNightlyAmount: nightly } : {}),
       litterMode: mode === 'AMOUNT' && !litterAmount ? 'OMITTED' : mode,
       ...(mode === 'AMOUNT' && litterAmount ? { litterAmount } : {}),
-      ...(estimateSelected && quantity ? { litterQuantityKg: quantity } : {}),
+      ...(quantity ? { litterQuantityKg: quantity } : {}),
       ...(this.hasAdjustment() ? { adjustmentAmount: this.adjustment() } : {}),
       ...(this.hasAdjustment() && this.reason() ? { adjustmentReason: this.reason() } : {}),
     };
   });
 
-  readonly invalidAmounts = computed(() => Boolean(this.basis()) && !this.request());
   readonly latestPreview = computed(() => this.result()?.preview ?? null);
+  readonly displayedLitterQuantity = computed(
+    () => this.litterQuantity() || this.latestPreview()?.litterEstimate?.quantityKg || '',
+  );
   readonly preview = computed(() => {
     const result = this.result();
     return result?.request === this.request() ? (result?.preview ?? null) : null;
@@ -133,24 +176,57 @@ export class StayQuotePricing implements OnInit {
     const preview = this.preview();
     return preview?.rateTie && !preview.selectedRateEffectiveFrom && preview.nightlyAmount === null;
   });
-  readonly draft = computed<StayQuoteDraft | null>(() => {
-    const result = this.result();
-    if (
-      !result ||
-      !this.preview() ||
-      this.loading() ||
-      this.error() ||
-      (result.preview.total === null && (!this.firstPrice() || this.rateChoiceRequired())) ||
-      (this.useSpecialRate() && !this.specialNightlyAmount().trim()) ||
-      (this.litterMode() === 'AMOUNT' && !this.litterAmount().trim()) ||
-      this.litterMode() === 'ESTIMATE_PENDING' ||
-      (this.hasAdjustment() && !this.reason()) ||
-      this.invalidManualTotal()
-    ) {
-      return null;
+  private readonly manualTotalIssue = computed<QuoteIssue | null>(() =>
+    this.invalidManualTotal()
+      ? { field: 'manualTotal', message: this.copy().manualTotalInvalid }
+      : null,
+  );
+  private readonly issue = computed<QuoteIssue | null>(() => {
+    const labels = this.copy();
+    const invalid = this.invalidInput();
+    if (invalid) return invalid;
+    if (this.useSpecialRate() && !this.nightly()) {
+      return { field: 'nightly', message: labels.specialNightlyAmountInvalid };
     }
-    return result;
+    if (this.litterMode() === 'AMOUNT' && !this.manualLitter()) {
+      return { field: 'litterAmount', message: labels.litterAmountPending };
+    }
+    const manualTotal = this.manualTotalIssue();
+    if (manualTotal) return manualTotal;
+    const error = this.error();
+    if (error === 'invalidAmounts' && this.hasAdjustment()) {
+      return {
+        field: this.showCustomTotal() ? 'manualTotal' : 'adjustment',
+        message: labels.invalidAmounts,
+      };
+    }
+    if (error) return { field: 'preview', message: labels[error] };
+    const preview = this.preview();
+    if (!preview || this.loading()) return { field: 'preview', message: labels.loading };
+    if (this.rateChoiceRequired()) return { field: 'rate', message: labels.rateTie };
+    if (this.litterMode() === 'ESTIMATE_PENDING') {
+      return preview.litterEstimate?.amount == null
+        ? { field: 'litterMode', message: labels.litterEstimateUnavailable }
+        : {
+            field: 'estimate',
+            message: this.litterEstimateRepriced()
+              ? labels.litterEstimateRepriced
+              : labels.litterEstimatePending,
+          };
+    }
+    if (preview.total === null && !this.firstPrice()) {
+      return preview.nightlyAmount === null
+        ? { field: 'special', message: labels.rateMissing }
+        : { field: 'preview', message: labels.invalidAmounts };
+    }
+    if (this.hasAdjustment() && !this.reason()) {
+      return this.reasonChoice() === 'other'
+        ? { field: 'otherReason', message: labels.otherReasonRequired }
+        : { field: 'reason', message: labels.reasonRequired };
+    }
+    return null;
   });
+  readonly draft = computed(() => (this.issue() ? null : this.result()));
 
   constructor() {
     effect(() => {
@@ -184,6 +260,7 @@ export class StayQuotePricing implements OnInit {
           this.loading.set(false);
         },
         error: (error: unknown) => {
+          if (request !== this.request()) return;
           this.loading.set(false);
           if (
             error instanceof HttpErrorResponse &&
@@ -191,6 +268,14 @@ export class StayQuotePricing implements OnInit {
             request.selectedRateEffectiveFrom
           ) {
             this.selectedRate.set(null);
+            return;
+          }
+          if (
+            this.pendingAgreement() &&
+            (isStalePricingConfirmationError(error) ||
+              (error instanceof HttpErrorResponse && [403, 404].includes(error.status)))
+          ) {
+            this.error.set('unavailable');
             return;
           }
           this.error.set(
@@ -266,6 +351,22 @@ export class StayQuotePricing implements OnInit {
   refresh(): void {
     this.result.set(null);
     this.refreshCount.update((count) => count + 1);
+  }
+
+  validate(): StayQuoteDraft | null {
+    const issue = this.issue();
+    this.feedback.report(
+      issue ? `[data-quote-field="${issue.field}"]` : null,
+      () => this.issue()?.field === issue?.field,
+    );
+    return this.draft();
+  }
+
+  fieldValidation(field: QuoteField): string | null {
+    const issue = this.feedback.attempted()
+      ? this.issue()
+      : (this.invalidInput() ?? this.manualTotalIssue());
+    return issue?.field === field ? issue.message : null;
   }
 
   selectRate(effectiveFrom: string): void {

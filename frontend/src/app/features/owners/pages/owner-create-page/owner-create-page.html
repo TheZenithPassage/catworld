@@ -1,4 +1,4 @@
-<section class="owner-create-page">
+<section #workspace class="owner-create-page">
   <header class="page-header create-page-header">
     <div class="create-page-header__copy">
       <h2>{{ text().owners.create.title }}</h2>
@@ -12,14 +12,14 @@
       </button>
     </div>
   </header>
-  <app-stay-tip related="newOwner" />
+  <app-stay-tip [area]="workspace" related="newOwner" />
 
   <form id="owner-create-form" class="owner-form" (ngSubmit)="submit()">
     @if (error(); as errorMessage) {
       <app-ui-state kind="error" [message]="errorMessage"></app-ui-state>
     }
 
-    <mat-form-field appearance="outline">
+    <mat-form-field cwTask="newOwner" appearance="outline">
       <mat-label>{{ text().owners.form.fullName }}</mat-label>
       <input
         matInput

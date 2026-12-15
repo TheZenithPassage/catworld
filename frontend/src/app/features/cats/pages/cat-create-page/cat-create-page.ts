@@ -1,3 +1,4 @@
+import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
 import { formFieldError } from '../../../../shared/forms/form-field-error';
 import {
@@ -61,6 +62,7 @@ import { catPhotoRequestError } from '../../utils/cat-photo-file';
   selector: 'app-cat-create-page',
   imports: [
     StayTip,
+    HelpTarget,
     FormsModule,
     MatButton,
     MatError,

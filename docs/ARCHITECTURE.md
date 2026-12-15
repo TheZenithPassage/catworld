@@ -1109,10 +1109,32 @@ Exploring independently dismisses the welcome for that section. The browser
 remembers introductions and the separate opt-out for this account. Opening
 help manually stays available even when automatic introductions are off.
 
-`StayGuide` tracks only the current explanation and the saved stay to point out.
-The normal forms own validation and writes. `CreationFlowService` still owns
-drafts across related forms. Leaving guidance changes none of those values.
+For help during real work, mount one nonmodal `TaskGuide` beside the form or
+above the bottom navigation. It follows the rendered targets, reserves space
+for the controls and leaves the form editable. A `cwHelp` target can also
+identify the current task step. Set `cwTask` when the task groups controls
+differently or a control needs only a task outline.
+
+`StayTip` supplies the booking explanation and related owner and cat steps.
+`StayGuide` tracks the step and the saved stay to point out. The booking form
+uses `STAY_SECTIONS` for both guide order and submission. Next checks the
+current section. Either Create action checks the whole form and returns an
+active guide to the first unresolved section. `CreationFlowService` owns the
+draft across forms. Leaving guidance changes none of those values.
 The private family form keeps its optional explanations beside the task.
+
+### Booking and quote validation
+
+The quote, booking and pending first agreement use `StayQuotePricing` to
+validate the current calculation. `FirstPriceEditor` also checks the final
+amount and any required reason through `FirstPriceFields`. A missing input
+or a pending calculation stops that attempt. A later result never submits
+the form on its own. The backend still validates the write.
+
+Keep errors beside their controls. `FormFeedback` resolves a target within
+the component after Angular renders the message, then focuses the control
+and reveals its Material field. Use `data-feedback-group` when the explanation
+belongs to several controls.
 
 ### Shared controls
 

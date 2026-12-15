@@ -281,9 +281,33 @@ mat-form-field:has(input[type='date'], input[type='datetime-local']) {
   height: 100%;
   padding-right: 1.95rem;
   padding-left: 1rem;
+  text-overflow: ellipsis;
 
   option {
     background-color: var(--color-surface);
+  }
+}
+
+// Native dates and single-line selections cannot reflow onto a second line.
+@media (max-width: 15rem) {
+  mat-form-field {
+    @include mat.form-field-overrides(
+      (
+        container-text-size: 0.875rem,
+        container-text-tracking: normal,
+        outlined-label-text-size: 0.875rem,
+        outlined-label-text-tracking: -0.015em,
+      )
+    );
+  }
+
+  mat-form-field input[type='datetime-local'] {
+    margin-inline: -0.5rem;
+    width: calc(100% + 1rem);
+  }
+
+  .mat-mdc-form-field-type-mat-native-select select.mat-mdc-form-field-input-control {
+    padding-left: 0.5rem;
   }
 }
 
@@ -430,12 +454,21 @@ html .cw-navigation-menu {
   }
 }
 
+.cw-task-target {
+  border-radius: var(--radius-md);
+  outline: 3px solid var(--color-primary);
+  outline-offset: 4px;
+  scroll-margin-block: 0.9rem;
+}
+
 html {
-  scroll-padding-bottom: 1rem;
+  scroll-padding-bottom: calc(1rem + var(--task-guide-space, 0px));
 }
 @media (max-width: 767px) {
   html {
-    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(
+      4.5rem + env(safe-area-inset-bottom) + var(--task-guide-space, 0px)
+    );
   }
 }
 

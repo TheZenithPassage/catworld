@@ -147,9 +147,29 @@ describe('AgreedAmountCorrectionDialog', () => {
       .click();
     expect(component.price.request()).toEqual({ agreedAmount: '100' });
     component.price.choose({ agreedAmount: '70', reasonCode: 'DISCOUNT' });
-    component.submit();
+    fixture.detectChanges();
+    const confirm = fixture.nativeElement.querySelector(
+      'button[type="submit"]',
+    ) as HTMLButtonElement;
+    confirm.click();
+    fixture.detectChanges();
     expect(api.agreeFirstPrice).not.toHaveBeenCalled();
-    expect(component.error()).toBe(component.text().stays.payments.errors.activeFloor);
+    const content = fixture.nativeElement as HTMLElement;
+    expect(content.querySelector('app-first-price-fields mat-hint')?.textContent).toContain(
+      component.text().stays.payments.errors.activeFloor,
+    );
+    expect(document.activeElement).toBe(content.querySelector('app-first-price-fields input'));
+
+    component.price.choose({ agreedAmount: '90' });
+    fixture.detectChanges();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    fixture.detectChanges();
+    expect(api.agreeFirstPrice).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(content.querySelector('app-first-price-fields mat-select'));
+    expect(content.querySelector('app-first-price-fields mat-hint')?.textContent).toContain(
+      component.text().stays.pricing.errors.reasonRequired,
+    );
 
     component.price.choose({ agreedAmount: '90', reasonCode: 'DISCOUNT' });
     component.submit();
@@ -159,6 +179,54 @@ describe('AgreedAmountCorrectionDialog', () => {
       quoteVersion: 'first-price-version',
       pricingDecision: { agreedAmount: '90', reasonCode: 'DISCOUNT' },
     });
+  });
+
+  it('allows a first-price attempt while the preview loads and after a retryable failure', async () => {
+    const quote = new Subject<StayQuotePreview>();
+    api.previewFirstPrice.mockReturnValue(quote);
+    TestBed.overrideProvider(MAT_DIALOG_DATA, {
+      useValue: {
+        ...pendingStay,
+        firstPricePending: true,
+        startAt: '2027-01-03T10:00:00',
+        endAt: '2027-01-05T10:00:00',
+      },
+    });
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    await fixture.whenStable();
+    const content = fixture.nativeElement as HTMLElement;
+    const confirm = content.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const status = () => content.querySelector('[data-quote-field="preview"]')!;
+
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(status());
+    expect(status().querySelector('[role="status"]')).not.toBeNull();
+
+    quote.error(new HttpErrorResponse({ status: 500 }));
+    fixture.detectChanges();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(status());
+    const retry = status().querySelector('button')!;
+    expect(retry).not.toBeNull();
+    expect(api.agreeFirstPrice).not.toHaveBeenCalled();
+
+    api.previewFirstPrice.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: { code: 'STALE_PRICING_CONFIRMATION' },
+          }),
+      ),
+    );
+    retry.click();
+    fixture.detectChanges();
+    expect(confirm.disabled).toBe(true);
+    expect(status().querySelector('button')).toBeNull();
   });
   it('explains the saved rates and allows accepting the initial suggestion without a reason', async () => {
     TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: pendingStay });

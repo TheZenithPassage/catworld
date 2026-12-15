@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
@@ -17,6 +17,7 @@ import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { CapturedQuoteBreakdown } from '../captured-quote-breakdown/captured-quote-breakdown';
 import { STAY_BOOKING_TRANSLATIONS } from '../../models/stay-booking.translations';
@@ -69,7 +70,10 @@ export class AgreedAmountCorrectionDialog {
   readonly stay = inject<Stay>(MAT_DIALOG_DATA);
   private readonly i18n = inject(I18nService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly feedback = new FormFeedback();
   private readonly quotePricing = viewChild(StayQuotePricing);
+  private readonly firstPriceFields = viewChild(FirstPriceFields);
+  readonly firstPriceUnavailable = computed(() => this.quotePricing()?.unavailable() ?? false);
   readonly text = this.i18n.text;
   readonly bookingText = computed(
     () => STAY_BOOKING_TRANSLATIONS[this.i18n.language() === 'en' ? 'en' : 'es'],
@@ -226,14 +230,14 @@ export class AgreedAmountCorrectionDialog {
   }
 
   private agreeFirstPrice(): void {
+    if (this.submitting() || this.firstPriceUnavailable()) return;
+    const pricing = this.quotePricing();
+    const fields = this.firstPriceFields();
+    if (!pricing || !fields || !this.price.validate(pricing, fields)) return;
     const draft = this.price.quote();
     const pricingDecision = this.price.request();
-    if (this.submitting() || !draft || !pricingDecision) return;
+    if (!draft || !pricingDecision) return;
     this.error.set(null);
-    if (BigInt(pricingDecision.agreedAmount) < BigInt(this.stay.totalPaid)) {
-      this.error.set(this.text().stays.payments.errors.activeFloor);
-      return;
-    }
     this.submitting.set(true);
     this.ref.disableClose = true;
     this.api
@@ -248,13 +252,13 @@ export class AgreedAmountCorrectionDialog {
         error: (error) => {
           this.submitting.set(false);
           this.ref.disableClose = false;
-          if (isStalePricingConfirmationError(error)) {
-            this.error.set(this.text().stays.pricing.staleUpdate);
+          const stale = isStalePricingConfirmationError(error);
+          this.error.set(stale ? this.text().stays.pricing.staleUpdate : this.errorMessage(error));
+          if (stale) {
             this.price.refresh();
             this.quotePricing()?.refresh();
-            return;
           }
-          this.error.set(this.errorMessage(error));
+          this.feedback.report('[data-first-price-error]');
         },
       });
   }

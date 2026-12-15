@@ -35,6 +35,8 @@ function es({ calendar, monthlyPayments: payments, stays, owners }: AppTranslati
     of: 'de',
     create: 'Crear una estadía con ayuda',
     accompany: 'Acompañame paso a paso',
+    collapse: 'Reducir ayuda',
+    expand: 'Ampliar ayuda',
     topics: {
       day: tip(
         '¿Qué pasa el {example}?',
@@ -208,6 +210,8 @@ function en({
     of: 'of',
     create: 'Create a stay with guidance',
     accompany: 'Guide me step by step',
+    collapse: 'Minimize help',
+    expand: 'Expand help',
     topics: {
       day: tip(
         'What’s happening on {example}?',

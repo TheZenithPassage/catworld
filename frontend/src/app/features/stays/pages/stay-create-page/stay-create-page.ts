@@ -1,3 +1,4 @@
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { StayGuide } from '../../../../core/creation-flow/stay-guide';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
 import { Guidance, HelpTarget } from '../../../../shared/guidance/guidance';
@@ -26,6 +27,8 @@ import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import {
   CREATION_FLOW_QUERY_PARAM,
   CreationFlowId,
+  STAY_SECTIONS,
+  StaySection,
   StayCreationDraft,
 } from '../../../../core/creation-flow/creation-flow.models';
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
@@ -91,6 +94,8 @@ export class StayCreatePage implements AfterViewInit {
   private readonly creationFlow = inject(CreationFlowService);
   private readonly dialog = inject(MatDialog);
   private readonly quotePricing = viewChild(StayQuotePricing);
+  private readonly feedback = new FormFeedback();
+  private readonly priceFields = viewChild(FirstPriceFields);
   private readonly ownerSelector = viewChild.required(RemoteEntitySelector<OwnerLookup>);
 
   readonly guide = inject(StayGuide);
@@ -128,28 +133,48 @@ export class StayCreatePage implements AfterViewInit {
     catCount: this.expectedCatCount() ?? this.selectedCatIds().length,
     ...this.transferInputs(),
   }));
-  readonly canSubmitPricing = computed(
-    () => !this.pricingRequested() || this.price.request() !== null,
-  );
-  readonly datesValid = computed(
-    () => Date.parse(this.endAt() + 'Z') > Date.parse(this.startAt() + 'Z'),
-  );
+  readonly dateIssue = computed(() => {
+    const { datesRequired, endAfterStart } = this.text().stays.create.errors;
+    if (!this.startAt() || !this.endAt())
+      return { field: this.startAt() ? 'endAt' : 'startAt', message: datesRequired };
+    return Date.parse(this.endAt() + 'Z') > Date.parse(this.startAt() + 'Z')
+      ? null
+      : { field: 'endAt', message: endAfterStart };
+  });
 
   readonly pricingBasis = computed(() =>
-    this.datesValid() && this.quoteBasis().catCount > 0 ? this.quoteBasis() : null,
+    !this.dateIssue() && this.quoteBasis().catCount > 0 ? this.quoteBasis() : null,
   );
 
   readonly submitting = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
-  readonly notesError = createLanguageResetError(this.i18nService.language);
+  readonly attempted = signal<StaySection | null>(null);
+  readonly catsIssue = computed(() => {
+    const selected = this.selectedCatIds().length;
+    if (!selected) return this.text().stays.create.errors.selectAtLeastOneCat;
+    const expected = this.expectedCatCount();
+    return expected !== null && selected !== expected
+      ? this.bookingText().quoteCatCount(expected)
+      : null;
+  });
+  readonly depositIssue = computed(() => {
+    const amount = this.depositAmount().trim();
+    if (!amount) return null;
+    const copy = this.bookingText();
+    if (!isValidWholeMoney(amount) || BigInt(amount) <= 0n)
+      return { field: 'depositAmount', message: copy.invalidDeposit };
+    if (!this.depositDate()) return { field: 'depositDate', message: copy.invalidDeposit };
+    const decision = this.pricingRequested() && this.price.request();
+    return decision && BigInt(amount) > BigInt(decision.agreedAmount)
+      ? { field: 'depositAmount', message: copy.depositAbovePrice }
+      : null;
+  });
+  readonly notesError = computed(() =>
+    this.notes().length > 10000 ? this.text().stays.create.errors.notesTooLong : null,
+  );
   readonly notesErrorStateMatcher: ErrorStateMatcher = {
     isErrorState: () => this.notesError() !== null,
   };
-
-  updateNotes(value: string): void {
-    this.notes.set(value);
-    this.notesError.set(value.length > 10000 ? this.text().stays.create.errors.notesTooLong : null);
-  }
 
   readonly availableCats = computed(() => this.selectedOwner()?.currentCats ?? []);
   private ownerResetGeneration = 0;
@@ -183,7 +208,7 @@ export class StayCreatePage implements AfterViewInit {
     if (owner === this.selectedOwner()) return;
     this.resetOwnerDependentState();
     this.selectedOwner.set(owner);
-    if (this.guide.step()) this.guide.start(!!owner);
+    if (!owner && this.guide.step() === 'cats') this.guide.step.set('owner');
 
     const pendingRelationships = this.pendingRestoredRelationships;
     if (owner && pendingRelationships?.ownerId === owner.id) {
@@ -309,65 +334,63 @@ export class StayCreatePage implements AfterViewInit {
     return this.selectedCatIds().includes(catId);
   }
 
+  moveGuide(direction: -1 | 1): void {
+    const step = this.guide.step();
+    if (!step) return;
+    if (direction > 0 && (this.submitting() || !this.validateStep(step))) return;
+    this.guide.move(direction);
+    if (this.guide.step() === 'cats' && !this.selectedOwnerId()) this.guide.step.set('owner');
+  }
+
+  private validateStep(step: StaySection): boolean {
+    switch (step) {
+      case 'owner':
+        if (this.ownerSelector().markSubmitted(true) && this.selectedOwner()) return true;
+        break;
+      case 'cats':
+        if (!this.catsIssue()) return true;
+        this.feedback.report('.cat-group');
+        break;
+      case 'dates':
+      case 'deposit': {
+        const issue = step === 'dates' ? this.dateIssue() : this.depositIssue();
+        if (!issue) return true;
+        this.feedback.report(`[name="${issue.field}"]`);
+        break;
+      }
+      case 'price': {
+        if (!this.pricingRequested()) return true;
+        // An earlier edit can remove the basis while the price step is active.
+        if (!this.pricingBasis()) {
+          for (const required of ['owner', 'cats', 'dates'] as const) {
+            if (!this.validateStep(required)) return false;
+          }
+        }
+        const quote = this.quotePricing();
+        const fields = this.priceFields();
+        if (quote && fields && this.price.validate(quote, fields)) return true;
+        break;
+      }
+      case 'save':
+        if (!this.notesError()) return true;
+        this.feedback.report('[name="notes"]');
+        break;
+      case 'transfer':
+        return true;
+    }
+    this.attempted.set(step);
+    if (this.guide.step()) this.guide.step.set(step);
+    return false;
+  }
+
   submit(): void {
-    this.error.set(null);
-    this.notesError.set(null);
-
     if (this.submitting()) return;
-
-    if (this.notes().length > 10000) {
-      this.notesError.set(this.text().stays.create.errors.notesTooLong);
-      return;
-    }
-
-    if (!this.ownerSelector().markSubmitted() || !this.selectedOwner()) return;
-
-    if (this.selectedCatIds().length === 0) {
-      this.error.set(this.text().stays.create.errors.selectAtLeastOneCat);
-      return;
-    }
-
-    if (!this.startAt() || !this.endAt()) {
-      this.error.set(this.text().stays.create.errors.datesRequired);
-      return;
-    }
-
-    if (Date.parse(this.endAt() + 'Z') <= Date.parse(this.startAt() + 'Z')) {
-      this.error.set(this.text().stays.create.errors.endAfterStart);
-      return;
-    }
-
-    const expectedCatCount = this.expectedCatCount();
-    if (expectedCatCount !== null && this.selectedCatIds().length !== expectedCatCount) {
-      this.error.set(this.bookingText().quoteCatCount(expectedCatCount));
-      return;
-    }
+    this.error.set(null);
+    if (!STAY_SECTIONS.every((step) => this.validateStep(step))) return;
 
     const quote = this.price.quote();
     const pricingDecision = this.price.request();
-    if (this.pricingRequested() && (!quote || !pricingDecision)) {
-      this.error.set(this.text().stays.pricing.errors.confirmationRequired);
-      return;
-    }
-
     const depositAmount = this.depositAmount().trim();
-    if (
-      depositAmount &&
-      (!isValidWholeMoney(depositAmount) || BigInt(depositAmount) <= 0n || !this.depositDate())
-    ) {
-      this.error.set(this.bookingText().invalidDeposit);
-      return;
-    }
-    if (
-      depositAmount &&
-      this.pricingRequested() &&
-      pricingDecision &&
-      BigInt(depositAmount) > BigInt(pricingDecision.agreedAmount)
-    ) {
-      this.error.set(this.bookingText().depositAbovePrice);
-      return;
-    }
-
     const basis = this.currentSaveBasis();
     const overrideVaccineConflicts = this.vaccineOverrideRecoveryBasis === basis;
     const request: CreateStayRequest = {
@@ -459,6 +482,8 @@ export class StayCreatePage implements AfterViewInit {
         if (isStalePricingConfirmationError(error)) {
           this.vaccineOverrideRecoveryBasis = request.overrideVaccineConflicts ? basis : null;
           this.stalePricing.set(true);
+          if (this.guide.step()) this.guide.step.set('price');
+          this.feedback.report('.pricing-warning');
           this.price.refresh();
           this.quotePricing()?.refresh();
           return;
@@ -472,6 +497,7 @@ export class StayCreatePage implements AfterViewInit {
           this.clearVaccineOverrideRecovery();
         }
         this.error.set(this.getCreateStayErrorMessage(error));
+        this.feedback.report('.stay-form > app-ui-state');
       },
     });
   }

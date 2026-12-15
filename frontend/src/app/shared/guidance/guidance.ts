@@ -47,6 +47,8 @@ export class Guidance {
   readonly presentation = signal<Presentation | null>(null);
   readonly mode = signal<'welcome' | 'tour' | 'markers' | 'point'>('markers');
   readonly current = signal<HelpTopic | null>(null);
+  // A task stays active while a transient explanation or a dialog takes precedence.
+  readonly taskStep = signal<string | null>(null);
 
   // The host control owns its lifetime. Vendor integrations can use their mount hooks.
   register(
@@ -111,12 +113,21 @@ export class Guidance {
   }
 }
 
-@Directive({ selector: '[cwHelp]' })
+@Directive({
+  selector: '[cwHelp], [cwTask]',
+  host: { '[class.cw-task-target]': 'highlighted()' },
+})
 export class HelpTarget {
-  readonly cwHelp = input.required<HelpTopic | undefined>();
+  private readonly guidance = inject(Guidance);
+  readonly cwHelp = input<HelpTopic>();
+  readonly cwTask = input<string>();
+  readonly highlighted = computed(() => {
+    const target = this.cwTask() ?? this.cwHelp();
+    return !!target && this.guidance.taskStep() === target && !this.guidance.presentation();
+  });
   readonly helpExample = input<string>();
   constructor() {
-    const service = inject(Guidance);
+    const service = this.guidance;
     const el = inject(ElementRef<HTMLElement>).nativeElement;
     effect((cleanup) => {
       const topic = this.cwHelp();

@@ -50,6 +50,7 @@
 .stay-form > .date-transfer-row,
 .stay-form > .transfer-options-container,
 .stay-form > .pricing-panel,
+.stay-form > .deposit,
 .stay-form > mat-form-field:has(textarea),
 .stay-form > .form-actions {
   grid-column: 1 / -1;
@@ -60,7 +61,16 @@
   margin: 0;
 }
 
+.field-issue {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-danger);
+}
+
+.dates,
+.deposit,
 .date-transfer-row {
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
@@ -213,24 +223,21 @@
 }
 
 @container stay-create (min-width: 33rem) {
-  .stay-form {
+  .stay-form,
+  .deposit {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 29rem) {
-  .date-transfer-row {
+  .dates {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .transfer-assistance-control {
-    grid-column: 1 / -1;
   }
 }
 
 @container (min-width: 45rem) {
   .date-transfer-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) max-content;
+    grid-template-columns: minmax(0, 1fr) max-content;
   }
 
   .transfer-assistance-control {

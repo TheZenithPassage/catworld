@@ -1,3 +1,4 @@
+import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
 import { formFieldError } from '../../../../shared/forms/form-field-error';
 import { Component, inject, signal } from '@angular/core';
@@ -21,6 +22,7 @@ import { OwnerApiService } from '../../services/owner-api.service';
   selector: 'app-owner-create-page',
   imports: [
     StayTip,
+    HelpTarget,
     FormsModule,
     MatButton,
     MatError,

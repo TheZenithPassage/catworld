@@ -36,6 +36,7 @@
   margin: 0;
 }
 
+.estimate-choice,
 .quote-options,
 .quote-summary,
 .quote-summary p {
@@ -43,6 +44,16 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 0.75rem;
+}
+
+.quote-action {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+}
+
+.quote-options:has(mat-hint.quote-warning) {
+  align-items: flex-start;
 }
 
 .quote-options mat-form-field {

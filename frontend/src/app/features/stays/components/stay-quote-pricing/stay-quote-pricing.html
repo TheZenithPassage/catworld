@@ -5,9 +5,9 @@
 
   <div class="quote-controls">
     <div class="quote-options">
-      <mat-form-field subscriptSizing="dynamic">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ labels.rate }}</mat-label>
-        <select matNativeControl #rate (change)="selectRate(rate.value)">
+        <select matNativeControl #rate data-quote-field="rate" (change)="selectRate(rate.value)">
           <option value="" [selected]="!selectedRateEffectiveFrom()">
             {{ labels.rateDefault }}
           </option>
@@ -27,34 +27,53 @@
             </option>
           }
         </select>
+        @if (fieldValidation('rate'); as message) {
+          <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+        }
       </mat-form-field>
       @if (useSpecialRate()) {
-        <mat-form-field subscriptSizing="dynamic">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ labels.specialNightlyAmount }}</mat-label>
           <input
             matInput
             #nightly
+            data-quote-field="nightly"
             inputmode="numeric"
             [value]="specialNightlyAmount()"
             (change)="specialNightlyAmount.set(nightly.value)"
+            (keydown.enter)="specialNightlyAmount.set(nightly.value)"
           />
+          @if (fieldValidation('nightly'); as message) {
+            <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+          }
         </mat-form-field>
         <button mat-button type="button" (click)="useSpecialRate.set(false)">
           {{ labels.useStandardRate }}
         </button>
       } @else {
-        <button mat-button type="button" (click)="useSpecialRate.set(true)">
-          {{ labels.specialRate }}
-        </button>
+        <div class="quote-action" data-feedback-group>
+          <button
+            mat-button
+            type="button"
+            data-quote-field="special"
+            (click)="useSpecialRate.set(true)"
+          >
+            {{ labels.specialRate }}
+          </button>
+          @if (fieldValidation('special'); as message) {
+            <p class="quote-warning" role="alert">{{ message }}</p>
+          }
+        </div>
       }
     </div>
 
     <div class="quote-options">
-      <mat-form-field subscriptSizing="dynamic">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ labels.litter }}</mat-label>
         <select
           matNativeControl
           #litter
+          data-quote-field="litterMode"
           id="quote-litter-mode"
           [value]="selectedLitterMode()"
           (change)="selectLitter(litter.value)"
@@ -64,31 +83,46 @@
           <option value="WAIVED">{{ labels.litterWaived }}</option>
           <option value="ESTIMATE_PENDING">{{ labels.litterEstimate }}</option>
         </select>
+        @if (fieldValidation('litterMode'); as message) {
+          <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+        }
       </mat-form-field>
       @if (litterMode() === 'AMOUNT') {
-        <mat-form-field subscriptSizing="dynamic">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ labels.litterAmount }}</mat-label>
           <input
             matInput
             #manualLitter
+            data-quote-field="litterAmount"
             id="quote-litter-amount"
             inputmode="numeric"
             [value]="litterAmount()"
             (change)="litterAmount.set(manualLitter.value)"
+            (keydown.enter)="litterAmount.set(manualLitter.value)"
           />
+          @if (fieldValidation('litterAmount'); as message) {
+            <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+          }
         </mat-form-field>
       }
       @if (selectedLitterMode() === 'ESTIMATE_PENDING') {
-        <mat-form-field subscriptSizing="dynamic">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ labels.litterQuantity }}</mat-label>
           <input
             matInput
             #quantity
+            data-quote-field="litterQuantity"
             id="quote-litter-quantity"
             inputmode="decimal"
-            [value]="litterQuantity() || latest?.litterEstimate?.quantityKg || ''"
+            [value]="displayedLitterQuantity()"
             (change)="updateLitterQuantity(quantity.value)"
+            (keydown.enter)="
+              quantity.value !== displayedLitterQuantity() && updateLitterQuantity(quantity.value)
+            "
           />
+          @if (fieldValidation('litterQuantity'); as message) {
+            <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+          }
         </mat-form-field>
         @if (current?.litterEstimate; as estimate) {
           @if (estimate.amount != null && estimate.ratePerKg != null) {
@@ -97,16 +131,27 @@
               <strong>{{ formatMoney(estimate.amount) }}</strong>
             </p>
             @if (litterMode() === 'ESTIMATE_PENDING') {
-              <button mat-stroked-button type="button" (click)="acceptEstimate()">
-                {{ labels.litterAcceptEstimate }}
-              </button>
-              <p class="quote-note">
-                {{
-                  litterEstimateRepriced()
-                    ? labels.litterEstimateRepriced
-                    : labels.litterEstimatePending
-                }}
-              </p>
+              <div class="estimate-choice" data-feedback-group>
+                <button
+                  mat-stroked-button
+                  type="button"
+                  data-quote-field="estimate"
+                  (click)="acceptEstimate()"
+                >
+                  {{ labels.litterAcceptEstimate }}
+                </button>
+                <p
+                  [class.quote-note]="!fieldValidation('estimate')"
+                  [class.quote-warning]="fieldValidation('estimate')"
+                  [attr.role]="fieldValidation('estimate') ? 'alert' : null"
+                >
+                  {{
+                    litterEstimateRepriced()
+                      ? labels.litterEstimateRepriced
+                      : labels.litterEstimatePending
+                  }}
+                </p>
+              </div>
             } @else {
               <p class="quote-note">{{ labels.litterSettled }}</p>
             }
@@ -119,27 +164,32 @@
   </div>
 
   <div class="quote-result">
-    @if (loading()) {
-      <p class="quote-note" role="status">{{ labels.loading }}</p>
-    }
-    @if (error(); as errorKey) {
-      <app-ui-state
-        kind="error"
-        [message]="labels[errorKey]"
-        [actionLabel]="labels.retry"
-        (actionTriggered)="refresh()"
-      />
-    } @else if (invalidAmounts() || invalidManualTotal()) {
-      <p class="quote-warning" role="alert">{{ labels.invalidAmounts }}</p>
+    @let previewError =
+      fieldValidation('manualTotal') || fieldValidation('adjustment') ? null : error();
+    @if (loading() || previewError || fieldValidation('preview')) {
+      <div data-quote-field="preview" tabindex="-1">
+        @if (previewError) {
+          <app-ui-state
+            kind="error"
+            [message]="labels[previewError]"
+            [actionLabel]="unavailable() ? null : labels.retry"
+            (actionTriggered)="refresh()"
+          />
+        } @else {
+          <p class="quote-note" role="status">{{ fieldValidation('preview') || labels.loading }}</p>
+        }
+      </div>
     }
 
     @if (current) {
       @if (current.transferRateUnavailable) {
         <p class="quote-warning">{{ labels.transferRateMissing }}</p>
       }
-      @if (rateChoiceRequired()) {
+      @if (rateChoiceRequired() && !fieldValidation('rate')) {
         <p class="quote-warning">{{ labels.rateTie }}</p>
-      } @else if (current.nightlyAmount === null) {
+      } @else if (
+        !rateChoiceRequired() && current.nightlyAmount === null && !fieldValidation('special')
+      ) {
         <p class="quote-warning">{{ labels.rateMissing }}</p>
       }
       @if (current.subtotal !== null) {
@@ -243,24 +293,29 @@
     @if (showCustomTotal() || hasAdjustment()) {
       <div class="quote-options">
         @if (showCustomTotal()) {
-          <mat-form-field subscriptSizing="dynamic">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ labels.manualTotal }}</mat-label>
             <input
               matInput
               #manualTotal
+              data-quote-field="manualTotal"
               id="quote-manual-total"
               inputmode="numeric"
               [value]="latest?.total ?? ''"
               (change)="updateTotal(manualTotal.value)"
             />
+            @if (fieldValidation('manualTotal'); as message) {
+              <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+            }
           </mat-form-field>
         }
         @if (hasAdjustment()) {
-          <mat-form-field subscriptSizing="dynamic">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ labels.adjustmentReason }}</mat-label>
             <select
               matNativeControl
               #adjustmentReason
+              data-quote-field="reason"
               id="quote-adjustment-reason"
               (change)="selectReason(adjustmentReason.value)"
             >
@@ -282,21 +337,38 @@
                 {{ labels.reasons.other }}
               </option>
             </select>
+            @if (fieldValidation('reason'); as message) {
+              <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+            }
           </mat-form-field>
           @if (reasonChoice() === 'other') {
-            <mat-form-field subscriptSizing="dynamic">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>{{ labels.otherReason }}</mat-label>
               <input
                 matInput
                 #other
+                data-quote-field="otherReason"
                 [value]="otherReason()"
                 (change)="otherReason.set(other.value)"
               />
+              @if (fieldValidation('otherReason'); as message) {
+                <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+              }
             </mat-form-field>
           }
-          <button mat-button type="button" (click)="clearAdjustment()">
-            {{ labels.clearAdjustment }}
-          </button>
+          <div class="quote-action" data-feedback-group>
+            <button
+              mat-button
+              type="button"
+              data-quote-field="adjustment"
+              (click)="clearAdjustment()"
+            >
+              {{ labels.clearAdjustment }}
+            </button>
+            @if (fieldValidation('adjustment'); as message) {
+              <p class="quote-warning" role="alert">{{ message }}</p>
+            }
+          </div>
         }
       </div>
     }

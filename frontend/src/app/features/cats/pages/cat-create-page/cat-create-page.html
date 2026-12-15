@@ -1,4 +1,4 @@
-<section class="cat-create-page">
+<section #workspace class="cat-create-page">
   <header class="page-header create-page-header">
     <div class="create-page-header__copy">
       <h2>{{ text().cats.create.title }}</h2>
@@ -12,14 +12,14 @@
       </button>
     </div>
   </header>
-  <app-stay-tip related="newCat" />
+  <app-stay-tip [area]="workspace" related="newCat" />
 
   <form id="cat-create-form" class="cat-form" (ngSubmit)="submit()">
     @if (error(); as errorMessage) {
       <app-ui-state kind="error" [message]="errorMessage"></app-ui-state>
     }
 
-    <mat-form-field appearance="outline">
+    <mat-form-field cwTask="newCat" appearance="outline">
       <mat-label>{{ text().cats.form.name }}</mat-label>
       <input
         matInput
