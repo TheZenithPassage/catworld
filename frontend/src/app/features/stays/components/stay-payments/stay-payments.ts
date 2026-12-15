@@ -3,6 +3,7 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 
+import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
@@ -21,7 +22,7 @@ import { PaymentActionDialog } from '../payment-action-dialog/payment-action-dia
 
 @Component({
   selector: 'app-stay-payments',
-  imports: [MatButton, UiStateComponent],
+  imports: [HelpTarget, MatButton, UiStateComponent],
   templateUrl: './stay-payments.html',
   styleUrl: './stay-payments.scss',
 })

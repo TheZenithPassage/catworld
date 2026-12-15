@@ -16,9 +16,21 @@ export interface HelpPoint {
   element: HTMLElement;
   topic: HelpTopic;
   example?: string;
+  container?: HTMLElement | null;
+}
+
+export interface Welcome {
+  menu: string;
+  title: string;
+  body: string;
+  question: string;
+  definition: string;
+  start: string;
+  skip: string;
 }
 
 export interface Presentation {
+  welcome?: Welcome;
   origin: HTMLButtonElement;
   topics: readonly HelpTopic[];
   task?: { label: string; start: () => void };
@@ -33,12 +45,24 @@ export class Guidance {
   private readonly points = new Map<HTMLElement, HelpPoint>();
   readonly revision = signal(0);
   readonly presentation = signal<Presentation | null>(null);
-  readonly mode = signal<'tour' | 'markers' | 'point'>('markers');
+  readonly mode = signal<'welcome' | 'tour' | 'markers' | 'point'>('markers');
   readonly current = signal<HelpTopic | null>(null);
 
   // The host control owns its lifetime. Vendor integrations can use their mount hooks.
-  register(element: HTMLElement, topic: HelpTopic, example?: string): void {
-    this.points.set(element, { element, topic, example });
+  register(
+    element: HTMLElement,
+    topic: HelpTopic,
+    example?: string | (() => string),
+    container?: HTMLElement | null,
+  ): void {
+    this.points.set(element, {
+      element,
+      topic,
+      container,
+      get example() {
+        return typeof example === 'function' ? example() : example;
+      },
+    });
     if (this.presentation()) this.revision.update((n) => n + 1);
   }
 
@@ -47,26 +71,34 @@ export class Guidance {
   }
 
   available(inViewport = false): HelpPoint[] {
-    const seen = new Set<HelpTopic>();
-    return [...this.points.values()].filter(({ element, topic }) => {
+    const visible = new Map<HelpTopic, HelpPoint>();
+    for (const point of this.points.values()) {
+      const { element, topic } = point;
       if (
-        seen.has(topic) ||
+        visible.has(topic) ||
         !element.isConnected ||
         !element.getClientRects().length ||
         getComputedStyle(element).visibility !== 'visible'
       )
-        return false;
+        continue;
       if (inViewport) {
         const rect = element.getBoundingClientRect();
         if (rect.top < 0 || rect.top > innerHeight - 32 || rect.right < 0 || rect.left > innerWidth)
-          return false;
+          continue;
       }
-      seen.add(topic);
-      return true;
-    });
+      visible.set(topic, point);
+    }
+    // When the tour goes from one item to its group, keep the same example.
+    for (const point of visible.values()) {
+      const group = point.container && this.points.get(point.container);
+      if (group && visible.has(group.topic) && group.element.contains(point.element)) {
+        visible.set(group.topic, group);
+      }
+    }
+    return [...visible.values()];
   }
 
-  begin(presentation: Presentation, mode: 'tour' | 'markers'): void {
+  begin(presentation: Presentation, mode: 'welcome' | 'tour' | 'markers'): void {
     this.current.set(null);
     this.mode.set(mode);
     this.presentation.set(presentation);
@@ -81,13 +113,14 @@ export class Guidance {
 
 @Directive({ selector: '[cwHelp]' })
 export class HelpTarget {
-  readonly cwHelp = input.required<HelpTopic>();
+  readonly cwHelp = input.required<HelpTopic | undefined>();
   readonly helpExample = input<string>();
   constructor() {
     const service = inject(Guidance);
     const el = inject(ElementRef<HTMLElement>).nativeElement;
     effect((cleanup) => {
       const topic = this.cwHelp();
+      if (!topic) return;
       const example = this.helpExample();
       untracked(() => service.register(el, topic, example));
       cleanup(() => untracked(() => service.remove(el)));

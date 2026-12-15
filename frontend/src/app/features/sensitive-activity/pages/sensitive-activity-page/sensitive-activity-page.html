@@ -1,8 +1,14 @@
 <section class="activity-page">
   <header class="page-header">
     <h2>{{ text().sensitiveActivity.title }}</h2>
-    <app-section-help section="activity" [intro]="['events', 'visit', 'period']" />
-    <p>{{ text().sensitiveActivity.description }}</p>
+    <app-section-help
+      section="activity"
+      [ready]="!loading() && !loadError()"
+      [intro]="['history', 'events', 'visit', 'period']"
+    />
+    <p [cwHelp]="events().length ? undefined : 'history'">
+      {{ text().sensitiveActivity.description }}
+    </p>
   </header>
 
   <div class="filter-container">
@@ -303,6 +309,7 @@
         @for (event of events(); track event.eventId) {
           <li>
             <article
+              cwHelp="history"
               tabindex="0"
               [attr.aria-label]="text().sensitiveActivity.openDetail + ': ' + eventLabel(event)"
               (click)="openDetail(event)"

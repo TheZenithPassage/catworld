@@ -17,7 +17,7 @@
   </header>
 
   <dl class="economics-summary">
-    <div class="agreement">
+    <div class="agreement" [cwHelp]="stay().pricePending ? 'pending' : 'agreed'">
       <dt>{{ text().stays.pricing.agreement }}</dt>
       <dd>
         {{
@@ -27,11 +27,11 @@
         }}
       </dd>
     </div>
-    <div>
+    <div cwHelp="paid">
       <dt>{{ text().stays.pricing.totalPaid }}</dt>
       <dd>{{ formatAmount(stay().totalPaid) }}</dd>
     </div>
-    <div>
+    <div [cwHelp]="stay().pricePending ? 'pendingBalance' : 'balance'">
       <dt>{{ text().stays.pricing.remaining }}</dt>
       <dd>{{ formatAmount(stay().remainingAmount) }}</dd>
     </div>

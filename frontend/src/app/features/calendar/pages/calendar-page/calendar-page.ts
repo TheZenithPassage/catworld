@@ -133,7 +133,15 @@ export class CalendarPage implements OnDestroy {
   readonly helpReady = signal(false);
   private readonly showingSavedStay = !!this.stayGuide.saved();
   readonly narrowDays = signal(false);
-  private readonly helpDays = new Map<HTMLElement, HTMLElement>();
+  private readonly helpDays = new Set<HTMLElement>();
+  private readonly helpDateFormat = computed(
+    () =>
+      new Intl.DateTimeFormat(this.i18nService.dateLocale(), {
+        day: 'numeric',
+        month: 'long',
+        timeZone: 'UTC',
+      }),
+  );
   private readonly storedCalendarPreferences = this.readStoredCalendarPreferences();
   private readonly query = this.route.snapshot.queryParamMap;
   private readonly initialDay = this.readQueryDate('day');
@@ -353,13 +361,8 @@ export class CalendarPage implements OnDestroy {
       number?.setAttribute('role', 'button');
       if (number) {
         number.tabIndex = 0;
-        this.helpDays.set(el, number);
-        const label = new Intl.DateTimeFormat(this.i18nService.dateLocale(), {
-          day: 'numeric',
-          month: 'long',
-          timeZone: 'UTC',
-        }).format(date);
-        this.guide.register(number, 'day', label);
+        this.helpDays.add(el);
+        this.guide.register(el, 'day', () => this.helpDateFormat().format(date));
       }
       el.addEventListener('keydown', (event) => {
         if (event.target === number && (event.key === 'Enter' || event.key === ' ')) {
@@ -380,9 +383,7 @@ export class CalendarPage implements OnDestroy {
       });
     },
     dayCellWillUnmount: ({ el }) => {
-      const number = this.helpDays.get(el);
-      if (number) this.guide.remove(number);
-      this.helpDays.delete(el);
+      if (this.helpDays.delete(el)) this.guide.remove(el);
     },
     eventClick: ({ event, jsEvent }) => {
       if (event.extendedProps['eventKind'] === 'daily-count') {
@@ -413,7 +414,8 @@ export class CalendarPage implements OnDestroy {
           : this.displayMode() === 'entry-exit-markers'
             ? 'movement'
             : 'booking',
-        event.title,
+        () => this.calendar()?.getApi()?.getEventById(event.id)?.title ?? event.title,
+        el.closest<HTMLElement>('.fc-daygrid-day'),
       );
       if (event.extendedProps['eventKind'] === 'daily-count') {
         return;
@@ -785,7 +787,8 @@ export class CalendarPage implements OnDestroy {
         next: (response) => {
           if (id !== this.requestId) return;
           this.stays.set(response.body ?? []);
-          if (!this.initialDay) this.helpReady.set(true);
+          if (!this.initialDay && !this.showingSavedStay && !this.query.has('month'))
+            this.helpReady.set(true);
           this.loading.set(false);
           const delay = stayStatusRefreshDelay(response.headers);
           if (delay !== undefined)

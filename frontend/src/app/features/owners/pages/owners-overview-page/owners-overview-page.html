@@ -1,13 +1,20 @@
 <section class="owners-overview-page">
   <header class="page-header">
-    <div>
+    <div class="heading-with-help">
       <h2>{{ text().owners.overview.title }}</h2>
+      @if (canShare()) {
+        <app-section-help
+          section="owners"
+          [intro]="['share']"
+          [manualTour]="guidance.text().topics.share.title"
+        />
+      }
     </div>
     <a mat-flat-button routerLink="/owners/new" class="page-action">{{
       text().owners.overview.create
     }}</a>
   </header>
-  <div class="overview-search">
+  <div class="overview-search" [cwHelp]="canShare() ? 'share' : undefined">
     <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field"
       ><mat-label>{{ text().owners.overview.searchLabel }}</mat-label
       ><input

@@ -155,6 +155,25 @@ describe('CalendarPage', () => {
     expect(entry().getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('formats the highlighted day in the active language without remounting its cell', () => {
+    createComponent();
+    const cell = document.createElement('div');
+    cell.innerHTML = '<span class="fc-daygrid-day-number">12</span>';
+    fixture.nativeElement.appendChild(cell);
+    vi.spyOn(cell, 'getClientRects').mockReturnValue([
+      new DOMRect(0, 0, 50, 80),
+    ] as unknown as DOMRectList);
+    component.calendarOptions().dayCellDidMount!({
+      date: new Date('2026-12-12T00:00:00Z'),
+      el: cell,
+      isOther: false,
+    } as never);
+    const target = component.guide.available().find((p) => p.element === cell);
+    expect(target?.example).toContain('diciembre');
+    TestBed.inject(I18nService).toggleLanguage();
+    expect(target?.example).toContain('December');
+  });
+
   it('uses Material status filters and preserves status visibility changes', () => {
     createComponent();
 

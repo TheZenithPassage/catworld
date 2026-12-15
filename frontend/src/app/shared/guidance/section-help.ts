@@ -12,7 +12,7 @@ import {
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatDialog } from '@angular/material/dialog';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
-import { Guidance, HelpPreferences } from './guidance';
+import { Guidance, HelpPreferences, Welcome } from './guidance';
 import { HelpTopic } from './guidance.translations';
 
 @Component({
@@ -28,10 +28,17 @@ import { HelpTopic } from './guidance.translations';
       <span aria-hidden="true">?</span>{{ copy().help }}
     </button>
     <mat-menu #options="matMenu">
-      @if (intro().length) {
-        <button mat-menu-item type="button" (click)="start('tour')">{{ copy().intro }}</button>
+      @if (welcome(); as greeting) {
+        <button mat-menu-item type="button" (click)="start('welcome')">{{ greeting.menu }}</button>
       }
-      <button mat-menu-item type="button" (click)="start('markers')">{{ copy().points }}</button>
+      @if (intro().length) {
+        <button mat-menu-item type="button" (click)="start('tour')">
+          {{ manualTour() ?? welcome()?.start ?? copy().intro }}
+        </button>
+      }
+      @if (!manualTour() || intro().length > 1) {
+        <button mat-menu-item type="button" (click)="start('markers')">{{ copy().points }}</button>
+      }
       @if (taskLabel()) {
         <button mat-menu-item type="button" (click)="task.emit()">{{ taskLabel() }}</button>
       }
@@ -78,6 +85,8 @@ import { HelpTopic } from './guidance.translations';
 export class SectionHelp {
   readonly section = input.required<string>();
   readonly intro = input<readonly HelpTopic[]>([]);
+  readonly welcome = input<Welcome>();
+  readonly manualTour = input<string>();
   readonly ready = input(true);
   readonly taskLabel = input<string>();
   readonly task = output<void>();
@@ -96,13 +105,15 @@ export class SectionHelp {
       if (
         this.opened ||
         !username ||
+        !!this.manualTour() ||
         !this.ready() ||
         !this.intro().length ||
         this.dialog?.openDialogs?.length
       )
         return;
       this.opened = true;
-      if (this.preferences.firstVisit(username, this.section())) this.start('tour', true);
+      if (this.preferences.firstVisit(username, this.section()))
+        this.start(this.welcome() ? 'welcome' : 'tour', true);
     });
     const host = inject(ElementRef<HTMLElement>).nativeElement;
     inject(DestroyRef).onDestroy(() => {
@@ -120,13 +131,14 @@ export class SectionHelp {
     this.preferences.setDisabled(this.user(), disabled);
     this.refreshPreference();
   }
-  start(mode: 'tour' | 'markers', automatic = false): void {
+  start(mode: 'welcome' | 'tour' | 'markers', automatic = false): void {
     this.opened = true;
     const label = this.taskLabel();
     this.guidance.begin(
       {
         origin: this.origin()!.nativeElement,
         topics: this.intro(),
+        welcome: this.welcome(),
         automatic,
         disable: (value) => this.suppress(value),
         task: label ? { label, start: () => this.task.emit() } : undefined,

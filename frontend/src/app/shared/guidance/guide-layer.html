@@ -17,6 +17,44 @@
     <button type="button" mat-flat-button class="guide-hide" (click)="guide.close()">
       {{ copy().hide }} ×
     </button>
+  } @else if (guide.mode() === 'welcome' && session.welcome; as welcome) {
+    <div
+      class="guide-mask welcome-mask"
+      aria-hidden="true"
+      (wheel)="$event.preventDefault()"
+      (click)="dismiss()"
+    ></div>
+    <section
+      class="guide-card guide-welcome"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="welcome-title"
+      aria-describedby="welcome-body welcome-definition"
+      cdkTrapFocus
+      [cdkTrapFocusAutoCapture]="true"
+    >
+      <div class="welcome-mark">
+        <img src="/catworld-mark.svg" width="64" height="64" alt="" />
+      </div>
+      <h2 id="welcome-title">{{ welcome.title }}</h2>
+      <p id="welcome-body">{{ welcome.body }}</p>
+      <div id="welcome-definition">
+        <h3>{{ welcome.question }}</h3>
+        <p>{{ welcome.definition }}</p>
+      </div>
+      <div class="welcome-actions">
+        <button mat-flat-button type="button" cdkFocusInitial (click)="guide.mode.set('tour')">
+          {{ welcome.start }}
+        </button>
+        <button mat-button type="button" (click)="dismiss()">{{ welcome.skip }}</button>
+      </div>
+      @if (session.automatic) {
+        <label
+          ><input #stop type="checkbox" (change)="session.disable?.(stop.checked)" />
+          {{ copy().disable }}</label
+        >
+      }
+    </section>
   } @else if (selected(); as point) {
     @let tour = guide.mode() === 'tour';
     <div
@@ -41,7 +79,7 @@
       <div class="guide-top">
         <span
           >{{ copy().help }}
-          @if (tour) {
+          @if (tour && steps().length > 1) {
             · {{ index() + 1 }} {{ copy().of }} {{ steps().length }}
           }
         </span>
@@ -54,7 +92,7 @@
         <p id="guide-body">{{ body(point) }}</p>
       </div>
       @if (tour) {
-        @if (session.automatic) {
+        @if (session.automatic && !session.welcome) {
           <label
             ><input #stop type="checkbox" (change)="session.disable?.(stop.checked)" />
             {{ copy().disable }}</label

@@ -2,7 +2,7 @@
   <header class="page-header">
     <div class="heading-with-help">
       <h2>{{ text().stays.overview.title }}</h2>
-      <app-section-help section="stays" [intro]="['states', 'period']" />
+      <app-section-help section="stays" [intro]="['findStay', 'states', 'period']" />
     </div>
     <a
       #createLink
@@ -30,6 +30,7 @@
     }
   </div>
   <app-stay-search-filters
+    cwHelp="findStay"
     [dateFilters]="draftSearchFilters()"
     [appliedDateFilters]="searchFilters()"
     [initialCatId]="searchFilters().catId"

@@ -5,7 +5,8 @@
       <app-section-help
         section="calendar"
         [ready]="helpReady()"
-        [intro]="['day', 'booking', 'movement', 'count', 'views', 'prep', 'quote']"
+        [welcome]="guide.text().welcome"
+        [intro]="['booking', 'movement', 'count', 'day', 'views', 'prep', 'bookingActions']"
         [taskLabel]="guide.text().create"
         (task)="startGuide()"
       />
@@ -50,13 +51,8 @@
       </div>
     </div>
 
-    <div class="header-actions">
-      <a
-        cwHelp="quote"
-        mat-stroked-button
-        routerLink="/stays/quote"
-        [queryParams]="{ returnUrl: returnUrl() }"
-      >
+    <div class="header-actions" cwHelp="bookingActions">
+      <a mat-stroked-button routerLink="/stays/quote" [queryParams]="{ returnUrl: returnUrl() }">
         {{ text().calendar.actions.quote }}
       </a>
       <a mat-flat-button routerLink="/stays/new" [queryParams]="{ returnUrl: returnUrl() }">

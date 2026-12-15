@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
+import { SectionHelp } from './section-help';
 import { Guidance, HelpPreferences } from './guidance';
 
 describe('Administration help', () => {
@@ -34,6 +36,68 @@ describe('Administration help', () => {
     expect(memory.firstVisit('one', 'calendar')).toBe(false);
     memory.setDisabled('one', true);
     expect(memory.firstVisit('one', 'payments')).toBe(false);
+  });
+
+  it('offers the welcome only on a ready calendar and keeps other first visits independent', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AuthSessionService, useValue: { authenticated: () => ({ username: 'one' }) } },
+      ],
+    });
+    const guide = TestBed.inject(Guidance);
+    const section = (name: string, ready = true) => {
+      const fixture = TestBed.createComponent(SectionHelp);
+      fixture.componentRef.setInput('section', name);
+      fixture.componentRef.setInput('ready', ready);
+      fixture.componentRef.setInput(
+        'intro',
+        name === 'calendar' ? ['booking', 'day'] : ['payments'],
+      );
+      if (name === 'calendar') fixture.componentRef.setInput('welcome', guide.text().welcome);
+      fixture.detectChanges();
+      return fixture;
+    };
+    const direct = section('calendar', false);
+    expect(guide.presentation()).toBeNull();
+    direct.destroy();
+    const initial = section('calendar');
+    expect(guide.mode()).toBe('welcome');
+    expect(guide.presentation()?.welcome).toBe(guide.text().welcome);
+    guide.close();
+    initial.destroy();
+    const back = section('calendar');
+    expect(guide.presentation()).toBeNull();
+    back.componentInstance.start('welcome');
+    expect(guide.presentation()?.automatic).toBe(false);
+    back.destroy();
+    section('payments');
+    expect(guide.mode()).toBe('tour');
+    expect(guide.presentation()?.automatic).toBe(true);
+  });
+
+  it('expands a visible stay to its own day even when an earlier day is empty', () => {
+    const guide = TestBed.inject(Guidance);
+    const grid = document.body.appendChild(document.createElement('div'));
+    const target = (parent: HTMLElement) => {
+      const el = parent.appendChild(document.createElement('div'));
+      vi.spyOn(el, 'getClientRects').mockReturnValue([
+        new DOMRect(2, 2, 20, 20),
+      ] as unknown as DOMRectList);
+      return el;
+    };
+    try {
+      const first = target(grid),
+        later = target(grid),
+        stay = target(later);
+      guide.register(first, 'day', '12');
+      guide.register(later, 'day', '14');
+      guide.register(stay, 'booking', 'Frida', later);
+      expect(guide.available().find((p) => p.topic === 'day')?.element).toBe(later);
+      guide.remove(stay);
+      expect(guide.available().map((p) => p.element)).toEqual([first]);
+    } finally {
+      grid.remove();
+    }
   });
 
   it('picks an available example when controls are hidden or replaced', () => {

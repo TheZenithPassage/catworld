@@ -1,15 +1,26 @@
 import type { AppTranslations } from '../../core/i18n/app-translations';
 import type { AppLanguage } from '../../core/i18n/app-language';
 
-function tip(title: string, body: string) {
-  return { title, body };
+function tip(title: string, body: string, groupBody?: string) {
+  return { title, body, groupBody };
 }
 
-function es({ calendar, monthlyPayments: payments, stays }: AppTranslations) {
+function es({ calendar, monthlyPayments: payments, stays, owners }: AppTranslations) {
   const modes = calendar.displayModes.options;
+  const dayAroundStay =
+    'Si elegís el recuadro del día fuera de los nombres, se abre el resumen. Ahí ves qué gatos llegan, cuáles se quedan y cuáles se van, con los horarios previstos.';
   return {
-    choose: 'Tocá',
-    click: 'Hacé clic en',
+    welcome: {
+      menu: 'Volver a la bienvenida',
+      title: 'Te damos la bienvenida a CatWorld',
+      body: 'En este calendario podés ver qué gatos vienen cada día y anotar nuevas reservas.',
+      question: '¿Qué es una estadía?',
+      definition:
+        'Es el tiempo que un gato pasa en la guardería, desde que llega hasta que se va. Los gatos de una misma familia pueden compartirla si vienen juntos.',
+      start: 'Conocer el calendario',
+      skip: 'Explorar por mi cuenta',
+    },
+    amounts: 'Entender los importes',
     help: 'Ayuda',
     intro: 'Conocer esta pantalla',
     points: 'Mostrar ayudas',
@@ -26,28 +37,66 @@ function es({ calendar, monthlyPayments: payments, stays }: AppTranslations) {
     accompany: 'Acompañame paso a paso',
     topics: {
       day: tip(
-        '¿Quiénes van a estar el {example}?',
-        '{choose} este número del calendario. Vas a ver qué gatos llegan, cuáles se van y cuáles se quedan. También podés elegir ese día en el recuadro, fuera de los nombres.',
+        '¿Qué pasa el {example}?',
+        'Al elegir el día se abre su resumen. Ahí podés ver quiénes llegan, quiénes se van y qué gatos se quedan en la guardería.',
       ),
       booking: tip(
         'La estadía de {example}',
-        '{choose} el nombre para ver las fechas, el dueño y los traslados. En esa misma ficha podés consultar el precio y los pagos cuando estén disponibles.',
+        'La estadía aparece así en cada día de la visita. Al elegir el nombre, ves cuándo llega y cuándo se va, quién es el dueño y si hay traslados.',
+        dayAroundStay,
       ),
       count: tip(
         '¿Cuántos gatos hay ese día?',
-        'El total cuenta una vez a cada gato que pasa por la guardería, aunque llegue y se vaya el mismo día. {choose} el total para ver los nombres y horarios.',
+        'Cada gato se cuenta una sola vez por día. La flecha ↓ indica cuántos llegan y la flecha ↑ cuántos se van. Al elegir el total, ves los nombres y los horarios.',
       ),
       movement: tip(
-        'Entradas y salidas de {example}',
-        'La flecha azul ↓ indica una entrada prevista y la naranja ↑ una salida. {choose} el nombre para consultar la estadía.',
+        'La estadía de {example}',
+        'Las entradas previstas aparecen en azul a la izquierda y las salidas en naranja a la derecha. Al elegir el nombre, ves la estadía.',
+        dayAroundStay,
+      ),
+      bookingActions: tip(
+        'De la consulta a la reserva',
+        `Con «${calendar.actions.quote}» podés calcular un precio sin reservar. Si ya sabés quién viene y cuándo, «${calendar.actions.createStay}» te permite anotar la reserva aunque todavía no hayas acordado el precio.`,
+      ),
+      findStay: tip(
+        '¿Buscás una reserva?',
+        `Podés buscar por el nombre del gato o del dueño. Cuando elegís un nombre de la lista y usás «${stays.filters.apply}», aparecen las estadías que coinciden.`,
+      ),
+      history: tip(
+        '¿Quién hizo el cambio?',
+        'Si cambió el saldo de una estadía, acá podés averiguar si alguien corrigió el precio o anuló un pago. Al abrir el cambio ves quién lo hizo y cuándo.',
+      ),
+      share: tip(
+        'Cómo compartir una ficha',
+        `Al buscar al dueño y abrir sus datos, vas a encontrar «${owners.detail.requestIntake}». Ahí podés preparar un enlace para que la familia registre un gato o te mande los comprobantes de las vacunas.`,
+      ),
+      pending: tip(
+        'Todavía falta definir el precio',
+        'La reserva ya está guardada. El precio queda pendiente hasta que se confirme el importe acordado con la familia.',
+      ),
+      agreed: tip(
+        'El precio de la estadía',
+        'Este es el importe total que se acordó con la familia. Incluye lo que ya pagó.',
+      ),
+      paid: tip(
+        '¿Cuánto pagó la familia?',
+        'Acá se suman los pagos registrados, incluida la seña si la hubo. Los pagos anulados quedan fuera del total.',
+      ),
+      pendingBalance: tip(
+        '¿Y si ya recibiste una seña?',
+        'La seña cuenta como pago. Cuando se confirme el precio, vas a ver cuánto queda por cobrar.',
+      ),
+      balance: tip(
+        '¿Cuánto falta cobrar?',
+        'Es lo que queda del precio acordado después de descontar los pagos. Si figura cero, la estadía ya está saldada.',
       ),
       views: tip(
         'Tres formas de mirar el mes',
-        `En «${modes['daily-labels'].label}» ves los nombres. «${modes['daily-counts'].label}» te dice cuántos gatos hay. En «${modes['entry-exit-markers'].label}» buscá ↓ para las entradas y ↑ para las salidas previstas.`,
+        `En «${modes['daily-labels'].label}» ves los nombres. «${modes['daily-counts'].label}» te dice cuántos gatos hay. En «${modes['entry-exit-markers'].label}» ves solo quién llega y quién se va.`,
       ),
       prep: tip(
         'Antes de que lleguen',
-        'Abrí esta lista para saber qué falta preparar para los próximos ingresos. La fecha te indica hasta qué día estás mirando.',
+        'Esta lista te muestra qué falta preparar para las próximas llegadas. La fecha indica hasta qué día se incluyen los ingresos.',
       ),
       quote: tip(
         '¿Te preguntaron cuánto sale?',
@@ -63,7 +112,7 @@ function es({ calendar, monthlyPayments: payments, stays }: AppTranslations) {
       ),
       period: tip(
         '¿Qué fechas querés incluir?',
-        'Ingresá al menos una fecha para elegir cómo buscar. Por ejemplo, una estadía del 8 al 12 coincide con el día 10 aunque no empiece ni termine ese día.',
+        'Cuando indicás una fecha, podés elegir qué estadías incluir. Por ejemplo, una estadía del 8 al 12 coincide con el día 10 aunque no empiece ni termine ese día.',
       ),
       events: tip(
         '¿Cuándo se hizo el cambio?',
@@ -128,11 +177,23 @@ function en({
   calendar,
   monthlyPayments: payments,
   stays,
+  owners,
 }: AppTranslations): ReturnType<typeof es> {
   const modes = calendar.displayModes.options;
+  const dayAroundStay =
+    'Selecting anywhere else in the day opens its summary. You’ll see which cats are arriving, staying or leaving, with scheduled times.';
   return {
-    choose: 'Select',
-    click: 'Click',
+    welcome: {
+      menu: 'Show the welcome again',
+      title: 'Welcome to CatWorld',
+      body: 'Your calendar shows which cats will be here each day. You can also make new bookings here.',
+      question: 'What’s a stay?',
+      definition:
+        'A stay covers the time a cat spends with us, from arrival to departure. Cats from the same family can share a stay if they come together.',
+      start: 'Explore the calendar',
+      skip: 'Look around on my own',
+    },
+    amounts: 'Understand the amounts',
     help: 'Help',
     intro: 'Take a quick tour',
     points: 'Show tips',
@@ -149,28 +210,66 @@ function en({
     accompany: 'Guide me step by step',
     topics: {
       day: tip(
-        'Who will be here on {example}?',
-        'Select this number on the calendar to see who arrives, leaves or stays that day. Selecting the background of that date opens the same summary.',
+        'What’s happening on {example}?',
+        'Choosing a day opens its summary. It shows which cats are arriving, staying or leaving, with scheduled times.',
       ),
       booking: tip(
         'A stay for {example}',
-        'Select the name to see dates, the owner and transfers. You can also check pricing and payments there when available.',
+        'The name appears on each day of the visit. Selecting it shows arrival and departure dates, the owner and any transfers.',
+        dayAroundStay,
       ),
       count: tip(
         'How many cats will be here?',
-        'The total counts each cat once, even if they arrive and leave on the same day. Select it to see names and times.',
+        'Each cat counts once per day. The ↓ shows how many are arriving and the ↑ how many are leaving. Selecting the total shows names and times.',
       ),
       movement: tip(
-        'Arrivals and departures for {example}',
-        'Blue ↓ marks a scheduled arrival and orange ↑ a departure. Select the name for stay details.',
+        'A stay for {example}',
+        'Scheduled arrivals appear in blue on the left and departures in orange on the right. Selecting a name shows the stay details.',
+        dayAroundStay,
+      ),
+      bookingActions: tip(
+        'From a quote to a booking',
+        `“${calendar.actions.quote}” lets you work out a price without booking. If you already know who’s coming and when, “${calendar.actions.createStay}” lets you book before agreeing a price.`,
+      ),
+      findStay: tip(
+        'Looking for a booking?',
+        `You can search for the cat or owner by name. Choosing a match and selecting “${stays.filters.apply}” shows the relevant stays.`,
+      ),
+      history: tip(
+        'Who made the change?',
+        'If a balance changed, you can check whether someone corrected a price or voided a payment. Opening the change shows who made it and when.',
+      ),
+      share: tip(
+        'How to share a form',
+        `The owner’s details include “${owners.detail.requestIntake}”. It lets you prepare a link so the family can register a cat or send vaccination records.`,
+      ),
+      pending: tip(
+        'The price is still open',
+        'The booking is saved. The price stays open until the amount agreed with the family is confirmed.',
+      ),
+      agreed: tip(
+        'The price of the stay',
+        'This is the full amount agreed with the family, including anything they’ve already paid.',
+      ),
+      paid: tip(
+        'How much has the family paid?',
+        'This total includes the deposit and other recorded payments. It excludes voided payments.',
+      ),
+      pendingBalance: tip(
+        'What if the family paid a deposit?',
+        'The deposit counts as a payment. Once the price is confirmed, you’ll see how much is left to collect.',
+      ),
+      balance: tip(
+        'How much is left to collect?',
+        'This is the agreed price minus payments already made. A zero balance means the stay is paid in full.',
       ),
       views: tip(
         'Three views of the month',
-        `Use “${modes['daily-labels'].label}” to see names and “${modes['daily-counts'].label}” to count the cats. In “${modes['entry-exit-markers'].label}”, look for ↓ on scheduled arrivals and ↑ on departures.`,
+        `Use “${modes['daily-labels'].label}” to see names and “${modes['daily-counts'].label}” to count the cats. In “${modes['entry-exit-markers'].label}”, you see just the arrivals and departures.`,
       ),
       prep: tip(
         'Before the cats arrive',
-        'Open this list to check what needs doing before upcoming arrivals. The date tells you the last day included.',
+        'This list shows what needs doing before upcoming arrivals. The date tells you the last day included.',
       ),
       quote: tip(
         'Someone asked for a price?',
@@ -186,7 +285,7 @@ function en({
       ),
       period: tip(
         'Which dates count?',
-        'Enter at least one date to choose how to match stays. For example, a stay from the 8th to the 12th overlaps the 10th even though it starts and ends on other dates.',
+        'Once you enter a date, you can choose how to match stays. For example, a stay from the 8th to the 12th overlaps the 10th even though it starts and ends on other dates.',
       ),
       events: tip(
         'When did the change happen?',

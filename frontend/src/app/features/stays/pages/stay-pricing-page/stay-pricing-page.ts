@@ -7,6 +7,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { filter, fromEvent, merge, type Subscription } from 'rxjs';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { Guidance } from '../../../../shared/guidance/guidance';
+import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { StayPayments } from '../../components/stay-payments/stay-payments';
@@ -21,7 +23,14 @@ import { getStayStatus } from '../../utils/stay-status.util';
 
 @Component({
   selector: 'app-stay-pricing-page',
-  imports: [MatButton, UiStateComponent, StayLitter, StayPayments, CapturedQuoteBreakdown],
+  imports: [
+    SectionHelp,
+    MatButton,
+    UiStateComponent,
+    StayLitter,
+    StayPayments,
+    CapturedQuoteBreakdown,
+  ],
   templateUrl: './stay-pricing-page.html',
   styleUrl: './stay-pricing-page.scss',
 })
@@ -39,6 +48,7 @@ export class StayPricingPage {
   private readonly origin = this.captureOrigin();
   private statusRefreshTimer?: ReturnType<typeof setTimeout>;
   private statusRefresh?: Subscription;
+  readonly guidance = inject(Guidance);
   readonly text = this.i18n.text;
   readonly dateLocale = this.i18n.dateLocale;
   readonly stay = signal<Stay | null>(null);

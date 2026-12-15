@@ -44,7 +44,7 @@ export class GuideLayer {
   });
   readonly selected = computed(() => {
     const mode = this.guide.mode();
-    if (mode === 'markers') return undefined;
+    if (mode === 'markers' || mode === 'welcome') return undefined;
     const points = mode === 'tour' ? this.steps() : this.points();
     return (
       points.find((p) => p.topic === this.guide.current()) ??
@@ -91,14 +91,34 @@ export class GuideLayer {
       const target = this.selected()?.element;
       const halo = this.halo()?.nativeElement;
       if (!card || !target || !halo) return;
-      if (target !== this.last) {
+      const previous = this.last;
+      if (target !== previous) {
         this.last = target;
-        const bounds = target.getBoundingClientRect();
+        // Bring the whole example into view before highlighting the smaller target.
+        const group = this.selected()?.container ?? target;
+        const bounds = group.getBoundingClientRect();
         if (bounds.top < 14 || bounds.bottom > innerHeight - 80)
-          target.scrollIntoView({ block: 'center', behavior: 'instant' });
+          group.scrollIntoView({ block: 'center', behavior: 'instant' });
+        card.scrollTop = 0;
         card.focus({ preventScroll: true });
       }
       this.position(card, halo, target);
+      if (previous !== target) {
+        halo.getAnimations().forEach((a) => a.cancel());
+        if (
+          previous &&
+          (target.contains(previous) || previous.contains(target)) &&
+          !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ) {
+          halo.animate(
+            [
+              this.outline(previous.getBoundingClientRect()),
+              this.outline(target.getBoundingClientRect()),
+            ],
+            { duration: 420, easing: 'cubic-bezier(.2,.7,.25,1)' },
+          );
+        }
+      }
       const observer = new ResizeObserver(this.schedule);
       observer.observe(card);
       cleanup(() => observer.disconnect());
@@ -192,24 +212,26 @@ export class GuideLayer {
       : below >= h + margin || below >= above
         ? box.bottom + gap
         : box.top - gap - h;
-    Object.assign(halo.style, {
-      left: box.left - 4 + 'px',
-      top: box.top - 4 + 'px',
-      width: box.width + 8 + 'px',
-      height: box.height + 8 + 'px',
-    });
+    Object.assign(halo.style, this.outline(box));
     Object.assign(card.style, {
       left: Math.max(margin, Math.min(width - w - margin, left)) + 'px',
       top: Math.max(margin, Math.min(height - h - margin, top)) + 'px',
     });
   }
 
+  private outline(box: DOMRect) {
+    return {
+      left: box.left - 4 + 'px',
+      top: box.top - 4 + 'px',
+      width: box.width + 8 + 'px',
+      height: box.height + 8 + 'px',
+    };
+  }
+
   body(point: HelpPoint): string {
-    const copy = this.copy();
-    return copy.topics[point.topic].body.replace(
-      '{choose}',
-      window.matchMedia('(pointer:fine)').matches ? copy.click : copy.choose,
-    );
+    const topics = this.copy().topics;
+    const item = this.points().find((p) => p.container === point.element);
+    return (item && topics[item.topic].groupBody) ?? topics[point.topic].body;
   }
 
   title(point: HelpPoint): string {

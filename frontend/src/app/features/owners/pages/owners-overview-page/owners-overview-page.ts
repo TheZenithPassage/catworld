@@ -1,4 +1,7 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { Guidance, HelpTarget } from '../../../../shared/guidance/guidance';
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -16,6 +19,8 @@ import { OwnerApiService } from '../../services/owner-api.service';
 @Component({
   selector: 'app-owners-overview-page',
   imports: [
+    SectionHelp,
+    HelpTarget,
     DeceasedMarker,
     MatButton,
     MatFormField,
@@ -41,6 +46,9 @@ export class OwnersOverviewPage {
   private scrollTimer?: ReturnType<typeof setTimeout>;
   private requestId = 0;
   private destroyed = false;
+  private readonly auth = inject(AuthSessionService);
+  readonly canShare = computed(() => this.auth.hasRole('ADMIN'));
+  readonly guidance = inject(Guidance);
   readonly text = this.i18n.text;
   readonly owners = signal<OwnerOverviewItem[]>([]);
   readonly loading = signal(false);

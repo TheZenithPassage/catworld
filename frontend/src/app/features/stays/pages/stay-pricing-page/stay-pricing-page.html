@@ -1,7 +1,18 @@
 <section class="stay-pricing-page">
   <header class="page-header">
-    <div>
+    <div class="heading-with-help">
       <h2>{{ text().stays.pricingPage.title }}</h2>
+      @if (stay(); as current) {
+        @if (
+          !loading() && !loadFailed() && (current.agreedAmount !== null || current.pricePending)
+        ) {
+          <app-section-help
+            section="pricing"
+            [intro]="['pending', 'agreed', 'paid', 'balance', 'pendingBalance']"
+            [manualTour]="guidance.text().amounts"
+          />
+        }
+      }
     </div>
     <button mat-stroked-button type="button" class="form-back-link" (click)="back()">
       {{ text().stays.pricingPage.back }}

@@ -1099,9 +1099,15 @@ In the administration, `SectionHelp` offers a tour, contextual markers or a
 guided action when the feature supplies one. Register the actual control with
 `cwHelp` and a topic from `shared/guidance/guidance.translations.ts`. Specify
 the tour order at the section. FullCalendar uses the same registry from its
-mount and unmount hooks. The shared layer follows rendered controls and skips
-hidden or missing examples. The browser remembers which introductions have
-appeared and whether to suppress them for this account.
+mount and unmount hooks. Register an item's containing element when a later
+step explains the group. For example, the outline expands from a visible
+stay to its own calendar cell. The shared layer follows rendered controls,
+skips missing examples and respects reduced motion.
+
+Sections can supply a welcome before the tour or a named manual tour.
+Exploring independently dismisses the welcome for that section. The browser
+remembers introductions and the separate opt-out for this account. Opening
+help manually stays available even when automatic introductions are off.
 
 `StayGuide` tracks only the current explanation and the saved stay to point out.
 The normal forms own validation and writes. `CreationFlowService` still owns
