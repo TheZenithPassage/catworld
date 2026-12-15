@@ -1,7 +1,9 @@
 <section class="monthly-payments">
   <header class="page-header">
-    <h2>{{ text().title }}</h2>
-    <app-section-help section="payments" [intro]="['payments', 'paymentMonth']" />
+    <div class="heading-with-help">
+      <h2>{{ text().title }}</h2>
+      <app-section-help section="payments" [intro]="['payments', 'paymentMonth']" />
+    </div>
     <p>{{ view() === 'received' ? text().receivedDescription : text().outstandingDescription }}</p>
   </header>
 
@@ -29,18 +31,21 @@
     </mat-button-toggle-group>
 
     @if (scope() === 'month') {
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>
-          {{ view() === 'received' ? text().paymentMonth : text().stayStartMonth }}
-        </mat-label>
-        <input
-          matInput
-          type="month"
-          [value]="month()"
-          #monthInput
-          (change)="selectMonth(monthInput.value, monthInput)"
-        />
-      </mat-form-field>
+      @let monthLabel = view() === 'received' ? text().paymentMonth : text().stayStartMonth;
+      <div class="payment-month">
+        <label for="payments-month">{{ monthLabel }}</label>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ monthLabel }}</mat-label>
+          <input
+            matInput
+            id="payments-month"
+            type="month"
+            [value]="month()"
+            #monthInput
+            (change)="selectMonth(monthInput.value, monthInput)"
+          />
+        </mat-form-field>
+      </div>
     }
     <div class="entity-filters">
       <app-remote-entity-selector
@@ -90,7 +95,7 @@
           [attr.aria-label]="text().receivedTotal"
           tabindex="0"
         >
-          <table class="cw-record-table">
+          <table class="cw-record-table cw-record-table--wide">
             <thead>
               <tr>
                 <th scope="col">{{ text().paymentDate }}</th>
@@ -106,7 +111,9 @@
                 <tr>
                   <td class="date">
                     <span class="cell-label" aria-hidden="true">{{ text().paymentDate }}</span>
-                    {{ date(payment.paymentDate) }}
+                    <time [attr.datetime]="payment.paymentDate" class="date-value">
+                      {{ date(payment.paymentDate) }}
+                    </time>
                   </td>
                   <td class="owner">
                     <span class="cell-label" aria-hidden="true">{{ text().owner }}</span>
@@ -139,14 +146,16 @@
           </table>
         </div>
         @if (result.data.payments.totalElements > result.data.payments.pageSize) {
-          <mat-paginator
-            [length]="result.data.payments.totalElements"
-            [pageIndex]="result.data.payments.page"
-            [pageSize]="result.data.payments.pageSize"
-            [hidePageSize]="true"
-            (page)="selectPage($event)"
-            [attr.aria-label]="text().receivedTotal"
-          />
+          <app-paginator-layout role="group" [attr.aria-label]="text().receivedTotal">
+            <mat-paginator
+              [length]="result.data.payments.totalElements"
+              [pageIndex]="result.data.payments.page"
+              [pageSize]="result.data.payments.pageSize"
+              [hidePageSize]="true"
+              (page)="selectPage($event)"
+              [attr.aria-label]="text().receivedTotal"
+            />
+          </app-paginator-layout>
         }
       }
     } @else {
@@ -187,7 +196,7 @@
         />
       } @else {
         <div class="table-scroll" role="region" [attr.aria-label]="text().outstanding" tabindex="0">
-          <table class="cw-record-table">
+          <table class="cw-record-table cw-record-table--wide">
             <thead>
               <tr>
                 <th scope="col">{{ text().arrival }}</th>
@@ -202,10 +211,13 @@
             </thead>
             <tbody>
               @for (stay of result.data.stays.items; track stay.stayId) {
+                @let scheduled = arrival(stay.arrival);
                 <tr [class.stay-started]="stay.started">
                   <td class="date">
                     <span class="cell-label" aria-hidden="true">{{ text().arrival }}</span>
-                    {{ arrival(stay.arrival) }}
+                    <time [attr.datetime]="stay.arrival">
+                      <span class="date-value">{{ scheduled.date }}</span> {{ scheduled.time }}
+                    </time>
                     <span class="status-label">{{ statusLabel(stay.status) }}</span>
                   </td>
                   <td class="owner">
@@ -249,14 +261,16 @@
           </table>
         </div>
         @if (result.data.stays.totalElements > result.data.stays.pageSize) {
-          <mat-paginator
-            [length]="result.data.stays.totalElements"
-            [pageIndex]="result.data.stays.page"
-            [pageSize]="result.data.stays.pageSize"
-            [hidePageSize]="true"
-            (page)="selectPage($event)"
-            [attr.aria-label]="text().outstanding"
-          />
+          <app-paginator-layout role="group" [attr.aria-label]="text().outstanding">
+            <mat-paginator
+              [length]="result.data.stays.totalElements"
+              [pageIndex]="result.data.stays.page"
+              [pageSize]="result.data.stays.pageSize"
+              [hidePageSize]="true"
+              (page)="selectPage($event)"
+              [attr.aria-label]="text().outstanding"
+            />
+          </app-paginator-layout>
         }
       }
     }

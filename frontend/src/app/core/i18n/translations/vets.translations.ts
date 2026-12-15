@@ -84,8 +84,8 @@ export const VETS_TRANSLATIONS = {
     form: {
       name: 'Nombre',
       address: 'Dirección',
-      phoneNumber: 'Número de teléfono',
-      registrationNumber: 'Número de matrícula profesional',
+      phoneNumber: 'Teléfono',
+      registrationNumber: 'Matrícula',
       notes: 'Notas',
     },
     create: {
@@ -152,7 +152,7 @@ export const VETS_TRANSLATIONS = {
       name: 'Name',
       address: 'Address',
       phoneNumber: 'Phone number',
-      registrationNumber: 'Professional registration number',
+      registrationNumber: 'Registration no.',
       notes: 'Notes',
     },
     create: {

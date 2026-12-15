@@ -263,6 +263,8 @@ textarea {
 mat-form-field {
   min-inline-size: 0;
   max-inline-size: 100%;
+  // Leave the floating label visible when validation scrolls back to this field.
+  scroll-margin-block: 0.9rem;
 }
 
 // A scaled date label can extend the layout viewport beyond its visible outline.
@@ -398,6 +400,21 @@ html {
       container-elevation-shadow: var(--floating-shadow),
     )
   );
+}
+
+// Preserve the whole selected label for multiline options, even with the panel closed.
+mat-select-trigger {
+  display: block;
+  white-space: normal;
+}
+
+html .cw-period-options[role='listbox'] {
+  max-height: min(60dvh, 26rem);
+  @media (max-width: 22rem) {
+    mat-option {
+      padding-inline: 0.5rem;
+    }
+  }
 }
 
 html .cw-navigation-menu {
@@ -614,35 +631,45 @@ main h2 {
 
 // Native and Material tables share the same narrow layout. Keep the headers
 // available to assistive technology even when the cells show their own labels.
-@container record-list (max-width: 47rem) {
-  table.cw-record-table {
+@mixin stacked-records {
+  display: block;
+  min-width: 0;
+
+  thead {
     display: block;
-    min-width: 0;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 
-    thead {
-      display: block;
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
+  tbody {
+    display: block;
+  }
 
-    tbody {
-      display: block;
-    }
+  tbody tr {
+    display: grid;
+    grid-template-columns: var(--record-columns, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+    height: auto;
+    padding: clamp(0.5rem, 3cqi, 1rem);
+  }
 
-    tbody tr {
-      display: grid;
-      grid-template-columns: var(--record-columns, minmax(0, 1fr));
-      gap: 0.5rem 0.75rem;
-      height: auto;
-      padding: clamp(0.5rem, 3cqi, 1rem);
-    }
+  tbody tr + tr {
+    border-top: 1px solid var(--color-border);
+  }
+}
 
-    tbody tr + tr {
-      border-top: 1px solid var(--color-border);
-    }
+@container record-list (max-width: 47rem) {
+  table.cw-record-table:not(.cw-record-table--wide) {
+    @include stacked-records;
+  }
+}
+
+@container record-list (max-width: 56rem) {
+  table.cw-record-table--wide {
+    @include stacked-records;
   }
 }
 

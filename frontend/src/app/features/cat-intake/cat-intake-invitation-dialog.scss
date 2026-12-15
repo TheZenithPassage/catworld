@@ -72,3 +72,12 @@ h3 {
   color: var(--color-text);
   font: inherit;
 }
+
+.link-feedback {
+  margin-block: 0.5rem 0;
+  color: var(--color-success-strong);
+}
+
+.link-error {
+  color: var(--mat-sys-error);
+}

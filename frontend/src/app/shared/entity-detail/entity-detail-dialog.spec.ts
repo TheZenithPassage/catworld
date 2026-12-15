@@ -2450,7 +2450,8 @@ describe('EntityDetailDialog cat photo destination', () => {
     expect(fixture.componentInstance.photoWidth()).toBeGreaterThan(
       fixture.componentInstance.photoHeight()!,
     );
-    fixture.componentInstance.back();
+    // Dismissing an enlarged photo returns to the cat instead of closing both layers.
+    expect(fixture.componentInstance.allowClose()).toBe(false);
     expect(photoDialogRef.updateSize).toHaveBeenLastCalledWith(
       'min(52rem, calc(100vw - 2rem))',
       '',

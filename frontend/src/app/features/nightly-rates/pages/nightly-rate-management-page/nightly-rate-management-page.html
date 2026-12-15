@@ -22,16 +22,16 @@
     <div class="period-controls">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ periodCopy.label }}</mat-label>
-        <select
-          matNativeControl
+        <mat-select
           [ngModel]="selectedPeriod()"
           (ngModelChange)="selectPeriod($event)"
           [disabled]="pending() !== null || newPeriod() !== null"
         >
+          <mat-select-trigger>{{ selectedPeriodLabel() }}</mat-select-trigger>
           @for (period of periods(); track period.effectiveFrom) {
-            <option [value]="period.effectiveFrom">{{ periodLabel(period) }}</option>
+            <mat-option [value]="period.effectiveFrom">{{ periodLabel(period) }}</mat-option>
           }
-        </select>
+        </mat-select>
       </mat-form-field>
       @if (isAdmin() && !newPeriod()) {
         <button
@@ -72,23 +72,26 @@
             }
             <div class="rate-grid">
               @for (key of keys; track key) {
-                <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                  <mat-label>{{ text().nightlyRates.categories[key] }}</mat-label>
-                  <input
-                    matInput
-                    inputmode="numeric"
-                    autocomplete="off"
-                    [name]="'newRate-' + key"
-                    [ngModel]="draft.entries[key] ?? ''"
-                    (ngModelChange)="setNewPeriodRate(key, $event)"
-                    [disabled]="periodPending()"
-                  />
-                  @if (newPeriodRateErrors()[key]; as error) {
-                    <mat-hint class="new-rate-error" role="alert">{{
-                      text().nightlyRates.form.errors[error]
-                    }}</mat-hint>
-                  }
-                </mat-form-field>
+                <div class="period-rate-field">
+                  <label [for]="'newRate-' + key">{{ text().nightlyRates.categories[key] }}</label>
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <input
+                      matInput
+                      inputmode="numeric"
+                      autocomplete="off"
+                      [id]="'newRate-' + key"
+                      [name]="'newRate-' + key"
+                      [ngModel]="draft.entries[key] ?? ''"
+                      (ngModelChange)="setNewPeriodRate(key, $event)"
+                      [disabled]="periodPending()"
+                    />
+                    @if (newPeriodRateErrors()[key]; as error) {
+                      <mat-hint class="new-rate-error" role="alert">{{
+                        text().nightlyRates.form.errors[error]
+                      }}</mat-hint>
+                    }
+                  </mat-form-field>
+                </div>
               }
             </div>
             <div class="period-controls">
@@ -118,7 +121,7 @@
           >
           <mat-card-content>
             <p class="current-rate" [class.unavailable]="rate(key) === null">
-              {{ rate(key) ?? text().nightlyRates.unavailable }}
+              {{ money(rate(key)) ?? text().nightlyRates.unavailable }}
             </p>
             @if (isAdmin()) {
               <div class="rate-editor">
@@ -196,7 +199,7 @@
             />
           } @else {
             <p class="current-rate" [class.unavailable]="transferRate() === null">
-              {{ transferRate() ?? text().nightlyRates.transfer.unavailable }}
+              {{ money(transferRate()) ?? text().nightlyRates.transfer.unavailable }}
             </p>
             @if (isAdmin()) {
               <div class="rate-editor">
@@ -262,7 +265,7 @@
             />
           } @else {
             <p class="current-rate" [class.unavailable]="litterRate() === null">
-              {{ litterRate() ?? copy.transfer.unavailable }}
+              {{ money(litterRate()) ?? copy.transfer.unavailable }}
             </p>
             @if (isAdmin()) {
               <div class="rate-editor">

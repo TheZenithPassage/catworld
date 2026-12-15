@@ -1,6 +1,6 @@
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
-import { formFieldError } from '../../../../shared/forms/form-field-error';
+import { FormFeedback, formFieldError } from '../../../../shared/forms/form-field-error';
 import {
   AfterViewInit,
   Component,
@@ -82,6 +82,7 @@ import { catPhotoRequestError } from '../../utils/cat-photo-file';
   styleUrl: './cat-create-page.scss',
 })
 export class CatCreatePage implements AfterViewInit {
+  private readonly feedback = new FormFeedback();
   @ViewChild(CatPhotoInput) private photoInput?: CatPhotoInput;
   @ViewChild(CatInformationalPhotoGallery) private gallery?: CatInformationalPhotoGallery;
   @ViewChild('ownerSelector') private ownerSelector?: RemoteEntitySelector<OwnerLookup>;
@@ -241,6 +242,7 @@ export class CatCreatePage implements AfterViewInit {
   submit(): void {
     if (this.submitting()) return;
     this.error.set(null);
+    this.feedback.revealFirstError();
     this.clearValidationErrors();
     if (this.photoInput && !this.photoInput.valid()) return;
 
@@ -333,6 +335,7 @@ export class CatCreatePage implements AfterViewInit {
           this.navigateAfterSuccess(cat.id, cat.ownerId);
         },
         error: (error: unknown) => {
+          this.feedback.revealFirstError();
           this.error.set(
             catPhotoErrorMessage(error, this.text().cats.photo.errors) ??
               formFieldError(

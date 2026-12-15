@@ -248,14 +248,16 @@
         }
       </section>
       @if (relationshipPage(); as page) {
-        <mat-paginator
-          [length]="page.totalElements"
-          [pageIndex]="page.page"
-          [pageSize]="5"
-          [hidePageSize]="true"
-          [disabled]="relationshipLoading()"
-          (page)="pageChanged($event)"
-        />
+        <app-paginator-layout>
+          <mat-paginator
+            [length]="page.totalElements"
+            [pageIndex]="page.page"
+            [pageSize]="5"
+            [hidePageSize]="true"
+            [disabled]="relationshipLoading()"
+            (page)="pageChanged($event)"
+          />
+        </app-paginator-layout>
       }
     }
   } @else {

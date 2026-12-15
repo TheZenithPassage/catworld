@@ -29,10 +29,12 @@ import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatDialog } from '@angular/material/dialog';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 
+import { formatRecordedPesos } from '../../../stays/utils/stay-money.util';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { NativeBadInputDirective } from '../../../../shared/forms/native-bad-input.directive';
@@ -104,6 +106,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
     MatInput,
     MatLabel,
     MatPaginator,
+    PaginatorLayout,
     NativeBadInputDirective,
     UiStateComponent,
   ],
@@ -215,6 +218,7 @@ export class SensitiveActivityPage {
   private candidateCriteria = '';
 
   readonly text = this.i18n.text;
+
   readonly dateLocale = this.i18n.dateLocale;
   readonly eventTypes = SENSITIVE_EVENT_TYPES;
   readonly filters = signal<SensitiveActivityFilters>({ ...EMPTY_SENSITIVE_ACTIVITY_FILTERS });
@@ -797,8 +801,11 @@ export class SensitiveActivityPage {
     return this.text().sensitiveActivity.categories[category];
   }
 
-  display(value: string | null | undefined): string {
-    return value ?? this.text().sensitiveActivity.unavailable;
+  rateLabel(value: string | null): string {
+    return (
+      formatRecordedPesos(value, this.i18n.formattingLocale()) ??
+      this.text().sensitiveActivity.unavailable
+    );
   }
 
   suggestedAmount(event: { retainedNightlyRate: string; numberOfNights: number }): string {

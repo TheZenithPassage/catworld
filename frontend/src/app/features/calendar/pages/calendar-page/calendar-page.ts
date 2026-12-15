@@ -514,7 +514,7 @@ export class CalendarPage implements OnDestroy {
           if (!count) continue;
           const marker = document.createElement('span');
           marker.className = `daily-count-event__movement daily-count-event__movement--${kind}`;
-          marker.textContent = `${arrow}${count}`;
+          marker.append(arrow, document.createElement('wbr'), String(count));
           marker.setAttribute('aria-label', `${label}: ${count}`);
           indicators.append(marker);
         }

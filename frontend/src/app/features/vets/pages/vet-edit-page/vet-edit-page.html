@@ -19,7 +19,7 @@
     }
 
     @if (vetLoaded()) {
-      <form class="vet-form" (ngSubmit)="submit()">
+      <form class="vet-form" [class.vet-form--in-dialog]="!routed()" (ngSubmit)="submit()">
         <mat-form-field appearance="outline">
           <mat-label>{{ text().vets.form.name }}</mat-label>
           <input

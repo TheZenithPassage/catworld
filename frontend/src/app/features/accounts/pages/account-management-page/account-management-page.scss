@@ -22,6 +22,12 @@
   margin: 0;
 }
 
+.account-form .form-actions {
+  padding: 0;
+  justify-content: flex-end;
+  align-self: center;
+}
+
 .account-form mat-form-field {
   min-width: 0;
   width: 100%;
@@ -83,7 +89,7 @@
   display: flex;
   gap: 0.25rem;
   align-items: baseline;
-  justify-content: center;
+  justify-content: flex-start;
   flex-wrap: wrap;
   overflow-wrap: anywhere;
 }
@@ -108,10 +114,6 @@
   font-weight: 800;
 }
 
-.accounts-table .mat-column-username {
-  text-align: center;
-}
-
 .state-marker.disabled {
   background: var(--color-danger-soft);
   color: var(--color-danger);
@@ -133,18 +135,23 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .account-form > mat-form-field:last-of-type {
-    grid-column: 1 / -1;
+  .account-form .form-actions {
+    grid-column: auto;
   }
 }
 
-@container accounts (min-width: 45rem) {
+@container accounts (min-width: 53rem) {
   .account-form {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   }
 
-  .account-form > mat-form-field:last-of-type {
+  .account-form .form-actions {
     grid-column: auto;
+  }
+}
+@container accounts (max-width: 32rem) {
+  .account-submit {
+    width: 100%;
   }
 }
 
@@ -161,14 +168,9 @@
 
   .accounts-table .mat-column-username {
     grid-area: 1 / 1;
-    text-align: start;
     align-self: center;
     font-size: 1rem;
     overflow-wrap: anywhere;
-  }
-
-  .username-cell {
-    justify-content: start;
   }
 
   .accounts-table .mat-column-enabled {
@@ -193,13 +195,24 @@
   }
 }
 
+@container record-list (max-width: 29rem) {
+  .role-select {
+    flex: 1 1 auto;
+  }
+
+  .account-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @container record-list (max-width: 22rem) {
   .accounts-table {
     --record-columns: minmax(0, 1fr);
   }
 
   .accounts-table .mat-column-enabled {
-    grid-area: auto;
+    grid-area: 2 / 1;
   }
 
   .role-action {

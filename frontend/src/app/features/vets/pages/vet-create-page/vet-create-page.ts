@@ -1,4 +1,4 @@
-import { formFieldError } from '../../../../shared/forms/form-field-error';
+import { FormFeedback, formFieldError } from '../../../../shared/forms/form-field-error';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
@@ -32,6 +32,7 @@ import { VetApiService } from '../../services/vet-api.service';
   styleUrl: './vet-create-page.scss',
 })
 export class VetCreatePage {
+  private readonly feedback = new FormFeedback();
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly vetApiService = inject(VetApiService);
@@ -65,6 +66,7 @@ export class VetCreatePage {
 
   submit(): void {
     this.error.set(null);
+    this.feedback.revealFirstError();
     this.clearValidationErrors();
 
     if (!this.name().trim()) {
@@ -97,6 +99,7 @@ export class VetCreatePage {
         this.navigateAfterSuccess(vet.id);
       },
       error: (error: unknown) => {
+        this.feedback.revealFirstError();
         this.error.set(
           formFieldError(
             error,

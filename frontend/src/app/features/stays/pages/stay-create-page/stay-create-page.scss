@@ -23,6 +23,24 @@
   container-type: inline-size;
 }
 
+.stay-edit-page .stay-form {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.stay-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 1.25rem;
+
+  p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
 .stay-form mat-form-field {
   width: 100%;
 }

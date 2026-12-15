@@ -106,11 +106,13 @@
       }
     </div>
   }
-  <mat-paginator
-    [length]="totalElements()"
-    [pageIndex]="page()"
-    [pageSize]="pageSize"
-    [hidePageSize]="true"
-    (page)="changePage($event)"
-  ></mat-paginator>
+  <app-paginator-layout>
+    <mat-paginator
+      [length]="totalElements()"
+      [pageIndex]="page()"
+      [pageSize]="pageSize"
+      [hidePageSize]="true"
+      (page)="changePage($event)"
+    ></mat-paginator>
+  </app-paginator-layout>
 </section>

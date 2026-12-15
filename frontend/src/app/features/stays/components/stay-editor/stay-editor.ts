@@ -1,3 +1,4 @@
+import { formatPesos } from '../../utils/stay-money.util';
 import { stayFormError } from '../../utils/stay-form-error';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -330,7 +331,7 @@ export class StayEditor {
   }
 
   formatMoney(value: string): string {
-    return '$ ' + new Intl.NumberFormat(this.i18nService.formattingLocale()).format(BigInt(value));
+    return formatPesos(value, this.i18nService.formattingLocale());
   }
 
   private onScheduleChange(): void {

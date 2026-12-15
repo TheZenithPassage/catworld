@@ -1,3 +1,5 @@
+@use '../../../../shared/profile-form';
+
 :host {
   display: block;
   min-width: 0;
@@ -15,21 +17,12 @@
 }
 
 .cat-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  align-items: start;
-  width: 100%;
-  padding: clamp(0.5rem, 3cqi, 1.25rem);
-  border: 1px solid color-mix(in srgb, var(--color-border) 95%, transparent);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
+  @include profile-form.layout(40rem);
 
-.cat-form mat-form-field,
-.cat-form app-remote-entity-selector {
-  width: 100%;
-  min-width: 0;
+  > app-cat-photo-input,
+  > app-cat-informational-photo-gallery {
+    grid-column: 1 / -1;
+  }
 }
 
 .field-with-action {
@@ -44,26 +37,6 @@
   flex: 1 1 13rem;
 }
 
-.cat-form > app-ui-state,
-.cat-form > app-cat-photo-input,
-.cat-form > app-cat-informational-photo-gallery,
-.cat-form > .form-actions,
-.cat-form > mat-form-field:has(textarea) {
-  grid-column: 1 / -1;
-}
-
 .related-action {
   margin-top: 0.5rem;
-}
-
-@container (min-width: 40rem) {
-  .cat-form {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 520px) {
-  .cat-form {
-    border-radius: var(--radius-md);
-  }
 }

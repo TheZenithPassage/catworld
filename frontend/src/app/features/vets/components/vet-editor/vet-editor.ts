@@ -1,3 +1,4 @@
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -30,6 +31,7 @@ import { VetApiService } from '../../services/vet-api.service';
   styleUrl: '../../pages/vet-edit-page/vet-edit-page.scss',
 })
 export class VetEditor {
+  private readonly feedback = new FormFeedback();
   private readonly api = inject(VetApiService);
   private readonly i18n = inject(I18nService);
   readonly entityId = input.required<string>();
@@ -91,6 +93,7 @@ export class VetEditor {
   submit(): void {
     if (this.submitting()) return;
     this.error.set(null);
+    this.feedback.revealFirstError();
     this.nameError.set(null);
     this.registrationNumberError.set(null);
     this.notesError.set(null);
@@ -124,6 +127,7 @@ export class VetEditor {
         this.saved.emit(v);
       },
       error: (e) => {
+        this.feedback.revealFirstError();
         this.error.set(this.apiMessage(e, this.text().vets.edit.errors.updateFailed));
         this.setSubmitting(false);
       },

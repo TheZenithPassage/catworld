@@ -7,6 +7,7 @@
 }
 
 .operations-tasks {
+  container-type: inline-size;
   gap: 1rem;
 }
 
@@ -103,9 +104,38 @@ p {
   color: var(--color-primary-hover);
 }
 
-@media (max-width: 600px) {
-  button[mat-tab-link] {
-    min-width: max-content;
-    padding-inline: 0.6rem;
+@container (max-width: 28rem) {
+  .page-header > button,
+  .task-actions {
+    width: 100%;
+  }
+  .task-actions > button {
+    flex: 1 0 auto;
+  }
+}
+.tab-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cw-tabs-per-row, 6), minmax(0, 1fr));
+  width: 100%;
+}
+
+button[mat-tab-link] {
+  min-width: 0;
+  padding-inline: 0.35rem;
+}
+
+@container (max-width: 40rem) {
+  .cw-wrapping-tabs {
+    --cw-tabs-per-row: 3;
+  }
+}
+@container (max-width: 20rem) {
+  .cw-wrapping-tabs {
+    --cw-tabs-per-row: 2;
+  }
+}
+@container (max-width: 13rem) {
+  .cw-wrapping-tabs {
+    --cw-tabs-per-row: 1;
   }
 }

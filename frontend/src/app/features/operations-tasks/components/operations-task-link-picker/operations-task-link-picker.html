@@ -1,7 +1,8 @@
+<label [for]="linkControl.id">{{ copy().link }}</label>
 <mat-form-field appearance="outline" subscriptSizing="dynamic">
-  <mat-label>{{ copy().link }}</mat-label>
   <input
     #linkInput
+    #linkControl="matInput"
     matInput
     type="text"
     name="taskLinkLookup"

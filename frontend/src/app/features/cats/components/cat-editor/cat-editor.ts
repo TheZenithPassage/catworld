@@ -1,3 +1,4 @@
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -83,6 +84,7 @@ import { catPhotoRequestError } from '../../utils/cat-photo-file';
   styleUrl: '../../pages/cat-edit-page/cat-edit-page.scss',
 })
 export class CatEditor {
+  private readonly feedback = new FormFeedback();
   private readonly photoInput = viewChild(CatPhotoInput);
   private readonly gallery = viewChild(CatInformationalPhotoGallery);
   private readonly initialDraft = signal<string | null>(null);
@@ -263,6 +265,7 @@ export class CatEditor {
   submit(): void {
     if (this.submitting() || this.staleEdit() || this.loadingData()) return;
     this.error.set(null);
+    this.feedback.revealFirstError();
     this.nameError.set(null);
     this.birthDateError.set(null);
     this.sexError.set(null);
@@ -383,6 +386,7 @@ export class CatEditor {
           this.saved.emit(c);
         },
         error: (e) => {
+          this.feedback.revealFirstError();
           if (
             e instanceof HttpErrorResponse &&
             e.status === 409 &&

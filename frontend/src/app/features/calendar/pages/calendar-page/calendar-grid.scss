@@ -259,3 +259,19 @@
     display: inline;
   }
 }
+
+@container (max-width: 15rem) {
+  :host ::ng-deep .fc .fc-daygrid-day-number {
+    inline-size: min(1.35rem, calc(100% - 0.4rem));
+  }
+
+  :host ::ng-deep .fc .daily-count-event {
+    margin-inline: 1px;
+    padding-inline: 0;
+  }
+
+  :host ::ng-deep .fc .daily-count-event .fc-event-main {
+    font-size: 0.69rem;
+    font-variant-numeric: tabular-nums;
+  }
+}

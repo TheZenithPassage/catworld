@@ -41,6 +41,7 @@
               class="view-photo"
               type="button"
               [disabled]="disabled()"
+              [attr.data-photo-id]="photo.id"
               (click)="showSaved(photo.id)"
             >
               <span #thumbnail class="thumbnail">

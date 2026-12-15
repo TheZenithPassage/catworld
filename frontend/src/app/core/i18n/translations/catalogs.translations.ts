@@ -3,7 +3,7 @@ export const CATALOGS_TRANSLATIONS = {
     title: 'Catálogos',
     category: 'Catálogo',
     varieties: 'Variedades del alimento',
-    varietyName: 'Nombre de la variedad',
+    varietyName: 'Variedad',
     addVariety: 'Agregar variedad',
     saveText: {
       title: 'Guardar valores como texto',
@@ -57,7 +57,7 @@ export const CATALOGS_TRANSLATIONS = {
     title: 'Catalogs',
     category: 'Catalog',
     varieties: 'Food varieties',
-    varietyName: 'Variety name',
+    varietyName: 'Variety',
     addVariety: 'Add variety',
     saveText: {
       title: 'Save values as text',

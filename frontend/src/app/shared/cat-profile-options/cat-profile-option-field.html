@@ -1,9 +1,12 @@
+<label class="stacked-label" [for]="catalogControl.id">{{ label() }}</label>
 <mat-form-field appearance="outline" [class.lookup-success]="optionId()">
   <mat-label>{{ label() }}</mat-label>
   <input
     #catalogInput
+    #catalogControl="matInput"
     matInput
     type="text"
+    [attr.aria-label]="label()"
     [name]="controlName() ?? field()"
     [maxlength]="field() === 'foodDetail' ? 255 : 100"
     [disabled]="disabled()"

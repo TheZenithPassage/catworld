@@ -55,8 +55,10 @@ attachments through the database foreign key. Vaccination checks use the
 dates recorded in the cat's fields.
 
 When the application loses its authenticated session, open entity detail
-dialogs close and release thumbnail and enlarged photo object URLs. The editor
-opens a separate preview dialog so enlarging an attachment preserves the draft.
+dialogs close and release thumbnail and enlarged photo object URLs. Dismissing an enlarged image inside
+a cat detail returns to that record and restores focus to the originating
+thumbnail when available. The editor opens a separate preview dialog so
+enlarging an attachment preserves the draft.
 
 Private cat intake uses separate invitation, review and photo staging tables.
 An administrator issues one active invitation per tutor from the owner
@@ -1056,6 +1058,9 @@ explicitly separate from Material component customization.
 Authenticated administration controls use Angular Material when Material
 provides the matching interaction role. CatWorld no longer keeps a global
 native-control styling system alongside the Material foundation.
+Material form fields use dynamic subscript sizing by default. The parent
+layout owns spacing between fields. Hints and validation messages take up
+their rendered height only while present.
 
 Retained native markup is limited to explicit boundaries:
 
@@ -1407,9 +1412,11 @@ are hydrated, so a multi-Cat event cannot be split or duplicated across pages.
 
 Angular exposes the matching generic `OverviewPage<T>` model under shared
 pagination and provides the localized `MatPaginatorIntl` once at application
-configuration level. Operational pages may consume Material paginator directly;
-the fixed-five relationship contracts retain their existing size and no custom
-paginator wrapper is introduced.
+configuration level. Fixed-size lists use `PaginatorLayout` with the page's
+`MatPaginator`. When the available width cannot fit the range and controls
+side by side, the layout places the range above buttons that call the same
+paginator's public navigation methods. Page state and events remain with
+Material. Relationship lists retain their fixed size of five.
 
 For stays with an agreement or pending price, authenticated `/stays/:id/pricing` is the only
 post-creation routed economic surface and exposes

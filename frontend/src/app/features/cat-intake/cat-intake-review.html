@@ -1,7 +1,9 @@
 <section class="review-page">
   <header class="page-header">
-    <h2>{{ copy().title }}</h2>
-    <app-section-help section="review" />
+    <div class="heading-with-help">
+      <h2>{{ copy().title }}</h2>
+      <app-section-help section="review" />
+    </div>
   </header>
 
   @if (notice(); as message) {
@@ -76,21 +78,24 @@
                         <button
                           type="button"
                           class="proof-thumbnail"
-                          [class.proof-portrait]="isPortrait"
                           [attr.aria-label]="copy().zoomPhoto(photoLabel)"
                           (click)="zoom(photoDialog, photo.url, photoLabel)"
                         >
-                          <img
-                            [src]="photo.url"
-                            alt=""
-                            [style.object-position]="isPortrait ? portraitPosition() : null"
-                            [style.transform-origin]="isPortrait ? portraitPosition() : null"
-                            [style.transform]="
-                              isPortrait
-                                ? 'scale(' + (portrait()?.frame?.frameZoom ?? 100) / 100 + ')'
-                                : null
-                            "
-                          />
+                          @if (isPortrait) {
+                            <span class="proof-portrait">
+                              <img
+                                [src]="photo.url"
+                                alt=""
+                                [style.object-position]="portraitPosition()"
+                                [style.transform-origin]="portraitPosition()"
+                                [style.transform]="
+                                  'scale(' + (portrait()?.frame?.frameZoom ?? 100) / 100 + ')'
+                                "
+                              />
+                            </span>
+                          } @else {
+                            <img [src]="photo.url" alt="" />
+                          }
                         </button>
                         @if (adjusting()) {
                           <label class="choice">

@@ -172,7 +172,9 @@ describe('NightlyRateManagementPage', () => {
     card.querySelector('button')!.click();
     fixture.detectChanges();
     expect(litterApi.configureRate).toHaveBeenCalledWith('9999999999999999999');
-    expect(card.querySelector('.current-rate')?.textContent?.trim()).toBe('9999999999999999999');
+    expect(card.querySelector('.current-rate')?.textContent?.trim()).toBe(
+      '$9,999,999,999,999,999,999',
+    );
     card.querySelectorAll('button')[1].click();
     fixture.detectChanges();
     expect(litterApi.clearRate).toHaveBeenCalledTimes(1);

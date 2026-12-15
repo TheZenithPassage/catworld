@@ -81,8 +81,15 @@
 }
 
 @container (min-width: 19rem) {
+  .cat-photo-framing {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.5rem;
+  }
+
   .cat-photo-framing label {
-    grid-template-columns: minmax(8rem, auto) minmax(0, 1fr);
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
     align-items: center;
+    text-align: start;
   }
 }

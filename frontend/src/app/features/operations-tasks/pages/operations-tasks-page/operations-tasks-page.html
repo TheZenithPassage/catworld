@@ -4,12 +4,20 @@
     <button mat-flat-button type="button" (click)="openCreate()">{{ copy().newTask }}</button>
   </header>
 
-  <nav mat-tab-nav-bar [tabPanel]="taskPanel" [attr.aria-label]="copy().tabsLabel">
-    @for (filter of tabs; track filter) {
-      <button mat-tab-link type="button" [active]="tab() === filter" (click)="tab.set(filter)">
-        {{ filter === 'ALL' ? copy().all : copy().buckets[filter] }}
-      </button>
-    }
+  <nav
+    class="cw-wrapping-tabs"
+    mat-tab-nav-bar
+    [disablePagination]="true"
+    [tabPanel]="taskPanel"
+    [attr.aria-label]="copy().tabsLabel"
+  >
+    <div class="tab-grid">
+      @for (filter of tabs; track filter) {
+        <button mat-tab-link type="button" [active]="tab() === filter" (click)="tab.set(filter)">
+          {{ filter === 'ALL' ? copy().all : copy().buckets[filter] }}
+        </button>
+      }
+    </div>
   </nav>
 
   <mat-tab-nav-panel #taskPanel class="task-list" [attr.aria-busy]="loading() && !loaded()">

@@ -24,6 +24,11 @@
       <button mat-stroked-button type="button" (click)="copyLink(linkInput)">
         {{ copy().copy }}
       </button>
+      @if (feedback() === 'copied') {
+        <p class="link-feedback" role="status">{{ copy().copied }}</p>
+      } @else if (feedback() === 'copyFailed') {
+        <p class="link-feedback link-error" role="alert">{{ copy().copyFailed }}</p>
+      }
     }
     @if (cats().length) {
       <h3>{{ copy().existing }}</h3>
@@ -99,7 +104,9 @@
       <p>{{ copy().requestNeeded }}</p>
     }
     @if (feedback(); as message) {
-      <p [attr.role]="message === 'copied' ? 'status' : 'alert'">{{ copy()[message] }}</p>
+      @if (message !== 'copied' && message !== 'copyFailed') {
+        <p role="alert">{{ copy()[message] }}</p>
+      }
     }
   }
 </mat-dialog-content>

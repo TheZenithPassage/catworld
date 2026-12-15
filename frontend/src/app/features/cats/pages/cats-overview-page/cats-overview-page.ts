@@ -4,6 +4,7 @@ import { MatButton } from '@angular/material/button';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { DeceasedMarker } from '../../../../shared/deceased-marker/deceased-marker';
@@ -22,6 +23,7 @@ import { CatApiService } from '../../services/cat-api.service';
     MatInput,
     MatLabel,
     MatPaginator,
+    PaginatorLayout,
     RouterLink,
     UiStateComponent,
   ],

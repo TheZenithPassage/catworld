@@ -23,17 +23,17 @@
         }
         <div>
           <dt>{{ text().sensitiveActivity.fields.previousRate }}</dt>
-          <dd>{{ display(event.previousRate) }}</dd>
+          <dd>{{ money(event.previousRate) }}</dd>
         </div>
         <div>
           <dt>{{ text().sensitiveActivity.fields.newRate }}</dt>
-          <dd>{{ display(event.newRate) }}</dd>
+          <dd>{{ money(event.newRate) }}</dd>
         </div>
       }
       @case ('PRICING_OVERRIDE') {
         <div>
           <dt>{{ text().sensitiveActivity.fields.retainedRate }}</dt>
-          <dd>{{ display(event.retainedNightlyRate) }}</dd>
+          <dd>{{ money(event.retainedNightlyRate) }}</dd>
         </div>
         <div>
           <dt>{{ text().sensitiveActivity.fields.nights }}</dt>
@@ -41,7 +41,7 @@
         </div>
         <div>
           <dt>{{ text().sensitiveActivity.fields.suggestedAmount }}</dt>
-          <dd>{{ suggestedAmount(event) }}</dd>
+          <dd>{{ money(event.suggestedAmount) }}</dd>
         </div>
         <div>
           <dt>{{ text().sensitiveActivity.fields.arrivalTransfer }}</dt>
@@ -57,29 +57,29 @@
         </div>
         <div>
           <dt>{{ text().sensitiveActivity.fields.transferRate }}</dt>
-          <dd>{{ display(event.retainedTransferRate) }}</dd>
+          <dd>{{ money(event.retainedTransferRate) }}</dd>
         </div>
         <div>
           <dt>{{ text().sensitiveActivity.fields.transfer }}</dt>
-          <dd>{{ event.transferSuggestedAmount }}</dd>
+          <dd>{{ money(event.transferSuggestedAmount) }}</dd>
         </div>
         <div>
           <dt>{{ text().sensitiveActivity.fields.agreement }}</dt>
-          <dd>{{ event.agreedAmount }}</dd>
+          <dd>{{ money(event.agreedAmount) }}</dd>
         </div>
         <div class="wide">
           <dt>{{ text().sensitiveActivity.fields.reason }}</dt>
-          <dd>{{ event.reason }}</dd>
+          <dd>{{ overrideReason(event.reason) }}</dd>
         </div>
       }
       @case ('AGREED_AMOUNT_CORRECTED') {
         <div>
           <dt>{{ text().sensitiveActivity.fields.previousAgreement }}</dt>
-          <dd>{{ event.previousAgreedAmount ?? text().stays.pricing.pricePending }}</dd>
+          <dd>{{ money(event.previousAgreedAmount, text().stays.pricing.pricePending) }}</dd>
         </div>
         <div>
           <dt>{{ text().sensitiveActivity.fields.newAgreement }}</dt>
-          <dd>{{ event.newAgreedAmount ?? text().stays.pricing.pricePending }}</dd>
+          <dd>{{ money(event.newAgreedAmount, text().stays.pricing.pricePending) }}</dd>
         </div>
         <div class="wide">
           <dt>{{ text().sensitiveActivity.fields.reason }}</dt>
@@ -89,23 +89,23 @@
       @case ('PAYMENT_EDITED') {
         <div>
           <dt>{{ text().sensitiveActivity.fields.previousAmount }}</dt>
-          <dd>{{ event.previousAmount }}</dd>
+          <dd>{{ money(event.previousAmount) }}</dd>
         </div>
         <div>
           <dt>{{ text().sensitiveActivity.fields.newAmount }}</dt>
-          <dd>{{ event.newAmount }}</dd>
+          <dd>{{ money(event.newAmount) }}</dd>
         </div>
       }
       @case ('PAYMENT_ANNULLED') {
         <div>
           <dt>{{ text().sensitiveActivity.fields.amount }}</dt>
-          <dd>{{ event.amount }}</dd>
+          <dd>{{ money(event.amount) }}</dd>
         </div>
       }
       @case ('PAYMENT_REMOVED') {
         <div>
           <dt>{{ text().sensitiveActivity.fields.amount }}</dt>
-          <dd>{{ event.amount }}</dd>
+          <dd>{{ money(event.amount) }}</dd>
         </div>
         <div>
           <dt>{{ text().sensitiveActivity.fields.annulled }}</dt>
@@ -124,7 +124,7 @@
       </div>
       <div class="wide">
         <dt>{{ text().sensitiveActivity.fields.note }}</dt>
-        <dd>{{ display(event.note) }}</dd>
+        <dd>{{ event.note ?? text().sensitiveActivity.unavailable }}</dd>
       </div>
       <div>
         <dt>{{ text().sensitiveActivity.fields.registeredBy }}</dt>

@@ -54,6 +54,8 @@
 >
   <mat-label>{{ text().stays.filters.dateMatchMode }}</mat-label>
   <mat-select
+    panelClass="cw-period-options"
+    panelWidth="min(26rem, calc(100vw - 3rem))"
     [disabled]="!modeAvailable()"
     [ngModel]="filters().dateMatchMode ?? 'OVERLAPS'"
     [ngModelOptions]="{ standalone: true }"

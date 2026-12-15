@@ -72,19 +72,13 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 1rem;
-  align-items: flex-start;
+  align-items: center;
 }
 
-.page-header h2 {
-  margin-bottom: 0.25rem;
-}
-
-.page-header p {
-  margin-bottom: 0;
-}
-
-.page-action {
-  width: fit-content;
+@container (max-width: 22rem) {
+  .page-action {
+    width: 100%;
+  }
 }
 
 .status-filters {

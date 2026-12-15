@@ -19,7 +19,7 @@
     }
 
     @if (ownerLoaded()) {
-      <form class="owner-form" (ngSubmit)="submit()">
+      <form class="owner-form" [class.owner-form--in-dialog]="!routed()" (ngSubmit)="submit()">
         <mat-form-field appearance="outline">
           <mat-label>{{ text().owners.form.fullName }}</mat-label>
           <input

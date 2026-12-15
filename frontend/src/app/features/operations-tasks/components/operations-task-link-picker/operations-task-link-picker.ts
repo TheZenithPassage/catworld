@@ -18,7 +18,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatAutocomplete, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatIconButton } from '@angular/material/button';
 import { MatOptgroup, MatOption } from '@angular/material/core';
-import { MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
+import { MatFormField, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { Subscription, switchMap, timer } from 'rxjs';
 
@@ -93,7 +93,6 @@ export class OperationsTaskLinkAction {
     MatFormField,
     MatIconButton,
     MatInput,
-    MatLabel,
     MatOptgroup,
     MatOption,
     MatSuffix,

@@ -2,6 +2,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
+  container-type: inline-size;
 }
 
 .overview-list {
@@ -76,6 +77,24 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+@container (max-width: 14rem) {
+  .cat-card {
+    gap: 0.5rem;
+    padding-inline: 0.55rem;
+  }
+
+  .cat-card::after {
+    margin-inline-end: 0.125rem;
+  }
+
+  .cat-photo {
+    width: 2rem;
+    height: 2rem;
+    flex-basis: 2rem;
+    font-size: 1.15rem;
+  }
 }
 
 .page-header {

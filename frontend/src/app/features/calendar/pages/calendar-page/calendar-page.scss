@@ -64,7 +64,6 @@
 .calendar-loading-indicator {
   display: inline-flex;
   flex: 0 0 16px;
-  margin-inline-start: 0.2rem;
 }
 
 .preparation {
@@ -76,16 +75,12 @@
 }
 
 .preparation-link {
-  display: inline-flex;
-  align-items: center;
   min-inline-size: 0;
   color: var(--color-text-heading);
   font-weight: 650;
   text-underline-offset: 0.2em;
 
   span {
-    display: inline-block;
-    margin-inline-start: 0.15rem;
     font-size: 1.15em;
   }
 }
@@ -192,6 +187,7 @@
 
 .calendar-wrapper {
   --calendar-sticky-month-height: 1rem;
+  container-type: inline-size;
   min-width: 0;
 }
 
@@ -205,19 +201,11 @@
     font-size: clamp(1.25rem, 5.75vw, 1.65rem);
   }
   .month-controls {
-    gap: 0.35rem 0.75rem;
-  }
-  .month-navigation {
-    position: relative;
+    gap: 0.35rem 0.5rem;
   }
   .month-navigation .calendar-today {
     min-width: 3.1rem;
     padding-inline: 0.63rem;
-  }
-  .calendar-loading-indicator {
-    position: absolute;
-    inset-inline-end: 0;
-    inset-block-start: 100%;
   }
   .header-actions {
     grid-row: 3;

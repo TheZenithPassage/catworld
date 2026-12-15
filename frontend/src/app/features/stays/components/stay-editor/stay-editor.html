@@ -21,44 +21,45 @@
       }
       <form class="stay-form" (ngSubmit)="submit()">
         <div class="date-transfer-row">
-          <mat-form-field appearance="outline">
-            <mat-label>{{ text().stays.edit.startDateTime }}</mat-label>
-            <input
-              matInput
-              type="datetime-local"
-              name="startAt"
-              required
-              [attr.min]="lockedArrivalDay() ? lockedArrivalDay() + 'T00:00' : null"
-              [attr.max]="lockedArrivalDay() ? lockedArrivalDay() + 'T23:59' : null"
-              [attr.aria-describedby]="arrivalDayChanged() ? 'stay-arrival-day-locked' : null"
-              [ngModel]="startAt()"
-              (ngModelChange)="onStartAtChange($event)"
-            />
-          </mat-form-field>
-
-          <div>
+          <div class="dates">
             <mat-form-field appearance="outline">
-              <mat-label>{{ text().stays.edit.endDateTime }}</mat-label>
+              <mat-label>{{ text().stays.edit.startDateTime }}</mat-label>
               <input
                 matInput
                 type="datetime-local"
-                name="endAt"
+                name="startAt"
                 required
-                [attr.aria-invalid]="endBeforeActualArrival() ? 'true' : null"
-                [attr.aria-describedby]="
-                  endBeforeActualArrival() ? 'stay-departure-before-actual-arrival' : null
-                "
-                [ngModel]="endAt()"
-                (ngModelChange)="onEndAtChange($event)"
+                [attr.min]="lockedArrivalDay() ? lockedArrivalDay() + 'T00:00' : null"
+                [attr.max]="lockedArrivalDay() ? lockedArrivalDay() + 'T23:59' : null"
+                [attr.aria-describedby]="arrivalDayChanged() ? 'stay-arrival-day-locked' : null"
+                [ngModel]="startAt()"
+                (ngModelChange)="onStartAtChange($event)"
               />
             </mat-form-field>
-            @if (endBeforeActualArrival()) {
-              <p id="stay-departure-before-actual-arrival" class="pricing-warning" role="alert">
-                {{ text().stays.edit.errors.endBeforeActualArrival }}
-              </p>
-            }
-          </div>
 
+            <div>
+              <mat-form-field appearance="outline">
+                <mat-label>{{ text().stays.edit.endDateTime }}</mat-label>
+                <input
+                  matInput
+                  type="datetime-local"
+                  name="endAt"
+                  required
+                  [attr.aria-invalid]="endBeforeActualArrival() ? 'true' : null"
+                  [attr.aria-describedby]="
+                    endBeforeActualArrival() ? 'stay-departure-before-actual-arrival' : null
+                  "
+                  [ngModel]="endAt()"
+                  (ngModelChange)="onEndAtChange($event)"
+                />
+              </mat-form-field>
+              @if (endBeforeActualArrival()) {
+                <p id="stay-departure-before-actual-arrival" class="pricing-warning" role="alert">
+                  {{ text().stays.edit.errors.endBeforeActualArrival }}
+                </p>
+              }
+            </div>
+          </div>
           <div class="transfer-assistance-control">
             <mat-checkbox
               class="transfer-option"

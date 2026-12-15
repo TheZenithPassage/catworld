@@ -1,6 +1,6 @@
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
-import { formFieldError } from '../../../../shared/forms/form-field-error';
+import { FormFeedback, formFieldError } from '../../../../shared/forms/form-field-error';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
@@ -36,6 +36,7 @@ import { OwnerApiService } from '../../services/owner-api.service';
   styleUrl: './owner-create-page.scss',
 })
 export class OwnerCreatePage {
+  private readonly feedback = new FormFeedback();
   private readonly ownerApiService = inject(OwnerApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -71,6 +72,7 @@ export class OwnerCreatePage {
 
   submit(): void {
     this.error.set(null);
+    this.feedback.revealFirstError();
     this.clearValidationErrors();
 
     if (!this.fullName().trim()) {
@@ -106,6 +108,7 @@ export class OwnerCreatePage {
         this.navigateAfterSuccess(owner.id);
       },
       error: (error: unknown) => {
+        this.feedback.revealFirstError();
         this.error.set(
           formFieldError(
             error,

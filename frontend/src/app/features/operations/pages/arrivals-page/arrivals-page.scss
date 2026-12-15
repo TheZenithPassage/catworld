@@ -20,6 +20,23 @@
   gap: 0.75rem 1rem;
 }
 
+.page-header {
+  align-items: center;
+}
+.arrivals-page {
+  container-type: inline-size;
+}
+@container (max-width: 30rem) {
+  .page-actions,
+  .stay-actions {
+    width: 100%;
+  }
+  .page-actions > *,
+  .stay-actions > * {
+    flex: 1 0 auto;
+  }
+}
+
 .page-header h2,
 .arrival h3,
 .arrival h4,

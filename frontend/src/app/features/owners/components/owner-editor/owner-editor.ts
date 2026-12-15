@@ -1,3 +1,4 @@
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -32,6 +33,7 @@ import { OwnerApiService } from '../../services/owner-api.service';
   styleUrl: '../../pages/owner-edit-page/owner-edit-page.scss',
 })
 export class OwnerEditor {
+  private readonly feedback = new FormFeedback();
   private readonly api = inject(OwnerApiService);
   private readonly i18n = inject(I18nService);
   readonly entityId = input.required<string>();
@@ -96,6 +98,7 @@ export class OwnerEditor {
   submit(): void {
     if (this.submitting()) return;
     this.error.set(null);
+    this.feedback.revealFirstError();
     this.fullNameError.set(null);
     this.primaryPhoneError.set(null);
     this.notesError.set(null);
@@ -133,6 +136,7 @@ export class OwnerEditor {
         this.saved.emit(o);
       },
       error: (e) => {
+        this.feedback.revealFirstError();
         this.error.set(this.apiMessage(e, this.text().owners.edit.errors.updateFailed));
         this.setSubmitting(false);
       },

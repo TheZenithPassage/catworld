@@ -1,6 +1,7 @@
 import { StayGuide } from '../../core/creation-flow/stay-guide';
 import { Location } from '@angular/common';
 import {
+  afterEveryRender,
   afterNextRender,
   Component,
   computed,
@@ -32,6 +33,7 @@ import { DeceasedMarker } from '../deceased-marker/deceased-marker';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { UiStateComponent } from '../ui-state/ui-state';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { PaginatorLayout } from '../pagination/paginator-layout';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { OwnerApiService } from '../../features/owners/services/owner-api.service';
@@ -77,6 +79,7 @@ type PhotoState = 'loading' | 'success' | 'missing' | 'error';
     StayDetail,
     UiStateComponent,
     MatPaginator,
+    PaginatorLayout,
     MatProgressSpinner,
     StayRelationshipLabel,
   ],
@@ -267,6 +270,7 @@ export class EntityDetailDialog {
     this.leaveCatDraft(() => this.returnToPreviousEntry());
   }
   private returnToPreviousEntry(): void {
+    const leaving = this.entry();
     this.captureContentGeometry();
     this.leavePhoto();
     this.editing.set(false);
@@ -280,7 +284,7 @@ export class EntityDetailDialog {
       this.reference.set(entry.parent);
       this.loadRelationship(entry);
     }
-    this.focusContent();
+    this.focusContent(leaving.kind === 'cat-photo' ? leaving : undefined);
   }
   openCatPhoto(photo: CatPhotoViewRequest): void {
     if (this.submitting()) return;
@@ -439,11 +443,39 @@ export class EntityDetailDialog {
       },
     });
   }
-  private focusContent(): void {
-    setTimeout(() =>
-      (
-        this.element.nativeElement.querySelector('[data-dialog-focus]') as HTMLElement | null
-      )?.focus(),
+  private focusContent(photo?: CatPhotoViewRequest): void {
+    const destination = this.entry();
+    const host: HTMLElement = this.element.nativeElement;
+    // The detail and the gallery reload independently. Wait for the original
+    // thumbnail only while focus remains on the destination's heading or Back.
+    let initial: HTMLElement | null = null;
+    const pending = afterEveryRender(
+      () => {
+        if (
+          this.entry() !== destination ||
+          this.closing ||
+          (initial && host.ownerDocument.activeElement !== initial)
+        ) {
+          pending.destroy();
+          return;
+        }
+        if (!initial) {
+          initial = host.querySelector<HTMLElement>('[data-dialog-focus]');
+          initial?.focus();
+        }
+        if (photo) {
+          const thumb = photo.informationalPhotoId
+            ? Array.from(
+                host.querySelectorAll<HTMLButtonElement>('.view-photo[data-photo-id]'),
+              ).find((button) => button.dataset['photoId'] === photo.informationalPhotoId)
+            : host.querySelector<HTMLButtonElement>('.profile-photo-thumbnail');
+          if (!thumb && (!this.contentResolved || host.querySelector('.gallery[aria-busy="true"]')))
+            return;
+          thumb?.focus();
+        }
+        pending.destroy();
+      },
+      { injector: this.injector },
     );
   }
   enterEdit(): void {
@@ -470,7 +502,12 @@ export class EntityDetailDialog {
     this.contentRegion()?.nativeElement.querySelector('form')?.requestSubmit();
   }
   allowClose(): boolean {
-    if (this.closing || !this.hasCatDraft()) return true;
+    if (this.closing) return true;
+    if (this.entry().kind === 'cat-photo') {
+      this.back();
+      return false;
+    }
+    if (!this.hasCatDraft()) return true;
     this.leaveCatDraft(() => this.closeImmediately());
     return false;
   }

@@ -252,10 +252,15 @@ fieldset {
 }
 
 .birth-field {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: end;
   gap: 0.35rem;
+}
+
+.birth-field > .field {
+  flex: 1 1 8.5rem;
+  min-width: min(100%, 8.5rem);
 }
 
 .catalog-suggestions,
@@ -601,14 +606,12 @@ button:disabled {
 
 .birth-toggle {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 0.5rem;
   min-height: 2.75rem;
+  max-width: 100%;
   cursor: pointer;
-}
-
-.birth-toggle {
-  max-width: 7rem;
   font-size: 0.9rem;
   line-height: 1.15;
 }
@@ -733,7 +736,7 @@ textarea[aria-invalid='true'] {
 }
 .profile-photo-controls label {
   display: grid;
-  grid-template-columns: minmax(8rem, auto) minmax(0, 1fr);
+  grid-template-columns: 9.25rem minmax(0, 1fr);
   align-items: center;
   gap: 0.5rem;
 }
@@ -792,12 +795,6 @@ textarea[aria-invalid='true'] {
     min-block-size: 0;
     padding-inline-end: 1.1rem;
   }
-  .birth-field {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .birth-toggle {
-    max-width: none;
-  }
   .profile-photo-controls label {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -826,8 +823,14 @@ textarea[aria-invalid='true'] {
     border-radius: 0;
   }
 
+  .photo-viewer[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
   .photo-viewer img {
-    max-height: calc(100dvh - 5rem);
+    place-self: center;
+    max-height: 100%;
   }
 }
 

@@ -9,6 +9,7 @@ import { provideRouter, withInMemoryScrolling, withRouterConfig } from '@angular
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideAnimations } from '@angular/platform-browser/animations';
 import { MAT_DIALOG_DEFAULT_OPTIONS, MatDialogConfig } from '@angular/material/dialog';
+import { MAT_FORM_FIELD_DEFAULT_OPTIONS } from '@angular/material/form-field';
 
 import { routes } from './app.routes';
 import { authInterceptor } from './core/auth/auth.interceptor';
@@ -37,6 +38,7 @@ export const appConfig: ApplicationConfig = {
         backdropClass: ['cdk-overlay-dark-backdrop', 'catworld-dialog-backdrop'],
       },
     },
+    { provide: MAT_FORM_FIELD_DEFAULT_OPTIONS, useValue: { subscriptSizing: 'dynamic' } },
     { provide: MatPaginatorIntl, useFactory: appPaginatorIntl },
   ],
 };

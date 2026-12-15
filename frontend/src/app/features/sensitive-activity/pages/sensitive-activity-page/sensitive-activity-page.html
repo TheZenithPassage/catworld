@@ -1,11 +1,13 @@
 <section class="activity-page">
   <header class="page-header">
-    <h2>{{ text().sensitiveActivity.title }}</h2>
-    <app-section-help
-      section="activity"
-      [ready]="!loading() && !loadError()"
-      [intro]="['history', 'events', 'visit', 'period']"
-    />
+    <div class="heading-with-help">
+      <h2>{{ text().sensitiveActivity.title }}</h2>
+      <app-section-help
+        section="activity"
+        [ready]="!loading() && !loadError()"
+        [intro]="['history', 'events', 'visit', 'period']"
+      />
+    </div>
     <p [cwHelp]="events().length ? undefined : 'history'">
       {{ text().sensitiveActivity.description }}
     </p>
@@ -222,14 +224,19 @@
                   </li>
                 }
               </ul>
-              <mat-paginator
-                [length]="candidateTotal()"
-                [pageIndex]="candidatePage()"
-                [pageSize]="5"
-                [hidePageSize]="true"
+              <app-paginator-layout
+                role="group"
                 [attr.aria-label]="text().sensitiveActivity.filters.candidates"
-                (page)="findStay($event.pageIndex, filtersForm)"
-              />
+              >
+                <mat-paginator
+                  [length]="candidateTotal()"
+                  [pageIndex]="candidatePage()"
+                  [pageSize]="5"
+                  [hidePageSize]="true"
+                  [attr.aria-label]="text().sensitiveActivity.filters.candidates"
+                  (page)="findStay($event.pageIndex, filtersForm)"
+                />
+              </app-paginator-layout>
             }
           </section>
         }
@@ -328,8 +335,8 @@
                       @if (event.effectiveFrom; as effectiveFrom) {
                         {{ ratePeriodLabel(effectiveFrom) }} ·
                       }
-                      {{ display(event.previousRate) }} →
-                      {{ display(event.newRate) }}
+                      {{ rateLabel(event.previousRate) }} →
+                      {{ rateLabel(event.newRate) }}
                     </p>
                   } @else {
                     <p class="summary-context">
@@ -345,14 +352,16 @@
           </li>
         }
       </ol>
-      <mat-paginator
-        [length]="totalElements()"
-        [pageIndex]="page()"
-        [pageSize]="pageSize"
-        [hidePageSize]="true"
-        [showFirstLastButtons]="true"
-        (page)="pageChanged($event)"
-      />
+      <app-paginator-layout>
+        <mat-paginator
+          [length]="totalElements()"
+          [pageIndex]="page()"
+          [pageSize]="pageSize"
+          [hidePageSize]="true"
+          [showFirstLastButtons]="true"
+          (page)="pageChanged($event)"
+        />
+      </app-paginator-layout>
     }
   </div>
 </section>

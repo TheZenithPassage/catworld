@@ -3,7 +3,7 @@
     <h2>{{ copy().title }}</h2>
   </header>
   <div class="selectors">
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ copy().category }}</mat-label>
       <select
         #categorySelect
@@ -100,7 +100,7 @@
 
 <ng-template #addForm let-draft="draft" let-brand="brand">
   <form class="entry-form" (submit)="$event.preventDefault(); add(brand)">
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ brand ? copy().varietyName : copy().name }}</mat-label>
       <input
         matInput
@@ -120,7 +120,7 @@
 <ng-template #optionRow let-option let-brand="brand">
   @if (renameId() === option.id) {
     <form class="entry-form" (submit)="$event.preventDefault(); rename(option)">
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ copy().name }}</mat-label>
         <input
           matInput

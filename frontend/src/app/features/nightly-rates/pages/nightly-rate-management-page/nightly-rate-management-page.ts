@@ -5,9 +5,11 @@ import { MatButton } from '@angular/material/button';
 import { MatCard, MatCardContent, MatCardHeader, MatCardTitle } from '@angular/material/card';
 import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
+import { MatOption, MatSelect, MatSelectTrigger } from '@angular/material/select';
 import { finalize } from 'rxjs';
 
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { formatRecordedPesos } from '../../../stays/utils/stay-money.util';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
@@ -41,6 +43,9 @@ type RateEntries = Partial<Record<NightlyReferenceRateKey, string>>;
     MatHint,
     MatInput,
     MatLabel,
+    MatOption,
+    MatSelect,
+    MatSelectTrigger,
     UiStateComponent,
   ],
   templateUrl: './nightly-rate-management-page.html',
@@ -53,6 +58,7 @@ export class NightlyRateManagementPage {
   private readonly transferApi = inject(TransferRateApiService);
   private readonly litterApi = inject(LitterRateApiService);
   readonly text = this.i18n.text;
+
   readonly keys = NIGHTLY_REFERENCE_RATE_KEYS;
   readonly periods = signal<NightlyReferenceRatePeriod[]>([]);
   readonly selectedPeriod = signal(INITIAL_NIGHTLY_RATE_PERIOD);
@@ -227,6 +233,15 @@ export class NightlyRateManagementPage {
     this.selectedPeriod.set(effectiveFrom);
     this.rates.set(mapped);
     this.validationErrors.set({});
+  }
+
+  readonly selectedPeriodLabel = computed(() => {
+    const period = this.periods().find((item) => item.effectiveFrom === this.selectedPeriod());
+    return period ? this.periodLabel(period) : '';
+  });
+
+  money(value: string | null): string | null {
+    return formatRecordedPesos(value, this.i18n.formattingLocale());
   }
 
   periodLabel(period: NightlyReferenceRatePeriod): string {

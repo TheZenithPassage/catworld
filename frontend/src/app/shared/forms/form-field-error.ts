@@ -8,6 +8,13 @@ export class FormFeedback {
   private readonly injector = inject(Injector);
   readonly attempted = signal(false);
 
+  // A submit action can sit far from the field, including outside a scrollable dialog.
+  revealFirstError(): void {
+    this.report(
+      'mat-form-field:has(mat-error) :is(input, select, textarea, mat-select), app-ui-state[kind="error"], [role="alert"]',
+    );
+  }
+
   report(selector: string | null, current = () => true): void {
     this.attempted.set(!!selector);
     if (!selector) return;

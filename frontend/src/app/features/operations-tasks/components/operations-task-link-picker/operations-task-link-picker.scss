@@ -5,6 +5,12 @@ app-operations-task-link-picker mat-form-field {
   min-width: 0;
 }
 
+app-operations-task-link-picker label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-weight: 500;
+}
+
 app-operations-task-link-picker input[readonly] {
   text-overflow: ellipsis;
 }

@@ -17,6 +17,7 @@ import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, EMPTY, map, of, startWith, switchMap } from 'rxjs';
 
@@ -127,6 +128,7 @@ export function businessMonth(now: Date, timeZone: string): string {
     MatLabel,
     MatInput,
     MatPaginator,
+    PaginatorLayout,
     RemoteEntitySelector,
     RouterLink,
     UiStateComponent,
@@ -337,8 +339,8 @@ export class MonthlyPaymentsPage {
     return formatLocalDate(value, this.i18n.dateLocale());
   }
 
-  arrival(value: string): string {
-    return this.date(value.slice(0, 10)) + ' ' + value.slice(11, 16);
+  arrival(value: string): { date: string; time: string } {
+    return { date: this.date(value.slice(0, 10)), time: value.slice(11, 16) };
   }
 
   amount(value: string): string {

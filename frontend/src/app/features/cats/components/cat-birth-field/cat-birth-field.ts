@@ -18,20 +18,20 @@ export function parseBirthYear(value: string): number | null {
   styles: [
     `
       :host {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        align-items: start;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
         min-width: 0;
-        gap: 0.25rem;
+        gap: 0.25rem 0.5rem;
       }
 
       mat-form-field {
+        flex: 1 1 11rem;
         min-width: 0;
       }
 
       mat-checkbox {
         max-width: 8rem;
-        align-self: start;
         margin-block-start: 0.35rem;
       }
     `,

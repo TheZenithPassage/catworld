@@ -15,6 +15,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, Subscription } from 'rxjs';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
@@ -48,6 +49,7 @@ import {
     MatButton,
     MatCheckbox,
     MatPaginator,
+    PaginatorLayout,
     RouterLink,
     StaySearchFiltersComponent,
     UiStateComponent,

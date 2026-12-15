@@ -8,6 +8,8 @@ import {
   MatDialogTitle,
 } from '@angular/material/dialog';
 
+import { STAY_BOOKING_TRANSLATIONS } from '../../../stays/models/stay-booking.translations';
+import { formatRecordedPesos } from '../../../stays/utils/stay-money.util';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
@@ -38,8 +40,20 @@ export class SensitiveActivityDetailDialog {
     return this.text().sensitiveActivity.categories[category];
   }
 
-  display(value: string | null): string {
-    return value ?? this.text().sensitiveActivity.unavailable;
+  money(value: string | null, fallback = this.text().sensitiveActivity.unavailable): string {
+    return formatRecordedPesos(value, this.i18n.formattingLocale()) ?? fallback;
+  }
+
+  overrideReason(reason: string): string {
+    switch (reason) {
+      case 'DISCOUNT':
+      case 'ROUNDING':
+      case 'SPECIAL_PRICE':
+      case 'QUOTE_CARRIED':
+        return STAY_BOOKING_TRANSLATIONS[this.i18n.language() === 'en' ? 'en' : 'es'][reason];
+      default:
+        return reason;
+    }
   }
 
   yesNo(value: boolean): string {
@@ -70,9 +84,6 @@ export class SensitiveActivityDetailDialog {
     return cats.map((cat) => cat.name).join(', ');
   }
 
-  suggestedAmount(event: { suggestedAmount?: string | null }): string {
-    return this.display(event.suggestedAmount ?? null);
-  }
   /* Historical totals are producer-derived immutable evidence; no client arithmetic. */
   legacySuggestedAmount(event: { retainedNightlyRate: string; numberOfNights: number }): string {
     const negative = event.retainedNightlyRate.startsWith('-');

@@ -4,12 +4,6 @@
   gap: 1rem;
   container-type: inline-size;
 }
-.activity-page header h2 {
-  margin-bottom: 0.35rem;
-}
-.activity-page header p {
-  margin: 0;
-}
 .filters {
   display: flex;
   flex-direction: column;
@@ -21,6 +15,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.65rem;
+}
+.activity-list + app-paginator-layout {
+  margin-top: 0.75rem;
 }
 .activity-list {
   display: grid;
@@ -62,30 +59,14 @@ article:focus-visible .summary-card {
   margin: 0;
   overflow-wrap: anywhere;
 }
-mat-paginator {
-  max-width: 100%;
-  overflow: hidden;
-}
-
 @media (max-width: 560px) {
   .summary-heading {
     display: grid;
   }
-  mat-paginator {
-    ::ng-deep .mat-mdc-paginator-container {
-      justify-content: center;
-      padding-inline: 0;
-    }
-    ::ng-deep .mat-mdc-paginator-range-actions {
-      width: 100%;
-      flex-wrap: wrap;
-      justify-content: center;
-    }
-    ::ng-deep .mat-mdc-paginator-range-label {
-      flex-basis: 100%;
-      margin: 0;
-      text-align: center;
-    }
+}
+@container (max-width: 30rem) {
+  .filter-actions > button {
+    flex: 1 0 auto;
   }
 }
 
@@ -107,7 +88,6 @@ mat-paginator {
   width: 100%;
 }
 .event-type-field {
-  // Preserve normal control height beside selectors with reserved feedback space.
   align-self: start;
 }
 .stay-candidates,

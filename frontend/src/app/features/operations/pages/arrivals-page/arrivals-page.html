@@ -1,7 +1,9 @@
 <section class="arrivals-page" aria-labelledby="arrivals-title">
   <header class="page-header">
-    <h2 id="arrivals-title">{{ copy().title }}</h2>
-    <app-section-help section="arrivals" />
+    <div class="heading-with-help">
+      <h2 id="arrivals-title">{{ copy().title }}</h2>
+      <app-section-help section="arrivals" />
+    </div>
     <div class="page-actions">
       @if (state() === 'ready') {
         <button mat-stroked-button type="button" (click)="loadPreparation()">

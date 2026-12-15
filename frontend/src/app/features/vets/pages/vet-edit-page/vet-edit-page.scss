@@ -1,3 +1,5 @@
+@use '../../../../shared/profile-form';
+
 :host {
   display: block;
   min-width: 0;
@@ -27,27 +29,5 @@
 }
 
 .vet-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  width: 100%;
-  padding: clamp(0.5rem, 3cqi, 1.25rem);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
-
-.vet-form mat-form-field {
-  width: 100%;
-}
-
-.vet-form .form-actions,
-.vet-form app-ui-state {
-  grid-column: 1 / -1;
-}
-
-@container (min-width: 34rem) {
-  .vet-form {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  @include profile-form.layout;
 }

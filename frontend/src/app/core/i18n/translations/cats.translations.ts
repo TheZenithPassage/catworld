@@ -275,16 +275,16 @@ export const CATS_TRANSLATIONS = {
 
       sharedLitter: 'Usa las de CatWorld',
       personality: 'Personalidad',
-      notes: 'Notas internas del equipo',
+      notes: 'Notas internas',
       careInstructions: 'Indicaciones extra',
 
       careInstructionsTooLong: 'Las indicaciones extra no pueden superar los 2.000 caracteres',
       lastInternalDewormerName: 'Último desparasitante interno',
-      lastInternalDewormingDate: 'Fecha de la última desparasitación interna',
+      lastInternalDewormingDate: 'Última desparasitación',
       lastExternalDewormerName: 'Última pipeta antipulgas',
-      lastExternalDewormingDate: 'Fecha de la última pipeta antipulgas',
-      lastTripleFelineDate: 'Fecha de la última vacunación triple felina',
-      lastRabiesDate: 'Fecha de la última vacunación antirrábica',
+      lastExternalDewormingDate: 'Última pipeta (fecha)',
+      lastTripleFelineDate: 'Última triple felina',
+      lastRabiesDate: 'Última antirrábica',
     },
     photo: {
       label: 'Foto de perfil',
@@ -475,16 +475,16 @@ export const CATS_TRANSLATIONS = {
 
       sharedLitter: 'Uses CatWorld litter',
       personality: 'Personality',
-      notes: 'Internal team notes',
+      notes: 'Internal notes',
       careInstructions: 'Extra instructions',
 
       careInstructionsTooLong: 'Extra instructions must not exceed 2,000 characters',
       lastInternalDewormerName: 'Last internal dewormer',
-      lastInternalDewormingDate: 'Last internal deworming date',
+      lastInternalDewormingDate: 'Last internal deworming',
       lastExternalDewormerName: 'Last flea spot-on treatment',
-      lastExternalDewormingDate: 'Date of last flea treatment',
-      lastTripleFelineDate: 'Date of last feline triple vaccination',
-      lastRabiesDate: 'Date of last rabies vaccination',
+      lastExternalDewormingDate: 'Last flea treatment date',
+      lastTripleFelineDate: 'Last feline triple vaccine',
+      lastRabiesDate: 'Last rabies vaccine',
     },
     photo: {
       label: 'Profile photo',

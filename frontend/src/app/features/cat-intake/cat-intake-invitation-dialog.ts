@@ -1,4 +1,15 @@
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
@@ -53,7 +64,9 @@ export class CatIntakeInvitationDialog {
   private readonly i18n = inject(I18nService);
   private readonly businessTime = inject(BusinessTimeService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly ref = inject(MatDialogRef<CatIntakeInvitationDialog>);
+  private readonly linkInput = viewChild<ElementRef<HTMLInputElement>>('linkInput');
 
   readonly data = inject<CatIntakeInvitationDialogData>(MAT_DIALOG_DATA);
   private readonly translations = computed(() => CAT_INTAKE_TRANSLATIONS[this.i18n.language()]);
@@ -160,6 +173,9 @@ export class CatIntakeInvitationDialog {
           this.link.set(url);
           this.setBusy(false);
           void this.copyLink();
+          afterNextRender(() => this.linkInput()?.nativeElement.focus(), {
+            injector: this.injector,
+          });
           this.intake
             .getEligibleCats(this.data.ownerId, this.data.stayId)
             .pipe(takeUntilDestroyed(this.destroyRef))

@@ -476,7 +476,7 @@ export const STAYS_TRANSLATIONS = {
     filters: {
       dateFrom: 'Desde',
       dateTo: 'Hasta',
-      dateMatchMode: 'Qué estadías incluir',
+      dateMatchMode: 'Incluir estadías',
       dateModes: {
         OVERLAPS: 'Al menos un día del período',
         STAY_WITHIN_RANGE: 'Empieza y termina dentro del período',
@@ -822,7 +822,7 @@ export const STAYS_TRANSLATIONS = {
     filters: {
       dateFrom: 'From',
       dateTo: 'To',
-      dateMatchMode: 'Which stays to include',
+      dateMatchMode: 'Include stays',
       dateModes: {
         OVERLAPS: 'At least one day in the period',
         STAY_WITHIN_RANGE: 'Starts and ends within the period',

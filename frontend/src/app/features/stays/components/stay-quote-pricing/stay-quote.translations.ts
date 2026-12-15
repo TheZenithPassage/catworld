@@ -89,7 +89,7 @@ export const STAY_QUOTE_TRANSLATIONS = {
     litterOmitted: 'Leave out',
     litterManual: 'Enter amount',
     litterWaived: 'No charge',
-    litterEstimate: 'Estimate by weight',
+    litterEstimate: 'Estimate by kg',
     litterAmount: 'Litter amount ($)',
     litterAmountPending: 'Enter the litter amount.',
     litterAmountInvalid: 'Enter the litter amount in whole pesos, starting at $0.',
