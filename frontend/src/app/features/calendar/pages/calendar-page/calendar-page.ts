@@ -18,7 +18,6 @@ import {
 } from '@angular/core';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
-import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { Subscription, timer } from 'rxjs';
@@ -45,6 +44,7 @@ import {
   StayCalendarTransferIndicatorKind,
   toStayCalendarEvents,
 } from './stay-calendar-events';
+import { StayStatusFilters } from '../../../stays/components/stay-status-filters/stay-status-filters';
 import { StaySearchFiltersComponent } from '../../../stays/components/stay-search-filters/stay-search-filters';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
@@ -102,7 +102,7 @@ const LAST_PREPARATION_DATE = Date.parse('9999-12-31');
     FullCalendarModule,
     MatButton,
     MatButtonToggleModule,
-    MatCheckbox,
+    StayStatusFilters,
     MatIconButton,
     MatProgressSpinner,
     RouterLink,
@@ -110,11 +110,7 @@ const LAST_PREPARATION_DATE = Date.parse('9999-12-31');
     UiStateComponent,
   ],
   templateUrl: './calendar-page.html',
-  styleUrls: [
-    './calendar-page.scss',
-    './calendar-grid.scss',
-    '../../../../shared/stay-status-filters.scss',
-  ],
+  styleUrls: ['./calendar-page.scss', './calendar-grid.scss'],
 })
 export class CalendarPage implements OnDestroy {
   private readonly monthBoundary = viewChild<ElementRef<HTMLElement>>('monthBoundary');

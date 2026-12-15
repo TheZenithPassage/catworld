@@ -11,11 +11,12 @@ import {
 } from '@angular/core';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { Guidance } from './guidance';
+import { HelpSymbol } from './help-symbol';
 
 /** Follow the task's real targets. The caller decides which steps exist and when to advance. */
 @Component({
   selector: 'app-task-guide',
-  imports: [MatButton, MatIconButton],
+  imports: [HelpSymbol, MatButton, MatIconButton],
   templateUrl: './task-guide.html',
   styleUrl: './task-guide.scss',
   host: {

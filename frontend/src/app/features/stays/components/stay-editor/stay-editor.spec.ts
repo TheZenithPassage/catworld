@@ -154,13 +154,13 @@ describe('StayEditor', () => {
       '.transfer-options .transfer-option',
     )[1] as HTMLElement;
     const transferChangeSpy = vi.spyOn(component, 'onTransferChange');
-    departureOption.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    departureOption.querySelector('label')!.click();
     expect(transferChangeSpy).toHaveBeenCalledOnce();
     expect(transferChangeSpy).toHaveBeenCalledWith('departure', true);
     expect(component.departureTransferRequired()).toBe(true);
 
     const assistanceChangeSpy = vi.spyOn(component, 'onTransferAssistanceChange');
-    assistanceOption.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    assistanceOption.querySelector('label')!.click();
     fixture.detectChanges();
 
     expect(assistanceChangeSpy).toHaveBeenCalledOnce();

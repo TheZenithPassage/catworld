@@ -1081,6 +1081,17 @@ In the administration, section help and other outlined actions use
 keeps it aligned with the label. Use `cw-inline-link` on inline links and
 text buttons that open related records. Icon buttons that clear a value
 or close a detail share `cw-dismiss` and an accessible name for the action.
+Its decorative cross and the `HelpSymbol` used by section help, contextual
+markers and the task guide are independent of text font metrics.
+
+For a bordered choice with one action, apply the `cwChoice` directive to
+the Material checkbox and `cw-choice-label` to its projected text wrapper.
+The label covers the entire option and activates the native input. The
+shared style replaces Material's extra touch target and the directive
+keeps taps in the gaps from activating a nearby choice. Handle `change`
+once. Keep independent actions outside that label.
+`StayStatusFilters` owns the shared controls on the calendar and stays
+list. Each page retains its own search state and applies visibility changes.
 
 Retained native markup is limited to explicit boundaries:
 

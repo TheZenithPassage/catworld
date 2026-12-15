@@ -19,6 +19,7 @@ import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { MatCheckbox } from '@angular/material/checkbox';
+import { Choice } from '../../../../shared/forms/choice.directive';
 import { MatDialog } from '@angular/material/dialog';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -71,6 +72,7 @@ import { isValidWholeMoney } from '../../utils/stay-money.util';
     FormsModule,
     MatButton,
     MatCheckbox,
+    Choice,
     MatFormField,
     MatError,
     MatInput,
@@ -287,29 +289,11 @@ export class StayCreatePage implements AfterViewInit {
     }
   }
 
-  toggleTransferAssistanceFromPill(event: MouseEvent): void {
-    if (event.target !== event.currentTarget) return;
-
-    this.onTransferAssistanceChange(!this.transferAssistanceActive());
-  }
-
   onTransferChange(kind: 'arrival' | 'departure' | 'waived', value: boolean): void {
     if (kind === 'arrival') this.arrivalTransferRequired.set(value);
     else if (kind === 'departure') this.departureTransferRequired.set(value);
     else this.transferWaived.set(value);
     this.clearVaccineOverrideRecovery();
-  }
-
-  toggleTransferFromPill(event: MouseEvent, kind: 'arrival' | 'departure' | 'waived'): void {
-    if (event.target !== event.currentTarget) return;
-
-    const currentValue =
-      kind === 'arrival'
-        ? this.arrivalTransferRequired()
-        : kind === 'departure'
-          ? this.departureTransferRequired()
-          : this.transferWaived();
-    this.onTransferChange(kind, !currentValue);
   }
 
   setPricingRequested(requested: boolean): void {
@@ -320,14 +304,6 @@ export class StayCreatePage implements AfterViewInit {
       this.seedQuote.set(this.price.previous);
       this.price.quote.set(null);
     }
-  }
-
-  toggleCatFromPill(event: MouseEvent, catId: string): void {
-    if (event.target !== event.currentTarget) {
-      return;
-    }
-
-    this.onCatToggle(catId, !this.isCatSelected(catId));
   }
 
   isCatSelected(catId: string): boolean {

@@ -14,11 +14,12 @@ import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatDialog } from '@angular/material/dialog';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { Guidance, HelpPreferences, Welcome } from './guidance';
+import { HelpSymbol } from './help-symbol';
 import { HelpTopic } from './guidance.translations';
 
 @Component({
   selector: 'app-section-help',
-  imports: [MatButton, MatMenu, MatMenuItem, MatMenuTrigger],
+  imports: [HelpSymbol, MatButton, MatMenu, MatMenuItem, MatMenuTrigger],
   template: ` <button
       #origin
       mat-stroked-button
@@ -27,7 +28,7 @@ import { HelpTopic } from './guidance.translations';
       [matMenuTriggerFor]="options"
       (menuOpened)="refreshPreference()"
     >
-      <span matButtonIcon class="help-symbol" aria-hidden="true">?</span>{{ copy().help }}
+      <app-help-symbol matButtonIcon [outlined]="true" />{{ copy().help }}
     </button>
     <mat-menu #options="matMenu">
       @if (welcome(); as greeting) {
@@ -55,14 +56,8 @@ import { HelpTopic } from './guidance.translations';
       display: inline-flex;
       vertical-align: middle;
     }
-    .help-symbol {
+    app-help-symbol {
       margin-inline-end: 0.4rem;
-      display: grid;
-      place-items: center;
-      width: 1.1rem;
-      height: 1.1rem;
-      border-radius: 50%;
-      border: 1.5px solid currentColor;
     }
   `,
 })

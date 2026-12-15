@@ -337,7 +337,9 @@ describe('RemoteEntitySelector', () => {
       fixture.nativeElement.querySelector('.clear-button')?.closest('.lookup-suffix'),
     );
     expect(fixture.nativeElement.querySelector('.lookup-spinner')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.clear-glyph')?.textContent?.trim()).toBe('×');
+    const clear = fixture.nativeElement.querySelector('.clear-button');
+    expect(clear.getAttribute('aria-label')).toBe(component.text().entityLookup.clear);
+    expect(clear.querySelector('.clear-glyph')?.getAttribute('aria-hidden')).toBe('true');
     expect(fixture.nativeElement.querySelector('mat-icon')).toBeNull();
 
     type(fixture, 'Exact label!');

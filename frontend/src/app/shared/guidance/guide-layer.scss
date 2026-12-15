@@ -111,12 +111,16 @@
   place-items: center;
   width: 1.9rem;
   height: 1.9rem;
+  padding: 0;
   cursor: pointer;
   background: var(--color-nav);
   color: var(--color-nav-text);
   border: 2px solid var(--color-nav-accent);
   border-radius: 50%;
-  font: 700 1rem/1 var(--font-body, sans-serif);
+  app-help-symbol {
+    width: 1.35rem;
+    height: 1.35rem;
+  }
 }
 .guide-hide {
   right: 0.75rem;

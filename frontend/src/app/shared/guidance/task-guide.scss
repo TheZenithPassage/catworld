@@ -55,11 +55,10 @@ footer {
   font-size: 0.86rem;
   font-weight: 700;
 }
-.step span {
-  display: grid;
-  place-items: center;
+.step app-help-symbol {
   width: 1.55rem;
   height: 1.55rem;
+  padding: 0.15rem;
   border-radius: 50%;
   color: var(--color-on-primary);
   background: var(--color-primary);
@@ -118,7 +117,7 @@ footer button {
   }
 }
 @container (max-width: 15rem) {
-  .step span,
+  .step app-help-symbol,
   .short-label {
     display: none;
   }

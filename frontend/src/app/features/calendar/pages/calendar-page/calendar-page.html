@@ -110,26 +110,13 @@
   </div>
 
   <div id="calendar-filters" class="calendar-filters" [hidden]="!filtersOpen()">
-    <div
+    <app-stay-status-filters
       cwHelp="states"
       class="status-filters"
-      role="group"
       [attr.aria-label]="text().calendar.statusFiltersAriaLabel"
-    >
-      @for (option of statusFilterOptions; track option.status) {
-        <mat-checkbox
-          class="status-filter"
-          [checked]="isStatusVisible(option.status)"
-          (click)="
-            $event.target === $event.currentTarget &&
-              setStatusVisibility(option.status, !isStatusVisible(option.status))
-          "
-          (change)="setStatusVisibility(option.status, $event.checked)"
-        >
-          {{ text().stays.status[option.status] }}
-        </mat-checkbox>
-      }
-    </div>
+      [visibility]="statusVisibility()"
+      (visibilityChange)="setStatusVisibility($event.status, $event.checked)"
+    />
     <app-stay-search-filters
       [dateFilters]="draftSearchFilters()"
       [appliedDateFilters]="searchFilters()"

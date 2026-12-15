@@ -116,21 +116,10 @@
   min-width: 0;
 }
 
-.transfer-option {
-  position: relative;
+.transfer-option,
+.cat-option {
   width: 100%;
   padding: 0.2rem 0.45rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-}
-
-.transfer-option::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  border-radius: inherit;
 }
 
 .stay-form > app-ui-state {
@@ -168,24 +157,9 @@
 }
 
 .cat-option {
-  position: relative;
-  width: 100%;
-  padding: 0.2rem 0.45rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  cursor: pointer;
   transition:
     border-color 150ms ease,
     background-color 150ms ease;
-}
-
-.cat-option::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  border-radius: inherit;
 }
 
 .cat-option-label {

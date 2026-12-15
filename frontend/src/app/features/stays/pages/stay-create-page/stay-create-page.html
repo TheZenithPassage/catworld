@@ -72,12 +72,12 @@
             @if (availableCats().length > 0) {
               @for (cat of availableCats(); track cat.id) {
                 <mat-checkbox
+                  cwChoice
                   class="cat-option"
                   [checked]="isCatSelected(cat.id)"
-                  (click)="toggleCatFromPill($event, cat.id)"
                   (change)="onCatToggle(cat.id, $event.checked)"
                 >
-                  <span class="cat-option-label"
+                  <span class="cat-option-label cw-choice-label"
                     >{{ cat.name }}<app-deceased-marker [deceased]="cat.deceased"
                   /></span>
                 </mat-checkbox>
@@ -133,12 +133,13 @@
       </div>
       <div class="transfer-assistance-control" cwHelp="transfer">
         <mat-checkbox
+          cwChoice
           class="transfer-option"
           [checked]="transferAssistanceActive()"
-          (click)="toggleTransferAssistanceFromPill($event)"
           (change)="onTransferAssistanceChange($event.checked)"
-          >{{ text().stays.pricing.transferAssistance }}</mat-checkbox
         >
+          <span class="cw-choice-label">{{ text().stays.pricing.transferAssistance }}</span>
+        </mat-checkbox>
       </div>
     </div>
 
@@ -147,26 +148,29 @@
         <legend>{{ text().stays.pricing.transferLegs }}</legend>
         <div class="transfer-options">
           <mat-checkbox
+            cwChoice
             class="transfer-option"
             [checked]="arrivalTransferRequired()"
-            (click)="toggleTransferFromPill($event, 'arrival')"
             (change)="onTransferChange('arrival', $event.checked)"
-            >{{ text().stays.pricing.arrivalTransfer }}</mat-checkbox
           >
+            <span class="cw-choice-label">{{ text().stays.pricing.arrivalTransfer }}</span>
+          </mat-checkbox>
           <mat-checkbox
+            cwChoice
             class="transfer-option"
             [checked]="departureTransferRequired()"
-            (click)="toggleTransferFromPill($event, 'departure')"
             (change)="onTransferChange('departure', $event.checked)"
-            >{{ text().stays.pricing.departureTransfer }}</mat-checkbox
           >
+            <span class="cw-choice-label">{{ text().stays.pricing.departureTransfer }}</span>
+          </mat-checkbox>
           <mat-checkbox
+            cwChoice
             class="transfer-option"
             [checked]="transferWaived()"
-            (click)="toggleTransferFromPill($event, 'waived')"
             (change)="onTransferChange('waived', $event.checked)"
-            >{{ text().stays.pricing.transferWaived }}</mat-checkbox
           >
+            <span class="cw-choice-label">{{ text().stays.pricing.transferWaived }}</span>
+          </mat-checkbox>
         </div>
       </fieldset>
     }

@@ -11,7 +11,7 @@
         [title]="title(marker.point)"
         (click)="explain(marker.point.topic)"
       >
-        ?
+        <app-help-symbol />
       </button>
     }
     <button type="button" mat-flat-button class="guide-hide" (click)="guide.close()">

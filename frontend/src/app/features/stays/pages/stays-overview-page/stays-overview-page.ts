@@ -13,7 +13,6 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
-import { MatCheckbox } from '@angular/material/checkbox';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -24,6 +23,7 @@ import { createLanguageResetError } from '../../../../core/i18n/language-reset-e
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { StayDetailResponse } from '../../../../shared/entity-detail/relationship.models';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
+import { StayStatusFilters } from '../../components/stay-status-filters/stay-status-filters';
 import { StaySearchFiltersComponent } from '../../components/stay-search-filters/stay-search-filters';
 import { Stay, StayOverviewItem, StayOverviewStatus } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
@@ -47,7 +47,7 @@ import {
     SectionHelp,
     HelpTarget,
     MatButton,
-    MatCheckbox,
+    StayStatusFilters,
     MatPaginator,
     PaginatorLayout,
     RouterLink,
@@ -55,7 +55,7 @@ import {
     UiStateComponent,
   ],
   templateUrl: './stays-overview-page.html',
-  styleUrls: ['./stays-overview-page.scss', '../../../../shared/stay-status-filters.scss'],
+  styleUrl: './stays-overview-page.scss',
 })
 export class StaysOverviewPage {
   private readonly api = inject(StayApiService);
@@ -268,9 +268,6 @@ export class StaysOverviewPage {
     this.page.set(0);
     this.syncPage();
     this.loadStays(0);
-  }
-  toggleStatusFromPill(e: MouseEvent, s: StayStatus): void {
-    if (e.target === e.currentTarget) this.setStatusVisibility(s, !this.isStatusVisible(s));
   }
   setSearchFilters(f: StaySearchFilters): void {
     this.draftSearchFilters.set(f);

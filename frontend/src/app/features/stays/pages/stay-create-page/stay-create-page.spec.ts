@@ -334,7 +334,7 @@ describe('StayCreatePage', () => {
     expect(compiled.querySelector('.transfer-options')).toBeNull();
 
     const assistanceChangeSpy = vi.spyOn(component, 'onTransferAssistanceChange');
-    assistanceOption.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    assistanceOption.querySelector('label')!.click();
     fixture.detectChanges();
 
     expect(assistanceChangeSpy).toHaveBeenCalledOnce();
@@ -343,11 +343,6 @@ describe('StayCreatePage', () => {
     expect(component.arrivalTransferRequired()).toBe(true);
     expect(component.departureTransferRequired()).toBe(true);
     expect(component.transferWaived()).toBe(false);
-    component.toggleTransferAssistanceFromPill({
-      target: document.createElement('span'),
-      currentTarget: assistanceOption,
-    } as unknown as MouseEvent);
-    expect(assistanceChangeSpy).toHaveBeenCalledOnce();
 
     const container = compiled.querySelector('.transfer-options-container')!;
     const options = container.querySelector('.transfer-options')!;
@@ -361,20 +356,11 @@ describe('StayCreatePage', () => {
 
     const arrivalOption = options.querySelector('.transfer-option') as HTMLElement;
     const transferChangeSpy = vi.spyOn(component, 'onTransferChange');
-    arrivalOption.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    arrivalOption.querySelector('label')!.click();
     expect(transferChangeSpy).toHaveBeenCalledOnce();
     expect(transferChangeSpy).toHaveBeenCalledWith('arrival', false);
     expect(component.arrivalTransferRequired()).toBe(false);
     expect(component.departureTransferRequired()).toBe(true);
-
-    component.toggleTransferFromPill(
-      {
-        target: document.createElement('span'),
-        currentTarget: arrivalOption,
-      } as unknown as MouseEvent,
-      'arrival',
-    );
-    expect(transferChangeSpy).toHaveBeenCalledOnce();
 
     component.onTransferChange('arrival', true);
     component.onTransferChange('waived', true);

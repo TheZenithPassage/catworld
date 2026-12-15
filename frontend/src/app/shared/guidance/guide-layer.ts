@@ -16,6 +16,7 @@ import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
 import { Guidance, HelpPoint } from './guidance';
+import { HelpSymbol } from './help-symbol';
 import { HelpTopic } from './guidance.translations';
 
 interface Marker {
@@ -26,7 +27,7 @@ interface Marker {
 
 @Component({
   selector: 'app-guide-layer',
-  imports: [A11yModule, MatButton, MatCheckbox],
+  imports: [HelpSymbol, A11yModule, MatButton, MatCheckbox],
   templateUrl: './guide-layer.html',
   styleUrl: './guide-layer.scss',
   host: { '(document:keydown.escape)': 'escape($event)' },

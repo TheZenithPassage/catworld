@@ -248,15 +248,53 @@ button.cw-dismiss {
   line-height: 0;
 
   .clear-glyph {
-    display: inline-grid;
-    width: 1em;
-    height: 1em;
+    display: grid;
     place-items: center;
-    font-family: Arial, sans-serif;
-    font-size: 1.75rem;
-    font-weight: 300;
-    line-height: 1;
-    transform: translateY(-0.0625rem);
+    pointer-events: none;
+
+    &::before,
+    &::after {
+      content: '';
+      grid-area: 1 / 1;
+      width: 0.9rem;
+      height: 0.16rem;
+      background: currentColor;
+      forced-color-adjust: preserve-parent-color;
+      transform: rotate(45deg);
+    }
+
+    &::after {
+      transform: rotate(-45deg);
+    }
+  }
+}
+
+// A single choice owns the entire bordered surface. Its projected label
+// delegates activation to the native checkbox, including the surrounding space.
+mat-checkbox.cw-choice {
+  // The label already covers the entire option. A second target around the
+  // check mark would extend into the gap between adjacent choices.
+  @include mat.checkbox-overrides(
+    (
+      touch-target-display: none,
+    )
+  );
+
+  --choice-border: 1px;
+  position: relative;
+  isolation: isolate;
+  min-inline-size: 0;
+  border: var(--choice-border) solid var(--color-border);
+  border-radius: var(--cw-choice-radius, var(--radius-md));
+  background: var(--color-surface);
+
+  .cw-choice-label::after {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset: calc(-1 * var(--choice-border));
+    border-radius: var(--cw-choice-radius, var(--radius-md));
+    cursor: inherit;
   }
 }
 

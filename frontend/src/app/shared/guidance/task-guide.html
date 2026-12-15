@@ -1,6 +1,6 @@
 <header>
   <span class="step">
-    <span aria-hidden="true">?</span>
+    <app-help-symbol />
     {{ copy().help }}
     @if (count() > 1) {
       · {{ index() + 1 }} {{ copy().of }} {{ count() }}

@@ -14,6 +14,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
+import { Choice } from '../../../../shared/forms/choice.directive';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
@@ -46,6 +47,7 @@ import { quoteWithCapturedLitter } from '../../utils/stay-pricing-preview.util';
     FormsModule,
     MatButton,
     MatCheckbox,
+    Choice,
     MatError,
     MatFormField,
     MatInput,
@@ -301,28 +303,11 @@ export class StayEditor {
     this.onScheduleChange();
   }
 
-  toggleTransferAssistanceFromPill(event: MouseEvent): void {
-    if (event.target !== event.currentTarget) return;
-
-    this.onTransferAssistanceChange(!this.transferAssistanceActive());
-  }
-
   onTransferChange(kind: 'arrival' | 'departure' | 'waived', value: boolean): void {
     if (kind === 'arrival') this.arrivalTransferRequired.set(value);
     else if (kind === 'departure') this.departureTransferRequired.set(value);
     else this.transferWaived.set(value);
     this.onScheduleChange();
-  }
-
-  toggleTransferFromPill(event: MouseEvent, kind: 'arrival' | 'departure' | 'waived'): void {
-    if (event.target !== event.currentTarget) return;
-    const currentValue =
-      kind === 'arrival'
-        ? this.arrivalTransferRequired()
-        : kind === 'departure'
-          ? this.departureTransferRequired()
-          : this.transferWaived();
-    this.onTransferChange(kind, !currentValue);
   }
 
   requestCurrentPricing(): void {

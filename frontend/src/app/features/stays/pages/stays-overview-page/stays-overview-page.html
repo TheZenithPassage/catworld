@@ -13,22 +13,13 @@
       >{{ text().stays.overview.create }}</a
     >
   </header>
-  <div
+  <app-stay-status-filters
     cwHelp="states"
     class="status-filters"
-    role="group"
     [attr.aria-label]="text().stays.overview.statusFiltersAriaLabel"
-  >
-    @for (option of statusFilterOptions; track option.status) {
-      <mat-checkbox
-        class="status-filter"
-        [checked]="isStatusVisible(option.status)"
-        (click)="toggleStatusFromPill($event, option.status)"
-        (change)="setStatusVisibility(option.status, $event.checked)"
-        >{{ text().stays.status[option.status] }}</mat-checkbox
-      >
-    }
-  </div>
+    [visibility]="statusVisibility()"
+    (visibilityChange)="setStatusVisibility($event.status, $event.checked)"
+  />
   <app-stay-search-filters
     cwHelp="findStay"
     [dateFilters]="draftSearchFilters()"
