@@ -62,7 +62,11 @@
 }
 
 :host ::ng-deep .fc .fc-daygrid-day-frame {
-  min-height: 6.35rem;
+  min-height: clamp(4.5rem, 11cqi, 6.35rem);
+}
+
+:host ::ng-deep .calendar-wrapper--daily-counts .fc .fc-daygrid-day-frame {
+  min-height: clamp(2.6rem, 8cqi, 4.5rem);
 }
 
 :host ::ng-deep .fc .fc-daygrid-day-number {
@@ -113,7 +117,7 @@
   border-block-width: 0;
   border-inline-end-width: 0;
   border-inline-start-width: 3px;
-  padding-inline: 0.22rem 0.12rem;
+  padding-inline: 0.3rem 0.2rem;
 
   // FullCalendar's inline blocks isolate text decorations from the event link.
   &.stay-event--cancelled
@@ -129,7 +133,7 @@
 }
 
 :host ::ng-deep .fc .fc-event-title {
-  font-size: clamp(0.62rem, calc(0.38rem + 0.85vw), 0.84rem);
+  font-size: clamp(0.65rem, calc(0.54rem + 0.52cqi), 0.84rem);
   font-weight: 700;
   line-height: 1.25;
 }
@@ -191,9 +195,7 @@
   .stay-event__abbreviated-names {
     grid-area: 1 / 1;
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    line-height: 1.13;
+    align-items: baseline;
   }
 
   .stay-event__first-name {
@@ -226,6 +228,7 @@
   color: var(--color-text-heading);
   font-size: 0.76rem;
   font-weight: 750;
+  font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
@@ -248,15 +251,7 @@
   display: none;
 }
 
-@media (max-width: 767px) {
-  :host ::ng-deep .fc .fc-daygrid-day-frame {
-    min-height: 4.5rem;
-  }
-
-  :host ::ng-deep .calendar-wrapper--daily-counts .fc .fc-daygrid-day-frame {
-    min-height: 2.6rem;
-  }
-
+@container (max-width: 47rem) {
   :host ::ng-deep .fc .fc-daygrid-day-number {
     inline-size: 1.35rem;
     block-size: 1.35rem;
@@ -265,12 +260,15 @@
 
   :host ::ng-deep .fc .fc-daygrid-block-event:not(.daily-count-event) {
     border-inline-start-width: 2px;
-    padding-inline: 0.12rem 0.04rem;
+    padding-inline: 0.14rem 0.12rem;
   }
+}
 
+@mixin stacked-transfer {
   :host ::ng-deep .fc .fc-daygrid-block-event.stay-event--has-transfer .fc-event-main {
     flex-direction: column;
-    gap: 0.06rem;
+    gap: 0.1rem;
+    text-align: center;
 
     .fc-event-title {
       max-width: 100%;
@@ -278,13 +276,26 @@
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 767px) {
+  @include stacked-transfer;
+}
+
+@container (max-width: 39rem) {
+  @include stacked-transfer;
+}
+
+@container (max-width: 28rem) {
   :host ::ng-deep .daily-count-event__full {
     display: none;
   }
 
   :host ::ng-deep .daily-count-event__number {
     display: inline;
+  }
+
+  :host ::ng-deep .stay-event__name-list--abbreviated .stay-event__abbreviated-names {
+    flex-wrap: wrap;
+    justify-content: center;
   }
 }
 
@@ -300,6 +311,5 @@
 
   :host ::ng-deep .fc .daily-count-event .fc-event-main {
     font-size: 0.69rem;
-    font-variant-numeric: tabular-nums;
   }
 }

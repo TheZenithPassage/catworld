@@ -53,6 +53,9 @@ export class StayPayments {
   private removalReturnFocusPaymentId: string | null = null;
 
   readonly isAdmin = computed(() => this.authSession.hasRole('ADMIN'));
+  readonly firstActivePaymentId = computed(
+    () => this.stay().payments.find((payment) => payment.state === 'ACTIVE')?.paymentId,
+  );
   readonly canMutate = computed(() => {
     if (this.isAdmin()) return true;
     const status = this.stay().status;

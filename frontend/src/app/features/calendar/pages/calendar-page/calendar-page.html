@@ -139,21 +139,23 @@
       }
     </div>
     <div class="filter-disclosure">
-      <button
-        mat-stroked-button
-        type="button"
-        [attr.aria-expanded]="filtersOpen()"
-        [cwHelp]="practice ? undefined : 'filters'"
-        aria-controls="calendar-filters"
-        aria-describedby="calendar-applied-filters"
-        (click)="filtersOpen.set(!filtersOpen())"
-      >
-        {{ text().calendar.filters.title }}
-        <span class="filter-chevron" aria-hidden="true"></span>
-      </button>
-      @if (!practice) {
-        <app-context-help topic="filters" />
-      }
+      <div class="filter-button-group">
+        <button
+          mat-stroked-button
+          type="button"
+          [attr.aria-expanded]="filtersOpen()"
+          [cwHelp]="practice ? undefined : 'filters'"
+          aria-controls="calendar-filters"
+          aria-describedby="calendar-applied-filters"
+          (click)="filtersOpen.set(!filtersOpen())"
+        >
+          {{ text().calendar.filters.title }}
+          <span class="filter-chevron" aria-hidden="true"></span>
+        </button>
+        @if (!practice) {
+          <app-context-help topic="filters" />
+        }
+      </div>
       <span id="calendar-applied-filters" aria-live="polite">{{ appliedFiltersLabel() }}</span>
     </div>
   </div>

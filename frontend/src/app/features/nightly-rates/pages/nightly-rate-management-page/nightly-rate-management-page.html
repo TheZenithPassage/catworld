@@ -22,23 +22,25 @@
     />
   } @else {
     @let periodCopy = text().nightlyRates.periods;
-    <div class="period-controls">
-      <app-context-help topic="ratePeriods" />
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>{{ periodCopy.label }}</mat-label>
-        <mat-select
-          data-practice="rate-period"
-          [attr.data-practice-period]="selectedPeriod()"
-          [ngModel]="selectedPeriod()"
-          (ngModelChange)="selectPeriod($event)"
-          [disabled]="pending() !== null || newPeriod() !== null"
-        >
-          <mat-select-trigger>{{ selectedPeriodLabel() }}</mat-select-trigger>
-          @for (period of periods(); track period.effectiveFrom) {
-            <mat-option [value]="period.effectiveFrom">{{ periodLabel(period) }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
+    <div class="period-controls period-selector">
+      <div class="cw-control-help period-choice">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ periodCopy.label }}</mat-label>
+          <mat-select
+            data-practice="rate-period"
+            [attr.data-practice-period]="selectedPeriod()"
+            [ngModel]="selectedPeriod()"
+            (ngModelChange)="selectPeriod($event)"
+            [disabled]="pending() !== null || newPeriod() !== null"
+          >
+            <mat-select-trigger>{{ selectedPeriodLabel() }}</mat-select-trigger>
+            @for (period of periods(); track period.effectiveFrom) {
+              <mat-option [value]="period.effectiveFrom">{{ periodLabel(period) }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <app-context-help topic="ratePeriods" />
+      </div>
       @if (isAdmin() && !newPeriod()) {
         <button
           id="nightly-rate-add-period"
@@ -118,7 +120,7 @@
       </mat-card>
     }
     @if (isAdmin()) {
-      <app-context-help topic="clearRates" />
+      <app-context-help class="rate-list-help" topic="clearRates" />
     }
     <div class="rate-grid">
       @for (key of keys; track key) {

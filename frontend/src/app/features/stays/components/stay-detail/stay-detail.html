@@ -102,7 +102,7 @@
           <dt>
             {{ isArrival ? movementLabels.scheduledArrival : movementLabels.scheduledDeparture }}
           </dt>
-          <dd>
+          <dd class="scheduled-movement">
             <time [attr.datetime]="scheduled">{{ date(scheduled) }}</time>
             @if (isArrival ? stay.arrivalTransferRequired : stay.departureTransferRequired) {
               <span
@@ -204,41 +204,38 @@
     <div class="detail-actions stay-actions">
       <div class="detail-actions-start">
         @if (stay.canCancel) {
-          <app-context-help topic="cancelStay" />
+          <div class="stay-detail-action cw-control-help">
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="cancellationContextLoading() || deleting()"
+              (click)="cancelStay(stay)"
+            >
+              {{ text().stays.cancellation.action }}
+            </button>
+            <app-context-help topic="cancelStay" />
+          </div>
         }
         @if (canDelete(stay)) {
-          <app-context-help topic="deleteRecord" />
-        }
-        @if (stay.canCancel) {
-          <button
-            mat-stroked-button
-            type="button"
-            [disabled]="cancellationContextLoading() || deleting()"
-            (click)="cancelStay(stay)"
-          >
-            {{ text().stays.cancellation.action }}
-          </button>
-        }
-        @if (canDelete(stay)) {
-          <button
-            class="permanent-delete-action"
-            mat-stroked-button
-            type="button"
-            [disabled]="cancellationContextLoading() || deleting()"
-            (click)="confirmPermanentDeletion(stay)"
-          >
-            {{
-              deleting()
-                ? text().deletion.actions.deleting
-                : text().deletion.actions.deletePermanently
-            }}
-          </button>
+          <div class="stay-detail-action cw-control-help">
+            <button
+              class="permanent-delete-action"
+              mat-stroked-button
+              type="button"
+              [disabled]="cancellationContextLoading() || deleting()"
+              (click)="confirmPermanentDeletion(stay)"
+            >
+              {{
+                deleting()
+                  ? text().deletion.actions.deleting
+                  : text().deletion.actions.deletePermanently
+              }}
+            </button>
+            <app-context-help topic="deleteRecord" />
+          </div>
         }
       </div>
       <div class="detail-actions-end">
-        @if (editAvailable()) {
-          <app-context-help topic="extendStay" />
-        }
         @if (pricingAvailable()) {
           <button
             mat-stroked-button
@@ -250,15 +247,18 @@
           </button>
         }
         @if (editAvailable()) {
-          <button
-            mat-flat-button
-            type="button"
-            data-practice="stay-edit"
-            [disabled]="actionsDisabled()"
-            (click)="editRequested.emit()"
-          >
-            {{ text().stays.detail.edit }}
-          </button>
+          <div class="stay-detail-action cw-control-help">
+            <button
+              mat-flat-button
+              type="button"
+              data-practice="stay-edit"
+              [disabled]="actionsDisabled()"
+              (click)="editRequested.emit()"
+            >
+              {{ text().stays.detail.edit }}
+            </button>
+            <app-context-help topic="extendStay" />
+          </div>
         }
       </div>
     </div>

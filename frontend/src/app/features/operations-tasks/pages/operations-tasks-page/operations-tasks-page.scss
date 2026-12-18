@@ -95,6 +95,16 @@ p {
 }
 
 @container (max-width: 28rem) {
+  .cw-control-help {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cw-control-help > app-context-help {
+    --cw-topic-label: inline;
+    justify-self: center;
+  }
+
   .task-actions {
     width: 100%;
   }
@@ -118,6 +128,8 @@ p {
 button[mat-tab-link] {
   min-width: 0;
   padding-inline: 0.35rem;
+  white-space: normal;
+  text-wrap: balance;
 }
 
 @container (max-width: 40rem) {
@@ -130,7 +142,7 @@ button[mat-tab-link] {
     --cw-tabs-per-row: 2;
   }
 }
-@container (max-width: 13rem) {
+@container (max-width: 10rem) {
   .cw-wrapping-tabs {
     --cw-tabs-per-row: 1;
   }

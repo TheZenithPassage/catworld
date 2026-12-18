@@ -233,10 +233,12 @@
                 >
                   <td class="date">
                     <span class="cell-label" aria-hidden="true">{{ text().arrival }}</span>
-                    <time [attr.datetime]="stay.arrival">
-                      <span class="date-value">{{ scheduled.date }}</span> {{ scheduled.time }}
-                    </time>
-                    <span class="status-label">{{ statusLabel(stay.status) }}</span>
+                    <div class="date-context">
+                      <time [attr.datetime]="stay.arrival">
+                        <span class="date-value">{{ scheduled.date }}</span> {{ scheduled.time }}
+                      </time>
+                      <span class="status-label">{{ statusLabel(stay.status) }}</span>
+                    </div>
                   </td>
                   <td class="owner">
                     <span class="cell-label" aria-hidden="true">{{ text().owner }}</span>

@@ -230,6 +230,7 @@ export class FirstPriceEditor {
         <mat-form-field
           appearance="outline"
           subscriptSizing="dynamic"
+          floatLabel="always"
           data-practice="agreement-reason"
         >
           <mat-label>{{ copy.reason }}</mat-label>

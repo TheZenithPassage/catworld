@@ -37,7 +37,6 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
     UiStateComponent,
   ],
   templateUrl: './owners-overview-page.html',
-  styleUrl: './owners-overview-page.scss',
 })
 export class OwnersOverviewPage {
   private readonly api = inject(OwnerApiService);

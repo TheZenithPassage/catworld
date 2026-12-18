@@ -17,7 +17,7 @@
 .payments-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
 }
@@ -50,6 +50,9 @@
   gap: 0.2rem;
   min-width: 0;
 }
+.payment-row dl div {
+  align-content: start;
+}
 .economics-summary {
   gap: 0;
   overflow: hidden;
@@ -66,8 +69,14 @@
   background: var(--color-plum-soft);
 }
 .economics-summary dd {
+  margin-block-start: auto;
   color: var(--color-text-heading);
   font-size: 1.15rem;
+}
+.economics-summary dt {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
 }
 .economics-summary dd,
 .payment-amount dd {
@@ -126,12 +135,32 @@ dd {
   color: var(--color-text-muted);
 }
 @container (max-width: 32rem) {
-  .economics-summary,
+  .economics-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .payment-row dl {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .economics-summary > div + div {
     border-inline-start: 0;
     border-block-start: 1px solid var(--color-border);
+  }
+}
+
+@container (max-width: 25rem) {
+  .payments-header > button {
+    width: 100%;
+  }
+}
+
+@container (max-width: 18rem) {
+  .payment-row dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .payment-actions > *,
+  .payment-action > button {
+    width: 100%;
   }
 }

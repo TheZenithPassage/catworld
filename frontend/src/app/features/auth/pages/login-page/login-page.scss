@@ -104,6 +104,14 @@
     padding: clamp(0.6rem, 4vw, 1.4rem);
     gap: 1.1rem;
   }
+
+  .sign-in h2 {
+    text-align: center;
+  }
+
+  .demo-banner button {
+    justify-self: stretch;
+  }
 }
 
 @media (max-width: 22rem) {

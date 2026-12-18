@@ -18,17 +18,42 @@
   display: grid;
   gap: 0.75rem;
 }
-.stay-pricing-page > button {
+.agreement-action {
   justify-self: start;
+}
+@container (max-width: 16rem) {
+  .agreement-action {
+    justify-self: stretch;
+  }
 }
 .stay-context {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
   padding: clamp(0.5rem, 3cqi, 1rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+}
+@container (min-width: 35rem) {
+  .stay-context {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 57rem) {
+  .stay-context {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@container (18rem < width < 35rem) {
+  .stay-identity .stay-context-status {
+    grid-column: 1 / -1;
+  }
+}
+@container (max-width: 18rem) {
+  .stay-context {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .stay-context dt {
   color: var(--color-text-muted);

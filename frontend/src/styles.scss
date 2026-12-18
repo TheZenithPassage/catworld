@@ -52,7 +52,7 @@ $catworld-material-theme: (
   --color-background-end: #faf3ec;
 
   --color-border: #e8dcd4;
-  --color-border-strong: #baa9a7;
+  --color-border-strong: #967f7a;
 
   --color-text: #29231f;
   --color-text-muted: #6e605f;
@@ -416,6 +416,7 @@ html {
   @include mat.menu-overrides(
     (
       container-color: var(--color-surface),
+      container-shape: var(--radius-md),
       container-elevation-shadow: var(--floating-shadow),
       item-label-text-color: var(--color-text),
       item-icon-color: var(--color-text-muted),
@@ -637,11 +638,20 @@ main h2 {
 
 .record-status {
   grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
   min-width: 0;
   margin: 0;
   padding: 0.2rem 0.6rem 0.4rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+}
+
+@container (max-width: 16rem) {
+  .record-status {
+    flex-direction: column;
+    --cw-topic-label: inline;
+  }
 }
 
 .record-status legend {

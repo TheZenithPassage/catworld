@@ -53,6 +53,11 @@ const RESUME_LABEL = { es: 'Retomar esta práctica', en: 'Resume this practice' 
 
     mat-dialog-actions button {
       margin: 0;
+      max-inline-size: 100%;
+      min-block-size: 2.5rem;
+      block-size: auto;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
   `,
 })
@@ -112,6 +117,7 @@ export function explainQuestion(
     :host {
       display: inline-flex;
       flex: 0 0 auto;
+      max-inline-size: 100%;
       vertical-align: middle;
     }
 
@@ -126,7 +132,7 @@ export function explainQuestion(
       block-size: 2.75rem;
       padding: 0;
       border: 0;
-      border-radius: 50%;
+      border-radius: 100vmax;
       background: transparent;
       color: var(--color-text-muted);
       cursor: pointer;
@@ -138,23 +144,26 @@ export function explainQuestion(
     }
 
     .context-question span {
-      display: none;
+      display: var(--cw-topic-label, none);
+      overflow-wrap: anywhere;
     }
-    @container (max-width: 16rem) {
-      :host(:not([matIconSuffix])) .context-question {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.4rem;
-        inline-size: auto;
-        min-block-size: 2.75rem;
-        block-size: auto;
-        font: inherit;
-        font-size: 0.825rem;
-      }
-      :host(:not([matIconSuffix])) .context-question span {
-        display: var(--cw-topic-label, none);
-      }
+
+    :host(:not([matIconSuffix])) .context-question {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      inline-size: auto;
+      min-inline-size: 2.75rem;
+      min-block-size: 2.75rem;
+      block-size: auto;
+      padding-inline: 0.45rem;
+      font: inherit;
+      font-size: 0.825rem;
+    }
+
+    :host([matIconSuffix]) .context-question span {
+      display: none;
     }
 
     .context-question:focus-visible {

@@ -1,10 +1,16 @@
+@use '@angular/material' as mat;
 @use '../dialog-layout';
 
 @include dialog-layout.scrollable(':host');
 
 :host {
   container-type: inline-size;
-  --detail-gutter: clamp(0.55rem, 3cqi, 1.5rem);
+  --detail-gutter: clamp(0.65rem, 4vw, 1.5rem);
+  @include mat.dialog-overrides(
+    (
+      content-padding: 1rem var(--detail-gutter),
+    )
+  );
 }
 
 .dialog-header {
@@ -99,7 +105,6 @@ mat-dialog-content {
   position: relative;
   min-width: 0;
   min-height: var(--preserved-content-height, 0px);
-  padding: 1rem var(--detail-gutter);
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -228,6 +233,12 @@ app-paginator-layout {
     flex-shrink: 0;
     max-width: 100%;
     gap: 0.5rem;
+  }
+}
+
+@container (max-width: 28rem) {
+  .dialog-header-actions > button:not(.close-button) {
+    flex: 1 0 auto;
   }
 }
 

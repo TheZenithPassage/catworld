@@ -59,7 +59,6 @@
 .quote-options mat-form-field {
   flex: 1 1 12rem;
   min-width: 0;
-  max-width: 25rem;
 }
 
 .quote-summary {
@@ -158,7 +157,7 @@
 }
 
 @container (min-width: 46rem) {
-  .quote-pricing {
+  .quote-pricing:has(.quote-result:not(:empty)) {
     grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
     gap: 1.5rem;
   }

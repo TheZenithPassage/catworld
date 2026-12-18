@@ -28,7 +28,7 @@
       (actionTriggered)="load()"
     />
   } @else if (stay(); as currentStay) {
-    <dl class="stay-context">
+    <dl class="stay-context stay-identity">
       <div>
         <dt>{{ text().stays.detail.owner }}</dt>
         <dd>{{ currentStay.ownerName }}</dd>
@@ -37,7 +37,7 @@
         <dt>{{ text().stays.detail.cats }}</dt>
         <dd>{{ catNames(currentStay) }}</dd>
       </div>
-      <div>
+      <div class="stay-context-status">
         <dt>{{ text().stays.detail.status }}</dt>
         <dd>{{ status(currentStay) }}</dd>
       </div>
@@ -86,21 +86,23 @@
         </section>
       }
       @if (isAdmin()) {
-        <button
-          mat-stroked-button
-          type="button"
-          data-pricing-action="correct-agreement"
-          [attr.data-practice]="currentStay.firstPricePending ? 'confirm-first-price' : null"
-          [disabled]="correctionOpen() || paymentMutationLocked()"
-          (click)="correctAgreement($event.currentTarget)"
-        >
-          {{
-            currentStay.pricePending
-              ? text().stays.pricing.confirmPendingPrice
-              : text().stays.pricing.correctAgreement
-          }}
-        </button>
-        <app-context-help [topic]="currentStay.pricePending ? 'agreement' : 'adjustAgreement'" />
+        <div class="agreement-action cw-control-help">
+          <button
+            mat-stroked-button
+            type="button"
+            data-pricing-action="correct-agreement"
+            [attr.data-practice]="currentStay.firstPricePending ? 'confirm-first-price' : null"
+            [disabled]="correctionOpen() || paymentMutationLocked()"
+            (click)="correctAgreement($event.currentTarget)"
+          >
+            {{
+              currentStay.pricePending
+                ? text().stays.pricing.confirmPendingPrice
+                : text().stays.pricing.correctAgreement
+            }}
+          </button>
+          <app-context-help [topic]="currentStay.pricePending ? 'agreement' : 'adjustAgreement'" />
+        </div>
       }
       <app-stay-payments
         [stay]="currentStay"

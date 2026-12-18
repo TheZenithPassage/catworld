@@ -32,6 +32,17 @@
   font-size: 0.875rem;
 }
 
+@container (max-width: 15rem) {
+  .detail-identity {
+    justify-content: center;
+    text-align: center;
+    padding: 0.7rem 0.5rem;
+  }
+  .detail-identity h3 {
+    font-size: 1.3rem;
+  }
+}
+
 .profile-photo-thumbnail {
   --cat-thumbnail-fit: cover;
 

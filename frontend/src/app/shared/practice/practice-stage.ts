@@ -61,7 +61,7 @@ export class PracticeStage {
     allowScroll: true,
     allowKeyboardControl: false,
     overlayClickBehavior: 'none',
-    overlayColor: 'rgb(25 13 24 / 0.68)',
+    overlayColor: 'var(--practice-overlay-fill, rgb(25 13 24 / 68%))',
     overlayOpacity: 1,
     duration: 340,
     stagePadding: 4,
@@ -163,6 +163,15 @@ export class PracticeStage {
       });
       // Driver freezes an immediately enclosing scroll container, even with allowScroll.
       target?.parentElement?.classList.remove('driver-active-element-parent-no-scroll');
+      if (target && step.interactive && !target.closest(dialogContainer)) {
+        const bottomPadding = Number.parseFloat(
+          this.window.getComputedStyle(this.document.documentElement).scrollPaddingBottom,
+        );
+        if (target.getBoundingClientRect().bottom > this.window.innerHeight - bottomPadding) {
+          // On phones, the fixed navigation takes part of the layout viewport.
+          target.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' });
+        }
+      }
       this.raiseAboveDialog();
       // The first cutout is created on Driver's next animation frame.
       this.window.cancelAnimationFrame(this.layerFrame);
@@ -348,12 +357,10 @@ export class PracticeStage {
       Math.max(target.left - viewport.left, viewport.right - target.right) >=
         wrapper.offsetWidth + 20;
     const inDialog = !!this.target?.closest(dialogContainer);
-    const dock =
-      !!target &&
-      (hasPanel || (!beside && (inDialog || (viewport.width < 600 && this.step?.interactive))));
+    const dock = !!target && (hasPanel || (!beside && (inDialog || this.step?.interactive)));
     // Let the card scroll on a short phone viewport, leaving room for the control
     // or the visible part of a group in a scrollable summary.
-    const limit = dock ? Math.max(100, Math.max(above, below) - 20) : viewport.height;
+    const limit = dock ? Math.max(72, Math.max(above, below) - 20) : viewport.height;
     wrapper.style.setProperty(
       '--practice-viewport-height',
       Math.min(viewport.height - 16, limit) + 'px',
@@ -378,6 +385,11 @@ export class PracticeStage {
   }
 
   private raiseAboveDialog(): void {
+    const path = this.document.querySelector('.driver-overlay path');
+    if (path && path.id !== cutoutId) {
+      path.id = cutoutId;
+      path.after(this.cutoutReference('practice-stage-outline'));
+    }
     if (!('showPopover' in this.topLayer)) return;
     const layers = this.document.querySelectorAll(cdkDialog);
     const dialog = layers.item(layers.length - 1);
@@ -393,15 +405,11 @@ export class PracticeStage {
 
     // Driver owns the original path and returns its SVG to the body on every update.
     // Reference that live path from the browser's top layer without moving it.
-    const path = this.document.querySelector('.driver-overlay path');
-    if (path && path.id !== cutoutId) path.id = cutoutId;
     if (!this.topLayer.isConnected) {
       if (!this.topLayer.firstChild) {
         const svg = this.document.createElementNS(svgNamespace, 'svg');
-        const cutout = this.document.createElementNS(svgNamespace, 'use');
-        cutout.setAttribute('href', '#' + cutoutId);
         svg.setAttribute('aria-hidden', 'true');
-        svg.append(cutout);
+        svg.append(this.cutoutReference(), this.cutoutReference('practice-stage-outline'));
         this.topLayer.append(svg);
       }
       this.topLayer.setAttribute('popover', 'manual');
@@ -421,6 +429,13 @@ export class PracticeStage {
       this.raisedCard = wrapper;
     }
     this.dialogLayer = dialog;
+  }
+
+  private cutoutReference(className?: string): SVGUseElement {
+    const reference = this.document.createElementNS(svgNamespace, 'use');
+    reference.setAttribute('href', '#' + cutoutId);
+    if (className) reference.classList.add(className);
+    return reference;
   }
 
   private allowedElements(): HTMLElement[] {

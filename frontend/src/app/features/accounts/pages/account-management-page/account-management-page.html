@@ -76,7 +76,7 @@
   } @else if (accounts().length === 0) {
     <p>{{ text().accounts.empty }}</p>
   } @else {
-    <app-context-help topic="accountAccess" />
+    <app-context-help class="list-help" topic="accountAccess" />
     <div
       cwRecordList
       class="accounts-table-wrapper"

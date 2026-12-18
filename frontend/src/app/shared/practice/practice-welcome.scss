@@ -192,8 +192,10 @@
 }
 
 .preparation-leave {
-  position: absolute;
-  inset: max(1rem, env(safe-area-inset-top)) 1rem auto auto;
+  order: -1;
+  align-self: flex-end;
+  flex: none;
+  max-inline-size: 100%;
   @include mat.button-overrides(
     (
       text-label-text-color: var(--color-nav-text),
@@ -202,8 +204,8 @@
 }
 
 .preparation-stage {
-  position: relative;
   display: grid;
+  flex: none;
   justify-items: center;
   margin: auto;
   text-align: center;
@@ -246,9 +248,9 @@
 }
 
 .preparation-message {
-  position: absolute;
-  top: calc(100% + 1.2rem);
-  width: min(78vw, 20rem);
+  margin-block-start: 0.85rem;
+  inline-size: min(78vw, 20rem);
+  min-block-size: 3rem;
   font-size: 0.95rem;
   line-height: 1.55;
 }
@@ -334,6 +336,46 @@
 
   .welcome-story h1 {
     font-size: 1.95rem;
+  }
+}
+
+@media (max-height: 36rem) {
+  .practice-overlay {
+    padding-block: 0.75rem;
+  }
+
+  .welcome-story,
+  .welcome-invitation,
+  .practice-decision {
+    padding-block: 1rem;
+  }
+
+  .practice-overlay p {
+    line-height: 1.5;
+  }
+
+  .practice-overlay p + p {
+    margin-block-start: 0.6rem;
+  }
+
+  .welcome-story h1::after {
+    margin-block: 0.9rem;
+  }
+
+  .invitation-mark,
+  .practice-decision > img {
+    inline-size: 2.75rem;
+    margin-block-end: 0.75rem;
+  }
+
+  .practice-actions {
+    margin-block-start: 1rem;
+  }
+}
+
+@media (max-height: 36rem) and (max-width: 46rem) {
+  .practice-overlay--welcome {
+    padding-block: 0;
   }
 }
 

@@ -11,6 +11,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
+  container-type: inline-size;
 }
 
 .quote-form p {
@@ -19,8 +20,28 @@
 
 .quote-schedule {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
+}
+
+.quote-schedule > mat-form-field {
+  width: min(100%, 12rem);
+}
+
+@container (min-width: 43rem) {
+  .quote-schedule {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 57rem) {
+  .quote-schedule {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 11rem);
+  }
+
+  .quote-schedule > mat-form-field {
+    width: 100%;
+  }
 }
 
 .quote-dates {
@@ -30,13 +51,13 @@
   gap: 0.75rem;
 }
 
-.quote-schedule mat-form-field {
+.quote-dates mat-form-field {
   flex: 1 1 8.5rem;
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
 
-.quote-schedule mat-form-field:has(input[type='date']) {
+.quote-dates mat-form-field:has(input[type='date']) {
   flex: 1.4 1 10rem;
 }
 
@@ -53,6 +74,10 @@
   padding: 0.25rem 0.75rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+}
+
+.quote-transfers mat-checkbox {
+  min-width: 0;
 }
 
 .quote-transfers legend {

@@ -194,6 +194,7 @@ export class CalendarPage implements OnDestroy {
   readonly selectedDay = signal(this.initialDay);
   readonly practiceStay = signal<string | null>(null);
   private stickyMonthObserver?: IntersectionObserver;
+  private stickyMonthScroll?: AbortController;
   private stickyMonthElement: HTMLElement | undefined;
   private readonly mountedStayEventAccessibility = new Map<HTMLElement, { eventId: string }>();
   private readonly stayLabelObserver =
@@ -1268,19 +1269,30 @@ export class CalendarPage implements OnDestroy {
 
     const boundary = this.monthBoundary()?.nativeElement;
     if (boundary && typeof IntersectionObserver !== 'undefined') {
+      const updateVisibility = (bottom: number) => {
+        stickyMonth.classList.toggle('calendar-sticky-month--visible', bottom <= 0);
+      };
       this.stickyMonthObserver = new IntersectionObserver(([entry]) => {
-        stickyMonth.classList.toggle(
-          'calendar-sticky-month--visible',
-          entry.boundingClientRect.bottom <= 0,
-        );
+        updateVisibility(entry.boundingClientRect.bottom);
       });
       this.stickyMonthObserver.observe(boundary);
+
+      // A jump can move the boundary from above the viewport to below it
+      // without changing its intersection state.
+      this.stickyMonthScroll = new window.AbortController();
+      window.addEventListener(
+        'scroll',
+        () => updateVisibility(boundary.getBoundingClientRect().bottom),
+        { passive: true, signal: this.stickyMonthScroll.signal },
+      );
     }
   }
 
   private disconnectStickyMonth(): void {
     this.stickyMonthObserver?.disconnect();
     this.stickyMonthObserver = undefined;
+    this.stickyMonthScroll?.abort();
+    this.stickyMonthScroll = undefined;
     this.stickyMonthElement?.remove();
     this.stickyMonthElement = undefined;
   }

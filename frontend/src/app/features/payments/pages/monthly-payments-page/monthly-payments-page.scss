@@ -12,13 +12,12 @@
 }
 
 .page-header h2,
-.page-header p,
 .monthly-total {
   margin: 0;
 }
 
 .page-header p {
-  margin-top: 0.4rem;
+  margin: 0.4rem auto 0;
   color: var(--mat-sys-on-surface-variant);
 }
 
@@ -181,6 +180,14 @@ td.money {
   white-space: nowrap;
 }
 
+th:last-child {
+  padding-inline-start: calc(clamp(0.45rem, 3cqi - 1.1rem, 0.8rem) + 0.65rem);
+}
+
+.date-context {
+  line-height: 1.4;
+}
+
 @container payments (max-width: 30rem) {
   .payment-filters .cw-control-help,
   .payment-filters mat-button-toggle-group {
@@ -264,8 +271,13 @@ td.money {
     grid-row: 3;
   }
 
+  .date-context {
+    display: grid;
+    gap: 0.125rem;
+  }
+
   .status-label {
-    flex-basis: 100%;
+    margin: 0;
   }
 
   td.row-total {
@@ -283,6 +295,18 @@ td.money {
 
   td:last-child {
     justify-self: end;
+  }
+}
+
+@container record-list (max-width: 13rem) {
+  td:not(:last-child) {
+    display: grid;
+    gap: 0.2rem;
+  }
+
+  td:last-child,
+  td:last-child a {
+    width: 100%;
   }
 }
 

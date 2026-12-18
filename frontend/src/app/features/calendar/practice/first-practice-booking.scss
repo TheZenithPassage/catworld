@@ -15,7 +15,7 @@ h1 {
 
 .completed-records {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
   gap: 0.65rem;
   margin: 0;
 }
@@ -99,6 +99,10 @@ h1 {
 
 .booking-actions--dates {
   justify-content: space-between;
+
+  button {
+    margin-inline-start: auto;
+  }
 }
 
 .nights {
@@ -114,5 +118,40 @@ h1 {
 @container (max-width: 22rem) {
   .booking-actions button {
     inline-size: 100%;
+  }
+}
+
+@media (max-height: 36rem) {
+  .booking-workspace,
+  .booking-group,
+  .booking-fields {
+    gap: 0.65rem;
+  }
+
+  .booking-group {
+    padding-block: 0.65rem;
+  }
+
+  .completed-record {
+    padding-block: 0.4rem;
+  }
+
+  .night-status:empty {
+    display: none;
+  }
+}
+
+@media (min-width: 22rem) and (max-height: 36rem) {
+  .completed-record {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.35rem;
+    padding-inline: 0.55rem;
+
+    dd {
+      margin: 0;
+      font-size: 0.9rem;
+    }
   }
 }

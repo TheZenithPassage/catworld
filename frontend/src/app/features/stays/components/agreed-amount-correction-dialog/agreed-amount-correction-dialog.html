@@ -175,7 +175,7 @@
       }
       @if (!stay.pricePending || reasonRequired()) {
         @let firstConfirmation = stay.pricePending && !preview()?.previouslyAgreed;
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
           <mat-label>{{ firstConfirmation ? copy.reason : copy.correctionReason }}</mat-label>
           <textarea
             matInput

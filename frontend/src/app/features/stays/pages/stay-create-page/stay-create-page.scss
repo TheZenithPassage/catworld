@@ -87,7 +87,9 @@
   color: var(--color-danger);
 }
 
+.booking-period,
 .dates,
+.deposit-fields,
 .deposit,
 .date-transfer-row {
   min-width: 0;
@@ -101,6 +103,11 @@
   width: 100%;
 }
 
+.dates,
+.deposit-fields {
+  flex: 1;
+}
+
 .practice-date-error {
   grid-column: 1 / -1;
 }
@@ -109,7 +116,9 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  @container (max-width:16rem) {
+  column-gap: 0.35rem;
+
+  @container (max-width: 16rem) {
     flex-direction: column;
     --cw-topic-label: inline;
   }
@@ -211,15 +220,20 @@
 }
 
 @container stay-create (min-width: 33rem) {
-  .stay-form,
-  .deposit {
+  .stay-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @container (min-width: 29rem) {
-  .dates {
+  .dates,
+  .deposit,
+  .deposit-fields:has(> mat-form-field + mat-form-field) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .deposit > .cw-control-help:has(mat-form-field + mat-form-field) {
+    grid-column: 1 / -1;
   }
 }
 

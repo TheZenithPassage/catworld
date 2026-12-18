@@ -21,9 +21,9 @@ import { formatPesos } from '../../utils/stay-money.util';
       }
       dl {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
         gap: 0.75rem 1rem;
-        padding: 1rem;
+        padding: clamp(0.65rem, 3cqi, 1rem);
         border: 1px solid var(--color-border);
         border-radius: var(--radius-md);
         background: var(--color-surface);

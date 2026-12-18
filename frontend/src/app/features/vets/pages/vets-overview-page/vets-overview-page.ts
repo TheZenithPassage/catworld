@@ -31,7 +31,6 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
     UiStateComponent,
   ],
   templateUrl: './vets-overview-page.html',
-  styleUrl: './vets-overview-page.scss',
 })
 export class VetsOverviewPage {
   private readonly api = inject(VetApiService);

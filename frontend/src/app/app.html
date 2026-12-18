@@ -103,7 +103,7 @@
           >
         }
         @if (mobile()) {
-          <button mat-menu-item type="button" (click)="toggleTheme()">
+          <button mat-menu-item class="menu-preferences" type="button" (click)="toggleTheme()">
             {{
               theme() === 'dark' ? text().app.theme.switchToLight : text().app.theme.switchToDark
             }}

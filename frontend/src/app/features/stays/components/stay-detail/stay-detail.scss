@@ -2,7 +2,28 @@
 
 @include dialog-layout.scrollable('.movement-info');
 
+.scheduled-movement {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  min-block-size: 1.65rem;
+
+  .cw-transfer-label {
+    margin-block: 0;
+  }
+}
+
+.stay-actions:not(:has(button)) {
+  display: none;
+}
+
 @container (max-width: 36rem) {
+  .stay-detail-action > button {
+    flex: 1;
+    min-width: 0;
+  }
+
   .stay-actions .detail-actions-end:not(:empty) {
     display: flex;
     button {

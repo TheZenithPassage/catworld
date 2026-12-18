@@ -42,6 +42,10 @@ mat-form-field {
     flex-direction: column;
     align-items: stretch;
     --cw-topic-label: inline;
+
+    > app-context-help {
+      align-self: center;
+    }
   }
 }
 @container (min-width: 43rem) {

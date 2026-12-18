@@ -42,6 +42,13 @@
     gap: inherit;
   }
 
+  // Keep the selectors aligned even when neighbouring action labels differ.
+  @container related-field (width > 20rem) {
+    .related-action {
+      min-inline-size: 9.5rem;
+    }
+  }
+
   > app-ui-state,
   > mat-form-field:has(textarea),
   > .form-actions {

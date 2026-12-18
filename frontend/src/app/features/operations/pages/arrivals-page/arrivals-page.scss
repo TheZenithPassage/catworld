@@ -14,20 +14,22 @@
 .stay-heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem 1rem;
 }
 
 .arrivals-page {
   container-type: inline-size;
+  max-inline-size: 60rem;
 }
 @container (max-width: 30rem) {
   .stay-actions {
     width: 100%;
   }
   .stay-actions > * {
-    flex: 1 0 auto;
+    flex: 1 1 auto;
+    min-width: 0;
   }
 }
 
@@ -92,6 +94,10 @@
   min-width: 0;
 }
 
+.stay-heading > div:first-child {
+  flex: 1 1 22rem;
+}
+
 .page-actions,
 .stay-actions {
   display: flex;
@@ -102,8 +108,9 @@
 .dates {
   display: grid;
   font-variant-numeric: tabular-nums;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: 0.35rem 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.35rem 1rem;
+  max-inline-size: 28rem;
 }
 
 .cats {
@@ -127,6 +134,8 @@
 }
 
 .preparation-warnings {
+  justify-self: start;
+  max-inline-size: 100%;
   padding: 0.5rem 0.75rem 0.5rem 1.75rem;
   border-radius: var(--radius-md);
   background: var(--color-warning-soft);

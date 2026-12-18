@@ -142,7 +142,7 @@
     <div class="date-transfer-row">
       <div
         #practiceDates
-        class="dates"
+        class="booking-period"
         data-practice="stay-create-dates"
         data-feedback-group
         cwHelp="dates"
@@ -151,33 +151,42 @@
         @if (practice() && error(); as errorMessage) {
           <app-ui-state class="practice-date-error" kind="error" [message]="errorMessage" />
         }
-        <mat-form-field appearance="outline">
-          <mat-label>{{ text().stays.create.startDateTime }}</mat-label>
-          <input
-            matInput
-            type="datetime-local"
-            [attr.aria-describedby]="attempted() === 'dates' && dateIssue() ? 'dates-error' : null"
-            name="startAt"
-            required
-            [readOnly]="!!practice() && submitting()"
-            [ngModel]="startAt()"
-            (ngModelChange)="onStartAtChange($event)"
-          />
-        </mat-form-field>
+        <div class="cw-control-help">
+          <div class="dates">
+            <mat-form-field appearance="outline">
+              <mat-label>{{ text().stays.create.startDateTime }}</mat-label>
+              <input
+                matInput
+                type="datetime-local"
+                [attr.aria-describedby]="
+                  attempted() === 'dates' && dateIssue() ? 'dates-error' : null
+                "
+                name="startAt"
+                required
+                [readOnly]="!!practice() && submitting()"
+                [ngModel]="startAt()"
+                (ngModelChange)="onStartAtChange($event)"
+              />
+            </mat-form-field>
 
-        <mat-form-field appearance="outline">
-          <mat-label>{{ text().stays.create.endDateTime }}</mat-label>
-          <input
-            matInput
-            type="datetime-local"
-            [attr.aria-describedby]="attempted() === 'dates' && dateIssue() ? 'dates-error' : null"
-            name="endAt"
-            required
-            [readOnly]="!!practice() && submitting()"
-            [ngModel]="endAt()"
-            (ngModelChange)="onEndAtChange($event)"
-          /><app-context-help matIconSuffix topic="dates" />
-        </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>{{ text().stays.create.endDateTime }}</mat-label>
+              <input
+                matInput
+                type="datetime-local"
+                [attr.aria-describedby]="
+                  attempted() === 'dates' && dateIssue() ? 'dates-error' : null
+                "
+                name="endAt"
+                required
+                [readOnly]="!!practice() && submitting()"
+                [ngModel]="endAt()"
+                (ngModelChange)="onEndAtChange($event)"
+              />
+            </mat-form-field>
+          </div>
+          <app-context-help topic="dates" />
+        </div>
         @if (attempted() === 'dates' && dateIssue(); as issue) {
           <p id="dates-error" role="alert" class="field-issue">{{ issue.message }}</p>
         }
@@ -298,36 +307,40 @@
     </section>
 
     <div class="deposit" data-feedback-group cwHelp="deposit" [attr.inert]="practice() ? '' : null">
-      <mat-form-field appearance="outline">
-        <mat-label>{{ bookingText().deposit }}</mat-label>
-        <input
-          matInput
-          [attr.aria-describedby]="
-            attempted() === 'deposit' && depositIssue() ? 'deposit-error' : null
-          "
-          name="depositAmount"
-          inputmode="numeric"
-          [ngModel]="depositAmount()"
-          (ngModelChange)="depositAmount.set($event)"
-        /><app-context-help matIconSuffix topic="deposit" />
-      </mat-form-field>
-      @if (depositAmount()) {
-        <mat-form-field appearance="outline">
-          <mat-label>{{ bookingText().depositDate }}</mat-label>
-          <input
-            matInput
-            type="date"
-            [attr.aria-describedby]="
-              attempted() === 'deposit' && depositIssue() ? 'deposit-error' : null
-            "
-            name="depositDate"
-            required
-            [ngModel]="depositDate()"
-            (ngModelChange)="depositDate.set($event)"
-          />
-        </mat-form-field>
-      }
-
+      <div class="cw-control-help">
+        <div class="deposit-fields">
+          <mat-form-field appearance="outline">
+            <mat-label>{{ bookingText().deposit }}</mat-label>
+            <input
+              matInput
+              [attr.aria-describedby]="
+                attempted() === 'deposit' && depositIssue() ? 'deposit-error' : null
+              "
+              name="depositAmount"
+              inputmode="numeric"
+              [ngModel]="depositAmount()"
+              (ngModelChange)="depositAmount.set($event)"
+            />
+          </mat-form-field>
+          @if (depositAmount()) {
+            <mat-form-field appearance="outline">
+              <mat-label>{{ bookingText().depositDate }}</mat-label>
+              <input
+                matInput
+                type="date"
+                [attr.aria-describedby]="
+                  attempted() === 'deposit' && depositIssue() ? 'deposit-error' : null
+                "
+                name="depositDate"
+                required
+                [ngModel]="depositDate()"
+                (ngModelChange)="depositDate.set($event)"
+              />
+            </mat-form-field>
+          }
+        </div>
+        <app-context-help topic="deposit" />
+      </div>
       @if (attempted() === 'deposit' && depositIssue(); as issue) {
         <p id="deposit-error" role="alert" class="field-issue">{{ issue.message }}</p>
       }

@@ -8,7 +8,9 @@
     </div>
     <div class="summary-field">
       <dt>{{ text().stays.cancellation.period }}</dt>
-      <dd>{{ date(data.startAt) }} — {{ date(data.endAt) }}</dd>
+      <dd class="cancellation-period">
+        <span>{{ date(data.startAt) }} —</span> <span>{{ date(data.endAt) }}</span>
+      </dd>
     </div>
   </dl>
   <p>{{ text().stays.cancellation.consequence }}</p>

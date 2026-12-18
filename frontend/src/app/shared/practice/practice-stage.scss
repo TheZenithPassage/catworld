@@ -5,9 +5,17 @@
     pointer-events: auto;
   }
 
-  .driver-overlay path,
-  .practice-stage-layer use {
+  .driver-overlay path {
     pointer-events: none !important;
+  }
+
+  // The cutout path also frames the viewport. Clip its separate stroke so only
+  // the live target gets the warm outline.
+  .practice-stage-outline {
+    --practice-overlay-fill: none;
+
+    pointer-events: none;
+    clip-path: inset(1px) view-box;
     stroke: var(--color-nav-accent);
     stroke-width: 2px;
     vector-effect: non-scaling-stroke;
@@ -84,7 +92,7 @@
     column-gap: 0.75rem;
     margin-block-end: 0.55rem;
     position: sticky;
-    top: calc(-1 * var(--practice-gap));
+    top: 0;
     background: inherit;
     z-index: 1;
   }
@@ -141,7 +149,7 @@
   .driver-popover-arrow {
     // The warm cutout visually pairs the card with the control, even when the
     // card fits better beside it or has to dock above the phone keyboard.
-    visibility: hidden;
+    display: none !important;
   }
 
   .driver-popover-footer {
@@ -210,10 +218,38 @@
 
 @media (max-height: 500px) {
   .driver-popover.practice-stage-card {
-    --practice-gap: 0.7rem;
+    --practice-gap: 0.65rem;
+
+    .driver-popover-description {
+      line-height: 1.45;
+    }
+
+    .driver-popover-footer {
+      margin-block-start: 0.6rem;
+    }
+
+    .practice-stage-mark {
+      width: 2.75rem;
+      height: 2.75rem;
+      margin-block-end: 0.65rem;
+    }
 
     .practice-stage-bar {
       margin-block-end: 0.25rem;
+    }
+  }
+}
+
+@media (max-width: 17rem) {
+  .driver-popover.practice-stage-card {
+    --practice-gap: 0.55rem;
+
+    .practice-stage-bar {
+      column-gap: 0.4rem;
+    }
+
+    .driver-popover-description {
+      font-size: 0.875rem;
     }
   }
 }

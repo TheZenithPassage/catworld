@@ -80,14 +80,8 @@
   @if (stay().payments.length === 0) {
     <p class="empty-history">{{ text().stays.payments.empty }}</p>
   } @else {
-    @if (canMutate()) {
-      <app-context-help topic="voidPayment" />
-    }
-    @if (isAdmin()) {
-      <app-context-help topic="deletePayment" />
-    }
     <ol class="payment-history">
-      @for (payment of stay().payments; track payment.paymentId) {
+      @for (payment of stay().payments; track payment.paymentId; let first = $first) {
         <li
           class="payment-row"
           [class.payment-annulled]="payment.state === 'ANNULLED'"
@@ -145,28 +139,38 @@
               >
                 {{ text().stays.payments.edit }}
               </button>
-              <button
-                mat-stroked-button
-                type="button"
-                data-payment-action="annul"
-                [attr.data-payment-id]="payment.paymentId"
-                [disabled]="mutationLocked()"
-                (click)="startAnnul(payment, $event.currentTarget)"
-              >
-                {{ text().stays.payments.annul }}
-              </button>
+              <div class="payment-action cw-control-help">
+                <button
+                  mat-stroked-button
+                  type="button"
+                  data-payment-action="annul"
+                  [attr.data-payment-id]="payment.paymentId"
+                  [disabled]="mutationLocked()"
+                  (click)="startAnnul(payment, $event.currentTarget)"
+                >
+                  {{ text().stays.payments.annul }}
+                </button>
+                @if (payment.paymentId === firstActivePaymentId()) {
+                  <app-context-help topic="voidPayment" />
+                }
+              </div>
             }
             @if (isAdmin()) {
-              <button
-                mat-button
-                type="button"
-                data-payment-action="remove"
-                [attr.data-payment-id]="payment.paymentId"
-                [disabled]="mutationLocked()"
-                (click)="remove(payment, $event.currentTarget)"
-              >
-                {{ text().stays.payments.remove }}
-              </button>
+              <div class="payment-action cw-control-help">
+                <button
+                  mat-button
+                  type="button"
+                  data-payment-action="remove"
+                  [attr.data-payment-id]="payment.paymentId"
+                  [disabled]="mutationLocked()"
+                  (click)="remove(payment, $event.currentTarget)"
+                >
+                  {{ text().stays.payments.remove }}
+                </button>
+                @if (first) {
+                  <app-context-help topic="deletePayment" />
+                }
+              </div>
             }
           </div>
         </li>

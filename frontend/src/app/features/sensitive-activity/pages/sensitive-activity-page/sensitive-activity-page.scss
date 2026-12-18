@@ -4,10 +4,14 @@
   gap: 1rem;
   container-type: inline-size;
 }
+.page-header > p {
+  margin-block: 0.375rem 0;
+}
+
 .filters {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 1rem;
   align-items: stretch;
 }
 .filter-actions {
@@ -71,12 +75,21 @@ article:focus-visible .summary-card {
 }
 
 .filter-group {
+  display: grid;
+  gap: 0.75rem;
   min-width: 0;
-  padding-block: 1rem;
+  padding-block-end: 1rem;
   border-bottom: 1px solid var(--mat-sys-outline-variant);
 }
 .filter-group h3 {
-  margin: 0 0 1rem;
+  margin: 0;
+}
+
+@container (max-width: 16rem) {
+  .filter-group .heading-with-help {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 }
 .filter-grid {
   display: grid;
@@ -174,12 +187,9 @@ app-stay-date-filters {
   margin: 0.35rem 0 0;
   font-weight: 400;
 }
-.advanced-stay > h3 {
-  margin-top: 1.25rem;
-}
 .filter-summary {
   width: 100%;
-  margin: 0.5rem 0;
+  margin: 0;
   white-space: normal;
   overflow-wrap: anywhere;
 }
