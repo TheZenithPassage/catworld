@@ -1163,6 +1163,22 @@ active guide to the first unresolved section. `CreationFlowService` owns the
 draft across forms. Leaving guidance changes none of those values.
 The private family form keeps its optional explanations beside the task.
 
+### Calendar practice data and recovery
+
+`features/calendar/practice` holds the isolated lesson model. It has no route,
+HTTP client or connection to live guidance. `calendarPracticeScenario` derives
+fictional families and typed booking inputs from one facility date.
+`recordsForPractice` describes what belongs in a fresh practice database
+for the pending task. The conflicting attempt is an exercise input only.
+The model does not create databases or submit requests.
+
+`CalendarPracticeProgress` uses a separate account key in browser storage.
+It records the educational version and outcome, plus the scope, reference
+date and pending task for active runs. On a later business day, recovery
+restarts that episode with new dates. An active run keeps its original dates.
+Reading an offer leaves the checkpoint intact. Authentication and database
+selection remain outside this model.
+
 ### Booking and quote validation
 
 The quote, booking and pending first agreement use `StayQuotePricing` to
