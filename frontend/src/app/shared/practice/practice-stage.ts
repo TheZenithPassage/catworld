@@ -274,6 +274,15 @@ export class PracticeStage {
   private updateChrome(): void {
     const popover = this.popover;
     if (!popover) return;
+    const summary = !!this.step?.keepVisible && !!this.step.action && !this.step.title;
+    popover.wrapper.classList.toggle('practice-stage-summary', summary);
+    if (summary && popover.description.parentElement === popover.wrapper) {
+      // Reflow the summary without overriding Driver's control of popover visibility.
+      const message = this.document.createElement('div');
+      message.className = 'practice-stage-message';
+      popover.description.before(message);
+      message.append(popover.description, popover.footer);
+    }
     popover.wrapper.querySelector('.practice-stage-label')!.textContent = this.text.label;
     popover.closeButton.textContent = this.text.leave;
     if (!this.step?.body) popover.description.textContent = '';
@@ -311,6 +320,7 @@ export class PracticeStage {
       y = viewport.top + (viewport.height - bounds.height) / 2;
     } else if (
       this.step?.animation === 'panorama' ||
+      (this.step?.keepVisible && fitsAbove) ||
       (this.step?.animation === 'intro' && (fitsAbove || target.height < bounds.height))
     ) {
       // On short screens the calendar would disappear behind a centered introduction.

@@ -186,6 +186,25 @@
   }
 }
 
+// A short reading pause should leave the results and their headings in view.
+@media (min-width: 32rem) {
+  .driver-popover.practice-stage-card.practice-stage-summary {
+    width: min(34rem, calc(var(--practice-viewport-width, 100vw) - 24px));
+    padding-block: 0.75rem;
+
+    .practice-stage-message {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      column-gap: var(--practice-gap);
+    }
+
+    .driver-popover-footer {
+      margin-block-start: 0;
+    }
+  }
+}
+
 .driver-popover.practice-stage-card.practice-stage-panorama {
   width: min(17rem, calc(var(--practice-viewport-width, 100vw) - 24px));
   padding-block: 0.25rem;
