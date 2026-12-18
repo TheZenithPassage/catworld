@@ -115,8 +115,16 @@
   border-inline-start-width: 3px;
   padding-inline: 0.22rem 0.12rem;
 
-  &.stay-event--cancelled {
+  // FullCalendar's inline blocks isolate text decorations from the event link.
+  &.stay-event--cancelled
+    :is(
+      .fc-event-title:not(.stay-event__name-list),
+      .stay-event__full-names,
+      .stay-event__first-name,
+      .stay-event__more-names
+    ) {
     text-decoration: line-through;
+    text-decoration-thickness: 0.1em;
   }
 }
 
