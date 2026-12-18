@@ -1171,9 +1171,18 @@ The private family form keeps its optional explanations beside the task.
 ### Administration practice data and recovery
 
 `PracticeAccess` resolves the invitation after login and before activating a
-business route. The welcome at `/practice` allocates nothing. Accepting it
-starts a temporary database on the [configured MySQL server](OPERATIONS.md#enable-administration-practice).
-The empty calendar can appear while Flyway runs. Saving waits for allocation.
+business route. At `/practice`, a native modal introduces CatWorld and offers
+guided practice or ordinary work. The demo describes the shared workspace
+in place of real records. Both use the same welcome and language catalogs.
+
+The inert backdrop reuses `CalendarPage` with the current business month
+and no practice visit IDs. It reads no operational records, leaves calendar
+preferences alone and has no tutorial event bindings. Displaying the welcome
+creates neither a progress record nor a practice database. Entering the
+workspace proceeds to the requested route with its usual preferences.
+Only accepting practice starts the opening sequence and allocates a temporary
+database on the [configured MySQL server](OPERATIONS.md#enable-administration-practice).
+The scenario calendar can appear while Flyway runs. Saving waits for allocation.
 
 The HTTP interceptor cancels outstanding reads on a context switch and marks
 exercise requests with both `practice=true` and an opaque run header. Spring

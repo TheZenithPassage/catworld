@@ -7,8 +7,11 @@ interface PracticeWelcomeCopy {
     invitation: string;
     introduction: string;
     exampleData: string;
+    work: string;
+    demoWork: string;
     start: string;
     decline: string;
+    later: string;
   };
   preparing: { title: string; message: string };
   resume: { title: string; message: string };
@@ -24,6 +27,7 @@ interface PracticeWelcomeCopy {
     leave: string;
     stay: string;
     retry: string;
+    continueAlone: string;
     save: string;
     back: string;
     return: string;
@@ -36,19 +40,24 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
     welcome: {
       title: 'Te damos la bienvenida a CatWorld',
       story: [
-        'CatWorld es una aplicación pensada para acompañarte en el día a día de una guardería felina.',
-        'Cuando una familia se va de vacaciones, se muda o simplemente necesita que alguien cuide a su gato durante un tiempo, la guardería se convierte en su segundo hogar.',
-        'Algunos gatos se quedan apenas una noche, otros pasan varias semanas y muchos vuelven a visitarnos cada año. Cada uno tiene su propia personalidad, sus costumbres y sus necesidades.',
-        'Y detrás del cuidado de cada uno de ellos hay mucho por organizar. Saber quién llega hoy, quién se queda a dormir, cuándo vienen a buscarlo, qué come, qué cuidados especiales necesita o qué acordamos con su familia son algunas de las cosas que tenemos que recordar todos los días.',
-        'CatWorld reúne toda esa información en un solo lugar para que puedas organizar tu trabajo con tranquilidad y dedicar más tiempo a lo que realmente importa, cuidar de ellos.',
+        'Pensamos CatWorld para acompañarte en el día a día de tu guardería felina.',
+        'Hay gatos que recibís por primera vez y otros que ya conocés desde hace años. Algunos llegan y enseguida se sienten como en casa. Otros necesitan un poquito más de tiempo, paciencia y cariño para entrar en confianza.',
+        'Con el tiempo, vas conociendo las costumbres de cada uno, qué les gusta, qué necesitan y hasta cuál es su rincón favorito para dormir.',
+        'Pero entre una estadía y la siguiente pueden pasar meses. Y cuando una familia vuelve a escribirte, siempre viene bien tener a mano lo que te contó en su momento y todo aquello que aprendiste cuidando a su gato.',
+        'A eso se suma la organización de cada día. Quién llega mañana, a quién vienen a buscar esta tarde, qué tenés que preparar para el fin de semana o si todavía tenés lugar para recibir a alguien más durante las vacaciones.',
+        'Creamos CatWorld para que puedas reunir toda esa información en un mismo lugar, organizarte con tranquilidad y dedicar más tiempo a disfrutar de lo que hacés.',
       ],
-      invitation: '¿Es tu primera vez en CatWorld?',
+      invitation: '¿Cómo querés empezar?',
       introduction:
-        'Te invitamos a descubrir cómo funciona con un recorrido interactivo, paso a paso y a tu ritmo.',
+        'Te invitamos a descubrir CatWorld a través de un recorrido interactivo, paso a paso y a tu ritmo.',
       exampleData:
-        'Podés practicar con tranquilidad. Todo lo que hagas durante el recorrido utilizará datos de ejemplo.',
-      start: 'Comenzar el recorrido',
-      decline: 'Continuar por mi cuenta',
+        'Podés probar con total tranquilidad. Durante el recorrido vas a trabajar exclusivamente con datos de ejemplo.',
+      work: 'Si preferís, también podés entrar directamente a tu guardería y empezar a trabajar con datos reales.',
+      demoWork:
+        'Si preferís, también podés entrar directamente a tu guardería y trabajar con los datos compartidos de la demostración.',
+      start: 'Iniciar práctica guiada',
+      decline: 'Entrar a mi guardería',
+      later: 'También podés iniciar la práctica más adelante desde Ayuda.',
     },
     preparing: {
       title: 'Recorrido de práctica',
@@ -99,25 +108,31 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
       return: 'Volver a mi trabajo',
       next: 'Seguir',
       retry: 'Volver a intentar',
+      continueAlone: 'Continuar por mi cuenta',
     },
   },
   en: {
     welcome: {
       title: 'Welcome to CatWorld',
       story: [
-        'CatWorld is designed to help you with the day-to-day running of a cat boarding business.',
-        'When a family goes on holiday, moves house or simply needs someone to look after their cat for a while, your boarding facility becomes their second home.',
-        'Some cats stay just one night, others stay for several weeks, and many come back to see us every year. Each has their own personality, habits and needs.',
-        'There’s a lot to organise behind the scenes. Who arrives today? Who’s staying the night, and when will their family pick them up? What do they eat, what special care do they need, and what have we agreed with their family? These are some of the things we need to remember every day.',
-        'CatWorld brings it all together so you can organise your work with peace of mind and spend more time on what really matters, caring for the cats.',
+        'We designed CatWorld to help you with the day-to-day running of your cattery.',
+        'Some cats are staying with you for the first time. Others you’ve known for years. Some feel at home the moment they arrive. Others need a little more time, patience and affection to settle in.',
+        'Over time, you get to know each cat’s habits, what they like, what they need and even their favourite spot for a nap.',
+        'But months can go by between stays. When a family gets in touch again, it helps to have their notes handy, along with everything you learned while caring for their cat.',
+        'Then there’s the day ahead. Who’s arriving tomorrow? Who’s going home this afternoon? What do you need to get ready for the weekend? Do you still have room for another cat over the holidays?',
+        'We created CatWorld to bring all that information together in one place, so you can plan with confidence and spend more time enjoying what you do.',
       ],
-      invitation: 'New to CatWorld?',
+      invitation: 'How would you like to start?',
       introduction:
-        'Discover how it works with an interactive walkthrough you can follow step by step at your own pace.',
+        'Get to know CatWorld with an interactive walkthrough, step by step and at your own pace.',
       exampleData:
-        'You can practise with peace of mind. Everything you do in the walkthrough uses sample data.',
-      start: 'Start the walkthrough',
-      decline: 'Continue on my own',
+        'Feel free to try things out. You’ll work exclusively with sample data during the walkthrough.',
+      work: 'If you prefer, you can go straight to your cattery and start working with real data.',
+      demoWork:
+        'If you prefer, you can go straight to your cattery and work with the shared demo data.',
+      start: 'Start guided practice',
+      decline: 'Go to my cattery',
+      later: 'You can also start guided practice later from Help.',
     },
     preparing: {
       title: 'Practice walkthrough',
@@ -167,6 +182,7 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
       return: 'Return to work',
       next: 'Continue',
       retry: 'Try again',
+      continueAlone: 'Continue on my own',
     },
   },
 };

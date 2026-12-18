@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 
+import { RuntimeConfigService } from '../../core/config/runtime-config.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { PracticeWelcome, type WelcomeMode } from './practice-welcome';
 
@@ -76,7 +77,10 @@ describe('PracticeWelcome', () => {
     expect(dialog.querySelector('h1')?.textContent?.trim()).toBe(
       'Te damos la bienvenida a CatWorld',
     );
-    expect(dialog.querySelector('h2')?.textContent?.trim()).toBe('¿Es tu primera vez en CatWorld?');
+    expect(dialog.querySelector('h2')?.textContent?.trim()).toBe('¿Cómo querés empezar?');
+    expect(dialog.textContent).toContain('datos de ejemplo');
+    expect(dialog.textContent).toContain('datos reales');
+    expect(dialog.textContent).toContain('más adelante desde Ayuda');
     expect(begin).not.toHaveBeenCalled();
 
     const cancel = new Event('cancel', { cancelable: true });
@@ -85,11 +89,32 @@ describe('PracticeWelcome', () => {
     expect(cancel.defaultPrevented).toBe(true);
     expect(decline).not.toHaveBeenCalled();
 
-    press('Comenzar el recorrido');
-    press('Continuar por mi cuenta');
+    press('Iniciar práctica guiada');
+    press('Entrar a mi guardería');
     expect(begin).toHaveBeenCalledOnce();
     expect(decline).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    ['es', 'datos compartidos de la demostración', 'datos reales'],
+    ['en', 'shared demo data', 'real data'],
+  ] as const)(
+    'describes the actual workspace in %s without changing the story',
+    (language, shared, real) => {
+      TestBed.inject(I18nService).language.set(language);
+      show('welcome');
+      const story = dialog.querySelector('.welcome-story')!.textContent;
+      expect(dialog.textContent).toContain(real);
+      expect(dialog.textContent).not.toContain(shared);
+
+      TestBed.inject(RuntimeConfigService).demoMode.set(true);
+      fixture.detectChanges();
+
+      expect(dialog.querySelector('.welcome-story')!.textContent).toBe(story);
+      expect(dialog.textContent).toContain(shared);
+      expect(dialog.textContent).not.toContain(real);
+    },
+  );
 
   it.each(['resume', 'expired'] as const)('offers all recovery choices in %s mode', (mode) => {
     TestBed.inject(I18nService).language.set('en');

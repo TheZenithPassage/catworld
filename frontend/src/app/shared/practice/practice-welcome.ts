@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 
+import { RuntimeConfigService } from '../../core/config/runtime-config.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { practiceFrame } from './practice-stage';
 import { PRACTICE_WELCOME_COPY } from './practice-welcome.translations';
@@ -52,6 +53,7 @@ export class PracticeWelcome {
   readonly retry = output<void>();
 
   private readonly i18n = inject(I18nService);
+  protected readonly demoMode = inject(RuntimeConfigService).demoMode;
   protected readonly copy = computed(() => PRACTICE_WELCOME_COPY[this.i18n.language()]);
   protected readonly showPreparationMessage = signal(false);
 

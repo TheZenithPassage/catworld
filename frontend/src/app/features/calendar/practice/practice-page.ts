@@ -15,6 +15,7 @@ import { AuthSessionService } from '../../../core/auth/auth-session.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { PracticeAccess } from '../../../core/practice/practice-access';
 import { PracticeEnd, PracticeHistory } from '../../../core/practice/practice-history';
+import { BusinessTimeService } from '../../../core/time/business-time.service';
 import {
   PracticeStage,
   PracticeCard,
@@ -58,7 +59,18 @@ import { PracticeIds, PracticeRecords } from './practice-records';
     PracticeWelcome,
     PracticeStage,
   ],
-  providers: [PracticeRecords, { provide: CALENDAR_PRACTICE, useFactory: () => ({}) }],
+  providers: [
+    PracticeRecords,
+    {
+      provide: CALENDAR_PRACTICE,
+      useFactory: (): CalendarPracticeOptions => ({
+        month: inject(BusinessTimeService).currentLocalDateTime().slice(0, 7),
+        firstVisitId: null,
+        returnVisitId: null,
+        reveal: null,
+      }),
+    },
+  ],
   styles: `
     :host {
       display: block;

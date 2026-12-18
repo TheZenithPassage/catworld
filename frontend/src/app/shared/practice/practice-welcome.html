@@ -19,30 +19,53 @@
 >
   @switch (currentMode) {
     @case ('welcome') {
-      <div class="welcome-layout">
+      <div
+        class="welcome-content"
+        tabindex="0"
+        role="region"
+        aria-labelledby="practice-welcome-title"
+      >
         <section class="welcome-story">
-          <h1 #focusTarget id="practice-welcome-title" tabindex="-1" autofocus>
-            {{ text.welcome.title }}
-          </h1>
+          <header>
+            <img src="/catworld-mark.svg" width="56" height="56" alt="" />
+            <h1 #focusTarget id="practice-welcome-title" tabindex="-1" autofocus>
+              {{ text.welcome.title }}
+            </h1>
+          </header>
           @for (paragraph of text.welcome.story; track paragraph; let first = $first) {
             <p [class.welcome-lead]="first">{{ paragraph }}</p>
           }
         </section>
         <section class="welcome-invitation" aria-labelledby="practice-invitation-title">
-          <img class="invitation-mark" src="/catworld-mark.svg" width="72" height="72" alt="" />
           <h2 id="practice-invitation-title">{{ text.welcome.invitation }}</h2>
           <p>{{ text.welcome.introduction }}</p>
-          <p>{{ text.welcome.exampleData }}</p>
-          <div class="practice-actions">
-            <button type="button" mat-flat-button (click)="begin.emit()">
-              {{ text.welcome.start }}
-            </button>
-            <button type="button" mat-stroked-button (click)="decline.emit()">
-              {{ text.welcome.decline }}
-            </button>
-          </div>
+          <p id="practice-example-data">{{ text.welcome.exampleData }}</p>
+          <p id="practice-work-data">
+            {{ demoMode() ? text.welcome.demoWork : text.welcome.work }}
+          </p>
         </section>
       </div>
+      <footer class="welcome-footer">
+        <div class="practice-actions">
+          <button
+            type="button"
+            mat-flat-button
+            aria-describedby="practice-example-data"
+            (click)="begin.emit()"
+          >
+            {{ text.welcome.start }}
+          </button>
+          <button
+            type="button"
+            mat-stroked-button
+            aria-describedby="practice-work-data"
+            (click)="decline.emit()"
+          >
+            {{ text.welcome.decline }}
+          </button>
+        </div>
+        <p>{{ text.welcome.later }}</p>
+      </footer>
     }
     @case ('preparing') {
       <div #curtain class="preparation-curtain" aria-hidden="true"></div>
@@ -122,7 +145,7 @@
                 {{ text.actions.retry }}
               </button>
               <button type="button" mat-stroked-button (click)="decline.emit()">
-                {{ text.welcome.decline }}
+                {{ text.actions.continueAlone }}
               </button>
             }
           }
