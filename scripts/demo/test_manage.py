@@ -14,6 +14,23 @@ from urllib.response import addinfourl
 import manage
 
 
+class DemoSettingsTest(unittest.TestCase):
+    def test_existing_settings_gain_stable_practice_credentials(self):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        settings = directory / "demo.env"
+        original = "CATWORLD_DEMO_DB_ROOT_PASSWORD=existing-test-password\n"
+        settings.write_text(original, encoding="utf-8")
+
+        manage.initialize(directory)
+        upgraded = settings.read_text(encoding="utf-8")
+        manage.initialize(directory)
+
+        self.assertTrue(upgraded.startswith(original))
+        self.assertIn("CATWORLD_DEMO_PRACTICE_DB_USER=catworld_practice\n", upgraded)
+        self.assertRegex(upgraded, r"CATWORLD_DEMO_PRACTICE_DB_PASSWORD=[A-Za-z0-9_-]{24,128}\n")
+        self.assertEqual(settings.read_text(encoding="utf-8"), upgraded)
+
+
 class DemoScheduleTest(unittest.TestCase):
     def test_madrid_slot_is_prepared_before_becoming_due(self):
         active = date(2026, 11, 23)

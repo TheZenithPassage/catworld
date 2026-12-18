@@ -160,6 +160,36 @@ starting the new pair so that only one lifecycle policy writes to MySQL.
 An older pair uses scheduled dates for operational permissions, so treat it as
 incompatible with changes made after this upgrade.
 
+## Enable administration practice
+
+In local and production Compose, practice is optional. With the ordinary `db`
+service healthy, add `PRACTICE_DB_USER=catworld_practice` and a dedicated password
+to the private environment file. Generate a password with
+`python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. The default
+capacity is two concurrent runs. `PRACTICE_MAX_RUNS` accepts 1 through 10.
+
+On production, use the same release commit, validated delivery record and
+project selected above. Download the matching provisioning script and resolve
+the pinned Compose image references from that record.
+
+```bash
+cd /opt/catworld
+curl -fsSL "https://raw.githubusercontent.com/TheZenithPassage/catworld/${SOURCE_SHA}/scripts/provision_practice.py" -o scripts/provision_practice.py
+export BACKEND_IMAGE="$(python3 -c 'import json; print(json.load(open("catworld-delivery.json"))["backend"])')"
+export FRONTEND_IMAGE="$(python3 -c 'import json; print(json.load(open("catworld-delivery.json"))["frontend"])')"
+python3 scripts/provision_practice.py --project-name catworld-prod --env-file .env.production -f compose.prod.yml
+```
+
+Apply the app settings through the [authorized release command](#prepare-ec2-and-deploy-without-compiling).
+For local development, use your existing project name with `--env-file .env -f compose.yml`
+and apply the app settings with `docker compose up -d` for that same project.
+
+Provisioning works on existing and new MySQL volumes. It updates only the dedicated
+account, whose grants cover the ten reserved databases `catworld_practice_01`
+through `catworld_practice_10`. The app creates and cleans up those databases as
+practice runs require them. The ordinary backup and restore commands cover the
+business database. Reapply provisioning after replacing a MySQL volume.
+
 ## Backup and off-host retention
 
 The database includes operational records **and** JPEG photo binaries. Use
@@ -346,6 +376,11 @@ enabled to render fictional JPEG receipts.
 Invitations use `https://fichas-test.catworld.com.ar/` and the form reminds
 recipients to use fictional data. A successful form submission counts as a save
 for the hourly reset.
+
+Starting a demo provisions a separate practice account on its existing MySQL
+service. `manage.py` adds the credentials to `demo.env` when they are missing,
+including on an upgrade, and allows ten concurrent runs by default. Demo baseline
+staging and backups use the ordinary demo database independently of practice.
 
 ### Publish when the demo is ready
 

@@ -89,6 +89,20 @@ class DemoSecurityTest {
     }
 
     @Test
+    void practiceIsDisabledWithoutItsOwnCredentialsAndMarkedWritesDoNotReachDemo() throws Exception {
+        mockMvc.perform(get("/api/practice/status").with(httpBasic("demo", "internal-demo-password")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
+        mockMvc.perform(post("/api/practice/runs").with(httpBasic("demo", "internal-demo-password"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("PRACTICE_UNAVAILABLE"));
+        mockMvc.perform(post("/api/owners?practice=true").with(httpBasic("demo", "internal-demo-password"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"fullName\":\"Unrouted\",\"primaryPhone\":\"000\"}"))
+                .andExpect(status().isGone()).andExpect(jsonPath("$.code").value("PRACTICE_EXPIRED"));
+        assertEquals(0, pendingWrites());
+        assertNull(lastActivity());
+    }
+
+    @Test
     void adminCanCreateAnAccountThatCanSignInButStaffCannotManageAccounts() throws Exception {
         String generation = login();
 

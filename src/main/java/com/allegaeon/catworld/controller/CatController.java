@@ -5,6 +5,8 @@ import com.allegaeon.catworld.dto.CatResponseDTO;
 import com.allegaeon.catworld.dto.relationship.*;
 import com.allegaeon.catworld.dto.lookup.*;
 import com.allegaeon.catworld.dto.overview.*;
+import com.allegaeon.catworld.exception.ForbiddenException;
+import com.allegaeon.catworld.practice.PracticeContext;
 import com.allegaeon.catworld.service.DemoActivityService;
 import com.allegaeon.catworld.service.ICatService;
 import jakarta.validation.groups.Default;
@@ -68,7 +70,13 @@ public class CatController {
             @Validated({Default.class, CatRequestDTO.Create.class}) @RequestPart("cat") CatRequestDTO catRequestDTO,
             @RequestPart(value = "photo", required = false) MultipartFile photo,
             @RequestPart(value = "informationalPhotos", required = false) List<MultipartFile> informationalPhotos) {
-        demoActivity.ifPresent(activity -> activity.reservePhotoUpload(photo, informationalPhotos));
+        if (PracticeContext.active()) {
+            if (photo != null || (informationalPhotos != null && !informationalPhotos.isEmpty())) {
+                throw new ForbiddenException("Attachments are unavailable during practice");
+            }
+        } else {
+            demoActivity.ifPresent(activity -> activity.reservePhotoUpload(photo, informationalPhotos));
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(catService.createCat(catRequestDTO, photo, informationalPhotos));
     }

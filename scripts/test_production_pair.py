@@ -159,8 +159,8 @@ class ReleasePairConsumptionTest(unittest.TestCase):
         for index, block in enumerate(bash_blocks):
             with self.subTest(block=index):
                 validation = subprocess.run(
-                    ["bash", "-n"], input=block, text=True, capture_output=True)
-                self.assertEqual(validation.returncode, 0, validation.stderr)
+                    ["bash", "-n"], input=block.encode("utf-8"), capture_output=True)
+                self.assertEqual(validation.returncode, 0, validation.stderr.decode("utf-8", errors="replace"))
         self.assertNotIn("New-Item", documentation)
         self.assertNotIn("Get-Date", documentation)
         self.assertIn("catworld-delivery.json", bash_blocks[0])

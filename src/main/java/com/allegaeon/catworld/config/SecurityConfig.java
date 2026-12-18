@@ -1,6 +1,8 @@
 package com.allegaeon.catworld.config;
 
 import com.allegaeon.catworld.security.DemoRequestFilter;
+import com.allegaeon.catworld.practice.PracticeRequestFilter;
+import com.allegaeon.catworld.practice.PracticeRuns;
 import com.allegaeon.catworld.service.DemoActivityService;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -36,12 +38,14 @@ public class SecurityConfig {
     private final CatWorldSecurityProperties securityProperties;
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<DemoActivityService> demoActivity)
+    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<DemoActivityService> demoActivity,
+                                            ObjectProvider<PracticeRuns> practiceRuns)
             throws Exception {
         DemoActivityService activity = demoActivity.getIfAvailable();
         DemoRequestFilter demoFilter = activity == null ? null : new DemoRequestFilter(activity);
+        http.addFilterAfter(new PracticeRequestFilter(practiceRuns.getIfAvailable()), AuthorizationFilter.class);
         if (demoFilter != null) {
-            http.addFilterAfter(demoFilter, AuthorizationFilter.class);
+            http.addFilterAfter(demoFilter, PracticeRequestFilter.class);
         }
         return http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -51,6 +55,7 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers("/api/practice/**").hasAnyRole("ADMIN", "STAFF")
                         .requestMatchers(HttpMethod.GET, "/api/nightly-reference-rates",
                                 "/api/nightly-reference-rates/periods", "/api/operations/arrivals",
                                 "/api/operations/departures", "/api/operations/preparation",
@@ -103,7 +108,8 @@ public class SecurityConfig {
 
         configuration.setAllowedOrigins(securityProperties.corsAllowedOrigins());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept",
+                PracticeRequestFilter.HANDLE_HEADER));
         configuration.setExposedHeaders(List.of("WWW-Authenticate", REFRESH_HEADER, STAYS_REFRESH_HEADER));
 
         var source = new UrlBasedCorsConfigurationSource();

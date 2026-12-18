@@ -1,6 +1,7 @@
 package com.allegaeon.catworld.security;
 
 import com.allegaeon.catworld.model.UserAccount;
+import com.allegaeon.catworld.practice.PracticeContext;
 import com.allegaeon.catworld.repository.UserAccountRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
@@ -26,7 +27,7 @@ public class CurrentUserAccountService {
             throw new AuthenticationCredentialsNotFoundException("Authenticated user is required");
         }
 
-        String username = resolveUsername(authentication);
+        String username = PracticeContext.active() ? PracticeContext.actorUsername() : resolveUsername(authentication);
 
         return userAccountRepository.findByUsername(username)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));

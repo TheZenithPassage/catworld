@@ -1,6 +1,7 @@
 package com.allegaeon.catworld.security;
 
 import com.allegaeon.catworld.service.DemoActivityService;
+import com.allegaeon.catworld.practice.PracticeRequestFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -72,7 +73,8 @@ public class DemoRequestFilter extends OncePerRequestFilter {
     }
 
     private boolean requiresGeneration(HttpServletRequest request) {
-        return API.matches(request) && !SAFE_METHODS.contains(request.getMethod())
+        return API.matches(request) && !PracticeRequestFilter.isPracticeRequest(request)
+                && !SAFE_METHODS.contains(request.getMethod())
                 && !LOGIN.matches(request) && !RESET.matches(request)
                 && !NEW_STAY_PREVIEW.matches(request) && !STAY_PREVIEW.matches(request)
                 && !PENDING_PRICE_PREVIEW.matches(request) && !QUOTE_PREVIEW.matches(request)

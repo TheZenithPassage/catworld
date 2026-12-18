@@ -2,6 +2,8 @@ package com.allegaeon.catworld.exception;
 
 import com.allegaeon.catworld.dto.VaccineConflictResponseDTO;
 import com.allegaeon.catworld.dto.StalePricingConfirmationResponseDTO;
+import com.allegaeon.catworld.practice.PracticeError;
+import com.allegaeon.catworld.practice.PracticeRuns;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +19,11 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(PracticeRuns.Failure.class)
+    public ResponseEntity<PracticeError.Response> handlePracticeFailure(PracticeRuns.Failure failure) {
+        return ResponseEntity.status(failure.error().status()).body(new PracticeError.Response(failure.error()));
+    }
 
     @ExceptionHandler(CatPhotoException.class)
     public ResponseEntity<CatPhotoErrorResponse> handleCatPhoto(CatPhotoException exception) {
