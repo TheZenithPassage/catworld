@@ -46,6 +46,7 @@ public class PracticeRequestFilter extends OncePerRequestFilter {
             PATH.matcher(HttpMethod.GET, "/api/owners/" + ID + "/cats"),
             PATH.matcher(HttpMethod.GET, "/api/owners/" + ID + "/stays"),
             PATH.matcher(HttpMethod.GET, "/api/cats/search"),
+            PATH.matcher(HttpMethod.GET, "/api/cats/" + ID),
             PATH.matcher(HttpMethod.GET, "/api/cats/" + ID + "/detail"),
             PATH.matcher(HttpMethod.GET, "/api/cats/" + ID + "/stays"),
             PATH.matcher(HttpMethod.GET, "/api/vets/search"),

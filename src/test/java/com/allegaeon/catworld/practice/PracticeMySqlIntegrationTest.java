@@ -134,6 +134,11 @@ class PracticeMySqlIntegrationTest {
                 .andExpect(status().isForbidden());
         String catId = value(mvc.perform(practice(multipart("/api/cats?practice=true").file(cat), first))
                 .andExpect(status().isCreated()), "$.id");
+        // A resumed calendar search resolves its selected cat before the operator opens the filters.
+        mvc.perform(practice(get("/api/cats/{id}?practice=true", catId), first))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Luna"));
+        mvc.perform(practice(get("/api/cats/{id}?practice=true", catId), second))
+                .andExpect(status().isNotFound());
         String stay = value(book(first, catId, "2026-06-20T11:00", "2026-06-27T18:00")
                 .andExpect(status().isCreated()), "$.stayId");
         book(first, catId, "2026-06-20T11:00", "2026-06-22T18:00")
