@@ -211,6 +211,9 @@
     [class.practice-grid]="practice && !practice.exploration"
   >
     <span #monthBoundary class="month-boundary" aria-hidden="true"></span>
+    @if (practice) {
+      <span #practiceOverview class="practice-overview" aria-hidden="true"></span>
+    }
     <full-calendar [options]="calendarOptions()" [events]="calendarEvents()"></full-calendar>
   </div>
 </section>

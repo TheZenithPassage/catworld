@@ -84,6 +84,10 @@ import {
 import { CalendarDailySummaryDialog } from './calendar-daily-summary-dialog';
 
 import { PracticeAccess } from '../../../../core/practice/practice-access';
+import {
+  framePracticeVisits,
+  trackPracticeOverview,
+} from '../../practice/calendar-practice-motion';
 
 export interface CalendarPracticeOptions {
   month: string;
@@ -101,6 +105,8 @@ export interface CalendarPracticeOptions {
 
 export interface CalendarPracticeTargets {
   grid: HTMLElement;
+  overview: HTMLElement;
+  reveals: Animation[];
   create: HTMLElement;
   visit: HTMLElement | null;
 }
@@ -145,6 +151,7 @@ export class CalendarPage implements OnDestroy {
   private readonly monthBoundary = viewChild<ElementRef<HTMLElement>>('monthBoundary');
   private readonly calendar = viewChild(FullCalendarComponent);
   private readonly practiceGrid = viewChild<ElementRef<HTMLElement>>('calendarGrid');
+  private readonly practiceOverview = viewChild<ElementRef<HTMLElement>>('practiceOverview');
   private readonly practiceCreateButton = viewChild('practiceCreateButton', { read: ElementRef });
 
   readonly practice = inject(CALENDAR_PRACTICE, { optional: true });
@@ -156,6 +163,7 @@ export class CalendarPage implements OnDestroy {
   private practiceReadyRequest?: number;
   private practiceReadyFrame?: number;
   private readonly practiceRevealedEvents = new Set<string>();
+  private readonly practiceReveals = new Map<HTMLElement, Animation>();
   private readonly practiceSupportDelays = new Map<string, number>();
 
   private readonly stayApiService = inject(StayApiService);
@@ -193,6 +201,8 @@ export class CalendarPage implements OnDestroy {
   private pendingDay = this.initialDay;
   readonly selectedDay = signal(this.initialDay);
   readonly practiceStay = signal<string | null>(null);
+  // Practice may briefly keep the old labels on screen while the search takes effect.
+  readonly practicePreview = signal<Stay[] | null>(null);
   private stickyMonthObserver?: IntersectionObserver;
   private stickyMonthScroll?: AbortController;
   private stickyMonthElement: HTMLElement | undefined;
@@ -596,7 +606,7 @@ export class CalendarPage implements OnDestroy {
     const priority = this.practice?.firstVisitId;
     const colorAssignments = getStayColorAssignments(this.stays(), priority);
     return toStayCalendarEvents({
-      visibleStays: this.filteredStays(),
+      visibleStays: this.practicePreview() ?? this.filteredStays(),
       businessNow: this.businessTime.currentLocalDateTime(),
       dailyAggregates: this.dailyAggregates(),
       colorAssignments,
@@ -659,6 +669,9 @@ export class CalendarPage implements OnDestroy {
     afterNextRender(() => {
       const calendar = this.calendar()?.getApi();
       if (!calendar || typeof ResizeObserver === 'undefined') return;
+      const overview = this.practiceOverview()?.nativeElement;
+      const grid = this.practiceGrid()?.nativeElement;
+      if (overview && grid) this.destroyRef.onDestroy(trackPracticeOverview(grid, overview));
       let width = calendar.el.clientWidth;
       this.narrowDays.set(width < 270);
       const observer = new ResizeObserver(() => {
@@ -700,6 +713,7 @@ export class CalendarPage implements OnDestroy {
     this.preparationRequest?.unsubscribe();
     this.preparationRefresh?.unsubscribe();
     if (this.practiceReadyFrame !== undefined) cancelAnimationFrame(this.practiceReadyFrame);
+    for (const animation of this.practiceReveals.values()) animation.cancel();
     if (this.practice) this.closePracticeDialogs();
     else this.dayDialog?.close();
     this.disconnectStickyMonth();
@@ -760,7 +774,7 @@ export class CalendarPage implements OnDestroy {
     // FullCalendar owns these nodes. Animate the mounted element directly so
     // Angular's scoped keyframe names cannot diverge from a third-party selector.
     if (!element.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    element.animate(
+    const reveal = element.animate(
       [
         {
           opacity: 0,
@@ -771,30 +785,35 @@ export class CalendarPage implements OnDestroy {
       ],
       { duration: 420, delay, easing: 'ease-out', fill: 'backwards' },
     );
+    reveal.pause();
+    this.practiceReveals.set(element, reveal);
   }
 
   private schedulePracticeReady(): void {
     const request = this.practiceReadyRequest;
     if (request === undefined || this.practiceReadyFrame !== undefined) return;
     this.practiceReadyRequest = undefined;
-    this.practiceReadyFrame = requestAnimationFrame(async () => {
+    this.practiceReadyFrame = requestAnimationFrame(() => {
       this.practiceReadyFrame = undefined;
       if (request !== this.requestId) return;
       const grid = this.practiceGrid()?.nativeElement;
+      const overview = this.practiceOverview()?.nativeElement;
       const create = this.practiceCreateButton()?.nativeElement;
-      if (!grid || !create) return;
-      const animated = grid.querySelectorAll<HTMLElement>('[data-practice-stay]');
-      await Promise.allSettled(
-        Array.from(animated).flatMap((element) =>
-          (element.getAnimations?.() ?? []).map((animation) => animation.finished),
-        ),
-      );
-      if (request !== this.requestId) return;
+      if (!grid || !overview || !create) return;
       const visitId = this.practiceVisitId();
+      const reveals: Animation[] = [];
+      if (this.practiceReveals.size) {
+        const visible = framePracticeVisits(grid, visitId);
+        for (const [node, effect] of this.practiceReveals) {
+          if (visible.includes(node)) reveals.push(effect);
+          else effect.cancel();
+        }
+        this.practiceReveals.clear();
+      }
       const visit = Array.from(grid.querySelectorAll<HTMLElement>('[data-practice-stay]')).find(
         (element) => element.dataset['practiceStay'] === visitId,
       );
-      this.practiceReady.emit({ grid, create, visit: visit ?? null });
+      this.practiceReady.emit({ grid, overview, reveals, create, visit: visit ?? null });
     });
   }
 
@@ -1065,40 +1084,7 @@ export class CalendarPage implements OnDestroy {
       !isStayDateRangeValid(this.draftSearchFilters())
     )
       return;
-    const draft = this.draftSearchFilters();
-    if (
-      this.practice?.exploration &&
-      draft.catId &&
-      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      const hidden = new Set(
-        this.filteredStays()
-          .filter((stay) => !isStayVisibleBySearchFilters(stay, draft))
-          .map((stay) => stay.stayId),
-      );
-      const nodes = Array.from(
-        this.practiceGrid()?.nativeElement.querySelectorAll<HTMLElement>('[data-practice-stay]') ??
-          [],
-      );
-      const fading = nodes
-        .filter((element) => hidden.has(element.dataset['practiceStay']!))
-        .map((element) =>
-          element.animate(
-            [
-              { opacity: 1, scale: 1 },
-              { opacity: 0, scale: 0.9 },
-            ],
-            { duration: 340, fill: 'forwards', easing: 'ease-in' },
-          ),
-        );
-      void Promise.allSettled(fading.map((effect) => effect.finished)).then(() => {
-        if (!this.destroyRef.destroyed && this.draftSearchFilters() === draft)
-          this.searchFilters.set(draft);
-        else fading.forEach((effect) => effect.cancel());
-      });
-      return;
-    }
-    this.searchFilters.set(draft);
+    this.searchFilters.set(this.draftSearchFilters());
     // A pending view load remains valid: its bounded population is filtered using the latest applied state.
   }
 

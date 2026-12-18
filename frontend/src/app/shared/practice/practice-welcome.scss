@@ -185,10 +185,26 @@
   outline: none;
 }
 
-.practice-overlay--preparing {
+.practice-overlay--preparing::backdrop {
+  background: transparent;
+}
+
+.preparation-curtain {
+  position: fixed;
+  inset: 0;
   background:
-    radial-gradient(ellipse at center, rgb(247 147 91 / 22%), transparent 57%), var(--color-nav);
-  color: var(--color-nav-text);
+    radial-gradient(ellipse at center, rgb(247 147 91 / 30%), transparent 54%), var(--color-nav);
+}
+
+.preparation-frame {
+  position: fixed;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  opacity: 0;
+  outline: 2px solid var(--color-nav-accent);
+  box-shadow:
+    0 0 1.4rem var(--color-nav-accent),
+    0 0 0 150vmax rgb(25 13 24 / 68%);
 }
 
 .preparation-leave {
@@ -204,6 +220,8 @@
 }
 
 .preparation-stage {
+  position: relative;
+  color: var(--color-nav-text);
   display: grid;
   flex: none;
   justify-items: center;
@@ -216,6 +234,10 @@
   width: 6rem;
   max-width: 100%;
   aspect-ratio: 1;
+}
+
+.preparation-mark--opening {
+  width: min(9rem, 33vw, 36vh);
   animation: practice-mark-enter var(--practice-entrance) cubic-bezier(0.18, 0.83, 0.3, 1) both;
 }
 
@@ -230,11 +252,11 @@
 }
 
 // Illuminate the two ear insets without changing the compact brand asset.
-.preparation-mark::before,
-.preparation-mark::after {
+.preparation-mark--opening::before,
+.preparation-mark--opening::after {
   position: absolute;
   inset: 0;
-  background: #ffeeba;
+  background: #fff3c8;
   animation: practice-ears-light var(--practice-entrance) ease-out both;
   content: '';
 }
@@ -267,8 +289,12 @@
 
 @keyframes practice-mark-enter {
   from {
-    transform: translateY(0.8rem) scale(0.66);
+    transform: translateY(1.2rem) scale(0.52);
     opacity: 0.35;
+  }
+  58% {
+    transform: translateY(0) scale(1.06);
+    filter: drop-shadow(0 0 1.5rem var(--color-nav-accent));
   }
   to {
     transform: translateY(0) scale(1);
@@ -381,14 +407,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .preparation-mark,
-  .preparation-mark::before,
-  .preparation-mark::after,
+  .preparation-mark--opening::before,
+  .preparation-mark--opening::after,
   .preparation-message span {
     animation: none;
   }
 
-  .preparation-mark::before,
-  .preparation-mark::after {
+  .preparation-mark--opening::before,
+  .preparation-mark--opening::after {
     opacity: 0.75;
   }
 }

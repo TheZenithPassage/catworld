@@ -1198,6 +1198,14 @@ calendar. A name inside the selected day opens the usual stay detail. Closing
 it returns to the pending day or to its summary, depending on where it opened.
 The same dialog, view switches, search and status filters serve ordinary use.
 
+During practice, the opening frame and `PracticeStage` share a target that
+tracks the visible part of the calendar above fixed navigation. The calendar
+frames the relevant dates before playing effects on mounted booking labels.
+When filtering, the practice preview briefly retains the outgoing labels
+while the normal search result determines which ones stay in place. The next
+instruction waits for the effects to finish. Reduced motion preserves the
+same framing and skips the effects.
+
 `PracticeJourney` continues across normal administration routes. The lazy
 `practice-catalog` composes exercises from their feature areas, filters by
 role and chooses the full path, section or short practice. Each exercise

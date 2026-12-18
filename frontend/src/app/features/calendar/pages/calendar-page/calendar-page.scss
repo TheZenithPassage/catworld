@@ -6,6 +6,12 @@
   gap: var(--calendar-sticky-month-height);
 }
 
+.practice-overview {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .calendar-heading {
   display: grid;
   grid-template:

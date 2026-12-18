@@ -12,10 +12,15 @@ import {
   type ExplorationTask,
 } from './calendar-practice-progress';
 import { explorationCopy } from './calendar-exploration.translations';
+import {
+  framePracticeVisits,
+  playPracticeVisits,
+  practiceVisits,
+} from './calendar-practice-motion';
 import type { PracticeIds } from './practice-records';
 
 type Anchor = () => HTMLElement | null;
-type Copy = string | Pick<PracticeCard, 'title' | 'body'>;
+type Copy = string | Pick<PracticeCard, 'title' | 'body' | 'keepVisible'>;
 
 export function explorationStart(run: CalendarPracticeRun, ids: PracticeIds) {
   const { pending, scenario } = run;
@@ -68,6 +73,7 @@ export class CalendarExploration {
   constructor(
     private readonly page: CalendarPage,
     private readonly grid: HTMLElement,
+    private readonly overview: HTMLElement,
     private readonly run: CalendarPracticeRun,
     private readonly ids: PracticeIds,
     i18n: I18nService,
@@ -208,13 +214,7 @@ export class CalendarExploration {
             await this.act(selector, t.wrong, () => page.draftSearchFilters().catId !== wrong);
           }
         } while (page.draftSearchFilters().catId !== ids.catId && !this.stopped);
-        await this.act(
-          this.onPage('.apply-filters'),
-          t.apply,
-          () => page.searchFilters().catId === ids.catId,
-        );
-        page.filtersOpen.set(false);
-        return;
+        return this.filter('filter', t.apply);
       }
       case 'find-first-visit':
         await this.explain(this.visit(ids.returnVisitId, date), t.filtered);
@@ -225,10 +225,11 @@ export class CalendarExploration {
       case 'clear-search':
         await this.explain(this.onPage('#calendar-applied-filters'), t.criteria);
         await this.openFilters(t.open);
-        await this.act(this.onPage('.clear-filters'), t.clear, () => !page.searchFilters().catId);
-        page.filtersOpen.set(false);
-        await this.animateVisits('restore');
-        return this.explain(() => this.grid, t.all);
+        await this.filter('restore', t.clear);
+        return this.explain(() => this.overview, {
+          body: t.all,
+          keepVisible: () => practiceVisits(this.grid),
+        });
       case 'find-cancellation':
         await this.toggleCancelled(true, t.showCancelled, t.enable);
         return this.openVisit(
@@ -371,38 +372,74 @@ export class CalendarExploration {
     step.resolve();
   }
 
-  private async animateVisits(phase: 'restore' | 'finish') {
-    if (this.stopped || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  private async filter(phase: 'filter' | 'restore', copy: Copy) {
+    const applying = phase === 'filter';
+    const before = this.page.filteredStays();
+    if (applying) this.page.practicePreview.set(before);
+    try {
+      await this.act(
+        this.onPage(applying ? '.apply-filters' : '.clear-filters'),
+        copy,
+        () => this.page.searchFilters().catId === (applying ? this.ids.catId : null),
+      );
+      this.page.filtersOpen.set(false);
+      // Use the real search result to keep matches stationary, even when the
+      // description of the applied criteria wraps onto another line.
+      const matches = applying ? this.page.filteredStays() : before;
+      await this.animateVisits(phase, new Set(matches.map((stay) => stay.stayId)));
+    } finally {
+      this.page.practicePreview.set(null);
+    }
+  }
+
+  private async animateVisits(
+    phase: 'filter' | 'restore' | 'finish',
+    matches?: ReadonlySet<string>,
+  ) {
+    if (this.stopped) return;
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     if (this.stopped) return;
-    const visits = Array.from(this.grid.querySelectorAll<HTMLElement>('[data-practice-stay]'));
-    const targets =
-      phase === 'restore'
-        ? visits.filter((el) => el.dataset['practiceStay'] !== this.ids.returnVisitId)
-        : visits;
-    const effects = targets.map((node, index) =>
-      node.animate(
-        phase === 'restore'
-          ? [
-              { opacity: 0, scale: 0.9 },
-              { opacity: 1, scale: 1 },
-            ]
-          : [{ scale: 1 }, { scale: 1.07, backgroundColor: 'var(--color-primary)' }, { scale: 1 }],
-        {
-          duration: phase === 'restore' ? 330 : 540,
-          delay: ((phase === 'restore' ? 230 : 430) * index) / Math.max(1, targets.length - 1),
-          easing: 'ease-in-out',
-          fill: 'backwards',
-        },
-      ),
-    );
+    const visits = framePracticeVisits(this.grid, this.ids.returnVisitId);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const targets = visits.filter((el) => !matches?.has(el.dataset['practiceStay']!));
+    const effects = targets.map((node, index) => {
+      const effect =
+        phase === 'filter'
+          ? node.animate(
+              [
+                { opacity: 1, scale: 1 },
+                { opacity: 0, scale: 0.9 },
+              ],
+              { duration: 340, fill: 'forwards', easing: 'ease-in' },
+            )
+          : node.animate(
+              phase === 'restore'
+                ? [
+                    { opacity: 0, scale: 0.9 },
+                    { opacity: 1, scale: 1 },
+                  ]
+                : [
+                    { scale: 1 },
+                    { scale: 1.07, backgroundColor: 'var(--color-primary)' },
+                    { scale: 1 },
+                  ],
+              {
+                duration: phase === 'restore' ? 330 : 540,
+                delay:
+                  ((phase === 'restore' ? 230 : 430) * index) / Math.max(1, targets.length - 1),
+                easing: 'ease-in-out',
+                fill: 'backwards',
+              },
+            );
+      effect.pause();
+      return effect;
+    });
     for (const animation of effects) this.animations.add(animation);
-    await Promise.allSettled(effects.map((animation) => animation.finished));
+    await playPracticeVisits(this.overview, effects, this.host.show);
     this.animations.clear();
   }
 
   private async ending() {
-    this.host.show({ body: '', target: this.grid, animation: 'panorama' });
     await this.animateVisits('finish');
     if (this.stopped) return;
     this.host.finish();
@@ -416,6 +453,7 @@ export class CalendarExploration {
     this.step = undefined;
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.changes.disconnect();
+    this.page.practicePreview.set(null);
     for (const animation of this.animations) animation.cancel();
     this.page.closePracticeDialogs();
   }

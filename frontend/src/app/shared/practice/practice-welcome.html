@@ -45,9 +45,16 @@
       </div>
     }
     @case ('preparing') {
+      <div #curtain class="preparation-curtain" aria-hidden="true"></div>
+      <div #frame class="preparation-frame" aria-hidden="true"></div>
       <div #focusTarget class="preparation-stage" tabindex="-1" autofocus>
-        <div class="preparation-mark" aria-hidden="true">
-          <img src="/catworld-mark.svg" width="96" height="96" alt="" />
+        <div
+          #mark
+          class="preparation-mark"
+          [class.preparation-mark--opening]="opening()"
+          aria-hidden="true"
+        >
+          <img src="/catworld-mark.svg" width="128" height="128" alt="" />
         </div>
         <div class="preparation-message" role="status">
           @if (showPreparationMessage()) {

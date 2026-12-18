@@ -19,6 +19,8 @@ export interface PracticeCard {
   interactive?: boolean;
   action?: string;
   animation?: 'success' | 'intro' | 'panorama' | 'finish';
+  onHighlighted?: () => void;
+  keepVisible?: () => HTMLElement[];
   extraTargets?: HTMLElement[];
 }
 
@@ -26,6 +28,8 @@ export const practiceChrome = {
   es: { label: 'Práctica', leave: 'Salir de la guía' },
   en: { label: 'Practice', leave: 'Exit guide' },
 };
+
+export const practiceFrame = { stagePadding: 4, stageRadius: 12 };
 
 const dialogContainer = 'mat-dialog-container, cdk-dialog-container';
 const cdkDialog = '.cdk-overlay-popover:has(' + dialogContainer + ')';
@@ -64,14 +68,16 @@ export class PracticeStage {
     overlayColor: 'var(--practice-overlay-fill, rgb(25 13 24 / 68%))',
     overlayOpacity: 1,
     duration: 340,
-    stagePadding: 4,
-    stageRadius: 12,
+    ...practiceFrame,
     popoverOffset: 12,
     focus: 'none',
     scrollIntoView: { block: 'nearest', inline: 'nearest' },
     onPopoverRender: (popover) => this.renderChrome(popover),
     onPopoverPositioned: (popover) => this.position(popover),
-    onHighlighted: () => this.spotlight.refresh(),
+    onHighlighted: () => {
+      this.spotlight.refresh();
+      this.step?.onHighlighted?.();
+    },
   });
   private step?: PracticeCard;
   private popover?: PopoverDOM;
@@ -127,67 +133,60 @@ export class PracticeStage {
       this.spotlight.updatePopover(popover);
       this.updateChrome();
       this.spotlight.refresh();
+      step.onHighlighted?.();
       return;
     }
 
-    const highlight = () => {
-      const large = target && target.clientHeight >= this.window.innerHeight / 2;
-      if (large && !step.interactive) {
-        const bounds = target.getBoundingClientRect();
-        const scrollable = target.closest('mat-dialog-content')?.getBoundingClientRect();
-        if (
-          bounds.top >= (scrollable?.bottom ?? this.window.innerHeight) ||
-          bounds.bottom <= (scrollable?.top ?? 0)
-        ) {
-          target.scrollIntoView({ block: 'start', inline: 'nearest' });
-        }
+    const large = target && target.clientHeight >= this.window.innerHeight / 2;
+    if (large && !step.interactive) {
+      const bounds = target.getBoundingClientRect();
+      const scrollable = target.closest('mat-dialog-content')?.getBoundingClientRect();
+      if (
+        bounds.top >= (scrollable?.bottom ?? this.window.innerHeight) ||
+        bounds.bottom <= (scrollable?.top ?? 0)
+      ) {
+        target.scrollIntoView({ block: 'start', inline: 'nearest' });
       }
-      this.spotlight.setConfig({ ...this.spotlight.getConfig(), animate: !this.motion.matches });
-      this.spotlight.highlight({
-        element: target ?? undefined,
-        // A whole-surface explanation can already be in view even if its bottom
-        // edge extends off screen. Scrolling to it would hide the page heading.
-        scrollIntoView:
-          step.interactive || !large ? { block: 'nearest', inline: 'nearest' } : false,
-        disableActiveInteraction: !step.interactive,
-        allowedElements: () => this.allowedElements(),
-        popover: {
-          ...this.popoverCopy(this.step ?? step),
-          // Prefer the space after the current controls so that earlier answers
-          // remain visible. Driver flips when there is too little space below.
-          side: step.interactive ? 'bottom' : 'top',
-          align: 'center',
-          onNextClick: () => this.zone.run(() => this.advance.emit()),
-          onCloseClick: () => this.zone.run(() => this.leave.emit()),
-        },
-      });
-      // Driver freezes an immediately enclosing scroll container, even with allowScroll.
-      target?.parentElement?.classList.remove('driver-active-element-parent-no-scroll');
-      if (target && step.interactive && !target.closest(dialogContainer)) {
-        const bottomPadding = Number.parseFloat(
-          this.window.getComputedStyle(this.document.documentElement).scrollPaddingBottom,
-        );
-        if (target.getBoundingClientRect().bottom > this.window.innerHeight - bottomPadding) {
-          // On phones, the fixed navigation takes part of the layout viewport.
-          target.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' });
-        }
-      }
-      this.raiseAboveDialog();
-      // The first cutout is created on Driver's next animation frame.
-      this.window.cancelAnimationFrame(this.layerFrame);
-      this.layerFrame = this.window.requestAnimationFrame(() => this.raiseAboveDialog());
-    };
-    if (!previous && step.animation === 'intro' && target && !this.motion.matches) {
-      // Start the reveal at Driver's centered stage, then open its cutout onto the grid.
-      this.spotlight.setConfig({ ...this.spotlight.getConfig(), animate: false });
-      this.spotlight.highlight({
-        onHighlighted: () => {
-          if (this.target === target) highlight();
-        },
-      });
-    } else {
-      highlight();
     }
+    // The opening already arrives at the grid. Take over at that exact position.
+    this.spotlight.setConfig({
+      ...this.spotlight.getConfig(),
+      animate:
+        !this.motion.matches &&
+        (!!previous || (step.animation !== 'intro' && step.animation !== 'panorama')),
+    });
+    this.spotlight.highlight({
+      element: target ?? undefined,
+      // A whole-surface explanation can already be in view even if its bottom
+      // edge extends off screen. Scrolling to it would hide the page heading.
+      scrollIntoView: step.interactive || !large ? { block: 'nearest', inline: 'nearest' } : false,
+      disableActiveInteraction: !step.interactive,
+      allowedElements: () => this.allowedElements(),
+      popover: {
+        ...popover,
+        // Prefer the space after the current controls so that earlier answers
+        // remain visible. Driver flips when there is too little space below.
+        side: step.interactive ? 'bottom' : 'top',
+        align: 'center',
+        onNextClick: () => this.zone.run(() => this.advance.emit()),
+        onCloseClick: () => this.zone.run(() => this.leave.emit()),
+      },
+    });
+    // Driver freezes an immediately enclosing scroll container, even with allowScroll.
+    target?.parentElement?.classList.remove('driver-active-element-parent-no-scroll');
+    if (target && step.interactive && !target.closest(dialogContainer)) {
+      const bottomPadding = Number.parseFloat(
+        this.window.getComputedStyle(this.document.documentElement).scrollPaddingBottom,
+      );
+      if (target.getBoundingClientRect().bottom > this.window.innerHeight - bottomPadding) {
+        // On phones, the fixed navigation takes part of the layout viewport.
+        target.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' });
+      }
+    }
+    this.raiseAboveDialog();
+    // The first cutout is created on Driver's next animation frame.
+    this.window.cancelAnimationFrame(this.layerFrame);
+    this.layerFrame = this.window.requestAnimationFrame(() => this.raiseAboveDialog());
   }
 
   private activate(): void {
@@ -272,6 +271,7 @@ export class PracticeStage {
     if (!popover) return;
     popover.wrapper.querySelector('.practice-stage-label')!.textContent = this.text.label;
     popover.closeButton.textContent = this.text.leave;
+    if (!this.step?.body) popover.description.textContent = '';
     if (this.step?.title) {
       popover.wrapper.setAttribute('aria-labelledby', popover.title.id);
       popover.wrapper.removeAttribute('aria-label');
@@ -298,21 +298,34 @@ export class PracticeStage {
     const position = this.fitViewport(wrapper, panel?.getBoundingClientRect());
     const { viewport, target, above, below, dock } = position;
     const bounds = wrapper.getBoundingClientRect();
+    const fitsAbove = above >= bounds.height + 22;
     let x = bounds.left;
     let y = bounds.top;
     if (!target) {
       x = viewport.left + (viewport.width - bounds.width) / 2;
       y = viewport.top + (viewport.height - bounds.height) / 2;
-    } else if (this.step?.animation === 'panorama') {
+    } else if (
+      this.step?.animation === 'panorama' ||
+      (this.step?.animation === 'intro' && (fitsAbove || target.height < bounds.height))
+    ) {
+      // On short screens the calendar would disappear behind a centered introduction.
       x = target.left + (target.width - bounds.width) / 2;
       y = target.top - bounds.height - 14;
     } else if (dock) {
       x = target.left + (target.width - bounds.width) / 2;
       y = above > below ? viewport.top + above - bounds.height - 12 : viewport.bottom - below + 12;
-    } else if (!this.step?.interactive && target.height > viewport.height / 2) {
-      // Keep the backdrop visible around the opening calendar outline.
+    } else if (!this.step?.interactive && target.height > viewport.height / 2 && !fitsAbove) {
+      // When the card must sit inside a large highlight, leave the result in
+      // view. Read the current elements again if the page reflows.
       x = target.left + (target.width - bounds.width) / 2;
       y = target.top + (target.height - bounds.height) / 2;
+      const results = this.step?.keepVisible?.().map((item) => item.getBoundingClientRect());
+      if (results?.some((rect) => rect.bottom > y && rect.top < y + bounds.height)) {
+        const before = Math.min(...results.map((rect) => rect.top)) - bounds.height - 14;
+        const after = Math.max(...results.map((rect) => rect.bottom)) + 14;
+        if (before >= viewport.top + 8) y = before;
+        else if (after + bounds.height <= target.bottom - 8) y = after;
+      }
     }
     const left = this.clamp(x, viewport.left, viewport.width, bounds.width);
     const top = this.clamp(y, viewport.top, viewport.height, bounds.height);

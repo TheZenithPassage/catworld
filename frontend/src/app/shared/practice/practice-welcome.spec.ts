@@ -39,6 +39,7 @@ describe('PracticeWelcome', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({ imports: [PracticeWelcome] }).compileComponents();
+    TestBed.inject(I18nService).language.set('es');
     fixture = TestBed.createComponent(PracticeWelcome);
   });
 

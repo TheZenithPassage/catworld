@@ -20,11 +20,7 @@ import {
   PracticeCard,
   practiceChrome,
 } from '../../../shared/practice/practice-stage';
-import {
-  PracticeWelcome,
-  WelcomeMode,
-  PRACTICE_ENTRANCE_MS,
-} from '../../../shared/practice/practice-welcome';
+import { PracticeWelcome, WelcomeMode } from '../../../shared/practice/practice-welcome';
 import { CreateCatRequest } from '../../cats/models/cat.model';
 import { CatApiService } from '../../cats/services/cat-api.service';
 import { CreateOwnerRequest } from '../../owners/models/owner.model';
@@ -46,6 +42,7 @@ import {
   ExplorationTask,
 } from './calendar-practice-progress';
 import { CalendarExploration, explorationStart } from './calendar-exploration';
+import { playPracticeVisits, practiceVisits } from './calendar-practice-motion';
 import { FirstPracticeBooking } from './first-practice-booking';
 import { practiceCopy } from './practice-page.translations';
 import { PracticeIds, PracticeRecords } from './practice-records';
@@ -100,7 +97,7 @@ export class PracticePage {
   protected readonly quoteTitle = computed(() => this.i18n.text().calendar.actions.quote);
   private readonly interrupted = typeof this.saved === 'object' ? this.saved : null;
   private readonly scope = this.access.replay ?? this.interrupted?.scope ?? 'full';
-  private handingOff = false;
+  protected handingOff = false;
   private waitingForDecision = false;
   private restoreLater = false;
   private previous: WelcomeMode | null = null;
@@ -121,6 +118,8 @@ export class PracticePage {
   readonly ids = signal<PracticeIds | null>(null);
   readonly screen = signal<'calendar' | 'first' | 'return' | null>(null);
   private readonly calendarPage = viewChild(CalendarPage);
+  private readonly welcome = viewChild(PracticeWelcome);
+  protected readonly opening = signal(false);
   readonly returning = computed(() => {
     const ids = this.ids(),
       run = this.run();
@@ -231,12 +230,10 @@ export class PracticePage {
     this.stopExploration();
     this.retryRun = run;
     this.busy.set(true);
+    this.opening.set(run.pending === 'introduce-calendar');
     this.screen.set(null);
     this.card.set(null);
     this.mode.set('preparing');
-    const transition = matchMedia('(prefers-reduced-motion: reduce)').matches
-      ? Promise.resolve()
-      : new Promise<void>((resolve) => setTimeout(resolve, PRACTICE_ENTRANCE_MS));
     try {
       // The first task presents an empty month. Let the operator read the story
       // and enter a name while Flyway runs. Every data operation awaits the handle.
@@ -255,7 +252,6 @@ export class PracticePage {
       if (run.pending !== 'introduce-calendar' && !(await this.allocation)) return;
       if (this.lifecycle.destroyed || this.exiting) return;
       const ids = await this.records.prepare(run);
-      await transition;
       if (this.lifecycle.destroyed || this.exiting || this.mode() !== 'preparing') return;
       this.ids.set(ids);
       this.run.set(this.history.checkpoint(run));
@@ -309,18 +305,32 @@ export class PracticePage {
       firstVisitId: ids.firstVisitId,
       returnVisitId: ids.returnVisitId,
     } satisfies CalendarPracticeOptions);
-    this.card.set(null);
+    this.card.set(
+      reveal === 'support' && this.targets
+        ? { body: '', target: this.targets.overview, animation: 'panorama' }
+        : null,
+    );
     this.targets = null;
     if (this.screen() === 'calendar') this.calendarPage()?.loadStays();
     else this.screen.set('calendar');
   }
 
-  ready(targets: CalendarPracticeTargets) {
+  async ready(targets: CalendarPracticeTargets) {
     if (this.handingOff) return;
+    if (this.opening() && this.cover() === 'preparing') {
+      await this.welcome()?.reveal(targets.overview);
+      this.opening.set(false);
+      if (this.lifecycle.destroyed || !targets.grid.isConnected) return;
+    }
     if (this.exiting || this.access.interrupted() || (this.mode() && this.mode() !== 'preparing'))
       return;
     this.mode.set(null);
     this.targets = targets;
+    if (targets.reveals.length) {
+      await playPracticeVisits(targets.overview, targets.reveals, (card) => this.card.set(card));
+      if (this.lifecycle.destroyed || this.exiting || this.targets !== targets || this.mode())
+        return;
+    }
     if (this.exploration) {
       this.exploration.refresh();
       return;
@@ -334,6 +344,7 @@ export class PracticePage {
     this.exploration = new CalendarExploration(
       this.calendarPage()!,
       this.targets!.grid,
+      this.targets!.overview,
       this.run()!,
       this.ids()!,
       this.i18n,
@@ -359,10 +370,10 @@ export class PracticePage {
       run.scenario,
       this.i18n.text().calendar.actions.createStay,
     );
-    const { grid, create, visit } = this.targets!;
+    const { overview, grid, create, visit } = this.targets!;
     switch (run.pending) {
       case 'introduce-calendar':
-        this.card.set({ ...text.intro, action: text.next, target: grid, animation: 'intro' });
+        this.card.set({ ...text.intro, action: text.next, target: overview, animation: 'intro' });
         break;
       case 'open-booking':
         this.card.set({ ...text.start, target: create, interactive: true });
@@ -371,12 +382,17 @@ export class PracticePage {
         this.card.set({
           ...text.first,
           action: text.next,
-          target: visit ?? grid,
+          target: visit ?? overview,
           animation: 'success',
         });
         break;
       case 'introduce-families':
-        this.card.set({ ...text.more, action: text.next, target: grid });
+        this.card.set({
+          ...text.more,
+          action: text.next,
+          target: overview,
+          keepVisible: () => practiceVisits(grid),
+        });
         break;
       case 'find-returning-family':
         this.card.set({ ...text.again, target: create, interactive: true });
@@ -384,7 +400,7 @@ export class PracticePage {
       case 'show-return-visit':
         this.card.set({
           ...text.booked,
-          target: visit ?? grid,
+          target: visit ?? overview,
           action: text.next,
           animation: 'success',
         });

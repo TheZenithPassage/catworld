@@ -6,12 +6,12 @@
     @switch (screen()) {
       @case ('calendar') {
         <app-calendar-page
-          [practiceTransition]="!card()"
+          [practiceTransition]="!card() && !handingOff"
           (practiceReady)="ready($event)"
           (practiceCreate)="openBooking()"
           (practiceError)="failed()"
         >
-          @if (!card() && !cover()) {
+          @if (!card() && !cover() && !handingOff) {
             <div practiceExit class="practice-transition">
               <span>{{ chrome().label }}</span>
               <button mat-button type="button" (click)="askLeave()">{{ chrome().leave }}</button>
@@ -49,6 +49,7 @@
 @if (cover(); as coverMode) {
   <app-practice-welcome
     [mode]="coverMode"
+    [opening]="opening()"
     [persistent]="storage.persistent()"
     [nextSection]="quoteTitle()"
     (begin)="begin()"

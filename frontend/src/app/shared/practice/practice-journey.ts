@@ -200,6 +200,21 @@ export class PracticeJourney {
           referenceDate: start.date,
           continuing: this.continuing,
         });
+        // The introduction refers to the previous result. It needs no new records.
+        // Keep the calendar visible while the next exercise is prepared.
+        const fromCalendar =
+          this.index === 0 &&
+          task.section === 'quote' &&
+          !task.optional &&
+          !start.saved &&
+          (start.scope === 'full' || start.scope === 'calendar');
+        const introduction =
+          fromCalendar &&
+          this.explain({
+            title: task.title[this.language],
+            body: this.text.first,
+            animation: 'intro',
+          });
         this.desk ??= await this.scenario('desk');
         if (version !== this.version) return;
         const records =
@@ -214,19 +229,7 @@ export class PracticeJourney {
           url: () => this.router.url,
         };
         const url = task.route(ctx);
-        if (
-          this.index === 0 &&
-          task.section === 'quote' &&
-          !task.optional &&
-          !start.saved &&
-          (start.scope === 'full' || start.scope === 'calendar')
-        ) {
-          await this.explain({
-            title: task.title[this.language],
-            body: this.text.first,
-            animation: 'intro',
-          });
-        }
+        if (introduction) await introduction;
         if (version !== this.version) return;
         await this.visit(task, url);
         if (version !== this.version) return;
@@ -318,7 +321,8 @@ export class PracticeJourney {
         this.stopStep();
         resolve();
       };
-      this.refresh();
+      if (step.animation === 'intro' && !step.target && !this.cover()) this.render(step);
+      else this.refresh();
     });
   }
 
