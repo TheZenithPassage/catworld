@@ -2,6 +2,7 @@
   <div class="search-filter">
     <app-remote-entity-selector
       #catSelector
+      data-stay-search="cat"
       [adapter]="catAdapter"
       [label]="text().stays.filters.cat"
       [selectionInstruction]="text().entityLookup.chooseCat"

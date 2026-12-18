@@ -10,7 +10,7 @@ import {
   viewChild,
   TemplateRef,
 } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { DeceasedMarker } from '../../../../shared/deceased-marker/deceased-marker';
@@ -59,6 +59,7 @@ import { deletionErrorMessage } from '../../../../shared/permanent-deletion/dele
     DeceasedMarker,
     MatButton,
     MatProgressSpinner,
+    NgTemplateOutlet,
     UiStateComponent,
     StayEditor,
   ],
@@ -90,6 +91,7 @@ export class StayDetail {
   private loadedEntityId: string | null = null;
   readonly entityId = input.required<string>();
   readonly editing = input.required<boolean>();
+  readonly practice = input(false);
   private movementInfoRef?: MatDialogRef<unknown>;
   readonly selectedLeg = signal<StayMovementType>('ARRIVAL');
   readonly editRequested = output<void>();

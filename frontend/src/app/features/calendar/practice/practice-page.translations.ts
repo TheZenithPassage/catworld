@@ -33,9 +33,9 @@ export function practiceCopy(
         },
         booked: {
           title: `Ya reservaste las dos visitas de ${cat}`,
-          body: `La primera reserva sigue intacta. Esta vez recuperaste los datos de ${owner} y de ${cat}, y corregiste el mes sin tener que empezar de nuevo. Podés volver a practicar desde Ayuda.`,
+          body: `La primera reserva sigue intacta. Esta vez recuperaste los datos de ${owner} y de ${cat}, y corregiste el mes sin tener que empezar de nuevo.`,
         },
-        finish: 'Finalizar el recorrido',
+
         problem: 'No pudimos guardar los datos. Revisalos y volvé a intentar.',
       }
     : {
@@ -62,9 +62,9 @@ export function practiceCopy(
         },
         booked: {
           title: `Both visits are booked for ${cat}`,
-          body: `The first booking is still intact. You found ${owner} and ${cat} and corrected the month without starting over. You can practice again from Help.`,
+          body: `The first booking is still intact. You found ${owner} and ${cat} and corrected the month without starting over.`,
         },
-        finish: 'Finish tour',
+
         problem: 'We couldn’t save these details. Check them and try again.',
       };
 }

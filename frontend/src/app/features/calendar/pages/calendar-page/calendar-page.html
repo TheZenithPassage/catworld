@@ -5,11 +5,12 @@
       class="month-navigation"
       role="group"
       [attr.aria-label]="text().calendar.navigation.label"
-      [attr.inert]="practice ? '' : null"
+      [attr.inert]="practice && !practice.exploration ? '' : null"
     >
       <button
         mat-icon-button
         type="button"
+        data-calendar-navigation="prev"
         [aria-label]="text().calendar.navigation.previous"
         (click)="navigateMonth('prev')"
       >
@@ -18,6 +19,7 @@
       <button
         mat-icon-button
         type="button"
+        data-calendar-navigation="next"
         [aria-label]="text().calendar.navigation.next"
         (click)="navigateMonth('next')"
       >
@@ -27,6 +29,7 @@
         mat-stroked-button
         type="button"
         class="calendar-today"
+        data-calendar-navigation="today"
         (click)="navigateMonth('today')"
       >
         {{ text().calendar.navigation.today }}
@@ -94,7 +97,7 @@
     }
   </header>
 
-  <div class="calendar-controls" [attr.inert]="practice ? '' : null">
+  <div class="calendar-controls" [attr.inert]="practice && !practice.exploration ? '' : null">
     <mat-button-toggle-group
       [cwHelp]="practice ? undefined : 'views'"
       class="view-selector cw-segments"
@@ -106,6 +109,7 @@
       @for (mode of displayModeOptions; track mode) {
         <mat-button-toggle
           [value]="mode"
+          [attr.data-calendar-view]="mode"
           [aria-labelledby]="'calendar-view-label-' + mode + ' calendar-view-description-' + mode"
         >
           <span class="view-label" [id]="'calendar-view-label-' + mode">{{
@@ -134,10 +138,10 @@
     </div>
   </div>
 
-  @if (!practice) {
+  @if (!practice || practice.exploration) {
     <div id="calendar-filters" class="calendar-filters" [hidden]="!filtersOpen()">
       <app-stay-status-filters
-        cwHelp="states"
+        [cwHelp]="practice ? undefined : 'states'"
         class="status-filters"
         [attr.aria-label]="text().calendar.statusFiltersAriaLabel"
         [visibility]="statusVisibility()"
@@ -177,7 +181,7 @@
   <div
     #calendarGrid
     [class]="'calendar-wrapper calendar-wrapper--' + displayMode()"
-    [class.practice-grid]="practice"
+    [class.practice-grid]="practice && !practice.exploration"
   >
     <span #monthBoundary class="month-boundary" aria-hidden="true"></span>
     <full-calendar [options]="calendarOptions()" [events]="calendarEvents()"></full-calendar>

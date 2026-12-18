@@ -63,7 +63,10 @@ describe('CalendarPage', () => {
     present: (item: { name: string }) => ({ primary: item.name, selected: item.name }),
   };
   const dialogUpdates = new Subject<EntityDetailUpdate>();
-  const entityDetailDialog = { open: vi.fn(() => dialogUpdates.asObservable()) };
+  const entityDetailDialog = {
+    open: vi.fn(() => dialogUpdates.asObservable()),
+    closePracticeDialogs: vi.fn(),
+  };
   const materialDialog = { open: vi.fn() };
 
   let component: CalendarPage;

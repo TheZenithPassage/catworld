@@ -1,6 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatButton } from '@angular/material/button';
-import { Component, DestroyRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import {
+  afterEveryRender,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
 import { AuthSessionService } from '../../../core/auth/auth-session.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
@@ -33,7 +42,10 @@ import {
   CalendarPracticeProgress,
   CalendarPracticeRun,
   CalendarTask,
+  isExplorationTask,
+  ExplorationTask,
 } from './calendar-practice-progress';
+import { CalendarExploration, explorationStart } from './calendar-exploration';
 import { FirstPracticeBooking } from './first-practice-booking';
 import { practiceCopy } from './practice-page.translations';
 import { PracticeIds, PracticeRecords } from './practice-records';
@@ -88,6 +100,7 @@ export class PracticePage {
   private readonly confirming = signal(false);
   private targets: CalendarPracticeTargets | null = null;
   private exiting = false;
+  private exploration?: CalendarExploration;
   readonly mode = signal<WelcomeMode | null>(this.interrupted ? 'resume' : 'welcome');
   readonly cover = computed(() => (this.confirming() ? 'exit' : this.mode()));
   readonly card = signal<PracticeCard | null>(null);
@@ -107,11 +120,14 @@ export class PracticePage {
 
   constructor() {
     this.access.enter();
+    afterEveryRender(() => this.exploration?.refresh());
     this.lifecycle.onDestroy(() => {
+      this.stopExploration();
       if (this.access.active()) this.access.reset();
     });
     effect(() => {
       if (this.access.interrupted() && !this.exiting) {
+        this.stopExploration();
         this.screen.set(null);
         this.mode.set('expired');
       }
@@ -136,6 +152,7 @@ export class PracticePage {
 
   private async prepare(run: CalendarPracticeRun) {
     if (this.busy() || this.exiting) return;
+    this.stopExploration();
     this.retryRun = run;
     this.busy.set(true);
     this.screen.set(null);
@@ -198,17 +215,20 @@ export class PracticePage {
         this.showCalendar(null);
         break;
       default:
-        this.mode.set('error');
+        if (isExplorationTask(task)) this.showCalendar(null);
+        else this.mode.set('error');
     }
   }
 
   private showCalendar(reveal: CalendarPracticeOptions['reveal']) {
     const run = this.run()!,
       ids = this.ids()!;
-    const visit =
-      run.pending === 'show-return-visit' ? run.scenario.returnVisit : run.scenario.firstVisit;
+    const start =
+      run.pending === 'show-return-visit' || isExplorationTask(run.pending)
+        ? explorationStart(run, ids)
+        : { month: run.scenario.firstVisit.booking.startAt.slice(0, 7), exploration: undefined };
     Object.assign(this.calendar, {
-      month: visit.booking.startAt.slice(0, 7),
+      ...start,
       reveal,
       firstVisitId: ids.firstVisitId,
       returnVisitId: ids.returnVisitId,
@@ -224,7 +244,35 @@ export class PracticePage {
       return;
     this.mode.set(null);
     this.targets = targets;
-    this.describeCalendar();
+    if (this.exploration) {
+      this.exploration.refresh();
+      return;
+    }
+    const task = this.run()!.pending;
+    if (isExplorationTask(task)) this.explore(task);
+    else this.describeCalendar();
+  }
+
+  private explore(from: ExplorationTask) {
+    this.exploration = new CalendarExploration(
+      this.calendarPage()!,
+      this.targets!.grid,
+      this.run()!,
+      this.ids()!,
+      this.i18n,
+      {
+        show: (card) => this.card.set(card),
+        checkpoint: (task) => this.pending(task),
+        finish: () => void this.finish('completed'),
+        failed: () => this.failed(),
+      },
+    );
+    void this.exploration.start(from);
+  }
+
+  private stopExploration() {
+    this.exploration?.destroy();
+    this.exploration = undefined;
   }
 
   private describeCalendar() {
@@ -260,7 +308,7 @@ export class PracticePage {
         this.card.set({
           ...text.booked,
           target: visit ?? grid,
-          action: text.finish,
+          action: text.next,
           animation: 'success',
         });
         break;
@@ -275,6 +323,10 @@ export class PracticePage {
 
   advance() {
     if (this.busy() || this.exiting || this.mode()) return;
+    if (this.exploration) {
+      this.exploration.advance();
+      return;
+    }
     switch (this.run()?.pending) {
       case 'introduce-calendar':
         this.pending('open-booking');
@@ -288,7 +340,7 @@ export class PracticePage {
         void this.addFamilies();
         break;
       case 'show-return-visit':
-        void this.finish('completed');
+        this.explore('check-return-visit');
         break;
     }
   }
@@ -399,6 +451,7 @@ export class PracticePage {
   async finish(outcome: PracticeEnd | null) {
     if (this.exiting) return;
     this.exiting = true;
+    this.stopExploration();
     if (outcome) this.history.end(this.username, outcome);
     await this.access.release(this.username);
     if (!this.lifecycle.destroyed) this.access.finish(!!outcome && !this.access.replay);

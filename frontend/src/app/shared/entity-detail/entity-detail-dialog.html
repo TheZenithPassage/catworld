@@ -138,6 +138,7 @@
       mat-icon-button
       type="button"
       mat-dialog-close
+      data-practice-close
       [disabled]="submitting()"
       [attr.aria-label]="closeLabel()"
     >
@@ -309,6 +310,7 @@
         <app-stay-detail
           [entityId]="reference().entityId"
           [editing]="editing()"
+          [practice]="practice"
           (editRequested)="enterEdit()"
           (pricingRequested)="openStayPricing()"
           (cancelRequested)="cancelEdit()"

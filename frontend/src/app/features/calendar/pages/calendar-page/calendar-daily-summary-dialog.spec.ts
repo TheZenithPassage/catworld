@@ -135,6 +135,8 @@ describe('CalendarDailySummaryDialog', () => {
     const departure = element.querySelector('[data-movement="departure"]')!;
     const continuing = element.querySelector('[data-movement="continuing"]')!;
 
+    expect(element.getAttribute('data-practice-day-dialog')).toBe(date);
+    expect(element.querySelector('button[data-practice-close]')).not.toBeNull();
     expect(element.querySelector('.daily-summary-date')?.textContent).toContain(
       '8 de enero de 2099',
     );
@@ -155,7 +157,7 @@ describe('CalendarDailySummaryDialog', () => {
     expect(continuing.querySelector('time')).toBeNull();
     expect(element.querySelectorAll('.daily-summary-participant')).toHaveLength(4);
 
-    departure.querySelector<HTMLElement>('button')?.click();
+    departure.querySelector<HTMLElement>('button[data-practice-open-stay="departure"]')!.click();
     expect(openStay).toHaveBeenCalledWith('departure');
     arrival.querySelectorAll<HTMLElement>('button')[1].click();
     expect(openStay).toHaveBeenCalledWith('returning');

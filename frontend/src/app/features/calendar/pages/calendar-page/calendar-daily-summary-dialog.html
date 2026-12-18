@@ -5,6 +5,7 @@
       mat-icon-button
       type="button"
       class="daily-summary-close cw-dismiss"
+      data-practice-close
       [aria-label]="text().calendar.dailySummary.close"
       [mat-dialog-close]="true"
     >
@@ -41,6 +42,7 @@
                     mat-button
                     type="button"
                     class="summary-link cw-inline-link"
+                    [attr.data-practice-open-stay]="movement.stay.stayId"
                     (click)="data.openStay(movement.stay.stayId)"
                   >
                     {{ catNames(movement) }}

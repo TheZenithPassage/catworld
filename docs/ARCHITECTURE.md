@@ -1187,6 +1187,12 @@ records endpoint materializes them together using the normal services. The
 operator creates the owner, cat and bookings through their usual endpoints.
 Only a genuine overlap response advances the date correction exercise.
 
+`CalendarExploration` continues on the same calendar after the second booking.
+It follows the rendered day groups in order and reads the totals from the
+calendar. A name inside the selected day opens the usual stay detail. Closing
+it returns to the pending day or to its summary, depending on where it opened.
+The same dialog, view switches, search and status filters serve ordinary use.
+
 `PracticeStage` anchors Driver.js to controls supplied by the rendered page.
 Explanations can advance directly. Interactive instructions wait for the
 form or service outcome. Keep instruction copy and scenario values separate.
@@ -1198,6 +1204,12 @@ date, episode and pending task. Authentication, drafts and business IDs stay
 out of the checkpoint. After sign-in, a fresh database is reconstructed for
 that task. A later facility day restarts the pending episode with new dates.
 An uninterrupted run retains its dates across midnight.
+
+On recovery, `explorationStart` derives the month, view and filters for the
+task from the rebuilt scenario. Reopen any required details above the same
+summary. Resolve a saved selection through the practice cat lookup using the
+new run's ID. Check both direct recovery and arrival from the preceding task
+when changing a checkpoint.
 
 ### Booking and quote validation
 

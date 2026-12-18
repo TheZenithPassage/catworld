@@ -33,27 +33,49 @@ export const CALENDAR_EPISODES = {
     { id: 'correct-dates', records: 'busy-month' },
     { id: 'show-return-visit', records: 'both-visits' },
   ],
-  'stay-detail': [{ id: 'check-return-visit', records: 'both-visits' }],
+  'stay-detail': [
+    { id: 'check-return-visit', records: 'both-visits' },
+    { id: 'read-return-visit', records: 'both-visits' },
+  ],
   'daily-summary': [
     { id: 'open-day', records: 'both-visits' },
     { id: 'explore-day', records: 'both-visits' },
     { id: 'check-shared-visit', records: 'both-visits' },
+    { id: 'read-shared-visit', records: 'both-visits' },
   ],
   'calendar-views': [
     { id: 'compare-totals', records: 'both-visits' },
+    { id: 'open-total', records: 'both-visits' },
     { id: 'compare-movements', records: 'both-visits' },
     { id: 'find-transfer', records: 'both-visits' },
+    { id: 'read-transfer', records: 'both-visits' },
     { id: 'restore-standard-view', records: 'both-visits' },
   ],
   'search-and-return': [
     { id: 'filter-cat', records: 'both-visits' },
     { id: 'find-first-visit', records: 'both-visits' },
+    { id: 'revisit-month', records: 'both-visits' },
     { id: 'clear-search', records: 'both-visits' },
     { id: 'find-cancellation', records: 'both-visits' },
+    { id: 'inspect-cancellation', records: 'both-visits' },
+    { id: 'hide-cancellation', records: 'both-visits' },
     { id: 'return-today', records: 'both-visits' },
     { id: 'finish', records: 'both-visits' },
   ],
 } as const;
+
+export const explorationTasks = [
+  ...CALENDAR_EPISODES['stay-detail'],
+  ...CALENDAR_EPISODES['daily-summary'],
+  ...CALENDAR_EPISODES['calendar-views'],
+  ...CALENDAR_EPISODES['search-and-return'],
+].map((task) => task.id);
+
+export type ExplorationTask = (typeof explorationTasks)[number];
+
+export function isExplorationTask(id: CalendarTask): id is ExplorationTask {
+  return explorationTasks.some((task) => task === id);
+}
 
 const episodes = Object.entries(CALENDAR_EPISODES);
 const tasks = Object.values(CALENDAR_EPISODES).flat();

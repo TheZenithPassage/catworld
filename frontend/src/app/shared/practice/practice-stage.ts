@@ -18,7 +18,7 @@ export interface PracticeCard {
   target?: HTMLElement | null;
   interactive?: boolean;
   action?: string;
-  animation?: 'success' | 'intro' | 'finish';
+  animation?: 'success' | 'intro' | 'panorama' | 'finish';
   extraTargets?: HTMLElement[];
 }
 
@@ -26,6 +26,11 @@ export const practiceChrome = {
   es: { label: 'Práctica', leave: 'Salir de la guía' },
   en: { label: 'Practice', leave: 'Exit guide' },
 };
+
+const dialogContainer = 'mat-dialog-container, cdk-dialog-container';
+const cdkDialog = '.cdk-overlay-popover:has(' + dialogContainer + ')';
+const svgNamespace = 'http://www.w3.org/2000/svg';
+const cutoutId = 'practice-stage-cutout';
 
 @Component({
   selector: 'app-practice-stage',
@@ -47,9 +52,10 @@ export class PracticeStage {
   private readonly topLayer = this.document.createElement('div');
   private readonly listeners = new AbortController();
   private readonly panelChanges = new MutationObserver(() => this.refresh());
-  private readonly panelSize =
+  private readonly surfaceSize =
     typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.refresh());
   private observedPanel?: HTMLElement;
+  private observedDialog?: Element | null;
   private readonly spotlight = driver({
     allowClose: false,
     allowScroll: true,
@@ -71,6 +77,8 @@ export class PracticeStage {
   private popover?: PopoverDOM;
   private target: HTMLElement | null = null;
   private dialogLayer: Element | null = null;
+  private raisedCard?: HTMLElement;
+  private layerFrame = 0;
   private text = practiceChrome.es;
 
   constructor() {
@@ -82,15 +90,16 @@ export class PracticeStage {
     inject(DestroyRef).onDestroy(() => {
       this.listeners.abort();
       this.panelChanges.disconnect();
-      this.panelSize?.disconnect();
+      this.surfaceSize?.disconnect();
+      this.window.cancelAnimationFrame(this.layerFrame);
       this.spotlight.destroy();
       this.topLayer.remove();
-      this.document.body.classList.remove('practice-stage-active');
+      this.document.body.classList.remove('practice-stage-active', 'practice-stage-raised');
     });
   }
 
   private show(step: PracticeCard, text: typeof practiceChrome.es): void {
-    const target = step.target?.isConnected ? step.target : null;
+    const target = step.animation !== 'finish' && step.target?.isConnected ? step.target : null;
     const previous = this.step;
     const move =
       !previous ||
@@ -98,14 +107,16 @@ export class PracticeStage {
       !!previous.interactive !== !!step.interactive ||
       previous.animation !== step.animation;
     this.step = step;
-    if (this.target !== target) {
+    if (this.target !== target || previous?.extraTargets !== step.extraTargets) {
       this.panelChanges.disconnect();
-      if (target)
-        this.panelChanges.observe(target, {
+      for (const root of [target, ...(step.extraTargets ?? [])]) {
+        if (!root?.isConnected) continue;
+        this.panelChanges.observe(root, {
           attributes: true,
           attributeFilter: ['aria-controls', 'aria-expanded'],
           subtree: true,
         });
+      }
     }
     this.target = target;
     this.text = text;
@@ -120,15 +131,24 @@ export class PracticeStage {
     }
 
     const highlight = () => {
+      const large = target && target.clientHeight >= this.window.innerHeight / 2;
+      if (large && !step.interactive) {
+        const bounds = target.getBoundingClientRect();
+        const scrollable = target.closest('mat-dialog-content')?.getBoundingClientRect();
+        if (
+          bounds.top >= (scrollable?.bottom ?? this.window.innerHeight) ||
+          bounds.bottom <= (scrollable?.top ?? 0)
+        ) {
+          target.scrollIntoView({ block: 'start', inline: 'nearest' });
+        }
+      }
       this.spotlight.setConfig({ ...this.spotlight.getConfig(), animate: !this.motion.matches });
       this.spotlight.highlight({
         element: target ?? undefined,
         // A whole-surface explanation can already be in view even if its bottom
         // edge extends off screen. Scrolling to it would hide the page heading.
         scrollIntoView:
-          step.interactive || !target || target.clientHeight < this.window.innerHeight / 2
-            ? { block: 'nearest', inline: 'nearest' }
-            : false,
+          step.interactive || !large ? { block: 'nearest', inline: 'nearest' } : false,
         disableActiveInteraction: !step.interactive,
         allowedElements: () => this.allowedElements(),
         popover: {
@@ -143,6 +163,10 @@ export class PracticeStage {
       });
       // Driver freezes an immediately enclosing scroll container, even with allowScroll.
       target?.parentElement?.classList.remove('driver-active-element-parent-no-scroll');
+      this.raiseAboveDialog();
+      // The first cutout is created on Driver's next animation frame.
+      this.window.cancelAnimationFrame(this.layerFrame);
+      this.layerFrame = this.window.requestAnimationFrame(() => this.raiseAboveDialog());
     };
     if (!previous && step.animation === 'intro' && target && !this.motion.matches) {
       // Start the reveal at Driver's centered stage, then open its cutout onto the grid.
@@ -165,7 +189,10 @@ export class PracticeStage {
       this.document.addEventListener(type, this.guardPointer, { capture: true, signal });
     }
     this.document.addEventListener('keydown', this.guardKey, { capture: true, signal });
+    this.document.addEventListener('focusin', this.guardFocus, { capture: true, signal });
+    this.document.addEventListener('toggle', this.dialogToggled, { capture: true, signal });
     this.document.addEventListener('transitionend', this.refresh, { signal });
+    this.document.addEventListener('animationend', this.refresh, { signal });
     this.window.visualViewport?.addEventListener('resize', this.refresh, { signal });
     this.window.visualViewport?.addEventListener('scroll', this.refresh, { signal });
     this.motion.addEventListener(
@@ -178,6 +205,13 @@ export class PracticeStage {
   }
 
   private readonly refresh = () => this.spotlight.refresh();
+
+  private readonly dialogToggled = (event: Event) => {
+    if (event.target instanceof Element && event.target.matches(cdkDialog)) {
+      this.raiseAboveDialog();
+      this.refresh();
+    }
+  };
 
   private popoverCopy(step: PracticeCard): Popover {
     return {
@@ -239,72 +273,102 @@ export class PracticeStage {
 
   private position(popover: PopoverDOM): void {
     const { wrapper } = popover;
-    this.raiseAboveDialog(wrapper);
+    this.raiseAboveDialog();
     const panel = this.linkedPanels()[0];
-    if (panel !== this.observedPanel) {
-      this.panelSize?.disconnect();
-      if (panel) this.panelSize?.observe(panel);
+    // A centered dialog can move its controls as it loads, even when the
+    // controls keep their size and reduced motion suppresses transitions.
+    const dialog = this.target?.closest(dialogContainer);
+    if (panel !== this.observedPanel || dialog !== this.observedDialog) {
+      this.surfaceSize?.disconnect();
+      if (panel) this.surfaceSize?.observe(panel);
+      if (dialog) this.surfaceSize?.observe(dialog);
       this.observedPanel = panel;
+      this.observedDialog = dialog;
     }
-    const panelBounds = panel?.getBoundingClientRect();
-    this.fitViewport(wrapper, panelBounds);
-    const viewport = this.window.visualViewport;
-    if (viewport) {
-      const bounds = wrapper.getBoundingClientRect();
-      const target = this.target?.getBoundingClientRect();
-      const overSurface = !this.step?.interactive && target && target.height > viewport.height / 2;
-      let x = bounds.left,
-        y = bounds.top;
-      if (overSurface) {
-        x = target.left + (target.width - bounds.width) / 2;
-        const bottom = Math.min(target.bottom, viewport.offsetTop + viewport.height);
-        y = (bottom + Math.max(viewport.offsetTop, target.top) - bounds.height) / 2;
-      } else if (target && panelBounds && panelBounds.height > 0) {
-        // Keep both the lookup results and the way out available on a phone.
-        const above = Math.min(target.top, panelBounds.top);
-        const below = Math.max(target.bottom, panelBounds.bottom);
-        y =
-          above - viewport.offsetTop > viewport.offsetTop + viewport.height - below
-            ? above - bounds.height - 14
-            : below + 14;
-      }
-      const left = this.clamp(x, viewport.offsetLeft, viewport.width, bounds.width);
-      const top = this.clamp(y, viewport.offsetTop, viewport.height, bounds.height);
-      if (left !== bounds.left) {
-        wrapper.style.left = left + 'px';
-        wrapper.style.right = 'auto';
-      }
-      if (top !== bounds.top) {
-        wrapper.style.top = top + 'px';
-        wrapper.style.bottom = 'auto';
-      }
+    const position = this.fitViewport(wrapper, panel?.getBoundingClientRect());
+    const { viewport, target, above, below, dock } = position;
+    const bounds = wrapper.getBoundingClientRect();
+    let x = bounds.left;
+    let y = bounds.top;
+    if (!target) {
+      x = viewport.left + (viewport.width - bounds.width) / 2;
+      y = viewport.top + (viewport.height - bounds.height) / 2;
+    } else if (this.step?.animation === 'panorama') {
+      x = target.left + (target.width - bounds.width) / 2;
+      y = target.top - bounds.height - 14;
+    } else if (dock) {
+      x = target.left + (target.width - bounds.width) / 2;
+      y = above > below ? viewport.top + above - bounds.height - 12 : viewport.bottom - below + 12;
+    } else if (!this.step?.interactive && target.height > viewport.height / 2) {
+      // Keep the backdrop visible around the opening calendar outline.
+      x = target.left + (target.width - bounds.width) / 2;
+      y = target.top + (target.height - bounds.height) / 2;
+    }
+    const left = this.clamp(x, viewport.left, viewport.width, bounds.width);
+    const top = this.clamp(y, viewport.top, viewport.height, bounds.height);
+    if (left !== bounds.left) {
+      wrapper.style.left = left + 'px';
+      wrapper.style.right = 'auto';
+    }
+    if (top !== bounds.top) {
+      wrapper.style.top = top + 'px';
+      wrapper.style.bottom = 'auto';
     }
 
     const active = this.document.activeElement;
-    if (!this.isInScope(active) && !wrapper.contains(active)) {
+    if (!this.isInScope(active)) {
       wrapper.focus({ preventScroll: true });
     }
   }
 
-  private fitViewport(wrapper: HTMLElement, panel?: DOMRect): void {
-    const viewport = this.window.visualViewport;
-    const width = viewport?.width ?? this.window.innerWidth;
-    const height = viewport?.height ?? this.window.innerHeight;
-    const y = viewport?.offsetTop ?? 0;
-    const target = this.target?.getBoundingClientRect();
-    const verticalSpace = target
-      ? Math.max(
-          Math.min(target.top, panel?.top ?? target.top) - y,
-          y + height - Math.max(target.bottom, panel?.bottom ?? target.bottom),
-        )
-      : height;
-    // Let the card scroll on a short phone viewport instead of covering the field.
-    const limit =
-      target && this.step?.interactive && (width < 600 || panel)
-        ? Math.max(100, verticalSpace - 26)
-        : height;
-    wrapper.style.setProperty('--practice-viewport-height', Math.min(height - 16, limit) + 'px');
-    wrapper.style.setProperty('--practice-viewport-width', width + 'px');
+  private fitViewport(wrapper: HTMLElement, panel?: DOMRect) {
+    const visual = this.window.visualViewport;
+    const viewport = new DOMRect(
+      visual?.offsetLeft ?? 0,
+      visual?.offsetTop ?? 0,
+      visual?.width ?? this.window.innerWidth,
+      visual?.height ?? this.window.innerHeight,
+    );
+    const target = this.visibleTarget(viewport);
+    const hasPanel = !!panel?.height;
+    const above = Math.max(
+      0,
+      Math.min(target?.top ?? viewport.bottom, hasPanel ? panel.top : viewport.bottom) -
+        viewport.top,
+    );
+    const below = Math.max(
+      0,
+      viewport.bottom -
+        Math.max(target?.bottom ?? viewport.top, hasPanel ? panel.bottom : viewport.top),
+    );
+    wrapper.style.setProperty('--practice-viewport-width', viewport.width + 'px');
+    const beside =
+      target &&
+      Math.max(target.left - viewport.left, viewport.right - target.right) >=
+        wrapper.offsetWidth + 20;
+    const inDialog = !!this.target?.closest(dialogContainer);
+    const dock =
+      !!target &&
+      (hasPanel || (!beside && (inDialog || (viewport.width < 600 && this.step?.interactive))));
+    // Let the card scroll on a short phone viewport, leaving room for the control
+    // or the visible part of a group in a scrollable summary.
+    const limit = dock ? Math.max(100, Math.max(above, below) - 20) : viewport.height;
+    wrapper.style.setProperty(
+      '--practice-viewport-height',
+      Math.min(viewport.height - 16, limit) + 'px',
+    );
+    return { viewport, target, above, below, dock };
+  }
+
+  private visibleTarget(viewport: DOMRect): DOMRect | undefined {
+    const bounds = this.target?.getBoundingClientRect();
+    if (!bounds) return;
+    const content = this.target?.closest('mat-dialog-content')?.getBoundingClientRect();
+    const min = Math.max(viewport.top, content?.top ?? viewport.top);
+    const max = Math.min(viewport.bottom, content?.bottom ?? viewport.bottom);
+    const top = Math.max(min, Math.min(bounds.top, max));
+    const bottom = Math.max(top, Math.min(bounds.bottom, max));
+    return new DOMRect(bounds.left, top, bounds.width, bottom - top);
   }
 
   private clamp(start: number, offset: number, size: number, length: number): number {
@@ -312,35 +376,50 @@ export class PracticeStage {
     return Math.max(offset + margin, Math.min(start, offset + size - length - margin));
   }
 
-  private raiseAboveDialog(wrapper: HTMLElement): void {
-    // CDK dialogs use the browser's top layer. Lift Driver's own SVG and card above
-    // the dialog while keeping lookup popovers opened later in their normal layer.
-    const cdkDialog = this.target
-      ? this.target.closest('.cdk-overlay-popover:has(mat-dialog-container, cdk-dialog-container)')
-      : this.document.querySelector(
-          '.cdk-overlay-popover:has(mat-dialog-container, cdk-dialog-container)',
-        );
-    const overlay = this.document.querySelector('.driver-overlay');
-    if (cdkDialog && overlay && 'showPopover' in this.topLayer) {
-      if (!this.topLayer.isConnected) {
-        this.topLayer.setAttribute('popover', 'manual');
-        this.document.body.append(this.topLayer);
-        this.topLayer.showPopover();
-      } else if (cdkDialog !== this.dialogLayer) {
-        this.topLayer.hidePopover();
-        this.topLayer.showPopover();
-      }
-      if (overlay.parentElement !== this.topLayer) this.topLayer.append(overlay);
-      if (!wrapper.hasAttribute('popover')) {
-        wrapper.setAttribute('popover', 'manual');
-        wrapper.showPopover();
-      }
-    } else {
-      wrapper.removeAttribute('popover');
-      if (overlay?.parentElement === this.topLayer) this.document.body.append(overlay);
+  private raiseAboveDialog(): void {
+    if (!('showPopover' in this.topLayer)) return;
+    const layers = this.document.querySelectorAll(cdkDialog);
+    const dialog = layers.item(layers.length - 1);
+    const wrapper = this.popover?.wrapper;
+    if (!dialog) {
+      this.dialogLayer = null;
+      this.raisedCard?.removeAttribute('popover');
+      this.raisedCard = undefined;
       this.topLayer.remove();
+      this.document.body.classList.remove('practice-stage-raised');
+      return;
     }
-    this.dialogLayer = cdkDialog;
+
+    // Driver owns the original path and returns its SVG to the body on every update.
+    // Reference that live path from the browser's top layer without moving it.
+    const path = this.document.querySelector('.driver-overlay path');
+    if (path && path.id !== cutoutId) path.id = cutoutId;
+    if (!this.topLayer.isConnected) {
+      if (!this.topLayer.firstChild) {
+        const svg = this.document.createElementNS(svgNamespace, 'svg');
+        const cutout = this.document.createElementNS(svgNamespace, 'use');
+        cutout.setAttribute('href', '#' + cutoutId);
+        svg.setAttribute('aria-hidden', 'true');
+        svg.append(cutout);
+        this.topLayer.append(svg);
+      }
+      this.topLayer.setAttribute('popover', 'manual');
+      this.document.body.append(this.topLayer);
+      this.topLayer.showPopover();
+    } else if (dialog !== this.dialogLayer) {
+      this.topLayer.hidePopover();
+      this.topLayer.showPopover();
+    }
+    this.document.body.classList.toggle('practice-stage-raised', !!path);
+    if (wrapper?.isConnected && (dialog !== this.dialogLayer || wrapper !== this.raisedCard)) {
+      if (wrapper === this.raisedCard) wrapper.hidePopover();
+      // The first Material dialog may have hidden the existing body-level card.
+      wrapper.removeAttribute('aria-hidden');
+      wrapper.setAttribute('popover', 'manual');
+      wrapper.showPopover();
+      this.raisedCard = wrapper;
+    }
+    this.dialogLayer = dialog;
   }
 
   private allowedElements(): HTMLElement[] {
@@ -352,7 +431,7 @@ export class PracticeStage {
   }
 
   private linkedPanels(): HTMLElement[] {
-    if (!this.target?.isConnected) return [];
+    if (!this.step?.interactive || !this.target?.isConnected) return [];
     const selector = '[aria-expanded="true"][aria-controls]';
     const controls = [this.target, ...(this.step?.extraTargets ?? [])].flatMap((element) => [
       ...(element.matches(selector) ? [element] : []),
@@ -361,7 +440,7 @@ export class PracticeStage {
     return controls.flatMap((control) =>
       (control.getAttribute('aria-controls') ?? '').split(/\s+/).flatMap((id) => {
         const panel = this.document.getElementById(id)?.closest<HTMLElement>('.cdk-overlay-pane');
-        return panel ? [panel] : [];
+        return panel && !panel.contains(control) ? [panel] : [];
       }),
     );
   }
@@ -385,6 +464,16 @@ export class PracticeStage {
     }
     event.preventDefault();
     event.stopImmediatePropagation();
+  };
+
+  private readonly guardFocus = (event: FocusEvent) => {
+    // Material can autofocus after its enter animation, including on nested dialogs.
+    if (
+      (!this.dialogLayer && !this.target?.closest(dialogContainer)) ||
+      this.isInScope(event.target)
+    )
+      return;
+    this.popover?.wrapper.focus({ preventScroll: true });
   };
 
   private readonly guardKey = (event: KeyboardEvent) => {

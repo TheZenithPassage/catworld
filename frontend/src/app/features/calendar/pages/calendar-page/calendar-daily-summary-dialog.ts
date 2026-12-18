@@ -56,6 +56,9 @@ export interface CalendarDailySummaryData {
   templateUrl: './calendar-daily-summary-dialog.html',
   styleUrl: './calendar-daily-summary-dialog.scss',
   encapsulation: ViewEncapsulation.None,
+  host: {
+    '[attr.data-practice-day-dialog]': 'data.date',
+  },
 })
 export class CalendarDailySummaryDialog implements OnDestroy {
   readonly guide = inject(StayGuide);

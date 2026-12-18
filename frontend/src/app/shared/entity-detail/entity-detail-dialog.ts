@@ -85,6 +85,8 @@ type PhotoState = 'loading' | 'success' | 'missing' | 'error';
   ],
   host: {
     '(document:beforeinput)': 'preventBackgroundHistory($event)',
+    '[attr.data-practice-stay-dialog]':
+      'entry().kind === "detail" && reference().entityType === "stay" ? reference().entityId : null',
   },
   templateUrl: './entity-detail-dialog.html',
   styleUrl: './entity-detail-dialog.scss',
@@ -119,7 +121,9 @@ export class EntityDetailDialog {
   protected readonly editor = computed(
     () => this.editableDetail()?.editor() ?? this.stayDetail()?.editor(),
   );
-  readonly reference = signal(inject<EntityReference>(MAT_DIALOG_DATA));
+  private readonly data = inject<EntityReference & { practice?: boolean }>(MAT_DIALOG_DATA);
+  readonly practice = this.data.practice === true;
+  readonly reference = signal<EntityReference>(this.data);
   private readonly returnUrl = this.reference().returnUrl;
   readonly history = signal<HistoryEntry[]>([{ kind: 'detail', reference: this.reference() }]);
   readonly entry = signal<HistoryEntry>(this.history()[0]);
@@ -583,7 +587,7 @@ export class EntityDetailDialog {
   }
   submissionChanged(submitting: boolean): void {
     this.submitting.set(submitting);
-    this.dialogRef.disableClose = submitting;
+    this.dialogRef.disableClose = this.practice || submitting;
   }
   refreshChanged(refreshing: boolean): void {
     this.detailRefreshing.set(refreshing);

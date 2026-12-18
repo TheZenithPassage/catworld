@@ -1,10 +1,16 @@
 @if (loading() && !detail()) {
-  <div class="detail-loading-region" role="status" [attr.aria-label]="text().stays.detail.loading">
+  <div
+    class="detail-loading-region"
+    data-practice-detail-loading
+    role="status"
+    [attr.aria-label]="text().stays.detail.loading"
+  >
     <mat-progress-spinner mode="indeterminate" diameter="40" />
   </div>
 } @else if (error()) {
   <app-ui-state
     kind="error"
+    data-practice-detail-error
     [message]="text().stays.detail.loadFailed"
     [actionLabel]="text().stays.detail.retry"
     (actionTriggered)="load()"
@@ -85,7 +91,7 @@
         </mat-dialog-actions>
       </div>
     </ng-template>
-    <dl class="detail-fields">
+    <ng-template #durationFields>
       @for (type of movementTypes; track type) {
         @let isArrival = type === 'ARRIVAL';
         @let scheduled = isArrival ? stay.startAt : stay.endAt;
@@ -96,7 +102,10 @@
           <dd>
             <time [attr.datetime]="scheduled">{{ date(scheduled) }}</time>
             @if (isArrival ? stay.arrivalTransferRequired : stay.departureTransferRequired) {
-              <span class="cw-transfer-label">
+              <span
+                class="cw-transfer-label"
+                [attr.data-practice-departure-transfer]="isArrival ? null : ''"
+              >
                 <span class="cw-transfer-icon" aria-hidden="true"></span>
                 {{ text().calendar.transferIndicators[isArrival ? 'arrival' : 'departure'] }}
               </span>
@@ -123,7 +132,20 @@
         <dt>{{ text().stays.detail.nights }}</dt>
         <dd>{{ stay.numberOfNights }}</dd>
       </div>
-      <div class="detail-field">
+    </ng-template>
+    @if (practice()) {
+      <dl class="detail-fields" data-practice-duration>
+        <ng-container [ngTemplateOutlet]="durationFields" />
+      </dl>
+    }
+    <dl class="detail-fields">
+      @if (!practice()) {
+        <ng-container [ngTemplateOutlet]="durationFields" />
+      }
+      <div
+        class="detail-field"
+        [attr.data-practice-cancelled]="stay.status === 'CANCELLED' ? '' : null"
+      >
         <dt>{{ text().stays.detail.status }}</dt>
         <dd>{{ status(stay.status) }}</dd>
       </div>

@@ -17,6 +17,7 @@ import {
       <mat-checkbox
         cwChoice
         class="status-filter"
+        [attr.data-stay-status]="option.status"
         [checked]="visibility()[option.status]"
         (change)="visibilityChange.emit({ status: option.status, checked: $event.checked })"
       >

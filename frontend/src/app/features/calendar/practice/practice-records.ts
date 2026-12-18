@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { RECORDS_URL } from '../../../core/practice/practice-access';
 import { CalendarPracticeRun, recordsForPractice } from './calendar-practice-progress';
-import { PracticeVisit } from './calendar-practice-scenario';
+import { CalendarPracticeScenario, PracticeVisit } from './calendar-practice-scenario';
 
 // These references belong only to a currently allocated database.
 export interface PracticeIds {
@@ -11,6 +11,9 @@ export interface PracticeIds {
   catId: string | null;
   firstVisitId: string | null;
   returnVisitId: string | null;
+  supporting: Partial<
+    Record<keyof CalendarPracticeScenario['supportingVisits'] | 'cancellation', string>
+  >;
 }
 
 interface CreatedRecords {
@@ -54,6 +57,7 @@ export class PracticeRecords {
       catId: existing?.catId ?? ana?.cats[0] ?? null,
       firstVisitId: existing?.firstVisitId ?? result.visits['firstVisit'] ?? null,
       returnVisitId: existing?.returnVisitId ?? result.visits['returnVisit'] ?? null,
+      supporting: { ...existing?.supporting, ...result.visits },
     };
   }
 }

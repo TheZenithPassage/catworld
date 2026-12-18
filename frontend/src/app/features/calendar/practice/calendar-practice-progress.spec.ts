@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { BusinessTimeService } from '../../../core/time/business-time.service';
 import { CalendarPracticeProgress, recordsForPractice } from './calendar-practice-progress';
+import { explorationStart } from './calendar-exploration';
 
 describe('CalendarPracticeProgress', () => {
   const account = 'practice tester';
@@ -85,6 +86,46 @@ describe('CalendarPracticeProgress', () => {
         firstVisit: { booking: { startAt: '2026-12-22T11:00' } },
       },
     });
+  });
+
+  it('restores the search in the overlapping month using only the new practice identity', () => {
+    now = '2027-01-26T18:00:00';
+    const saved = progress.checkpoint({
+      ...progress.begin(account, 'calendar'),
+      pending: 'revisit-month',
+    });
+    const ids = {
+      ownerId: 'family',
+      catId: 'rebuilt-cat',
+      firstVisitId: 'one',
+      returnVisitId: 'two',
+      supporting: {},
+    };
+    // The first stay runs from Jan 29 to Feb 5. One month back from the corrected
+    // March reservation is February, even though the original arrival is in January.
+    expect(explorationStart(saved, ids)).toMatchObject({
+      month: '2027-02',
+      exploration: { catId: 'rebuilt-cat', mode: 'daily-labels', cancelled: false },
+    });
+    expect(explorationStart({ ...saved, pending: 'clear-search' }, ids)).toMatchObject({
+      month: '2027-03',
+      exploration: { catId: 'rebuilt-cat' },
+    });
+    expect(
+      explorationStart({ ...saved, pending: 'inspect-cancellation' }, ids).exploration,
+    ).toMatchObject({
+      catId: null,
+      cancelled: true,
+    });
+    expect(explorationStart({ ...saved, pending: 'read-transfer' }, ids).exploration).toMatchObject(
+      {
+        mode: 'entry-exit-markers',
+        catId: null,
+        cancelled: false,
+      },
+    );
+    expect(explorationStart({ ...saved, pending: 'finish' }, ids).month).toBe('2027-01');
+    expect(localStorage.getItem(key)).not.toContain('rebuilt-cat');
   });
 
   it('ignores a damaged or retired checkpoint without changing the saved record on read', () => {

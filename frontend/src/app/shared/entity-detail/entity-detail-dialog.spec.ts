@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, DebugElement, getDebugNode } from '@angular/core';
 import { Location } from '@angular/common';
-import { provideLocationMocks } from '@angular/common/testing';
+import { provideLocationMocks, SpyLocation } from '@angular/common/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
@@ -1083,6 +1083,58 @@ describe('EntityDetailDialog', () => {
     expect(completed).not.toHaveBeenCalled();
     closed.next();
     expect(completed).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a practice stay open on implicit dismissal and closes it from the exercise or its button', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideNoopAnimations(),
+        provideLocationMocks(),
+        { provide: CatApiService, useValue: catApi },
+        { provide: OwnerApiService, useValue: api },
+        { provide: VetApiService, useValue: vetApi },
+        { provide: StayApiService, useValue: stayApi },
+      ],
+    });
+    const dialogs = TestBed.inject(MatDialog);
+    const service = TestBed.inject(EntityDetailDialogService);
+    const reference = { entityType: 'stay', entityId: operationalStay.stayId } as const;
+    const completed = vi.fn();
+    service.open(reference, true).subscribe({ complete: completed });
+    TestBed.tick();
+    const [practiceRef] = dialogs.openDialogs;
+    const shell = practiceRef.componentInstance as EntityDetailDialog;
+    shell.submissionChanged(true);
+    shell.submissionChanged(false);
+    TestBed.tick();
+
+    const root = document.querySelector('[data-practice-stay-dialog="stay-1"]')!;
+    expect(root.closest('mat-dialog-container')).not.toBeNull();
+    const duration = root.querySelector('[data-practice-duration]')!;
+    expect(duration.querySelectorAll('time')).toHaveLength(2);
+    expect(duration.textContent).toContain(String(operationalStay.numberOfNights));
+
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+    Object.defineProperty(escape, 'keyCode', { value: 27 });
+    document.body.dispatchEvent(escape);
+    document.querySelector<HTMLElement>('.cdk-overlay-backdrop')!.click();
+    (TestBed.inject(Location) as SpyLocation).simulateUrlPop('/calendar');
+    TestBed.tick();
+    expect(dialogs.openDialogs).toEqual([practiceRef]);
+    expect(completed).not.toHaveBeenCalled();
+
+    const explicitlyClosed = firstValueFrom(practiceRef.afterClosed());
+    root.querySelector<HTMLButtonElement>('[data-practice-close]')!.click();
+    await explicitlyClosed;
+    expect(completed).toHaveBeenCalledOnce();
+
+    service.open({ entityType: 'owner', entityId: owner.id });
+    service.open(reference, true);
+    const [liveRef, secondPracticeRef] = dialogs.openDialogs;
+    const exitClosed = firstValueFrom(secondPracticeRef.afterClosed());
+    service.closePracticeDialogs();
+    await exitClosed;
+    expect(dialogs.openDialogs).toEqual([liveRef]);
   });
 
   it('closes the detail dialog and releases an enlarged informational photo on session loss', async () => {

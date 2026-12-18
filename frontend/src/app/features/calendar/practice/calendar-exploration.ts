@@ -1,0 +1,428 @@
+import type { PracticeCard } from '../../../shared/practice/practice-stage';
+import type { I18nService } from '../../../core/i18n/i18n.service';
+import type { CalendarDisplayMode } from '../pages/calendar-page/calendar-display-mode';
+import type { CalendarPage, CalendarPracticeOptions } from '../pages/calendar-page/calendar-page';
+import {
+  getCalendarDailyStays,
+  type CalendarDailyMovementKind,
+} from '../pages/calendar-page/calendar-daily-aggregate';
+import {
+  explorationTasks,
+  type CalendarPracticeRun,
+  type ExplorationTask,
+} from './calendar-practice-progress';
+import { explorationCopy } from './calendar-exploration.translations';
+import type { PracticeIds } from './practice-records';
+
+type Anchor = () => HTMLElement | null;
+type Copy = string | Pick<PracticeCard, 'title' | 'body'>;
+
+export function explorationStart(run: CalendarPracticeRun, ids: PracticeIds) {
+  const { pending, scenario } = run;
+  const filtered = ['find-first-visit', 'revisit-month', 'clear-search'].includes(pending);
+  const marker = ['find-transfer', 'read-transfer', 'restore-standard-view'].includes(pending);
+  const count = ['open-total', 'compare-movements'].includes(pending);
+  const focus = scenario.returnVisit.booking.startAt.slice(0, 10);
+  const month =
+    pending === 'finish'
+      ? scenario.referenceDate.slice(0, 7)
+      : pending === 'revisit-month'
+        ? scenario.conflictingAttempt.booking.startAt.slice(0, 7)
+        : focus.slice(0, 7);
+  const exploration: NonNullable<CalendarPracticeOptions['exploration']> = {
+    referenceDate: scenario.referenceDate,
+    catId: filtered ? ids.catId : null,
+    mode: marker ? 'entry-exit-markers' : count ? 'daily-counts' : 'daily-labels',
+    cancelled: pending === 'inspect-cancellation' || pending === 'hide-cancellation',
+  };
+  return { month, exploration };
+}
+
+interface WalkHost {
+  show(card: PracticeCard): void;
+  checkpoint(task: ExplorationTask): void;
+  finish(): void;
+  failed(): void;
+}
+
+// Tasks use the same rendered controls for a fresh walkthrough and a reconstructed one.
+// Checkpoints describe the next outcome. Individual instructions are local to the task.
+export class CalendarExploration {
+  private readonly copy: ReturnType<typeof explorationCopy>;
+  private readonly date: string;
+  private readonly root: HTMLElement;
+  private readonly document: Document;
+  private readonly changes: MutationObserver;
+  private step?: {
+    anchor: Anchor;
+    copy: Copy;
+    done?: () => boolean;
+    resolve: () => void;
+    optional?: boolean;
+  };
+  private presented?: HTMLElement;
+  private frame?: number;
+  private stopped = false;
+  private readonly animations = new Set<Animation>();
+
+  constructor(
+    private readonly page: CalendarPage,
+    private readonly grid: HTMLElement,
+    private readonly run: CalendarPracticeRun,
+    private readonly ids: PracticeIds,
+    i18n: I18nService,
+    private readonly host: WalkHost,
+  ) {
+    this.root = grid.closest('app-calendar-page')!;
+    this.document = grid.ownerDocument;
+    const shared = page.stays().find((stay) => stay.stayId === ids.supporting.sharedDeparture);
+    this.copy = explorationCopy(i18n, run.scenario, page.businessTime, shared?.cats);
+    this.date = run.scenario.returnVisit.booking.startAt.slice(0, 10);
+    // FullCalendar can replace its nodes without an Angular render.
+    this.changes = new MutationObserver(() => this.refresh());
+    this.changes.observe(grid, { subtree: true, childList: true });
+  }
+
+  async start(from: ExplorationTask) {
+    try {
+      this.restore(from);
+      for (const task of explorationTasks.slice(explorationTasks.indexOf(from))) {
+        if (this.stopped) return;
+        this.host.checkpoint(task);
+        await this.teach(task);
+      }
+    } catch {
+      if (!this.stopped) this.fail();
+    }
+  }
+
+  private restore(task: ExplorationTask) {
+    if (['explore-day', 'check-shared-visit', 'read-shared-visit'].includes(task))
+      this.page.openDay(this.date);
+    const details: Partial<Record<ExplorationTask, string | null | undefined>> = {
+      'read-return-visit': this.ids.returnVisitId,
+      'read-shared-visit': this.ids.supporting.sharedDeparture,
+      'read-transfer': this.ids.supporting.withTransfer,
+      'inspect-cancellation': this.ids.supporting.cancellation,
+    };
+    const stay = details[task];
+    if (stay) this.page.openStay(stay, this.date);
+  }
+
+  private async teach(task: ExplorationTask) {
+    const { copy: t, page, ids, date } = this;
+    const day = this.day(date);
+    const shared = ids.supporting.sharedDeparture;
+    switch (task) {
+      case 'check-return-visit':
+        return this.openVisit(this.visit(ids.returnVisitId, date), t.check, ids.returnVisitId);
+      case 'read-return-visit':
+        await this.explain(this.detail('duration'), t.nights);
+        return this.closeVisit(t.closeVisit);
+      case 'open-day':
+        do {
+          await this.act(day, t.openDay, () => !!page.selectedDay() || !!page.practiceStay());
+          if (page.practiceStay()) await this.closeVisit(t.detour);
+        } while (!page.selectedDay() && !this.stopped);
+        return;
+      case 'explore-day': {
+        // Derive the order from the daily summary, which already omits empty groups.
+        // On recovery, Material attaches the dialog after its opening request.
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        if (this.stopped) return;
+        const sections = this.summary()?.querySelectorAll<HTMLElement>('[data-movement]') ?? [];
+        for (const section of sections) {
+          const kind = section.dataset['movement'] as CalendarDailyMovementKind;
+          if (t.groups[kind] && section.isConnected)
+            await this.instruct(
+              () => this.summary()?.querySelector(`[data-movement="${kind}"]`) ?? null,
+              t.groups[kind],
+              undefined,
+              true,
+            );
+        }
+        return;
+      }
+      case 'check-shared-visit':
+        return this.openVisit(
+          () => this.summary()?.querySelector(`[data-practice-open-stay="${shared}"]`) ?? null,
+          t.shared,
+          shared,
+        );
+      case 'read-shared-visit': {
+        const stay = page.stays().find((item) => item.stayId === shared)!;
+        await this.explain(this.detail('duration'), t.sharedLength(stay.numberOfNights));
+        await this.closeVisit(t.backDay);
+        return this.closeDay();
+      }
+      case 'compare-totals':
+        await this.explain(day, t.standard);
+        return this.view('daily-counts', t.chooseTotals);
+      case 'open-total': {
+        const aggregate = page.dailyAggregates().find((item) => item.date === date)!;
+        const groups = getCalendarDailyStays(page.filteredStays(), date);
+        const bookings = new Set(
+          Object.values(groups)
+            .flat()
+            .map((m) => m.stay.stayId),
+        ).size;
+        const arrivals = aggregate.participants.filter((p) => p.hasEntry).length;
+        const departures = aggregate.participants.filter((p) => p.hasExit).length;
+        const total = this.onPage(`[data-practice-total="${date}"]`);
+        await this.explain(total, t.totals(bookings, aggregate.count, arrivals, departures));
+        await this.act(total, t.total, () => page.selectedDay() === date);
+        return this.closeDay();
+      }
+      case 'compare-movements':
+        return this.view('entry-exit-markers', t.chooseMoves);
+      case 'find-transfer':
+        const label = this.visit(ids.supporting.sharedDeparture, date)();
+        await this.explain(
+          day,
+          t.moves(!!label?.querySelector('.stay-event__name-list--abbreviated')),
+        );
+        return this.openVisit(
+          this.visit(
+            ids.supporting.withTransfer,
+            this.run.scenario.supportingVisits.withTransfer.booking.endAt.slice(0, 10),
+          ),
+          t.transfer,
+          ids.supporting.withTransfer,
+        );
+      case 'read-transfer':
+        await this.explain(this.detail('departure-transfer'), t.leg);
+        return this.closeVisit(t.closeVisit);
+      case 'restore-standard-view':
+        return this.view('daily-labels', t.standardAgain);
+      case 'filter-cat': {
+        await this.openFilters(t.search);
+        const selector = this.onPage('[data-stay-search="cat"]');
+        do {
+          await this.act(
+            selector,
+            page.draftSearchFilters().catId ? t.wrong : t.cat,
+            () => !!page.draftSearchFilters().catId,
+          );
+          if (page.draftSearchFilters().catId !== ids.catId) {
+            const wrong = page.draftSearchFilters().catId;
+            await this.act(selector, t.wrong, () => page.draftSearchFilters().catId !== wrong);
+          }
+        } while (page.draftSearchFilters().catId !== ids.catId && !this.stopped);
+        await this.act(
+          this.onPage('.apply-filters'),
+          t.apply,
+          () => page.searchFilters().catId === ids.catId,
+        );
+        page.filtersOpen.set(false);
+        return;
+      }
+      case 'find-first-visit':
+        await this.explain(this.visit(ids.returnVisitId, date), t.filtered);
+        return this.navigate('prev', t.previous);
+      case 'revisit-month':
+        await this.explain(this.visit(ids.firstVisitId), t.earlier);
+        return this.navigate('next', t.following);
+      case 'clear-search':
+        await this.explain(this.onPage('#calendar-applied-filters'), t.criteria);
+        await this.openFilters(t.open);
+        await this.act(this.onPage('.clear-filters'), t.clear, () => !page.searchFilters().catId);
+        page.filtersOpen.set(false);
+        await this.animateVisits('restore');
+        return this.explain(() => this.grid, t.all);
+      case 'find-cancellation':
+        await this.toggleCancelled(true, t.showCancelled, t.enable);
+        return this.openVisit(
+          this.visit(ids.supporting.cancellation),
+          t.cancelled,
+          ids.supporting.cancellation,
+        );
+      case 'inspect-cancellation':
+        await this.explain(this.detail('cancelled'), t.cancelledStatus);
+        return this.closeVisit(t.closeVisit);
+      case 'hide-cancellation':
+        return this.toggleCancelled(false, t.open, t.hide);
+      case 'return-today':
+        await this.navigate('today', t.today);
+        return this.explain(this.day(this.run.scenario.referenceDate), t.here);
+      case 'finish':
+        return this.ending();
+    }
+  }
+
+  private onPage(selector: string): Anchor {
+    return () => this.root.querySelector<HTMLElement>(selector);
+  }
+  private day(date: string) {
+    return this.onPage(`[data-practice-day="${date}"]`);
+  }
+  private visit(id: string | null | undefined, date?: string): Anchor {
+    if (!id) throw new Error('Missing practice stay');
+    return () =>
+      (date ? this.day(date)() : this.grid)?.querySelector<HTMLElement>(
+        `[data-practice-stay="${id}"]`,
+      ) ?? null;
+  }
+  private summary() {
+    return this.document.querySelector<HTMLElement>(`[data-practice-day-dialog="${this.date}"]`);
+  }
+  private detail(part: string): Anchor {
+    return () =>
+      this.document.querySelector<HTMLElement>(
+        `[data-practice-stay-dialog="${this.page.practiceStay()}"] [data-practice-${part}]`,
+      );
+  }
+  private openVisit(anchor: Anchor, copy: Copy, id: string | null | undefined) {
+    return this.act(anchor, copy, () => this.page.practiceStay() === id);
+  }
+  private closeVisit(copy: string) {
+    return this.act(this.detail('close'), copy, () => !this.page.practiceStay());
+  }
+  private closeDay() {
+    return this.act(
+      () => this.summary()?.querySelector<HTMLElement>('[data-practice-close]') ?? null,
+      this.copy.closeDay,
+      () => !this.page.selectedDay(),
+    );
+  }
+  private view(mode: CalendarDisplayMode, copy: string) {
+    return this.act(
+      this.onPage(`[data-calendar-view="${mode}"]`),
+      copy,
+      () => this.page.displayMode() === mode,
+    );
+  }
+  private navigate(destination: 'prev' | 'next' | 'today', copy: string) {
+    const from = this.page.visibleMonth();
+    return this.act(
+      this.onPage(`[data-calendar-navigation="${destination}"]`),
+      copy,
+      () => this.page.visibleMonth() !== from && !this.page.loading(),
+    );
+  }
+  private openFilters(copy: Copy) {
+    return this.act(this.onPage('[aria-controls="calendar-filters"]'), copy, () =>
+      this.page.filtersOpen(),
+    );
+  }
+  private async toggleCancelled(visible: boolean, instruction: Copy, copy: string) {
+    await this.openFilters(instruction);
+    await this.act(
+      this.onPage('[data-stay-status="cancelled"]'),
+      copy,
+      () => this.page.isStatusVisible('cancelled') === visible,
+    );
+    this.page.filtersOpen.set(false);
+  }
+
+  private explain(anchor: Anchor, copy: Copy) {
+    return this.instruct(anchor, copy);
+  }
+  private act(anchor: Anchor, copy: Copy, done: () => boolean) {
+    return this.instruct(anchor, copy, done);
+  }
+  private instruct(anchor: Anchor, copy: Copy, done?: () => boolean, optional = false) {
+    if (this.stopped) throw new Error('Practice closed');
+    return new Promise<void>((resolve) => {
+      this.step = { anchor, copy, done, resolve, optional };
+      this.presented = undefined;
+      this.refresh();
+    });
+  }
+
+  // Read after render, including CDK overlays and FullCalendar's own render cycle.
+  // Advancing depends on an observable outcome, never the pointer event itself.
+  refresh() {
+    if (!this.step || this.frame !== undefined || this.stopped) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = undefined;
+      const step = this.step;
+      if (!step || this.stopped) return;
+      if (step.done?.()) {
+        this.step = undefined;
+        step.resolve();
+        return;
+      }
+      const target = step.anchor();
+      if (!target?.isConnected) {
+        if (step.optional) {
+          this.step = undefined;
+          step.resolve();
+          return;
+        }
+        if (this.page.loading() || this.detail('detail-loading')()) return;
+        this.fail();
+        return;
+      }
+      if (this.presented === target) return;
+      this.presented = target;
+      this.host.show({
+        ...(typeof step.copy === 'string' ? { body: step.copy } : step.copy),
+        target,
+        interactive: !!step.done,
+        action: step.done ? undefined : this.copy.next,
+      });
+    });
+  }
+
+  advance() {
+    if (!this.step || this.step.done || !this.presented) return;
+    const step = this.step;
+    this.step = undefined;
+    step.resolve();
+  }
+
+  private async animateVisits(phase: 'restore' | 'finish') {
+    if (this.stopped || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    if (this.stopped) return;
+    const visits = Array.from(this.grid.querySelectorAll<HTMLElement>('[data-practice-stay]'));
+    const targets =
+      phase === 'restore'
+        ? visits.filter((el) => el.dataset['practiceStay'] !== this.ids.returnVisitId)
+        : visits;
+    const effects = targets.map((node, index) =>
+      node.animate(
+        phase === 'restore'
+          ? [
+              { opacity: 0, scale: 0.9 },
+              { opacity: 1, scale: 1 },
+            ]
+          : [{ scale: 1 }, { scale: 1.07, backgroundColor: 'var(--color-primary)' }, { scale: 1 }],
+        {
+          duration: phase === 'restore' ? 330 : 540,
+          delay: ((phase === 'restore' ? 230 : 430) * index) / Math.max(1, targets.length - 1),
+          easing: 'ease-in-out',
+          fill: 'backwards',
+        },
+      ),
+    );
+    for (const animation of effects) this.animations.add(animation);
+    await Promise.allSettled(effects.map((animation) => animation.finished));
+    this.animations.clear();
+  }
+
+  private async ending() {
+    this.host.show({ body: '', target: this.grid, animation: 'panorama' });
+    await this.animateVisits('finish');
+    if (this.stopped) return;
+    this.host.show({ ...this.copy.closing, action: this.copy.finish, animation: 'finish' });
+    this.presented = this.grid;
+    this.step = {
+      anchor: () => this.grid,
+      copy: this.copy.closing,
+      resolve: () => this.host.finish(),
+    };
+  }
+  private fail() {
+    this.destroy();
+    this.host.failed();
+  }
+  destroy() {
+    this.stopped = true;
+    this.step = undefined;
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+    this.changes.disconnect();
+    for (const animation of this.animations) animation.cancel();
+    this.page.closePracticeDialogs();
+  }
+}

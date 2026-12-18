@@ -5,7 +5,8 @@
     pointer-events: auto;
   }
 
-  .driver-overlay path {
+  .driver-overlay path,
+  .practice-stage-layer use {
     pointer-events: none !important;
     stroke: var(--color-nav-accent);
     stroke-width: 2px;
@@ -22,6 +23,10 @@
   }
 }
 
+.practice-stage-raised .driver-overlay {
+  visibility: hidden;
+}
+
 .practice-stage-layer {
   position: fixed;
   inset: 0;
@@ -35,6 +40,19 @@
   overflow: visible;
   background: transparent;
   pointer-events: none;
+
+  &::backdrop {
+    display: none;
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    fill-rule: evenodd;
+    clip-rule: evenodd;
+    stroke-linejoin: round;
+  }
 }
 
 .driver-popover.practice-stage-card {
@@ -160,6 +178,17 @@
   }
 }
 
+.driver-popover.practice-stage-card.practice-stage-panorama {
+  width: min(17rem, calc(var(--practice-viewport-width, 100vw) - 24px));
+  padding-block: 0.25rem;
+  .practice-stage-bar {
+    margin-block-end: 0;
+  }
+  .driver-popover-footer {
+    display: none;
+  }
+}
+
 .driver-popover.practice-stage-card:is(.practice-stage-intro, .practice-stage-finish) {
   background: var(--color-nav);
   border-color: var(--color-nav-accent);
@@ -197,6 +226,10 @@
   .practice-stage-card:is(.practice-stage-intro, .practice-stage-finish) .practice-stage-mark {
     animation: practice-stage-reveal 460ms ease-out both;
   }
+
+  .driver-popover.practice-stage-card.practice-stage-finish {
+    animation: practice-stage-farewell 420ms ease-out both;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -216,5 +249,12 @@
   from {
     opacity: 0.55;
     scale: 0.86;
+  }
+}
+
+@keyframes practice-stage-farewell {
+  from {
+    opacity: 0;
+    translate: 0 0.6rem;
   }
 }

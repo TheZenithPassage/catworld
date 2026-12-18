@@ -84,6 +84,13 @@ import { CalendarDailySummaryDialog } from './calendar-daily-summary-dialog';
 
 export interface CalendarPracticeOptions {
   month: string;
+  // Provided only once the two bookings are ready to explore.
+  exploration?: {
+    referenceDate: string;
+    mode: CalendarDisplayMode;
+    cancelled: boolean;
+    catId: string | null;
+  };
   reveal: 'first' | 'support' | 'return' | null;
   firstVisitId: string | null;
   returnVisitId: string | null;
@@ -150,7 +157,7 @@ export class CalendarPage implements OnDestroy {
   private readonly entityDetailDialog = inject(EntityDetailDialogService);
   private readonly dialog = inject(MatDialog);
   private readonly i18nService = inject(I18nService);
-  private readonly businessTime = inject(BusinessTimeService);
+  readonly businessTime = inject(BusinessTimeService);
   private readonly preparation = inject(UpcomingPreparationService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -179,7 +186,8 @@ export class CalendarPage implements OnDestroy {
   private readonly initialDay = this.readQueryDate('day');
   private readonly initialMonth = this.readInitialMonth();
   private pendingDay = this.initialDay;
-  private readonly selectedDay = signal(this.initialDay);
+  readonly selectedDay = signal(this.initialDay);
+  readonly practiceStay = signal<string | null>(null);
   private stickyMonthObserver?: IntersectionObserver;
   private stickyMonthElement: HTMLElement | undefined;
   private readonly mountedStayEventAccessibility = new Map<HTMLElement, { eventId: string }>();
@@ -359,7 +367,8 @@ export class CalendarPage implements OnDestroy {
     initialView: 'dayGridMonth',
     showNonCurrentDates: false,
     timeZone: 'UTC', // The date grid uses the business calendar fields as wall time.
-    now: () => this.businessTime.currentLocalDateTime(),
+    now: () =>
+      this.practice?.exploration?.referenceDate ?? this.businessTime.currentLocalDateTime(),
     initialDate: this.initialMonth ?? undefined,
     locale: this.language() === 'es' ? esLocale : enGbLocale,
     firstDay: 1,
@@ -367,8 +376,8 @@ export class CalendarPage implements OnDestroy {
     height: 'auto',
     displayEventTime: false,
     displayEventEnd: false,
-    eventInteractive: this.practice ? false : undefined,
-    dayMaxEvents: true,
+    eventInteractive: this.practice ? !!this.practice.exploration : undefined,
+    dayMaxEvents: !this.practice?.exploration,
     eventOrder: this.practice
       ? (first, second) => compareStayCalendarEvents(first, second, this.practiceVisitId())
       : compareStayCalendarEvents,
@@ -392,14 +401,17 @@ export class CalendarPage implements OnDestroy {
     },
     viewWillUnmount: () => this.disconnectStickyMonth(),
     dayCellDidMount: ({ date, el, isOther }) => {
-      if (isOther || this.practice) return;
+      if (isOther || (this.practice && !this.practice.exploration)) return;
       const day = this.toDateValue(date);
       const number = el.querySelector<HTMLElement>('.fc-daygrid-day-number');
       number?.setAttribute('role', 'button');
       if (number) {
         number.tabIndex = 0;
-        this.helpDays.add(el);
-        this.guide.register(el, 'day', () => this.helpDateFormat().format(date));
+        if (this.practice) el.dataset['practiceDay'] = day;
+        else {
+          this.helpDays.add(el);
+          this.guide.register(el, 'day', () => this.helpDateFormat().format(date));
+        }
       }
       el.addEventListener('keydown', (event) => {
         if (event.target === number && (event.key === 'Enter' || event.key === ' ')) {
@@ -423,7 +435,7 @@ export class CalendarPage implements OnDestroy {
       if (this.helpDays.delete(el)) this.guide.remove(el);
     },
     eventClick: ({ event, jsEvent }) => {
-      if (this.practice) return;
+      if (this.practice && !this.practice.exploration) return;
       if (event.extendedProps['eventKind'] === 'daily-count') {
         const aggregate = event.extendedProps['dailyAggregate'];
 
@@ -444,6 +456,13 @@ export class CalendarPage implements OnDestroy {
     eventDidMount: ({ el, event }) => {
       if (this.practice) {
         this.preparePracticeEvent(el, event);
+        if (this.practice.exploration) {
+          el.setAttribute('role', 'button');
+          el.tabIndex = 0;
+          el.style.cursor = 'pointer';
+          if (event.extendedProps['eventKind'] === 'daily-count')
+            el.dataset['practiceTotal'] = event.startStr;
+        }
       } else {
         el.setAttribute('role', 'button');
         el.tabIndex = 0;
@@ -587,7 +606,7 @@ export class CalendarPage implements OnDestroy {
   }
 
   openDay(date: string): void {
-    if (this.practice) return;
+    if (this.practice && !this.practice.exploration) return;
     this.dayDialog?.close();
     this.selectedDay.set(date);
     const returnUrl = this.returnUrl();
@@ -603,6 +622,8 @@ export class CalendarPage implements OnDestroy {
         openStay: (stayId: string) => this.openStay(stayId, date),
         onPreparationUpdated: () => this.loadPreparationCount(),
       },
+      disableClose: !!this.practice,
+      closeOnNavigation: !this.practice,
       panelClass: ['calendar-day-panel', 'cw-full-dialog'],
       backdropClass: 'calendar-day-backdrop',
       position: { top: '0', right: '0' },
@@ -621,7 +642,7 @@ export class CalendarPage implements OnDestroy {
       .subscribe(() => {
         if (this.destroyRef.destroyed || this.dayDialog !== ref) return;
         this.dayDialog = undefined;
-        this.stayGuide.finish();
+        if (!this.practice) this.stayGuide.finish();
         this.selectedDay.set(null);
         this.replaceHistoryEntry(this.returnUrl());
       });
@@ -673,13 +694,20 @@ export class CalendarPage implements OnDestroy {
     this.preparationRequest?.unsubscribe();
     this.preparationRefresh?.unsubscribe();
     if (this.practiceReadyFrame !== undefined) cancelAnimationFrame(this.practiceReadyFrame);
-    this.dayDialog?.close();
+    if (this.practice) this.closePracticeDialogs();
+    else this.dayDialog?.close();
     this.disconnectStickyMonth();
     this.stayLabelObserver?.disconnect();
     for (const el of this.helpDays.values()) this.guide.remove(el);
     for (const el of this.mountedStayEventAccessibility.keys()) this.guide.remove(el);
     this.helpDays.clear();
     this.mountedStayEventAccessibility.clear();
+  }
+
+  closePracticeDialogs(): void {
+    if (!this.practice) return;
+    this.entityDetailDialog.closePracticeDialogs();
+    this.dayDialog?.close();
   }
 
   private practiceVisitId(): string | null {
@@ -884,7 +912,7 @@ export class CalendarPage implements OnDestroy {
   }
 
   navigateMonth(action: 'prev' | 'next' | 'today'): void {
-    if (!this.practice) this.calendar()?.getApi()[action]();
+    if (!this.practice || this.practice.exploration) this.calendar()?.getApi()[action]();
   }
 
   setViewInterval(info: DatesSetArg): void {
@@ -984,8 +1012,16 @@ export class CalendarPage implements OnDestroy {
     };
   }
 
-  private openStay(stayId: string, day?: string): void {
-    if (this.practice) return;
+  openStay(stayId: string, day?: string): void {
+    if (this.practice) {
+      if (!this.practice.exploration || this.practiceStay()) return;
+      this.practiceStay.set(stayId);
+      this.entityDetailDialog
+        .open({ entityType: 'stay', entityId: stayId, returnUrl: '/practice' }, true)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({ complete: () => this.practiceStay.set(null) });
+      return;
+    }
     this.entityDetailDialog
       .open({ entityType: 'stay', entityId: stayId, returnUrl: this.calendarReturnUrl(day) })
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -1023,7 +1059,40 @@ export class CalendarPage implements OnDestroy {
       !isStayDateRangeValid(this.draftSearchFilters())
     )
       return;
-    this.searchFilters.set(this.draftSearchFilters());
+    const draft = this.draftSearchFilters();
+    if (
+      this.practice?.exploration &&
+      draft.catId &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      const hidden = new Set(
+        this.filteredStays()
+          .filter((stay) => !isStayVisibleBySearchFilters(stay, draft))
+          .map((stay) => stay.stayId),
+      );
+      const nodes = Array.from(
+        this.practiceGrid()?.nativeElement.querySelectorAll<HTMLElement>('[data-practice-stay]') ??
+          [],
+      );
+      const fading = nodes
+        .filter((element) => hidden.has(element.dataset['practiceStay']!))
+        .map((element) =>
+          element.animate(
+            [
+              { opacity: 1, scale: 1 },
+              { opacity: 0, scale: 0.9 },
+            ],
+            { duration: 340, fill: 'forwards', easing: 'ease-in' },
+          ),
+        );
+      void Promise.allSettled(fading.map((effect) => effect.finished)).then(() => {
+        if (!this.destroyRef.destroyed && this.draftSearchFilters() === draft)
+          this.searchFilters.set(draft);
+        else fading.forEach((effect) => effect.cancel());
+      });
+      return;
+    }
+    this.searchFilters.set(draft);
     // A pending view load remains valid: its bounded population is filtered using the latest applied state.
   }
 
@@ -1038,7 +1107,10 @@ export class CalendarPage implements OnDestroy {
       statusVisibility: { ...getDefaultStayStatusVisibility(), 'checked-out': true },
     };
 
-    if (this.practice) return defaultPreferences;
+    if (this.practice) {
+      defaultPreferences.statusVisibility.cancelled = this.practice.exploration?.cancelled ?? false;
+      return defaultPreferences;
+    }
     try {
       const storedValue = localStorage.getItem(this.calendarPreferencesStorageKey);
 
@@ -1106,6 +1178,7 @@ export class CalendarPage implements OnDestroy {
   }
 
   private readInitialDisplayMode(): CalendarDisplayMode {
+    if (this.practice?.exploration) return this.practice.exploration.mode;
     const mode = this.query.get('view');
     return isCalendarDisplayMode(mode) ? mode : this.storedCalendarPreferences.displayMode;
   }
@@ -1121,7 +1194,7 @@ export class CalendarPage implements OnDestroy {
     filters.dateTo = this.readQueryDate('dateTo');
     filters.dateMatchMode =
       DATE_MATCH_MODES.find((mode) => mode === this.query.get('dateMatchMode')) ?? 'OVERLAPS';
-    filters.catId = this.query.get('catId');
+    filters.catId = this.practice?.exploration?.catId ?? this.query.get('catId');
     filters.ownerId = this.query.get('ownerId');
     return isStayDateRangeValid(filters) ? filters : { ...filters, dateFrom: null, dateTo: null };
   }
