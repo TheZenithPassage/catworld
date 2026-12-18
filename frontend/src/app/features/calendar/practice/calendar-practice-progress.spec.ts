@@ -24,7 +24,7 @@ describe('CalendarPracticeProgress', () => {
     progress.end(account, 'declined');
     expect(progress.entry(account)).toBe('ordinary');
     expect(progress.entry('another account')).toBe('invite');
-    const replay = progress.start(account, 'calendar');
+    const replay = progress.checkpoint(progress.begin(account, 'calendar'));
     expect(progress.entry(account)).toEqual(replay);
     progress.end(account, 'exited');
     expect(progress.entry(account)).toBe('ordinary');
@@ -34,7 +34,7 @@ describe('CalendarPracticeProgress', () => {
   });
 
   it('restores only what the operator already created before the calendar fills up', () => {
-    const run = progress.start(account, 'calendar');
+    const run = progress.checkpoint(progress.begin(account, 'calendar'));
     expect(recordsForPractice(run).families).toEqual({});
     expect(recordsForPractice({ ...run, pending: 'create-cat' }).families.ana?.cats).toEqual([]);
     const beforeSave = recordsForPractice({ ...run, pending: 'choose-dates' });
@@ -46,9 +46,10 @@ describe('CalendarPracticeProgress', () => {
   });
 
   it('stores only the pending work and rebuilds the same scenario on the next entry', () => {
-    const initial = progress.start(account, 'full');
+    const initial = progress.checkpoint(progress.begin(account, 'full'));
     const pending = progress.checkpoint({ ...initial, pending: 'correct-dates' });
     expect(Object.keys(JSON.parse(localStorage.getItem(key)!)).sort()).toEqual([
+      'episode',
       'pending',
       'referenceDate',
       'scope',
@@ -72,7 +73,7 @@ describe('CalendarPracticeProgress', () => {
   });
 
   it('keeps a running session fixed through midnight, restarting only its episode on a later visit', () => {
-    const run = progress.start(account, 'full');
+    const run = progress.checkpoint(progress.begin(account, 'full'));
     now = '2026-12-19T00:01:00';
     const current = progress.checkpoint({ ...run, pending: 'correct-dates' });
     expect(current.scenario.referenceDate).toBe('2026-12-18');
@@ -89,7 +90,7 @@ describe('CalendarPracticeProgress', () => {
   it('ignores a damaged or retired checkpoint without changing the saved record on read', () => {
     localStorage.setItem(key, '{');
     expect(progress.entry(account)).toBe('invite');
-    progress.start(account, 'full');
+    progress.checkpoint(progress.begin(account, 'full'));
     const old = JSON.stringify({
       ...JSON.parse(localStorage.getItem(key)!),
       pending: 'retired-task',

@@ -1,0 +1,406 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { MatButton } from '@angular/material/button';
+import { Component, DestroyRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { firstValueFrom, Observable } from 'rxjs';
+import { AuthSessionService } from '../../../core/auth/auth-session.service';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { PracticeAccess } from '../../../core/practice/practice-access';
+import { PracticeEnd } from '../../../core/practice/practice-history';
+import {
+  PracticeStage,
+  PracticeCard,
+  practiceChrome,
+} from '../../../shared/practice/practice-stage';
+import {
+  PracticeWelcome,
+  WelcomeMode,
+  PRACTICE_ENTRANCE_MS,
+} from '../../../shared/practice/practice-welcome';
+import { CreateCatRequest } from '../../cats/models/cat.model';
+import { CatApiService } from '../../cats/services/cat-api.service';
+import { CreateOwnerRequest } from '../../owners/models/owner.model';
+import { OwnerApiService } from '../../owners/services/owner-api.service';
+import { CreateStayRequest, Stay } from '../../stays/models/stay.model';
+import { StayCreatePage } from '../../stays/pages/stay-create-page/stay-create-page';
+import { StayApiService } from '../../stays/services/stay-api.service';
+import {
+  CALENDAR_PRACTICE,
+  CalendarPage,
+  CalendarPracticeOptions,
+  CalendarPracticeTargets,
+} from '../pages/calendar-page/calendar-page';
+import {
+  CalendarPracticeProgress,
+  CalendarPracticeRun,
+  CalendarTask,
+} from './calendar-practice-progress';
+import { FirstPracticeBooking } from './first-practice-booking';
+import { practiceCopy } from './practice-page.translations';
+import { PracticeIds, PracticeRecords } from './practice-records';
+
+@Component({
+  selector: 'app-practice-page',
+  templateUrl: './practice-page.html',
+  imports: [
+    MatButton,
+    CalendarPage,
+    FirstPracticeBooking,
+    StayCreatePage,
+    PracticeWelcome,
+    PracticeStage,
+  ],
+  providers: [PracticeRecords, { provide: CALENDAR_PRACTICE, useFactory: () => ({}) }],
+  styles: `
+    :host {
+      display: block;
+    }
+    .practice-workspace {
+      min-width: 0;
+    }
+    .practice-transition {
+      grid-area: actions;
+      justify-content: center;
+      color: var(--color-text);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      font-size: 0.875rem;
+    }
+  `,
+})
+export class PracticePage {
+  private readonly access = inject(PracticeAccess);
+  private readonly username = inject(AuthSessionService).getUsername()!;
+  private readonly history = inject(CalendarPracticeProgress);
+  private readonly records = inject(PracticeRecords);
+  private readonly owners = inject(OwnerApiService);
+  private readonly cats = inject(CatApiService);
+  private readonly stays = inject(StayApiService);
+  private readonly i18n = inject(I18nService);
+  protected readonly chrome = computed(() => practiceChrome[this.i18n.language()]);
+  private readonly lifecycle = inject(DestroyRef);
+  private readonly calendar = inject(CALENDAR_PRACTICE);
+  private readonly saved = this.history.entry(this.username);
+  private readonly interrupted = typeof this.saved === 'object' ? this.saved : null;
+  private retryRun: CalendarPracticeRun | null = null;
+  private allocation?: Promise<boolean>;
+  private readonly confirming = signal(false);
+  private targets: CalendarPracticeTargets | null = null;
+  private exiting = false;
+  readonly mode = signal<WelcomeMode | null>(this.interrupted ? 'resume' : 'welcome');
+  readonly cover = computed(() => (this.confirming() ? 'exit' : this.mode()));
+  readonly card = signal<PracticeCard | null>(null);
+  readonly busy = signal(false);
+  readonly problem = signal<string | null>(null);
+  readonly run = signal<CalendarPracticeRun | null>(null);
+  readonly ids = signal<PracticeIds | null>(null);
+  readonly screen = signal<'calendar' | 'first' | 'return' | null>(null);
+  private readonly calendarPage = viewChild(CalendarPage);
+  readonly returning = computed(() => {
+    const ids = this.ids(),
+      run = this.run();
+    return run && ids?.ownerId && ids.catId
+      ? { run, ownerId: ids.ownerId, catId: ids.catId }
+      : null;
+  });
+
+  constructor() {
+    this.access.enter();
+    this.lifecycle.onDestroy(() => {
+      if (this.access.active()) this.access.reset();
+    });
+    effect(() => {
+      if (this.access.interrupted() && !this.exiting) {
+        this.screen.set(null);
+        this.mode.set('expired');
+      }
+    });
+    if (this.access.replay === 'calendar') void this.begin();
+  }
+
+  begin() {
+    return this.prepare(
+      this.history.begin(this.username, this.access.replay ?? this.interrupted?.scope ?? 'full'),
+    );
+  }
+
+  resume() {
+    const saved = this.history.entry(this.username);
+    return typeof saved === 'object' ? this.prepare(saved) : this.begin();
+  }
+
+  retry() {
+    return this.retryRun ? this.prepare(this.retryRun) : this.resume();
+  }
+
+  private async prepare(run: CalendarPracticeRun) {
+    if (this.busy() || this.exiting) return;
+    this.retryRun = run;
+    this.busy.set(true);
+    this.screen.set(null);
+    this.card.set(null);
+    this.mode.set('preparing');
+    const transition = matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => setTimeout(resolve, PRACTICE_ENTRANCE_MS));
+    try {
+      // The first task presents an empty month. Let the operator read the story
+      // and enter a name while Flyway runs. Every data operation awaits the handle.
+      this.allocation = this.access.allocate(this.username).then(
+        () => true,
+        (error) => {
+          if (!this.lifecycle.destroyed && !this.exiting)
+            this.mode.set(
+              error instanceof HttpErrorResponse && error.error?.code === 'PRACTICE_CAPACITY'
+                ? 'capacity'
+                : 'error',
+            );
+          return false;
+        },
+      );
+      if (run.pending !== 'introduce-calendar' && !(await this.allocation)) return;
+      if (this.lifecycle.destroyed || this.exiting) return;
+      const ids = await this.records.prepare(run);
+      await transition;
+      if (this.lifecycle.destroyed || this.exiting || this.mode() !== 'preparing') return;
+      this.ids.set(ids);
+      this.run.set(this.history.checkpoint(run));
+      this.retryRun = null;
+      this.show(run.pending);
+    } catch {
+      this.failed();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private show(task: CalendarTask) {
+    switch (task) {
+      case 'create-owner':
+      case 'create-cat':
+      case 'choose-dates':
+      case 'save-first-visit':
+        this.mode.set(null);
+        this.screen.set('first');
+        break;
+      case 'find-returning-family':
+      case 'try-overlapping-dates':
+      case 'correct-dates':
+        this.mode.set(null);
+        this.screen.set('return');
+        break;
+      case 'introduce-calendar':
+      case 'open-booking':
+      case 'show-first-visit':
+      case 'introduce-families':
+      case 'show-return-visit':
+        this.showCalendar(null);
+        break;
+      default:
+        this.mode.set('error');
+    }
+  }
+
+  private showCalendar(reveal: CalendarPracticeOptions['reveal']) {
+    const run = this.run()!,
+      ids = this.ids()!;
+    const visit =
+      run.pending === 'show-return-visit' ? run.scenario.returnVisit : run.scenario.firstVisit;
+    Object.assign(this.calendar, {
+      month: visit.booking.startAt.slice(0, 7),
+      reveal,
+      firstVisitId: ids.firstVisitId,
+      returnVisitId: ids.returnVisitId,
+    } satisfies CalendarPracticeOptions);
+    this.card.set(null);
+    this.targets = null;
+    if (this.screen() === 'calendar') this.calendarPage()?.loadStays();
+    else this.screen.set('calendar');
+  }
+
+  ready(targets: CalendarPracticeTargets) {
+    if (this.exiting || this.access.interrupted() || (this.mode() && this.mode() !== 'preparing'))
+      return;
+    this.mode.set(null);
+    this.targets = targets;
+    this.describeCalendar();
+  }
+
+  private describeCalendar() {
+    const run = this.run()!;
+    const text = practiceCopy(
+      this.i18n.language(),
+      run.scenario,
+      this.i18n.text().calendar.actions.createStay,
+    );
+    const { grid, create, visit } = this.targets!;
+    switch (run.pending) {
+      case 'introduce-calendar':
+        this.card.set({ ...text.intro, action: text.next, target: grid, animation: 'intro' });
+        break;
+      case 'open-booking':
+        this.card.set({ ...text.start, target: create, interactive: true });
+        break;
+      case 'show-first-visit':
+        this.card.set({
+          ...text.first,
+          action: text.next,
+          target: visit ?? grid,
+          animation: 'success',
+        });
+        break;
+      case 'introduce-families':
+        this.card.set({ ...text.more, action: text.next, target: grid });
+        break;
+      case 'find-returning-family':
+        this.card.set({ ...text.again, target: create, interactive: true });
+        break;
+      case 'show-return-visit':
+        this.card.set({
+          ...text.booked,
+          target: visit ?? grid,
+          action: text.finish,
+          animation: 'success',
+        });
+        break;
+    }
+  }
+
+  pending(task: CalendarTask) {
+    if (this.exiting || this.lifecycle.destroyed) return;
+    this.run.update((run) => this.history.checkpoint({ ...run!, pending: task }));
+    this.problem.set(null);
+  }
+
+  advance() {
+    if (this.busy() || this.exiting || this.mode()) return;
+    switch (this.run()?.pending) {
+      case 'introduce-calendar':
+        this.pending('open-booking');
+        this.describeCalendar();
+        break;
+      case 'show-first-visit':
+        this.pending('introduce-families');
+        this.describeCalendar();
+        break;
+      case 'introduce-families':
+        void this.addFamilies();
+        break;
+      case 'show-return-visit':
+        void this.finish('completed');
+        break;
+    }
+  }
+
+  private async addFamilies() {
+    this.busy.set(true);
+    const run = { ...this.run()!, pending: 'find-returning-family' } as const;
+    try {
+      const ids = await this.records.prepare(run, this.ids()!);
+      if (this.lifecycle.destroyed || this.exiting) return;
+      this.ids.set(ids);
+      this.pending(run.pending);
+      this.showCalendar('support');
+    } catch {
+      this.failed();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  openBooking() {
+    if (this.mode() || this.busy() || !this.card()?.interactive) return;
+    const pending = this.run()!.pending;
+    if (pending !== 'open-booking' && pending !== 'find-returning-family') return;
+    this.card.set(null);
+    if (pending === 'open-booking') this.pending('create-owner');
+    this.show(this.run()!.pending);
+  }
+
+  owner(request: CreateOwnerRequest) {
+    if (this.run()?.pending !== 'create-owner') return;
+    void this.save(this.owners.createOwner(request), (owner) => {
+      this.ids.update((ids) => ({ ...ids!, ownerId: owner.id }));
+      this.pending('create-cat');
+    });
+  }
+
+  cat(request: CreateCatRequest) {
+    if (this.run()?.pending !== 'create-cat') return;
+    void this.save(this.cats.createCat(request), (cat) => {
+      this.ids.update((ids) => ({ ...ids!, catId: cat.id }));
+      this.pending('choose-dates');
+    });
+  }
+
+  book(request: CreateStayRequest) {
+    if (this.run()?.pending !== 'save-first-visit') return;
+    void this.save(this.stays.createStay(request), (stay) => {
+      this.ids.update((ids) => ({ ...ids!, firstVisitId: stay.stayId }));
+      this.pending('show-first-visit');
+      this.showCalendar('first');
+    });
+  }
+
+  returned(stay: Stay) {
+    if (this.run()?.pending !== 'correct-dates' || this.exiting || this.lifecycle.destroyed) return;
+    this.ids.update((ids) => ({ ...ids!, returnVisitId: stay.stayId }));
+    this.pending('show-return-visit');
+    this.showCalendar('return');
+  }
+
+  private async save<T>(operation: Observable<T>, onSuccess: (result: T) => void) {
+    if (this.busy() || this.exiting || this.cover()) return;
+    this.busy.set(true);
+    this.problem.set(null);
+    try {
+      if (!(await this.allocation) || this.exiting || this.lifecycle.destroyed) return;
+      if (typeof this.access.current !== 'object') return this.failed();
+      const result = await firstValueFrom(operation);
+      if (!this.lifecycle.destroyed && !this.exiting) onSuccess(result);
+    } catch (error) {
+      if (
+        error instanceof HttpErrorResponse &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 410
+      )
+        this.problem.set(
+          practiceCopy(
+            this.i18n.language(),
+            this.run()!.scenario,
+            this.i18n.text().calendar.actions.createStay,
+          ).problem,
+        );
+      else this.failed();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  failed() {
+    if (!this.exiting && !this.lifecycle.destroyed)
+      this.mode.set(this.access.interrupted() ? 'expired' : 'error');
+  }
+
+  askLeave() {
+    this.confirming.set(true);
+  }
+
+  stay() {
+    this.confirming.set(false);
+  }
+
+  decline() {
+    return this.finish(this.mode() === 'welcome' && !this.access.replay ? 'declined' : null);
+  }
+
+  async finish(outcome: PracticeEnd | null) {
+    if (this.exiting) return;
+    this.exiting = true;
+    if (outcome) this.history.end(this.username, outcome);
+    await this.access.release(this.username);
+    if (!this.lifecycle.destroyed) this.access.finish(!!outcome && !this.access.replay);
+  }
+}

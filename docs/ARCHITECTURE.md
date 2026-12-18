@@ -1144,10 +1144,10 @@ step explains the group. For example, the outline expands from a visible
 stay to its own calendar cell. The shared layer follows rendered controls,
 skips missing examples and respects reduced motion.
 
-Sections can supply a welcome before the tour or a named manual tour.
-Exploring independently dismisses the welcome for that section. The browser
-remembers introductions and the separate opt-out for this account. Opening
-help manually stays available even when automatic introductions are off.
+When practice is enabled, Help offers the complete walkthrough, a direct
+calendar exercise on that page and the existing contextual markers. The
+live booking assistant is separate. Its entry and the older per-section
+automatic tours remain available only in environments without practice.
 
 For help during real work, mount one nonmodal `TaskGuide` beside the form or
 above the bottom navigation. It follows the rendered targets, reserves space
@@ -1165,19 +1165,39 @@ The private family form keeps its optional explanations beside the task.
 
 ### Calendar practice data and recovery
 
-`features/calendar/practice` holds the isolated lesson model. It has no route,
-HTTP client or connection to live guidance. `calendarPracticeScenario` derives
-fictional families and typed booking inputs from one facility date.
-`recordsForPractice` describes what belongs in a fresh practice database
-for the pending task. The conflicting attempt is an exercise input only.
-The model does not create databases or submit requests.
+`PracticeAccess` resolves the invitation after login and before activating a
+business route. The welcome at `/practice` allocates nothing. Accepting it
+starts a temporary database on the [configured MySQL server](OPERATIONS.md#enable-administration-practice).
+The empty calendar can appear while Flyway runs. Saving waits for allocation.
 
-`CalendarPracticeProgress` uses a separate account key in browser storage.
-It records the educational version and outcome, plus the scope, reference
-date and pending task for active runs. On a later business day, recovery
-restarts that episode with new dates. An active run keeps its original dates.
-Reading an offer leaves the checkpoint intact. Authentication and database
-selection remain outside this model.
+The HTTP interceptor cancels outstanding reads on a context switch and marks
+exercise requests with both `practice=true` and an opaque run header. Spring
+authenticates the ordinary account. `PracticeRequestFilter` checks the handle,
+account and operation before binding the request to a temporary datasource.
+Existing services run with the authenticated role and a local practice actor.
+Uploads, external invitations and other unrelated operations are outside the
+allowlist. Failure or expiry stops the request. A run can be replaced after a
+reload using the tab's temporary handle. Confirming exit or finishing releases
+it. Inactivity and startup cleanup cover abandoned runs.
+
+`features/calendar/practice` owns the sequence and fictional inputs.
+`calendarPracticeScenario` derives all dates from one facility day.
+`recordsForPractice` selects prerequisites for the pending task. The isolated
+records endpoint materializes them together using the normal services. The
+operator creates the owner, cat and bookings through their usual endpoints.
+Only a genuine overlap response advances the date correction exercise.
+
+`PracticeStage` anchors Driver.js to controls supplied by the rendered page.
+Explanations can advance directly. Interactive instructions wait for the
+form or service outcome. Keep instruction copy and scenario values separate.
+When changing a working control, check its practice target and return path.
+
+`CalendarPracticeProgress` stores the educational version and outcome per
+account and browser origin. An active run also stores its scope, reference
+date, episode and pending task. Authentication, drafts and business IDs stay
+out of the checkpoint. After sign-in, a fresh database is reconstructed for
+that task. A later facility day restarts the pending episode with new dates.
+An uninterrupted run retains its dates across midnight.
 
 ### Booking and quote validation
 

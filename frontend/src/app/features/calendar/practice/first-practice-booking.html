@@ -1,0 +1,181 @@
+<section class="cw-page cw-page--form booking-workspace" aria-labelledby="first-practice-title">
+  <h1 id="first-practice-title">{{ copy().title }}</h1>
+
+  @if (task() !== 'create-owner') {
+    <dl class="completed-records">
+      <div class="completed-record">
+        <dt>
+          <span class="completed-mark" aria-hidden="true">✓</span>{{ text().stays.create.owner }}
+        </dt>
+        <dd>{{ owner().fullName }}</dd>
+      </div>
+      @if (task() !== 'create-cat') {
+        <div class="completed-record">
+          <dt><span class="completed-mark" aria-hidden="true">✓</span>{{ copy().cat }}</dt>
+          <dd>{{ cat().name }} · {{ sexLabel() }}</dd>
+        </div>
+      }
+    </dl>
+  }
+
+  @switch (task()) {
+    @case ('create-owner') {
+      <form
+        #activeGroup
+        class="booking-group"
+        aria-labelledby="practice-owner-title"
+        (ngSubmit)="submitOwner()"
+      >
+        <h2 id="practice-owner-title">{{ text().stays.create.owner }}</h2>
+
+        @if (error(); as message) {
+          <app-ui-state kind="error" [message]="message" />
+        }
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ text().owners.form.fullName }}</mat-label>
+          <input
+            matInput
+            name="fullName"
+            required
+            autocomplete="off"
+            [ngModel]="ownerName()"
+            (ngModelChange)="ownerName.set($event)"
+            [errorStateMatcher]="ownerNameErrorState"
+            [disabled]="busy()"
+          />
+          @if (ownerNameError(); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
+        </mat-form-field>
+
+        <div class="booking-actions">
+          <button mat-flat-button type="submit" [disabled]="busy()">
+            {{ busy() ? text().owners.create.submitting : text().owners.create.submit }}
+          </button>
+        </div>
+      </form>
+    }
+    @case ('create-cat') {
+      <form
+        #activeGroup
+        class="booking-group"
+        aria-labelledby="practice-cat-title"
+        (ngSubmit)="submitCat()"
+      >
+        <h2 id="practice-cat-title">{{ copy().cat }}</h2>
+
+        @if (error(); as message) {
+          <app-ui-state kind="error" [message]="message" />
+        }
+
+        <div class="booking-fields">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ text().cats.form.name }}</mat-label>
+            <input
+              matInput
+              name="name"
+              required
+              autocomplete="off"
+              [ngModel]="catName()"
+              (ngModelChange)="catName.set($event)"
+              [errorStateMatcher]="catNameErrorState"
+              [disabled]="busy()"
+            />
+            @if (catNameError(); as message) {
+              <mat-error>{{ message }}</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ text().cats.form.sex }}</mat-label>
+            <select
+              matNativeControl
+              name="sex"
+              required
+              [ngModel]="sex()"
+              (ngModelChange)="sex.set($event)"
+              [errorStateMatcher]="sexErrorState"
+              [disabled]="busy()"
+            >
+              <option value="">{{ text().cats.form.selectSex }}</option>
+              <option value="MALE">{{ text().cats.form.male }}</option>
+              <option value="FEMALE">{{ text().cats.form.female }}</option>
+            </select>
+            @if (sexError(); as message) {
+              <mat-error>{{ message }}</mat-error>
+            }
+          </mat-form-field>
+        </div>
+
+        <div class="booking-actions">
+          <button mat-flat-button type="submit" [disabled]="busy() || !ownerId()">
+            {{ busy() ? text().cats.create.submitting : text().cats.create.submit }}
+          </button>
+        </div>
+      </form>
+    }
+    @case ('choose-dates')
+    @case ('save-first-visit') {
+      <form
+        #activeGroup
+        class="booking-group"
+        aria-labelledby="practice-dates-title"
+        (ngSubmit)="submitVisit()"
+      >
+        <h2 id="practice-dates-title">{{ copy().dates }}</h2>
+
+        @if (error(); as message) {
+          <app-ui-state kind="error" [message]="message" />
+        }
+
+        <div class="booking-fields booking-fields--dates">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ text().stays.create.startDateTime }}</mat-label>
+            <input
+              matInput
+              type="datetime-local"
+              name="startAt"
+              required
+              [ngModel]="startAt()"
+              (ngModelChange)="editDateTime('startAt', $event)"
+              [errorStateMatcher]="startErrorState"
+              [disabled]="busy()"
+            />
+            @if (startError(); as message) {
+              <mat-error>{{ message }}</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ text().stays.create.endDateTime }}</mat-label>
+            <input
+              matInput
+              type="datetime-local"
+              name="endAt"
+              required
+              [ngModel]="endAt()"
+              (ngModelChange)="editDateTime('endAt', $event)"
+              [errorStateMatcher]="endErrorState"
+              [disabled]="busy()"
+            />
+            @if (endError(); as message) {
+              <mat-error>{{ message }}</mat-error>
+            }
+          </mat-form-field>
+        </div>
+
+        <div class="booking-actions booking-actions--dates">
+          <div class="night-status" aria-live="polite">
+            @if (nightsLabel(); as nights) {
+              <p class="nights">{{ nights }}</p>
+            }
+          </div>
+          <button mat-flat-button type="submit" [disabled]="busy() || !ownerId() || !catId()">
+            {{ busy() ? text().stays.create.submitting : text().stays.create.submit }}
+          </button>
+        </div>
+      </form>
+    }
+  }
+</section>

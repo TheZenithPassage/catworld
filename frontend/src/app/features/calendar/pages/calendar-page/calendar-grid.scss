@@ -100,6 +100,14 @@
   border-radius: 0.3rem;
 }
 
+:host ::ng-deep .practice-grid .fc .fc-daygrid-day:not(.fc-day-other) {
+  cursor: auto;
+}
+
+:host ::ng-deep .practice-grid .fc-daygrid-event.practice-visit {
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
 :host ::ng-deep .fc .fc-daygrid-block-event:not(.daily-count-event) {
   display: block;
   border-block-width: 0;

@@ -13,23 +13,29 @@ import { MAT_FORM_FIELD_DEFAULT_OPTIONS } from '@angular/material/form-field';
 
 import { routes } from './app.routes';
 import { authInterceptor } from './core/auth/auth.interceptor';
+import {
+  PracticeAccess,
+  practiceGuard,
+  practiceInterceptor,
+} from './core/practice/practice-access';
 import { RuntimeConfigService } from './core/config/runtime-config.service';
 import { MatPaginatorIntl } from '@angular/material/paginator';
 import { appPaginatorIntl } from './shared/pagination/app-paginator-intl';
 
 export const appConfig: ApplicationConfig = {
   providers: [
+    PracticeAccess,
     provideBrowserGlobalErrorListeners(),
     provideAppInitializer(() => inject(RuntimeConfigService).load()),
     provideZonelessChangeDetection(),
     provideRouter(
-      routes,
+      [{ path: '', canActivateChild: [practiceGuard], children: routes }],
       withRouterConfig({ canceledNavigationResolution: 'computed' }),
       withInMemoryScrolling({
         scrollPositionRestoration: 'top',
       }),
     ),
-    provideHttpClient(withInterceptors([authInterceptor])),
+    provideHttpClient(withInterceptors([practiceInterceptor, authInterceptor])),
     provideAnimations(),
     {
       provide: MAT_DIALOG_DEFAULT_OPTIONS,

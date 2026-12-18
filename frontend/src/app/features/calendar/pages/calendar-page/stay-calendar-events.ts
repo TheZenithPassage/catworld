@@ -123,7 +123,18 @@ function formatCountLabel(template: string, count: number): string {
   return template.replace('{{count}}', String(count));
 }
 
-export function compareStayCalendarEvents(firstEvent: unknown, secondEvent: unknown): number {
+export function compareStayCalendarEvents(
+  firstEvent: unknown,
+  secondEvent: unknown,
+  priorityStayId?: string | null,
+): number {
+  // Keep the reservation being taught at the top as nearby labels appear.
+  if (priorityStayId) {
+    const firstHasPriority = getEventExtendedProp(firstEvent, 'stayId') === priorityStayId;
+    const secondHasPriority = getEventExtendedProp(secondEvent, 'stayId') === priorityStayId;
+    if (firstHasPriority !== secondHasPriority) return firstHasPriority ? -1 : 1;
+  }
+
   const startComparison = compareEventStringProp(firstEvent, secondEvent, 'stayStartAt');
 
   if (startComparison !== 0) {

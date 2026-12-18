@@ -1,9 +1,6 @@
 import { inject, Injector } from '@angular/core';
 import { CanDeactivateFn, Route, Routes } from '@angular/router';
 import { from, of, switchMap } from 'rxjs';
-import { OwnerEditPage } from './features/owners/pages/owner-edit-page/owner-edit-page';
-import { VetCreatePage } from './features/vets/pages/vet-create-page/vet-create-page';
-import { VetEditPage } from './features/vets/pages/vet-edit-page/vet-edit-page';
 import { LoginPage } from './features/auth/pages/login-page/login-page';
 import { authGuard } from './core/auth/auth.guard';
 import { adminGuard } from './core/auth/admin.guard';
@@ -30,6 +27,12 @@ const canLeaveCatDetails = {
 } satisfies Partial<Route>;
 
 export const routes: Routes = [
+  {
+    path: 'practice',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/calendar/practice/practice-page').then((m) => m.PracticePage),
+  },
   {
     path: 'login',
     component: LoginPage,
@@ -113,7 +116,10 @@ export const routes: Routes = [
   {
     path: 'owners/:id/edit',
     canActivate: [authGuard],
-    component: OwnerEditPage,
+    loadComponent: () =>
+      import('./features/owners/pages/owner-edit-page/owner-edit-page').then(
+        (m) => m.OwnerEditPage,
+      ),
   },
   {
     path: 'cats',
@@ -148,12 +154,14 @@ export const routes: Routes = [
   {
     path: 'vets/new',
     canActivate: [authGuard],
-    component: VetCreatePage,
+    loadComponent: () =>
+      import('./features/vets/pages/vet-create-page/vet-create-page').then((m) => m.VetCreatePage),
   },
   {
     path: 'vets/:id/edit',
     canActivate: [authGuard],
-    component: VetEditPage,
+    loadComponent: () =>
+      import('./features/vets/pages/vet-edit-page/vet-edit-page').then((m) => m.VetEditPage),
   },
   {
     path: 'nightly-rates',

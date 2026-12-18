@@ -2,44 +2,58 @@
   <header class="page-header create-page-header">
     <div class="create-page-header__copy heading-with-help">
       <h2>{{ text().stays.create.title }}</h2>
-      <app-section-help
-        section="stay"
-        [taskLabel]="guide.step() ? undefined : help.text().accompany"
-        (task)="guide.start(!!selectedOwnerId(), !!selectedCatIds().length)"
-      />
+      @if (!practice()) {
+        <app-section-help
+          section="stay"
+          [taskLabel]="guide.step() ? undefined : help.text().accompany"
+          (task)="guide.start(!!selectedOwnerId(), !!selectedCatIds().length)"
+        />
+      }
     </div>
     <div class="form-actions create-page-actions--header">
-      <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
-        {{ text().stays.create.cancel }}
-      </button>
-      <button mat-flat-button type="submit" form="stay-create-form" [disabled]="submitting()">
+      @if (!practice()) {
+        <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
+          {{ text().stays.create.cancel }}
+        </button>
+      }
+      <button
+        #practiceSaveTop
+        mat-flat-button
+        type="submit"
+        form="stay-create-form"
+        [disabled]="submitting() || (practice() && !practiceReadyToSave())"
+      >
         {{ submitting() ? text().stays.create.submitting : text().stays.create.submit }}
       </button>
     </div>
   </header>
 
   <form id="stay-create-form" class="stay-form" (ngSubmit)="submit()">
-    @if (error(); as errorMessage) {
+    @if (!practice() && error(); as errorMessage) {
       <app-ui-state tabindex="-1" kind="error" [message]="errorMessage"></app-ui-state>
     }
 
     <div class="field-with-action" cwHelp="owner">
       <app-remote-entity-selector
-        [adapter]="ownerLookupAdapter"
+        #practiceOwner
+        [adapter]="practice() ? practiceOwnerLookupAdapter : ownerLookupAdapter"
         [label]="text().stays.create.owner"
         [required]="true"
-        (input)="onOwnerLookupInput()"
+        [attr.inert]="practiceOwnerLocked() ? '' : null"
+        (input)="onOwnerLookupInput($event)"
         (valueChange)="onOwnerChange($event)"
       />
 
-      <a
-        mat-stroked-button
-        href="/owners/new"
-        (click)="createRelated('owner', $event)"
-        class="related-action"
-      >
-        {{ text().stays.create.createOwner }}
-      </a>
+      @if (!practice()) {
+        <a
+          mat-stroked-button
+          href="/owners/new"
+          (click)="createRelated('owner', $event)"
+          class="related-action"
+        >
+          {{ text().stays.create.createOwner }}
+        </a>
+      }
     </div>
 
     @if (expectedCatCount(); as count) {
@@ -48,11 +62,13 @@
 
     @if (selectedOwnerId()) {
       <div
+        #practiceCats
         class="cat-group"
         cwHelp="cats"
         tabindex="-1"
         role="group"
         aria-labelledby="stay-cat-selection-title"
+        [attr.inert]="practiceCatsLocked() ? '' : null"
         [attr.aria-describedby]="attempted() === 'cats' && catsIssue() ? 'cats-error' : null"
       >
         <h3 id="stay-cat-selection-title" class="cat-group-title">
@@ -84,14 +100,16 @@
               }
             }
 
-            <a
-              mat-stroked-button
-              href="/cats/new"
-              (click)="createRelated('cat', $event)"
-              class="create-cat-option"
-            >
-              {{ text().stays.create.createCat }}
-            </a>
+            @if (!practice()) {
+              <a
+                mat-stroked-button
+                href="/cats/new"
+                (click)="createRelated('cat', $event)"
+                class="create-cat-option"
+              >
+                {{ text().stays.create.createCat }}
+              </a>
+            }
           </div>
         </div>
       </div>
@@ -100,7 +118,16 @@
     }
 
     <div class="date-transfer-row">
-      <div class="dates" data-feedback-group cwHelp="dates">
+      <div
+        #practiceDates
+        class="dates"
+        data-feedback-group
+        cwHelp="dates"
+        [attr.inert]="practiceDatesLocked() ? '' : null"
+      >
+        @if (practice() && error(); as errorMessage) {
+          <app-ui-state class="practice-date-error" kind="error" [message]="errorMessage" />
+        }
         <mat-form-field appearance="outline">
           <mat-label>{{ text().stays.create.startDateTime }}</mat-label>
           <input
@@ -109,6 +136,7 @@
             [attr.aria-describedby]="attempted() === 'dates' && dateIssue() ? 'dates-error' : null"
             name="startAt"
             required
+            [readOnly]="!!practice() && submitting()"
             [ngModel]="startAt()"
             (ngModelChange)="onStartAtChange($event)"
           />
@@ -122,6 +150,7 @@
             [attr.aria-describedby]="attempted() === 'dates' && dateIssue() ? 'dates-error' : null"
             name="endAt"
             required
+            [readOnly]="!!practice() && submitting()"
             [ngModel]="endAt()"
             (ngModelChange)="onEndAtChange($event)"
           />
@@ -131,7 +160,11 @@
           <p id="dates-error" role="alert" class="field-issue">{{ issue.message }}</p>
         }
       </div>
-      <div class="transfer-assistance-control" cwHelp="transfer">
+      <div
+        class="transfer-assistance-control"
+        cwHelp="transfer"
+        [attr.inert]="practice() ? '' : null"
+      >
         <mat-checkbox
           cwChoice
           class="transfer-option"
@@ -175,7 +208,12 @@
       </fieldset>
     }
 
-    <section class="pricing-panel" cwTask="price" aria-live="polite">
+    <section
+      class="pricing-panel"
+      cwTask="price"
+      aria-live="polite"
+      [attr.inert]="practice() ? '' : null"
+    >
       <div
         class="pricing-panel-heading"
         cwTask=""
@@ -233,7 +271,7 @@
       }
     </section>
 
-    <div class="deposit" data-feedback-group cwHelp="deposit">
+    <div class="deposit" data-feedback-group cwHelp="deposit" [attr.inert]="practice() ? '' : null">
       <mat-form-field appearance="outline">
         <mat-label>{{ bookingText().deposit }}</mat-label>
         <input
@@ -269,7 +307,7 @@
       }
     </div>
 
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" [attr.inert]="practice() ? '' : null">
       <mat-label>{{ text().stays.create.notes }}</mat-label>
       <textarea
         matInput
@@ -285,13 +323,23 @@
     </mat-form-field>
 
     <div class="form-actions create-page-actions--bottom" cwTask="save">
-      <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
-        {{ text().stays.create.cancel }}
-      </button>
-      <button id="create-stay-submit" mat-flat-button type="submit" [disabled]="submitting()">
+      @if (!practice()) {
+        <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
+          {{ text().stays.create.cancel }}
+        </button>
+      }
+      <button
+        #practiceSaveBottom
+        id="create-stay-submit"
+        mat-flat-button
+        type="submit"
+        [disabled]="submitting() || (practice() && !practiceReadyToSave())"
+      >
         {{ submitting() ? text().stays.create.submitting : text().stays.create.submit }}
       </button>
     </div>
   </form>
 </section>
-<app-stay-tip [area]="workspace" [pricing]="pricingRequested()" (move)="moveGuide($event)" />
+@if (!practice()) {
+  <app-stay-tip [area]="workspace" [pricing]="pricingRequested()" (move)="moveGuide($event)" />
+}

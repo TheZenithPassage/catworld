@@ -11,8 +11,11 @@ import {
   effect,
   ElementRef,
   inject,
+  InjectionToken,
+  input,
   linkedSignal,
   OnDestroy,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
@@ -21,11 +24,11 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { Subscription, timer } from 'rxjs';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { FullCalendarComponent, FullCalendarModule } from '@fullcalendar/angular';
-import { CalendarOptions, DatesSetArg, EventContentArg } from '@fullcalendar/core';
+import { CalendarOptions, DatesSetArg, EventApi, EventContentArg } from '@fullcalendar/core';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import esLocale from '@fullcalendar/core/locales/es';
 import enGbLocale from '@fullcalendar/core/locales/en-gb';
@@ -79,6 +82,21 @@ import {
 } from './calendar-daily-aggregate';
 import { CalendarDailySummaryDialog } from './calendar-daily-summary-dialog';
 
+export interface CalendarPracticeOptions {
+  month: string;
+  reveal: 'first' | 'support' | 'return' | null;
+  firstVisitId: string | null;
+  returnVisitId: string | null;
+}
+
+export interface CalendarPracticeTargets {
+  grid: HTMLElement;
+  create: HTMLElement;
+  visit: HTMLElement | null;
+}
+
+export const CALENDAR_PRACTICE = new InjectionToken<CalendarPracticeOptions>('Calendar practice');
+
 interface CalendarLocalPreferences {
   displayMode: CalendarDisplayMode;
   visibleMonth: string | null;
@@ -115,6 +133,18 @@ const LAST_PREPARATION_DATE = Date.parse('9999-12-31');
 export class CalendarPage implements OnDestroy {
   private readonly monthBoundary = viewChild<ElementRef<HTMLElement>>('monthBoundary');
   private readonly calendar = viewChild(FullCalendarComponent);
+  private readonly practiceGrid = viewChild<ElementRef<HTMLElement>>('calendarGrid');
+  private readonly practiceCreateButton = viewChild('practiceCreateButton', { read: ElementRef });
+
+  readonly practice = inject(CALENDAR_PRACTICE, { optional: true });
+  readonly practiceTransition = input(false);
+  readonly practiceCreate = output<void>();
+  readonly practiceReady = output<CalendarPracticeTargets>();
+  readonly practiceError = output<void>();
+  private practiceReadyRequest?: number;
+  private practiceReadyFrame?: number;
+  private readonly practiceRevealedEvents = new Set<string>();
+  private readonly practiceSupportDelays = new Map<string, number>();
 
   private readonly stayApiService = inject(StayApiService);
   private readonly entityDetailDialog = inject(EntityDetailDialogService);
@@ -131,7 +161,7 @@ export class CalendarPage implements OnDestroy {
   readonly guide = inject(Guidance);
   readonly stayGuide = inject(StayGuide);
   readonly helpReady = signal(false);
-  private readonly showingSavedStay = !!this.stayGuide.saved();
+  private readonly showingSavedStay = !this.practice && !!this.stayGuide.saved();
   readonly narrowDays = signal(false);
   private readonly helpDays = new Set<HTMLElement>();
   private readonly helpDateFormat = computed(
@@ -143,7 +173,9 @@ export class CalendarPage implements OnDestroy {
       }),
   );
   private readonly storedCalendarPreferences = this.readStoredCalendarPreferences();
-  private readonly query = this.route.snapshot.queryParamMap;
+  private readonly query = this.practice
+    ? convertToParamMap({})
+    : this.route.snapshot.queryParamMap;
   private readonly initialDay = this.readQueryDate('day');
   private readonly initialMonth = this.readInitialMonth();
   private pendingDay = this.initialDay;
@@ -164,7 +196,7 @@ export class CalendarPage implements OnDestroy {
   readonly stays = signal<Stay[]>([]);
   readonly loading = signal(false);
   readonly preparationCount = signal<number | null>(null);
-  private readonly preparationWindow = signal(this.readPreparationWindow());
+  private readonly preparationWindow = signal(this.practice ? null : this.readPreparationWindow());
   readonly preparationLabel = computed(() => {
     const count = this.preparationCount();
     const copy = this.text().calendar.preparation;
@@ -173,7 +205,9 @@ export class CalendarPage implements OnDestroy {
       : (count === 1 ? copy.singular : copy.plural).replace('{{count}}', String(count));
   });
   readonly preparationScope = computed(() => {
-    const { date, daysAhead } = this.preparationWindow();
+    const window = this.preparationWindow();
+    if (!window) return '';
+    const { date, daysAhead } = window;
     const days = Number(daysAhead);
     const copy = this.text().calendar.preparation;
     if (days === 0) return copy.today;
@@ -333,8 +367,11 @@ export class CalendarPage implements OnDestroy {
     height: 'auto',
     displayEventTime: false,
     displayEventEnd: false,
+    eventInteractive: this.practice ? false : undefined,
     dayMaxEvents: true,
-    eventOrder: compareStayCalendarEvents,
+    eventOrder: this.practice
+      ? (first, second) => compareStayCalendarEvents(first, second, this.practiceVisitId())
+      : compareStayCalendarEvents,
     eventOrderStrict: true,
     headerToolbar: false,
     datesSet: (dateInfo: DatesSetArg) => {
@@ -355,7 +392,7 @@ export class CalendarPage implements OnDestroy {
     },
     viewWillUnmount: () => this.disconnectStickyMonth(),
     dayCellDidMount: ({ date, el, isOther }) => {
-      if (isOther) return;
+      if (isOther || this.practice) return;
       const day = this.toDateValue(date);
       const number = el.querySelector<HTMLElement>('.fc-daygrid-day-number');
       number?.setAttribute('role', 'button');
@@ -386,6 +423,7 @@ export class CalendarPage implements OnDestroy {
       if (this.helpDays.delete(el)) this.guide.remove(el);
     },
     eventClick: ({ event, jsEvent }) => {
+      if (this.practice) return;
       if (event.extendedProps['eventKind'] === 'daily-count') {
         const aggregate = event.extendedProps['dailyAggregate'];
 
@@ -404,19 +442,23 @@ export class CalendarPage implements OnDestroy {
       this.openStay(stayId, cell?.dataset['date'] ?? (event.startStr || undefined));
     },
     eventDidMount: ({ el, event }) => {
-      el.setAttribute('role', 'button');
-      el.tabIndex = 0;
-      el.style.cursor = 'pointer';
-      this.guide.register(
-        el,
-        event.extendedProps['eventKind'] === 'daily-count'
-          ? 'count'
-          : this.displayMode() === 'entry-exit-markers'
-            ? 'movement'
-            : 'booking',
-        () => this.calendar()?.getApi()?.getEventById(event.id)?.title ?? event.title,
-        el.closest<HTMLElement>('.fc-daygrid-day'),
-      );
+      if (this.practice) {
+        this.preparePracticeEvent(el, event);
+      } else {
+        el.setAttribute('role', 'button');
+        el.tabIndex = 0;
+        el.style.cursor = 'pointer';
+        this.guide.register(
+          el,
+          event.extendedProps['eventKind'] === 'daily-count'
+            ? 'count'
+            : this.displayMode() === 'entry-exit-markers'
+              ? 'movement'
+              : 'booking',
+          () => this.calendar()?.getApi()?.getEventById(event.id)?.title ?? event.title,
+          el.closest<HTMLElement>('.fc-daygrid-day'),
+        );
+      }
       if (event.extendedProps['eventKind'] === 'daily-count') {
         return;
       }
@@ -526,7 +568,8 @@ export class CalendarPage implements OnDestroy {
   }));
 
   readonly calendarEvents = computed(() => {
-    const colorAssignments = getStayColorAssignments(this.stays());
+    const priority = this.practice?.firstVisitId;
+    const colorAssignments = getStayColorAssignments(this.stays(), priority);
     return toStayCalendarEvents({
       visibleStays: this.filteredStays(),
       businessNow: this.businessTime.currentLocalDateTime(),
@@ -544,6 +587,7 @@ export class CalendarPage implements OnDestroy {
   }
 
   openDay(date: string): void {
+    if (this.practice) return;
     this.dayDialog?.close();
     this.selectedDay.set(date);
     const returnUrl = this.returnUrl();
@@ -599,8 +643,12 @@ export class CalendarPage implements OnDestroy {
       observer.observe(calendar.el);
       this.destroyRef.onDestroy(() => observer.disconnect());
     });
+    afterEveryRender(() => {
+      this.refreshMountedStayEventAccessibility();
+      this.schedulePracticeReady();
+    });
+    if (this.practice) return;
     afterNextRender(() => this.loadPreparationCount());
-    afterEveryRender(() => this.refreshMountedStayEventAccessibility());
     effect(() => {
       if (
         this.showingSavedStay &&
@@ -624,6 +672,7 @@ export class CalendarPage implements OnDestroy {
     this.stayRefresh?.unsubscribe();
     this.preparationRequest?.unsubscribe();
     this.preparationRefresh?.unsubscribe();
+    if (this.practiceReadyFrame !== undefined) cancelAnimationFrame(this.practiceReadyFrame);
     this.dayDialog?.close();
     this.disconnectStickyMonth();
     this.stayLabelObserver?.disconnect();
@@ -631,6 +680,88 @@ export class CalendarPage implements OnDestroy {
     for (const el of this.mountedStayEventAccessibility.keys()) this.guide.remove(el);
     this.helpDays.clear();
     this.mountedStayEventAccessibility.clear();
+  }
+
+  private practiceVisitId(): string | null {
+    if (!this.practice) return null;
+    return this.practice.reveal === 'return' || this.practice.reveal === null
+      ? (this.practice.returnVisitId ?? this.practice.firstVisitId)
+      : this.practice.firstVisitId;
+  }
+
+  private preparePracticeSupportDelays(stays: Stay[]): void {
+    if (this.practice?.reveal !== 'support') return;
+    const support = stays
+      .filter((stay) => stay.stayId !== this.practice?.firstVisitId && !stay.cancelledAt)
+      .sort((a, b) => a.startAt.localeCompare(b.startAt));
+    this.practiceSupportDelays.clear();
+    let delay = 160;
+    support.forEach((stay, index) => {
+      this.practiceSupportDelays.set(stay.stayId, delay);
+      delay += index < 2 ? 550 : 165;
+    });
+  }
+
+  private preparePracticeEvent(element: HTMLElement, event: EventApi): void {
+    const practice = this.practice;
+    const stayId = event.extendedProps['stayId'];
+    if (!practice || typeof stayId !== 'string') return;
+    element.dataset['practiceStay'] = stayId;
+    const featured = stayId === this.practiceVisitId();
+    element.classList.toggle('practice-visit', featured);
+    if (this.practiceRevealedEvents.has(event.id)) return;
+
+    let delay = this.practiceSupportDelays.get(stayId);
+    if (featured && (practice.reveal === 'first' || practice.reveal === 'return')) {
+      const firstVisibleDay = Math.max(
+        Date.parse(practice.month + '-01'),
+        Date.parse(event.extendedProps['stayStartAt'].slice(0, 10)),
+      );
+      const dayOffset = (Date.parse(event.startStr) - firstVisibleDay) / 86_400_000;
+      delay = 120 + dayOffset * 140;
+    }
+    if (delay === undefined) return;
+
+    this.practiceRevealedEvents.add(event.id);
+    // FullCalendar owns these nodes. Animate the mounted element directly so
+    // Angular's scoped keyframe names cannot diverge from a third-party selector.
+    if (!element.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    element.animate(
+      [
+        {
+          opacity: 0,
+          clipPath: featured ? 'inset(0 100% 0 0)' : 'inset(0)',
+          scale: featured ? '1' : '.85',
+        },
+        { opacity: 1, clipPath: 'inset(0)', scale: '1' },
+      ],
+      { duration: 420, delay, easing: 'ease-out', fill: 'backwards' },
+    );
+  }
+
+  private schedulePracticeReady(): void {
+    const request = this.practiceReadyRequest;
+    if (request === undefined || this.practiceReadyFrame !== undefined) return;
+    this.practiceReadyRequest = undefined;
+    this.practiceReadyFrame = requestAnimationFrame(async () => {
+      this.practiceReadyFrame = undefined;
+      if (request !== this.requestId) return;
+      const grid = this.practiceGrid()?.nativeElement;
+      const create = this.practiceCreateButton()?.nativeElement;
+      if (!grid || !create) return;
+      const animated = grid.querySelectorAll<HTMLElement>('[data-practice-stay]');
+      await Promise.allSettled(
+        Array.from(animated).flatMap((element) =>
+          (element.getAnimations?.() ?? []).map((animation) => animation.finished),
+        ),
+      );
+      if (request !== this.requestId) return;
+      const visitId = this.practiceVisitId();
+      const visit = Array.from(grid.querySelectorAll<HTMLElement>('[data-practice-stay]')).find(
+        (element) => element.dataset['practiceStay'] === visitId,
+      );
+      this.practiceReady.emit({ grid, create, visit: visit ?? null });
+    });
   }
 
   private fitStayLabel(event: Element): void {
@@ -736,7 +867,7 @@ export class CalendarPage implements OnDestroy {
       transferLabel || boundaryLabel,
       otherDirection,
       details.title,
-      openStayInList,
+      this.practice ? '' : openStayInList,
     ]
       .filter(Boolean)
       .join('. ');
@@ -747,12 +878,13 @@ export class CalendarPage implements OnDestroy {
   }
 
   startGuide(): void {
+    if (this.practice) return;
     this.stayGuide.start();
     void this.router.navigate(['/stays/new'], { queryParams: { returnUrl: this.returnUrl() } });
   }
 
   navigateMonth(action: 'prev' | 'next' | 'today'): void {
-    this.calendar()?.getApi()[action]();
+    if (!this.practice) this.calendar()?.getApi()[action]();
   }
 
   setViewInterval(info: DatesSetArg): void {
@@ -778,6 +910,15 @@ export class CalendarPage implements OnDestroy {
     const id = ++this.requestId;
     this.request?.unsubscribe();
     this.stayRefresh?.unsubscribe();
+    if (this.practice && !this.practice.firstVisitId) {
+      // The opening month has no records yet. In particular it must never
+      // fall through to a live calendar read while the database is being created.
+      this.practiceReadyRequest = id;
+      this.stays.set([]);
+      this.loading.set(false);
+      this.schedulePracticeReady();
+      return;
+    }
     this.loading.set(true);
     this.error.set(null);
 
@@ -786,7 +927,15 @@ export class CalendarPage implements OnDestroy {
       .subscribe({
         next: (response) => {
           if (id !== this.requestId) return;
-          this.stays.set(response.body ?? []);
+          const stays = response.body ?? [];
+          if (this.practice) {
+            this.preparePracticeSupportDelays(stays);
+            this.practiceReadyRequest = id;
+            this.stays.set(stays);
+            this.loading.set(false);
+            return;
+          }
+          this.stays.set(stays);
           if (!this.initialDay && !this.showingSavedStay && !this.query.has('month'))
             this.helpReady.set(true);
           this.loading.set(false);
@@ -805,11 +954,13 @@ export class CalendarPage implements OnDestroy {
           if (id !== this.requestId) return;
           this.error.set(this.text().calendar.errorLoading);
           this.loading.set(false);
+          if (this.practice) this.practiceError.emit();
         },
       });
   }
 
   private loadPreparationCount(): void {
+    if (this.practice) return;
     this.preparationRequest?.unsubscribe();
     this.preparationRefresh?.unsubscribe();
     const preparationWindow = this.readPreparationWindow();
@@ -834,6 +985,7 @@ export class CalendarPage implements OnDestroy {
   }
 
   private openStay(stayId: string, day?: string): void {
+    if (this.practice) return;
     this.entityDetailDialog
       .open({ entityType: 'stay', entityId: stayId, returnUrl: this.calendarReturnUrl(day) })
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -886,6 +1038,7 @@ export class CalendarPage implements OnDestroy {
       statusVisibility: { ...getDefaultStayStatusVisibility(), 'checked-out': true },
     };
 
+    if (this.practice) return defaultPreferences;
     try {
       const storedValue = localStorage.getItem(this.calendarPreferencesStorageKey);
 
@@ -917,6 +1070,7 @@ export class CalendarPage implements OnDestroy {
   }
 
   private replaceHistoryEntry(url: string): void {
+    if (this.practice) return;
     const currentUrl = this.location.path();
     if (currentUrl !== url && currentUrl.split(/[?#]/, 1)[0] === '/calendar') {
       this.location.replaceState(url, '', this.location.getState());
@@ -944,6 +1098,7 @@ export class CalendarPage implements OnDestroy {
   }
 
   private readInitialMonth(): string | null {
+    if (this.practice) return this.practice.month + '-01';
     const month = `${this.query.get('month')}-01`;
     return this.isDateValue(month)
       ? month

@@ -1,5 +1,5 @@
 @if (authenticatedShell()) {
-  <aside class="sidebar" [class.compact]="compact()">
+  <aside class="sidebar" [class.compact]="compact()" [attr.inert]="practising() ? '' : null">
     @if (!mobile()) {
       <button
         type="button"

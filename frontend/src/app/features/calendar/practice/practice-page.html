@@ -1,0 +1,62 @@
+<div
+  class="practice-workspace"
+  [attr.inert]="cover() || (!card() && screen() !== 'calendar') ? '' : null"
+>
+  @if (run(); as current) {
+    @switch (screen()) {
+      @case ('calendar') {
+        <app-calendar-page
+          [practiceTransition]="!card()"
+          (practiceReady)="ready($event)"
+          (practiceCreate)="openBooking()"
+          (practiceError)="failed()"
+        >
+          @if (!card() && !cover()) {
+            <div practiceExit class="practice-transition">
+              <span>{{ chrome().label }}</span>
+              <button mat-button type="button" (click)="askLeave()">{{ chrome().leave }}</button>
+            </div>
+          }
+        </app-calendar-page>
+      }
+      @case ('first') {
+        <app-first-practice-booking
+          [run]="current"
+          [busy]="busy()"
+          [error]="problem()"
+          [ownerId]="ids()?.ownerId ?? null"
+          [catId]="ids()?.catId ?? null"
+          (createOwner)="owner($event)"
+          (createCat)="cat($event)"
+          (createVisit)="book($event)"
+          (instruction)="card.set($event)"
+          (pending)="pending($event)"
+        />
+      }
+      @case ('return') {
+        @if (returning(); as booking) {
+          <app-stay-create-page
+            [practice]="booking"
+            (instruction)="card.set($event)"
+            (pending)="pending($event)"
+            (practiceSaved)="returned($event)"
+          />
+        }
+      }
+    }
+  }
+</div>
+@if (cover(); as coverMode) {
+  <app-practice-welcome
+    [mode]="coverMode"
+    (begin)="begin()"
+    (decline)="decline()"
+    (resume)="resume()"
+    (restart)="begin()"
+    (retry)="retry()"
+    (stay)="stay()"
+    (leave)="coverMode === 'exit' ? finish('exited') : askLeave()"
+  />
+} @else if (card(); as instruction) {
+  <app-practice-stage [card]="instruction" (advance)="advance()" (leave)="askLeave()" />
+}

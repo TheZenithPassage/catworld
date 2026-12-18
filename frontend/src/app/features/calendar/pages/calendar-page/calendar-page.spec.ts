@@ -4,7 +4,14 @@ import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
-import { NavigationEnd, provideRouter, Router, RouterLink } from '@angular/router';
+import {
+  ActivatedRoute,
+  convertToParamMap,
+  NavigationEnd,
+  provideRouter,
+  Router,
+  RouterLink,
+} from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { filter, firstValueFrom, NEVER, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
@@ -12,7 +19,7 @@ import { vi } from 'vitest';
 import { Stay } from '../../../stays/models/stay.model';
 import { StayApiService } from '../../../stays/services/stay-api.service';
 import { UpcomingPreparationService } from '../../../operations/services/upcoming-preparation.service';
-import { CalendarPage } from './calendar-page';
+import { CALENDAR_PRACTICE, CalendarPage, CalendarPracticeTargets } from './calendar-page';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { EntityDetailUpdate } from '../../../../shared/entity-detail/entity-reference';
 import { CalendarDailyAggregate } from './calendar-daily-aggregate';
@@ -126,6 +133,56 @@ describe('CalendarPage', () => {
     expect(compiled.querySelector('.preparation-link')?.textContent).toContain(
       '2 ingresos para preparar',
     );
+  });
+
+  it('reveals only the practice month and exposes its live targets without persisting calendar state', async () => {
+    TestBed.overrideProvider(CALENDAR_PRACTICE, {
+      useValue: {
+        month: '2099-01',
+        reveal: 'first',
+        firstVisitId: stay.stayId,
+        returnVisitId: null,
+      },
+    });
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: {
+          queryParamMap: convertToParamMap({ month: '2099-02', day: '2099-02-14', catId: 'live' }),
+        },
+      },
+    });
+    const savedPreferences = '{"displayMode":"daily-counts","visibleMonth":"2099-03-01"}';
+    localStorage.setItem('catworld.calendar.preferences', savedPreferences);
+    const location = TestBed.inject(Location);
+    location.go('/calendar?month=2099-02');
+
+    fixture = TestBed.createComponent(CalendarPage);
+    component = fixture.componentInstance;
+    const ready = new Promise<CalendarPracticeTargets>((resolve) =>
+      component.practiceReady.subscribe(resolve),
+    );
+    const create = vi.fn();
+    component.practiceCreate.subscribe(create);
+    fixture.detectChanges();
+
+    const targets = await ready;
+    expect(targets.grid.querySelector('.fc-dayGridMonth-view')).not.toBeNull();
+    expect(targets.visit?.closest('[data-date]')?.getAttribute('data-date')).toBe('2099-01-02');
+    expect(targets.visit?.classList.contains('practice-visit')).toBe(true);
+    expect(targets.create.tagName).toBe('BUTTON');
+    targets.create.click();
+    expect(create).toHaveBeenCalledOnce();
+    expect(stayApiService.getStays).toHaveBeenCalledExactlyOnceWith({
+      dateFrom: '2099-01-01',
+      dateTo: '2099-01-31',
+      dateMatchMode: 'OVERLAPS',
+    });
+    expect(preparation.readDaysAhead).not.toHaveBeenCalled();
+    expect(preparation.load).not.toHaveBeenCalled();
+    expect(catLookupAdapter.resolve).not.toHaveBeenCalled();
+    expect(localStorage.getItem('catworld.calendar.preferences')).toBe(savedPreferences);
+    expect(location.path()).toBe('/calendar?month=2099-02');
+    expect(component.displayMode()).toBe('daily-labels');
   });
 
   it.each([

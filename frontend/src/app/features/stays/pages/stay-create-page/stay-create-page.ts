@@ -4,17 +4,24 @@ import { StayTip } from '../../../../shared/guidance/stay-tip';
 import { Guidance, HelpTarget } from '../../../../shared/guidance/guidance';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { StaySavedDialog } from './stay-saved-dialog';
-import { stayFormError } from '../../utils/stay-form-error';
+import { stayBookingConflictCatName, stayFormError } from '../../utils/stay-form-error';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
+  afterRenderEffect,
   AfterViewInit,
   DestroyRef,
   Component,
+  ElementRef,
+  OnInit,
   computed,
   inject,
+  input,
+  output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { ErrorStateMatcher } from '@angular/material/core';
@@ -38,8 +45,12 @@ import { DeceasedMarker } from '../../../../shared/deceased-marker/deceased-mark
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { OwnerLookupAdapter } from '../../../../shared/entity-lookup/domain-lookup.adapters';
+import type { EntityLookupAdapter } from '../../../../shared/entity-lookup/entity-lookup.models';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
+import type { PracticeCard } from '../../../../shared/practice/practice-stage';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
+import type { CalendarTask } from '../../../calendar/practice/calendar-practice-progress';
+import { matchesPracticeName } from '../../../calendar/practice/calendar-practice-scenario';
 import { OwnerLookup } from '../../../owners/models/owner.model';
 import {
   FirstPriceFields,
@@ -56,11 +67,22 @@ import {
   CreateStayRequest,
   isStalePricingConfirmationError,
   isVaccineConflictError,
+  type Stay,
   VaccineConflictResponse,
 } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { stayCreationReturnUrl } from '../../utils/stay-return-url';
 import { isValidWholeMoney } from '../../utils/stay-money.util';
+import {
+  matchesPracticeDateTime,
+  STAY_RETURN_PRACTICE_TEXT,
+  type StayReturnPractice,
+} from './stay-return-practice';
+
+type ReturnTask = Extract<
+  CalendarTask,
+  'find-returning-family' | 'try-overlapping-dates' | 'correct-dates'
+>;
 
 @Component({
   selector: 'app-stay-create-page',
@@ -85,7 +107,7 @@ import { isValidWholeMoney } from '../../utils/stay-money.util';
   templateUrl: './stay-create-page.html',
   styleUrl: './stay-create-page.scss',
 })
-export class StayCreatePage implements AfterViewInit {
+export class StayCreatePage implements OnInit, AfterViewInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly stayApiService = inject(StayApiService);
   private readonly route = inject(ActivatedRoute);
@@ -99,6 +121,18 @@ export class StayCreatePage implements AfterViewInit {
   private readonly feedback = new FormFeedback();
   private readonly priceFields = viewChild(FirstPriceFields);
   private readonly ownerSelector = viewChild.required(RemoteEntitySelector<OwnerLookup>);
+  private readonly practiceOwner = viewChild<unknown, ElementRef<HTMLElement>>('practiceOwner', {
+    read: ElementRef,
+  });
+  private readonly practiceCats = viewChild<ElementRef<HTMLElement>>('practiceCats');
+  private readonly practiceDates = viewChild<ElementRef<HTMLElement>>('practiceDates');
+  private readonly practiceSaveTop = viewChild('practiceSaveTop', { read: ElementRef });
+  private readonly practiceSaveBottom = viewChild('practiceSaveBottom', { read: ElementRef });
+
+  readonly practice = input<StayReturnPractice | null>(null);
+  readonly instruction = output<PracticeCard>();
+  readonly pending = output<CalendarTask>();
+  readonly practiceSaved = output<Stay>();
 
   readonly guide = inject(StayGuide);
   readonly help = inject(Guidance);
@@ -179,6 +213,62 @@ export class StayCreatePage implements AfterViewInit {
   };
 
   readonly availableCats = computed(() => this.selectedOwner()?.currentCats ?? []);
+  private readonly practiceTask = signal<ReturnTask | null>(null);
+  private readonly practiceSearchFeedback = signal<{ ownerName?: string } | null>(null);
+  private readonly practiceSearch = signal('');
+  private readonly practiceSaveFinished = signal(false);
+  private readonly practiceBooking = computed(() => {
+    const scenario = this.practice()?.run.scenario;
+    const task = this.practiceTask();
+    if (task === 'try-overlapping-dates') return scenario?.conflictingAttempt.booking;
+    if (task === 'correct-dates') return scenario?.returnVisit.booking;
+    return undefined;
+  });
+  private readonly practiceFamilyReady = computed(() => {
+    const practice = this.practice();
+    return (
+      !!practice &&
+      this.selectedOwnerId() === practice.ownerId &&
+      this.availableCats().some(({ id }) => id === practice.catId)
+    );
+  });
+  readonly practiceOwnerLocked = computed(() => !!this.practice() && this.practiceFamilyReady());
+  readonly practiceCatsLocked = computed(
+    () =>
+      !!this.practice() &&
+      (this.practiceTask() !== 'find-returning-family' || !this.practiceFamilyReady()),
+  );
+  readonly practiceDatesLocked = computed(
+    () =>
+      !!this.practice() &&
+      (!this.practiceBooking() || !this.practiceFamilyReady() || this.practiceSaveFinished()),
+  );
+  readonly practiceReadyToSave = computed(() => {
+    const practice = this.practice();
+    const booking = this.practiceBooking();
+    const catIds = this.selectedCatIds();
+    return (
+      !!practice &&
+      !!booking &&
+      !this.practiceDatesLocked() &&
+      catIds.length === 1 &&
+      catIds[0] === practice.catId &&
+      matchesPracticeDateTime(this.startAt(), booking.startAt) &&
+      matchesPracticeDateTime(this.endAt(), booking.endAt)
+    );
+  });
+  readonly practiceOwnerLookupAdapter: EntityLookupAdapter<OwnerLookup> = {
+    id: (owner) => this.ownerLookupAdapter.id(owner),
+    present: (owner) => this.ownerLookupAdapter.present(owner),
+    resolve: (id) => this.ownerLookupAdapter.resolve(id),
+    search: (query, page) => {
+      const cat = this.practice()?.run.scenario.families.ana.cats[0].name;
+      return this.ownerLookupAdapter.search(
+        cat && matchesPracticeName(query, cat) ? cat : query,
+        page,
+      );
+    },
+  };
   private ownerResetGeneration = 0;
   private vaccineOverrideRecoveryBasis: string | null = null;
   private returnQuerySelectionApplicable = true;
@@ -188,7 +278,41 @@ export class StayCreatePage implements AfterViewInit {
     this.route.snapshot.queryParamMap.get('returnUrl'),
   );
 
+  constructor() {
+    afterRenderEffect({
+      read: () => {
+        const card = this.practiceInstruction();
+        if (card) untracked(() => this.instruction.emit(card));
+      },
+    });
+  }
+
+  ngOnInit(): void {
+    const practice = this.practice();
+    if (!practice) return;
+    const { pending, scenario } = practice.run;
+    this.startAt.set('');
+    this.endAt.set('');
+    if (
+      pending === 'find-returning-family' ||
+      pending === 'try-overlapping-dates' ||
+      pending === 'correct-dates'
+    ) {
+      this.practiceTask.set(pending);
+    }
+    if (pending === 'correct-dates') {
+      // Reconstruct the rejected interval, still requiring both edits before the next write.
+      this.startAt.set(scenario.conflictingAttempt.booking.startAt);
+      this.endAt.set(scenario.conflictingAttempt.booking.endAt);
+    }
+  }
+
   ngAfterViewInit(): void {
+    const practice = this.practice();
+    if (practice) {
+      if (this.practiceBooking()) this.ownerSelector().resolveKnownId(practice.ownerId);
+      return;
+    }
     const queryParamMap = this.route.snapshot.queryParamMap;
     if (queryParamMap.has(CREATION_FLOW_QUERY_PARAM)) {
       const flowId = queryParamMap.get(CREATION_FLOW_QUERY_PARAM) ?? '';
@@ -201,12 +325,21 @@ export class StayCreatePage implements AfterViewInit {
     if (queryOwnerId) this.ownerSelector().resolveKnownId(queryOwnerId);
   }
 
-  onOwnerLookupInput(): void {
+  onOwnerLookupInput(event?: Event): void {
+    if (this.practice()) {
+      this.practiceSearch.set((event?.target as HTMLInputElement | null)?.value ?? '');
+      this.practiceSearchFeedback.set(null);
+      return;
+    }
     this.returnQuerySelectionApplicable = false;
     this.pendingRestoredRelationships = null;
   }
 
   onOwnerChange(owner: OwnerLookup | null): void {
+    if (this.practice()) {
+      this.selectPracticeOwner(owner);
+      return;
+    }
     if (owner === this.selectedOwner()) return;
     this.resetOwnerDependentState();
     this.selectedOwner.set(owner);
@@ -244,18 +377,25 @@ export class StayCreatePage implements AfterViewInit {
   }
 
   onCatToggle(catId: string, checked: boolean): void {
+    const practice = this.practice();
+    if (practice && (this.practiceCatsLocked() || catId !== practice.catId)) return;
     this.clearVaccineOverrideRecovery();
     this.selectedCatIds.update((catIds) =>
       checked ? [...new Set([...catIds, catId])] : catIds.filter((current) => current !== catId),
     );
+    if (practice && checked) this.advancePractice('try-overlapping-dates');
   }
 
   onStartAtChange(value: string): void {
+    if (this.practiceDatesLocked() || (this.practice() && this.submitting())) return;
+    if (this.practice()) this.error.set(null);
     this.clearVaccineOverrideRecovery();
     this.startAt.set(value);
   }
 
   onEndAtChange(value: string): void {
+    if (this.practiceDatesLocked() || (this.practice() && this.submitting())) return;
+    if (this.practice()) this.error.set(null);
     this.clearVaccineOverrideRecovery();
     this.endAt.set(value);
   }
@@ -361,6 +501,10 @@ export class StayCreatePage implements AfterViewInit {
 
   submit(): void {
     if (this.submitting()) return;
+    if (this.practice()) {
+      this.submitPractice();
+      return;
+    }
     this.error.set(null);
     if (!STAY_SECTIONS.every((step) => this.validateStep(step))) return;
 
@@ -389,7 +533,7 @@ export class StayCreatePage implements AfterViewInit {
   }
 
   cancel(): void {
-    if (this.submitting()) return;
+    if (this.practice() || this.submitting()) return;
     const flowId = this.route.snapshot.queryParamMap.get(CREATION_FLOW_QUERY_PARAM);
     this.guide.finish();
     if (this.creationFlow.returnToStayQuote(flowId)) return;
@@ -399,7 +543,7 @@ export class StayCreatePage implements AfterViewInit {
 
   createRelated(kind: 'owner' | 'cat', event: Event): void {
     event.preventDefault();
-    if (this.submitting()) return;
+    if (this.practice() || this.submitting()) return;
 
     const existingId = this.route.snapshot.queryParamMap.get(CREATION_FLOW_QUERY_PARAM);
     const flowId =
@@ -415,6 +559,155 @@ export class StayCreatePage implements AfterViewInit {
     };
     if (kind === 'cat') queryParams['ownerId'] = this.selectedOwnerId();
     this.router.navigate([destination], { queryParams });
+  }
+
+  private selectPracticeOwner(owner: OwnerLookup | null): void {
+    const practice = this.practice();
+    if (!practice || this.submitting()) return;
+    const finding = this.practiceTask() === 'find-returning-family';
+    if (owner) {
+      const cat = practice.run.scenario.families.ana.cats[0].name;
+      if (
+        owner.id !== practice.ownerId ||
+        (finding && !matchesPracticeName(this.practiceSearch(), cat))
+      ) {
+        this.practiceSearchFeedback.set(
+          owner.id === practice.ownerId ? {} : { ownerName: owner.fullName },
+        );
+        this.practiceSearch.set('');
+        this.ownerSelector().clear();
+        return;
+      }
+    }
+    this.resetOwnerDependentState();
+    this.selectedOwner.set(owner);
+    if (owner && !finding && this.practiceFamilyReady()) this.selectedCatIds.set([practice.catId]);
+  }
+
+  private advancePractice(task: ReturnTask): void {
+    this.practiceTask.set(task);
+    this.pending.emit(task);
+  }
+
+  private submitPractice(): void {
+    if (!this.practiceReadyToSave()) return;
+    const task = this.practiceTask();
+    const request: CreateStayRequest = {
+      ownerId: this.selectedOwnerId(),
+      catIds: this.selectedCatIds(),
+      startAt: this.startAt().slice(0, 16),
+      endAt: this.endAt().slice(0, 16),
+      notes: null,
+      overrideVaccineConflicts: false,
+      pricingDecision: { pricePending: true },
+    };
+
+    this.error.set(null);
+    this.submitting.set(true);
+    this.stayApiService
+      .createStay(request)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (created) => {
+          this.practiceSaveFinished.set(true);
+          this.submitting.set(false);
+          if (
+            task === 'correct-dates' &&
+            created.pricePending === true &&
+            created.ownerId === request.ownerId &&
+            created.catIds.length === 1 &&
+            created.catIds[0] === request.catIds[0] &&
+            matchesPracticeDateTime(created.startAt, request.startAt) &&
+            matchesPracticeDateTime(created.endAt, request.endAt)
+          ) {
+            this.practiceSaved.emit(created);
+          } else {
+            this.error.set(STAY_RETURN_PRACTICE_TEXT[this.i18nService.language()].unexpectedSave);
+          }
+        },
+        error: (error: unknown) => {
+          this.error.set(this.getCreateStayErrorMessage(error));
+          this.submitting.set(false);
+          if (
+            task === 'try-overlapping-dates' &&
+            error instanceof HttpErrorResponse &&
+            error.status === 409 &&
+            stayBookingConflictCatName(error) !== null
+          ) {
+            this.advancePractice('correct-dates');
+          }
+        },
+      });
+  }
+
+  private practiceInstruction(): PracticeCard | null {
+    const practice = this.practice();
+    const task = this.practiceTask();
+    if (!practice || !task) return null;
+    if (this.practiceSaveFinished()) {
+      const error = this.error();
+      return error ? { body: error } : null;
+    }
+
+    const copy = STAY_RETURN_PRACTICE_TEXT[this.i18nService.language()];
+    const fields = this.text().stays.create;
+    const family = practice.run.scenario.families.ana;
+    const cat = family.cats[0].name;
+    const owner = family.owner.fullName;
+    const ownerTarget = this.practiceOwner()?.nativeElement;
+
+    if (task === 'find-returning-family') {
+      const feedback = this.practiceSearchFeedback();
+      const catStep = this.practiceFamilyReady();
+      const search = feedback?.ownerName
+        ? copy.wrongOwner(feedback.ownerName, cat, owner)
+        : feedback
+          ? copy.searchByCat(cat, fields.owner, owner)
+          : copy.find(cat, fields.owner, owner);
+      return {
+        title: copy.returning(cat),
+        body: catStep ? copy.selectCat(owner, cat) : search,
+        target: catStep ? this.practiceCats()?.nativeElement : ownerTarget,
+        interactive: true,
+      };
+    }
+
+    const corrected = task === 'correct-dates';
+    const title = corrected ? copy.correct(cat) : copy.conflict;
+    if (!this.practiceFamilyReady()) {
+      return { title, body: copy.restore(owner), target: ownerTarget, interactive: true };
+    }
+    const dates = this.practiceBooking();
+    if (!dates) return null;
+    const locale = this.i18nService.formattingLocale();
+    const format = (value: string) => this.businessTime.formatLocalDateTime(value, locale);
+    const requested = practice.run.scenario.returnVisit.booking;
+    const setup = corrected
+      ? copy.correctSetup
+      : copy.conflictSetup(owner.split(' ')[0], format(requested.startAt), format(requested.endAt));
+    const instructions = copy.dates(
+      fields.startDateTime,
+      format(dates.startAt),
+      fields.endDateTime,
+      format(dates.endAt),
+    );
+    const datesTarget = this.practiceDates()?.nativeElement;
+
+    if (!this.practiceReadyToSave()) {
+      return { title, body: `${setup}\n\n${instructions}`, target: datesTarget, interactive: true };
+    }
+    const top = this.practiceSaveTop()?.nativeElement;
+    const bottom = this.practiceSaveBottom()?.nativeElement;
+    const target = top ?? bottom;
+    return {
+      title,
+      body: corrected ? copy.saveCorrected(fields.submit) : copy.save(fields.submit),
+      target,
+      extraTargets: [top, bottom, datesTarget].filter(
+        (element): element is HTMLElement => !!element && element !== target,
+      ),
+      interactive: true,
+    };
   }
 
   private saveStay(

@@ -56,6 +56,7 @@ export class App {
   readonly loginRoute = signal(this.isLoginUrl(this.router.url));
   readonly authenticatedShell = computed(() => !!this.authenticated() && !this.loginRoute());
   private readonly currentPath = signal(this.router.url);
+  readonly practising = computed(() => this.currentPath().split(/[?#]/)[0] === '/practice');
   private readonly viewport = toSignal(inject(BreakpointObserver).observe('(max-width: 767px)'), {
     requireSync: true,
   });

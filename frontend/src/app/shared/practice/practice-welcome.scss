@@ -1,0 +1,352 @@
+@use '@angular/material' as mat;
+
+.practice-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: clamp(0.65rem, 3vw, 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-body);
+}
+
+.practice-overlay[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.practice-overlay::backdrop {
+  background: rgb(27 14 25 / 68%);
+}
+
+.practice-overlay--welcome::backdrop {
+  background:
+    radial-gradient(ellipse at 73% 24%, rgb(181 104 92 / 20%), transparent 58%), var(--color-nav);
+}
+
+.welcome-layout,
+.practice-decision {
+  flex: none;
+  min-width: 0;
+  margin: auto;
+  border-radius: var(--radius-lg);
+  box-shadow:
+    var(--dialog-edge),
+    0 1.5rem 5rem rgb(24 9 23 / 32%);
+  overflow-wrap: anywhere;
+}
+
+.welcome-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  width: min(100%, 64rem);
+  background: var(--color-background);
+}
+
+.welcome-story,
+.welcome-invitation,
+.practice-decision {
+  padding: clamp(1.25rem, 3.75vw, 3.25rem);
+}
+
+.welcome-story {
+  align-content: center;
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  background: linear-gradient(135deg, var(--color-surface), var(--color-background));
+}
+
+.welcome-story h1,
+.welcome-invitation h2,
+.practice-decision h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 580;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.welcome-story h1,
+.practice-decision h2 {
+  color: var(--color-plum);
+}
+
+.welcome-story h1 {
+  font-size: clamp(2.15rem, 4vw, 3.15rem);
+  line-height: 1.02;
+}
+
+.welcome-story h1::after {
+  display: block;
+  width: 2.8rem;
+  height: 0.18rem;
+  margin: 1.35rem 0 1.2rem;
+  border-radius: 100vmax;
+  background: var(--color-primary);
+  content: '';
+}
+
+.practice-overlay p {
+  margin: 0;
+  font-size: 0.96rem;
+  line-height: 1.65;
+}
+
+.practice-overlay p + p {
+  margin-block-start: 0.75rem;
+}
+
+.welcome-story .welcome-lead {
+  color: var(--color-plum);
+  font-size: 1.06rem;
+  font-weight: 620;
+}
+
+.welcome-invitation {
+  @include mat.button-overrides(
+    (
+      outlined-label-text-color: var(--color-nav-text),
+      outlined-state-layer-color: var(--color-nav-text),
+      outlined-outline-color: color-mix(in srgb, var(--color-nav-text) 55%, transparent),
+    )
+  );
+
+  align-content: center;
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+  background:
+    radial-gradient(ellipse at 26% 3%, rgb(246 159 107 / 18%), transparent 63%),
+    repeating-linear-gradient(120deg, transparent 0 26px, rgb(255 255 255 / 4%) 26px 27px),
+    var(--color-nav);
+  color: var(--color-nav-text);
+}
+
+.invitation-mark,
+.practice-decision > img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-block-end: 1.15rem;
+  border-radius: 25%;
+  box-shadow: 0 0.5rem 1.25rem rgb(24 9 23 / 20%);
+}
+
+.welcome-invitation h2,
+.practice-decision h2 {
+  margin-block-end: 0.65rem;
+  font-size: clamp(1.65rem, 3.2vw, 2.6rem);
+  line-height: 1.08;
+}
+
+.practice-decision {
+  width: min(100%, 31rem);
+  background: var(--color-surface);
+}
+
+.practice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-block-start: 1.35rem;
+}
+
+.welcome-invitation h2 {
+  color: var(--color-nav-text);
+}
+
+.welcome-invitation .practice-actions {
+  display: grid;
+}
+
+.practice-actions button {
+  max-width: 100%;
+  height: auto;
+  min-height: 2.75rem;
+  padding-block: 0.55rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.practice-actions button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.welcome-invitation button:focus-visible {
+  outline-color: var(--color-nav-text);
+}
+
+.practice-overlay [tabindex='-1']:focus {
+  outline: none;
+}
+
+.practice-overlay--preparing {
+  background:
+    radial-gradient(ellipse at center, rgb(247 147 91 / 22%), transparent 57%), var(--color-nav);
+  color: var(--color-nav-text);
+}
+
+.preparation-leave {
+  position: absolute;
+  inset: max(1rem, env(safe-area-inset-top)) 1rem auto auto;
+  @include mat.button-overrides(
+    (
+      text-label-text-color: var(--color-nav-text),
+    )
+  );
+}
+
+.preparation-stage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  margin: auto;
+  text-align: center;
+}
+
+.preparation-mark {
+  position: relative;
+  width: 6rem;
+  max-width: 100%;
+  aspect-ratio: 1;
+  animation: practice-mark-enter var(--practice-entrance) cubic-bezier(0.18, 0.83, 0.3, 1) both;
+}
+
+.preparation-mark img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 25%;
+  box-shadow:
+    0 1rem 2.5rem rgb(27 9 24 / 36%),
+    0 0 3rem rgb(255 183 125 / 32%);
+}
+
+// Illuminate the two ear insets without changing the compact brand asset.
+.preparation-mark::before,
+.preparation-mark::after {
+  position: absolute;
+  inset: 0;
+  background: #ffeeba;
+  animation: practice-ears-light var(--practice-entrance) ease-out both;
+  content: '';
+}
+
+.preparation-mark::before {
+  clip-path: polygon(21.875% 34.375%, 23.4375% 15.625%, 34.375% 23.4375%);
+}
+
+.preparation-mark::after {
+  clip-path: polygon(67.1875% 23.4375%, 76.5625% 15.625%, 78.125% 31.25%);
+}
+
+.preparation-message {
+  position: absolute;
+  top: calc(100% + 1.2rem);
+  width: min(78vw, 20rem);
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.preparation-message span {
+  animation: practice-caption-enter 220ms ease-out both;
+}
+
+@keyframes practice-caption-enter {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes practice-mark-enter {
+  from {
+    transform: translateY(0.8rem) scale(0.66);
+    opacity: 0.35;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes practice-ears-light {
+  0%,
+  20% {
+    opacity: 0;
+  }
+  68% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.75;
+  }
+}
+
+@media (max-width: 46rem) {
+  .practice-overlay--welcome {
+    padding: 0;
+    background: var(--color-background);
+  }
+
+  .welcome-layout {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 100%;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .welcome-story,
+  .welcome-invitation {
+    padding-inline: max(
+      clamp(0.75rem, 5vw, 1.75rem),
+      env(safe-area-inset-left),
+      env(safe-area-inset-right)
+    );
+    border-radius: 0;
+  }
+
+  .welcome-story {
+    padding-block-start: max(1.5rem, env(safe-area-inset-top));
+  }
+
+  .welcome-invitation {
+    padding-block-end: max(1.5rem, env(safe-area-inset-bottom));
+  }
+
+  .invitation-mark {
+    width: 3rem;
+  }
+}
+
+@media (max-width: 22rem) {
+  .practice-decision {
+    padding-inline: 0.75rem;
+  }
+
+  .practice-actions {
+    display: grid;
+  }
+
+  .welcome-story h1 {
+    font-size: 1.95rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preparation-mark,
+  .preparation-mark::before,
+  .preparation-mark::after,
+  .preparation-message span {
+    animation: none;
+  }
+
+  .preparation-mark::before,
+  .preparation-mark::after {
+    opacity: 0.75;
+  }
+}

@@ -21,6 +21,7 @@ import {
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
+import { calendarPracticeScenario } from '../../../calendar/practice/calendar-practice-scenario';
 import { OwnerLookup } from '../../../owners/models/owner.model';
 import { OwnerApiService } from '../../../owners/services/owner-api.service';
 import { StayQuotePricing } from '../../components/stay-quote-pricing/stay-quote-pricing';
@@ -28,6 +29,7 @@ import type { StayQuoteDraft, StayQuotePreview } from '../../models/stay-quote.m
 import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { StayCreatePage } from './stay-create-page';
+import type { StayReturnPractice } from './stay-return-practice';
 
 describe('StayCreatePage', () => {
   let component: StayCreatePage;
@@ -221,9 +223,10 @@ describe('StayCreatePage', () => {
     TestBed.resetTestingModule();
   });
 
-  function createComponent(): void {
+  function createComponent(practice?: StayReturnPractice): void {
     fixture = TestBed.createComponent(StayCreatePage);
     component = fixture.componentInstance;
+    if (practice) fixture.componentRef.setInput('practice', practice);
     fixture.detectChanges();
   }
 
@@ -1307,5 +1310,160 @@ describe('StayCreatePage', () => {
     expect(component.pricingRequested()).toBe(false);
     component.cancel();
     expect(router.navigateByUrl).toHaveBeenCalledWith(origin);
+  });
+
+  describe('return booking practice', () => {
+    const scenario = calendarPracticeScenario('2026-12-18');
+    const rejected = scenario.conflictingAttempt.booking;
+    const corrected = scenario.returnVisit.booking;
+    const ana: OwnerLookup = {
+      id: 'practice-ana',
+      fullName: 'Ana Ruiz',
+      currentCats: [{ id: 'ana-luna', name: 'Luna' }],
+    };
+    const laura: OwnerLookup = {
+      id: 'practice-laura',
+      fullName: 'Laura Vega',
+      currentCats: [{ id: 'laura-luna', name: 'Luna' }],
+    };
+
+    function openPractice(pending: StayReturnPractice['run']['pending']): void {
+      ownerApiService.getOwnerLookup.mockReturnValue(of(ana));
+      ownerApiService.searchOwners.mockReturnValue(
+        of({ items: [ana, laura], page: 0, pageSize: 5, totalElements: 2 }),
+      );
+      createComponent({
+        ownerId: ana.id,
+        catId: 'ana-luna',
+        run: { username: 'admin', scope: 'calendar', pending, scenario },
+      });
+    }
+
+    function typeOwnerSearch(value: string): void {
+      const input = (fixture.nativeElement as HTMLElement).querySelector(
+        'app-remote-entity-selector input',
+      ) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    it('requires the namesake search and cat selection, then retains the draft through a real overlap response', async () => {
+      queryParams = {
+        ownerId: 'owner-1',
+        catId: 'cat-1',
+        startAt: rejected.startAt,
+        endAt: rejected.endAt,
+      };
+      openPractice('find-returning-family');
+      const pending = vi.fn();
+      const saved = vi.fn();
+      component.pending.subscribe(pending);
+      component.practiceSaved.subscribe(saved);
+      expect(ownerApiService.getOwnerLookup).not.toHaveBeenCalled();
+      expect(component.startAt()).toBe('');
+
+      typeOwnerSearch('  lu Na ');
+      await vi.waitFor(() => expect(ownerApiService.searchOwners).toHaveBeenCalledWith('Luna', 0));
+      selectOwner(laura);
+      expect(component.selectedOwner()).toBeNull();
+      expect(pending).not.toHaveBeenCalled();
+      typeOwnerSearch('Ana Ruiz');
+      selectOwner(ana);
+      expect(component.selectedOwner()).toBeNull();
+      typeOwnerSearch('Luna');
+      selectOwner(ana);
+      expect(component.selectedCatIds()).toEqual([]);
+      expect(pending).not.toHaveBeenCalled();
+      fixture.detectChanges();
+      (fixture.nativeElement as HTMLElement)
+        .querySelector<HTMLInputElement>('.cat-group input')!
+        .click();
+      expect(pending).toHaveBeenCalledWith('try-overlapping-dates');
+
+      component.onStartAtChange(rejected.startAt);
+      component.onEndAtChange(corrected.endAt);
+      component.submit();
+      expect(stayApiService.createStay).not.toHaveBeenCalled();
+      component.onEndAtChange(rejected.endAt);
+      const response = new Subject<Stay>();
+      stayApiService.createStay.mockReturnValueOnce(response);
+      component.submit();
+      expect(pending).toHaveBeenCalledTimes(1);
+      expect(stayApiService.createStay).toHaveBeenCalledWith({
+        ownerId: ana.id,
+        catIds: ['ana-luna'],
+        startAt: rejected.startAt,
+        endAt: rejected.endAt,
+        notes: null,
+        overrideVaccineConflicts: false,
+        pricingDecision: { pricePending: true },
+      });
+      response.error(
+        new HttpErrorResponse({
+          status: 409,
+          error: { code: 'STAY_DATES_OVERLAP', catName: 'Luna' },
+        }),
+      );
+      expect(pending).toHaveBeenLastCalledWith('correct-dates');
+      expect(component.error()).toBe(
+        TestBed.inject(I18nService).text().stays.create.errors.bookingConflict('Luna'),
+      );
+      expect(component.selectedCatIds()).toEqual(['ana-luna']);
+      expect(component.startAt()).toBe(rejected.startAt);
+      expect(component.endAt()).toBe(rejected.endAt);
+      component.onStartAtChange(`${corrected.startAt}:00`);
+      component.submit();
+      expect(stayApiService.createStay).toHaveBeenCalledTimes(1);
+      component.onEndAtChange(corrected.endAt);
+
+      const booked = {
+        ...createdStay,
+        ownerId: ana.id,
+        catIds: ['ana-luna'],
+        startAt: `${corrected.startAt}:00`,
+        endAt: corrected.endAt,
+        pricePending: true,
+      };
+      stayApiService.createStay.mockReturnValueOnce(of(booked));
+      component.submit();
+      expect(saved).toHaveBeenCalledWith(booked);
+      expect(stayApiService.createStay).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          startAt: corrected.startAt,
+          endAt: corrected.endAt,
+          pricingDecision: { pricePending: true },
+        }),
+      );
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(router.navigateByUrl).not.toHaveBeenCalled();
+      expect(matDialog.open).not.toHaveBeenCalled();
+    });
+
+    it.each(['try-overlapping-dates', 'correct-dates'] as const)(
+      'recovers %s by resolving the practice family while requiring both dates',
+      (task) => {
+        openPractice(task);
+        expect(ownerApiService.getOwnerLookup).toHaveBeenCalledExactlyOnceWith(ana.id);
+        expect(component.selectedOwner()).toBe(ana);
+        expect(component.selectedCatIds()).toEqual(['ana-luna']);
+        const dates = task === 'correct-dates' ? corrected : rejected;
+        component.onStartAtChange(dates.startAt);
+        component.submit();
+        expect(stayApiService.createStay).not.toHaveBeenCalled();
+
+        const pending = vi.fn();
+        component.pending.subscribe(pending);
+        component.onEndAtChange(dates.endAt);
+        stayApiService.createStay.mockReturnValueOnce(
+          throwError(
+            () => new HttpErrorResponse({ status: 409, error: { code: 'OTHER_CONFLICT' } }),
+          ),
+        );
+        component.submit();
+        expect(stayApiService.createStay).toHaveBeenCalledTimes(1);
+        expect(pending).not.toHaveBeenCalled();
+        expect(component.error()).toBeTruthy();
+      },
+    );
   });
 });
