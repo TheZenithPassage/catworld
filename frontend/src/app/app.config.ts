@@ -5,7 +5,13 @@ import {
   provideAppInitializer,
   provideZonelessChangeDetection,
 } from '@angular/core';
-import { provideRouter, withInMemoryScrolling, withRouterConfig } from '@angular/router';
+import {
+  provideRouter,
+  RouteReuseStrategy,
+  withInMemoryScrolling,
+  withRouterConfig,
+} from '@angular/router';
+import { PracticeReturn } from './core/practice/practice-return';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideAnimations } from '@angular/platform-browser/animations';
 import { MAT_DIALOG_DEFAULT_OPTIONS, MatDialogConfig } from '@angular/material/dialog';
@@ -25,6 +31,7 @@ import { appPaginatorIntl } from './shared/pagination/app-paginator-intl';
 export const appConfig: ApplicationConfig = {
   providers: [
     PracticeAccess,
+    { provide: RouteReuseStrategy, useExisting: PracticeReturn },
     provideBrowserGlobalErrorListeners(),
     provideAppInitializer(() => inject(RuntimeConfigService).load()),
     provideZonelessChangeDetection(),

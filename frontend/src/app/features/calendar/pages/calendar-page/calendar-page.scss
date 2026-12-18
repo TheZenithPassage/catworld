@@ -17,7 +17,10 @@
 
 .month-navigation,
 .header-actions,
+.booking-buttons,
 .calendar-controls,
+.view-controls,
+.status-filter-row,
 .filter-disclosure {
   display: flex;
   align-items: center;
@@ -30,8 +33,18 @@
   justify-self: end;
 }
 
+.header-actions,
+.view-controls,
+.status-filter-row {
+  flex-wrap: nowrap;
+  min-width: 0;
+  gap: 0.35rem;
+}
 .header-actions {
   grid-area: actions;
+}
+.booking-buttons {
+  min-width: 0;
 }
 
 .month-title {
@@ -74,9 +87,10 @@
 
 .preparation {
   grid-area: prep;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  display: grid;
+  grid-template-columns: minmax(0, auto) auto auto;
+  justify-content: start;
+  align-items: center;
   gap: 0.1rem 0.5rem;
   font-size: 0.85rem;
 }
@@ -97,6 +111,17 @@
 .calendar-controls {
   gap: 0.55rem 0.9rem;
   justify-content: space-between;
+}
+
+.view-controls,
+.status-filter-row {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.status-filters {
+  flex: 1 1 22rem;
+  min-inline-size: 0;
 }
 
 .view-selector {
@@ -165,7 +190,7 @@
   background: var(--color-surface);
 }
 
-.status-filters {
+.status-filter-row {
   margin-bottom: 0.65rem;
 }
 
@@ -193,6 +218,14 @@
 
   .preparation {
     justify-content: flex-end;
+    grid-template-columns: minmax(0, auto) auto;
+    text-align: end;
+    .preparation-scope {
+      grid-column: 1;
+    }
+    app-context-help {
+      grid-area: 1/2/3/3;
+    }
   }
 
   .month-navigation .calendar-today {
@@ -203,9 +236,13 @@
   .header-actions a {
     flex: auto;
   }
+
+  .booking-buttons {
+    flex-basis: 100%;
+  }
 }
 
-@container (max-width: 22rem) {
+@container (max-width: 26rem) {
   .calendar-heading {
     grid-template:
       'title help' auto
@@ -215,6 +252,7 @@
   }
   .preparation {
     justify-content: start;
+    text-align: start;
   }
 }
 
@@ -234,8 +272,17 @@
 }
 
 @container (max-width: 37rem) {
+  .view-controls,
+  .status-filters {
+    flex-basis: 100%;
+  }
+
   .view-selector mat-button-toggle {
-    flex: 1 0 auto;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .view-label {
+    white-space: normal;
   }
   .view-selector {
     inline-size: 100%;

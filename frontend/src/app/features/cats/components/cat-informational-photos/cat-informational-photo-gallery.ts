@@ -39,9 +39,12 @@ interface DraftPhoto {
   url: string;
 }
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-cat-informational-photo-gallery',
   imports: [
+    ContextHelp,
     MatButton,
     MatDialogActions,
     MatDialogClose,

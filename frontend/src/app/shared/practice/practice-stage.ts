@@ -189,6 +189,7 @@ export class PracticeStage {
       this.document.addEventListener(type, this.guardPointer, { capture: true, signal });
     }
     this.document.addEventListener('keydown', this.guardKey, { capture: true, signal });
+    this.document.addEventListener('submit', this.guardSubmit, { capture: true, signal });
     this.document.addEventListener('focusin', this.guardFocus, { capture: true, signal });
     this.document.addEventListener('toggle', this.dialogToggled, { capture: true, signal });
     this.document.addEventListener('transitionend', this.refresh, { signal });
@@ -207,7 +208,7 @@ export class PracticeStage {
   private readonly refresh = () => this.spotlight.refresh();
 
   private readonly dialogToggled = (event: Event) => {
-    if (event.target instanceof Element && event.target.matches(cdkDialog)) {
+    if (event.target instanceof Element && event.target.matches('.cdk-overlay-popover')) {
       this.raiseAboveDialog();
       this.refresh();
     }
@@ -453,6 +454,26 @@ export class PracticeStage {
       (!!this.target?.contains(node) || this.allowedElements().some((root) => root.contains(node)))
     );
   }
+
+  private readonly guardSubmit = (event: SubmitEvent) => {
+    // Enter inside a field can activate a different button, outside this instruction.
+    if (this.isInScope(event.submitter ?? event.target)) return;
+    // The shared dialog header delegates to its editor using requestSubmit().
+    if (
+      !event.submitter &&
+      event.target instanceof HTMLFormElement &&
+      Array.from(event.target.elements).some(
+        (node) =>
+          node instanceof HTMLButtonElement &&
+          node.type === 'submit' &&
+          !node.disabled &&
+          this.isInScope(node),
+      )
+    )
+      return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
 
   private readonly guardPointer = (event: Event) => {
     if (this.isInScope(event.target)) return;

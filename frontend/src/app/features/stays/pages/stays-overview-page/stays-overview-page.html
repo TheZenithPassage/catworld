@@ -2,7 +2,14 @@
   <header class="page-header page-header--split">
     <div class="heading-with-help">
       <h2>{{ text().stays.overview.title }}</h2>
-      <app-section-help section="stays" [intro]="['findStay', 'states', 'period']" />
+      <app-section-help
+        [questions]="[
+          { topic: 'findStay' },
+          { topic: 'extendStay', practiceTask: 'task:extend-stay' },
+        ]"
+        section="stays"
+        [intro]="['findStay', 'states', 'period']"
+      />
     </div>
     <a
       #createLink
@@ -13,13 +20,16 @@
       >{{ text().stays.overview.create }}</a
     >
   </header>
-  <app-stay-status-filters
-    cwHelp="states"
-    class="status-filters"
-    [attr.aria-label]="text().stays.overview.statusFiltersAriaLabel"
-    [visibility]="statusVisibility()"
-    (visibilityChange)="setStatusVisibility($event.status, $event.checked)"
-  />
+  <div class="cw-control-help">
+    <app-stay-status-filters
+      cwHelp="states"
+      class="status-filters"
+      [attr.aria-label]="text().stays.overview.statusFiltersAriaLabel"
+      [visibility]="statusVisibility()"
+      (visibilityChange)="setStatusVisibility($event.status, $event.checked)"
+    />
+    <app-context-help topic="states" />
+  </div>
   <app-stay-search-filters
     cwHelp="findStay"
     [dateFilters]="draftSearchFilters()"
@@ -31,7 +41,12 @@
     <button mat-stroked-button class="clear-filters" (click)="clearFilters()">
       {{ text().stays.filters.clear }}
     </button>
-    <button mat-flat-button class="apply-filters" (click)="applyFilters()">
+    <button
+      mat-flat-button
+      class="apply-filters"
+      data-practice="stay-apply-filters"
+      (click)="applyFilters()"
+    >
       {{ text().stays.filters.apply }}
     </button>
   </app-stay-search-filters>
@@ -57,6 +72,7 @@
         <article
           class="overview-card selected-row contextual-selection"
           [id]="'stay-' + stay.id"
+          [attr.data-practice]="'stay-result-' + stay.id"
           tabindex="0"
           [attr.aria-label]="getOpenDetailAriaLabel(stay)"
           (click)="openDetail(stay)"
@@ -79,6 +95,7 @@
         <article
           class="overview-card"
           [id]="'stay-' + stay.id"
+          [attr.data-practice]="'stay-result-' + stay.id"
           [class.selected-row]="isSelectedStay(stay)"
           tabindex="0"
           [attr.aria-label]="getOpenDetailAriaLabel(stay)"

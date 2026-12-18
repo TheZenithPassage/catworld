@@ -18,6 +18,7 @@
     @if (history().length > 1) {
       <button
         class="back-button"
+        data-practice="entity-back"
         data-dialog-focus
         mat-button
         type="button"
@@ -42,6 +43,13 @@
           class="header-save-button"
           mat-flat-button
           type="button"
+          [attr.data-practice]="
+            stayDetail()
+              ? 'stay-save-header'
+              : reference().entityType === 'cat'
+                ? 'cat-editor-header-save'
+                : 'entity-save-header'
+          "
           [disabled]="editor()?.saveDisabled() ?? true"
           (click)="saveEdit()"
         >
@@ -67,6 +75,9 @@
               class="header-edit-button"
               mat-flat-button
               type="button"
+              [attr.data-practice]="
+                reference().entityType === 'cat' ? 'family-cat-edit' : 'entity-edit-header'
+              "
               [disabled]="detail.editDisabled()"
               (click)="detail.requestEdit()"
             >
@@ -91,6 +102,7 @@
                 <button
                   mat-flat-button
                   type="button"
+                  data-practice="stay-edit-header"
                   [disabled]="stay.actionsDisabled()"
                   (click)="enterEdit()"
                 >
@@ -102,6 +114,7 @@
               class="stay-header-menu"
               mat-stroked-button
               type="button"
+              data-practice="stay-actions-menu"
               [matMenuTriggerFor]="stayActions"
               [disabled]="stay.actionsDisabled()"
             >
@@ -122,6 +135,7 @@
                 <button
                   mat-menu-item
                   type="button"
+                  data-practice="stay-edit-menu-item"
                   [disabled]="stay.actionsDisabled()"
                   (click)="enterEdit()"
                 >
@@ -139,6 +153,7 @@
       type="button"
       mat-dialog-close
       data-practice-close
+      data-practice="entity-close"
       [disabled]="submitting()"
       [attr.aria-label]="closeLabel()"
     >
@@ -308,6 +323,7 @@
       }
       @case ('stay') {
         <app-stay-detail
+          [attr.data-practice]="'stay-detail-' + reference().entityId"
           [entityId]="reference().entityId"
           [editing]="editing()"
           [practice]="practice"

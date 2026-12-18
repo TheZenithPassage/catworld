@@ -34,9 +34,20 @@ type TaskLink = EntityReference & { entityType: 'owner' | 'cat' | 'stay' };
 const OPEN_BUCKETS = ['OVERDUE', 'TODAY', 'UPCOMING', 'UNDATED'] as const;
 const REFRESH_INTERVAL_MS = 60_000;
 
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-operations-tasks-page',
-  imports: [MatButton, MatTabLink, MatTabNav, MatTabNavPanel, UiStateComponent],
+  imports: [
+    SectionHelp,
+    ContextHelp,
+    MatButton,
+    MatTabLink,
+    MatTabNav,
+    MatTabNavPanel,
+    UiStateComponent,
+  ],
   templateUrl: './operations-tasks-page.html',
   styleUrl: './operations-tasks-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

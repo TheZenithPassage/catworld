@@ -14,7 +14,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { ErrorStateMatcher } from '@angular/material/core';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
 import { finalize } from 'rxjs';
@@ -58,15 +58,21 @@ import { CatCareFields } from '../../components/cat-care-fields/cat-care-fields'
 import { CatInformationalPhotoGallery } from '../../components/cat-informational-photos/cat-informational-photo-gallery';
 import { catPhotoRequestError } from '../../utils/cat-photo-file';
 
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-cat-create-page',
   imports: [
+    SectionHelp,
+    ContextHelp,
     StayTip,
     HelpTarget,
     FormsModule,
     MatButton,
     MatError,
     MatFormField,
+    MatSuffix,
     MatInput,
     MatLabel,
     TrimRequiredDirective,

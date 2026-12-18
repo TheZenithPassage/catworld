@@ -7,7 +7,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -22,47 +21,102 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import static org.springframework.http.HttpMethod.*;
+
 public class PracticeRequestFilter extends OncePerRequestFilter {
     public static final String HANDLE_HEADER = "X-CatWorld-Practice";
     private static final String MARKER = "practice";
     private static final PathPatternRequestMatcher.Builder PATH = PathPatternRequestMatcher.withDefaults();
-    private static final RequestMatcher STATUS = PATH.matcher(HttpMethod.GET, "/api/practice/status");
-    private static final RequestMatcher ALLOCATE = PATH.matcher(HttpMethod.POST, "/api/practice/runs");
-    private static final RequestMatcher RELEASE = PATH.matcher(HttpMethod.DELETE, "/api/practice/runs/current");
+    private static final RequestMatcher STATUS = PATH.matcher(GET, "/api/practice/status");
+    private static final RequestMatcher ALLOCATE = PATH.matcher(POST, "/api/practice/runs");
+    private static final RequestMatcher RELEASE = PATH.matcher(DELETE, "/api/practice/runs/current");
     private static final RequestMatcher PRACTICE_API = PATH.matcher("/api/practice/**");
-    private static final String ID = "{id:[0-9a-fA-F-]{36}}";
+    private static final String UUID_PATTERN = "[0-9a-fA-F-]{36}";
+    private static final String ID = "{id:" + UUID_PATTERN + "}";
+    private static final String PHOTO = "{photoId:" + UUID_PATTERN + "}";
     private static final List<RequestMatcher> ALLOWED = List.of(
-            PATH.matcher(HttpMethod.GET, "/api/stays"),
-            PATH.matcher(HttpMethod.GET, "/api/stays/" + ID),
-            PATH.matcher(HttpMethod.GET, "/api/stays/" + ID + "/detail"),
-            PATH.matcher(HttpMethod.GET, "/api/stays/" + ID + "/cats"),
-            PATH.matcher(HttpMethod.GET, "/api/stays/" + ID + "/actual-movements"),
-            PATH.matcher(HttpMethod.GET, "/api/operations/preparation"),
-            PATH.matcher(HttpMethod.GET, "/api/operations/arrivals"),
-            PATH.matcher(HttpMethod.GET, "/api/operations/departures"),
-            PATH.matcher(HttpMethod.GET, "/api/owners/search"),
-            PATH.matcher(HttpMethod.GET, "/api/owners/" + ID + "/lookup"),
-            PATH.matcher(HttpMethod.GET, "/api/owners/" + ID + "/detail"),
-            PATH.matcher(HttpMethod.GET, "/api/owners/" + ID + "/cats"),
-            PATH.matcher(HttpMethod.GET, "/api/owners/" + ID + "/stays"),
-            PATH.matcher(HttpMethod.GET, "/api/cats/search"),
-            PATH.matcher(HttpMethod.GET, "/api/cats/" + ID),
-            PATH.matcher(HttpMethod.GET, "/api/cats/" + ID + "/detail"),
-            PATH.matcher(HttpMethod.GET, "/api/cats/" + ID + "/stays"),
-            PATH.matcher(HttpMethod.GET, "/api/vets/search"),
-            PATH.matcher(HttpMethod.GET, "/api/cat-profile-options"),
-            PATH.matcher(HttpMethod.GET, "/api/food-brands"),
-            PATH.matcher(HttpMethod.GET, "/api/food-brands/varieties"),
-            PATH.matcher(HttpMethod.GET, "/api/nightly-reference-rates"),
-            PATH.matcher(HttpMethod.GET, "/api/nightly-reference-rates/periods"),
-            PATH.matcher(HttpMethod.GET, "/api/transfer-rate"),
-            PATH.matcher(HttpMethod.GET, "/api/litter-rate"),
-            PATH.matcher(HttpMethod.POST, "/api/owners"),
-            PATH.matcher(HttpMethod.POST, "/api/cats"),
-            PATH.matcher(HttpMethod.POST, "/api/stays"),
-            PATH.matcher(HttpMethod.POST, "/api/stays/pricing-preview"),
-            PATH.matcher(HttpMethod.PATCH, "/api/stays/" + ID + "/cancel"),
-            PATH.matcher(HttpMethod.POST, "/api/practice/runs/current/records"));
+            PATH.matcher(POST, "/api/practice/runs/current/records"),
+            PATH.matcher(POST, "/api/practice/runs/current/scenario"),
+
+            PATH.matcher(GET, "/api/stays"),
+            PATH.matcher(GET, "/api/stays/overview"),
+            PATH.matcher(GET, "/api/stays/search"),
+            PATH.matcher(GET, "/api/stays/" + ID),
+            PATH.matcher(GET, "/api/stays/" + ID + "/lookup"),
+            PATH.matcher(GET, "/api/stays/" + ID + "/detail"),
+            PATH.matcher(GET, "/api/stays/" + ID + "/cats"),
+            PATH.matcher(GET, "/api/stays/" + ID + "/actual-movements"),
+            PATH.matcher(POST, "/api/stays"),
+            PATH.matcher(POST, "/api/stays/quote-preview"),
+            PATH.matcher(POST, "/api/stays/pricing-preview"),
+            PATH.matcher(POST, "/api/stays/" + ID + "/pricing-preview"),
+            PATH.matcher(PUT, "/api/stays/" + ID),
+            PATH.matcher(PATCH, "/api/stays/" + ID + "/cancel"),
+
+            PATH.matcher(GET, "/api/stays/" + ID + "/pending-price-preview"),
+            PATH.matcher(POST, "/api/stays/" + ID + "/pending-price-preview"),
+            PATH.matcher(POST, "/api/stays/" + ID + "/first-price-preview"),
+            PATH.matcher(PATCH, "/api/stays/" + ID + "/first-price"),
+            PATH.matcher(POST, "/api/stays/" + ID + "/payments"),
+            PATH.matcher(GET, "/api/payments/outstanding"),
+            PATH.matcher(GET, "/api/payments/received"),
+            PATH.matcher(GET, "/api/sensitive-economic-activity"),
+
+            PATH.matcher(GET, "/api/operations/preparation"),
+            PATH.matcher(GET, "/api/operations/arrivals"),
+            PATH.matcher(GET, "/api/operations/departures"),
+            PATH.matcher(GET, "/api/operations/tasks"),
+            PATH.matcher(GET, "/api/operations/tasks/link-options"),
+            PATH.matcher(POST, "/api/operations/tasks"),
+            PATH.matcher(PUT, "/api/operations/tasks/" + ID + "/resolution"),
+
+            PATH.matcher(GET, "/api/owners"),
+            PATH.matcher(GET, "/api/owners/overview"),
+            PATH.matcher(GET, "/api/owners/search"),
+            PATH.matcher(GET, "/api/owners/" + ID),
+            PATH.matcher(GET, "/api/owners/" + ID + "/lookup"),
+            PATH.matcher(GET, "/api/owners/" + ID + "/detail"),
+            PATH.matcher(GET, "/api/owners/" + ID + "/cats"),
+            PATH.matcher(GET, "/api/owners/" + ID + "/stays"),
+            PATH.matcher(POST, "/api/owners"),
+            PATH.matcher(GET, "/api/cats"),
+            PATH.matcher(GET, "/api/cats/overview"),
+            PATH.matcher(GET, "/api/cats/search"),
+            PATH.matcher(GET, "/api/cats/" + ID),
+            PATH.matcher(GET, "/api/cats/" + ID + "/detail"),
+            PATH.matcher(GET, "/api/cats/" + ID + "/stays"),
+            PATH.matcher(GET, "/api/cats/" + ID + "/photo"),
+            PATH.matcher(GET, "/api/cats/" + ID + "/informational-photos"),
+            PATH.matcher(GET, "/api/cats/" + ID + "/informational-photos/" + PHOTO),
+            PATH.matcher(POST, "/api/cats"),
+            PATH.matcher(PUT, "/api/cats/" + ID),
+            PATH.matcher(GET, "/api/vets"),
+            PATH.matcher(GET, "/api/vets/overview"),
+            PATH.matcher(GET, "/api/vets/search"),
+            PATH.matcher(GET, "/api/vets/" + ID),
+            PATH.matcher(GET, "/api/vets/" + ID + "/detail"),
+            PATH.matcher(GET, "/api/vets/" + ID + "/cats"),
+            PATH.matcher(POST, "/api/vets"),
+            PATH.matcher(PUT, "/api/vets/" + ID),
+
+            PATH.matcher(GET, "/api/cat-intake/invitations/eligible"),
+            PATH.matcher(GET, "/api/cat-intake/invitations/active"),
+            PATH.matcher(GET, "/api/cat-intake/review"),
+            PATH.matcher(GET, "/api/cat-intake/review/" + ID),
+            PATH.matcher(GET, "/api/cat-intake/review/" + ID + "/photos/" + PHOTO),
+            PATH.matcher(POST, "/api/cat-intake/review/" + ID + "/approve"),
+
+            PATH.matcher(GET, "/api/cat-profile-options"),
+            PATH.matcher(GET, "/api/cat-profile-options/manage"),
+            PATH.matcher(GET, "/api/food-brands"),
+            PATH.matcher(GET, "/api/food-brands/varieties"),
+            PATH.matcher(GET, "/api/nightly-reference-rates"),
+            PATH.matcher(GET, "/api/nightly-reference-rates/periods"),
+            PATH.matcher(GET, "/api/transfer-rate"),
+            PATH.matcher(GET, "/api/litter-rate"),
+            PATH.matcher(GET, "/api/users"),
+            PATH.matcher(GET, "/api/users/search"),
+            PATH.matcher(GET, "/api/users/" + ID + "/lookup"));
 
     private final PracticeRuns runs;
 
@@ -121,7 +175,7 @@ public class PracticeRequestFilter extends OncePerRequestFilter {
             return;
         }
         try (lease) {
-            PracticeContext.enter(lease.dataSource(), role);
+            PracticeContext.enter(lease.dataSource(), role, lease.preparedScenarios());
             try {
                 chain.doFilter(request, response);
             } catch (ServletException | RuntimeException failure) {

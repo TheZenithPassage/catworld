@@ -1,6 +1,6 @@
 <h2 mat-dialog-title>{{ text().sensitiveActivity.detailTitle }}: {{ eventLabel() }}</h2>
 <mat-dialog-content>
-  <dl class="detail-grid">
+  <dl class="detail-grid" data-practice="history-event-detail">
     <div>
       <dt>{{ text().sensitiveActivity.fields.actor }}</dt>
       <dd>{{ event.actor.username }}</dd>
@@ -173,7 +173,7 @@
   }
 </mat-dialog-content>
 <mat-dialog-actions align="end">
-  <button mat-flat-button mat-dialog-close type="button">
+  <button mat-flat-button mat-dialog-close type="button" data-practice="close-history-event">
     {{ text().sensitiveActivity.close }}
   </button>
 </mat-dialog-actions>

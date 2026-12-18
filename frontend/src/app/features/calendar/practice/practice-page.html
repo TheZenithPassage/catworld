@@ -49,13 +49,21 @@
 @if (cover(); as coverMode) {
   <app-practice-welcome
     [mode]="coverMode"
+    [persistent]="storage.persistent()"
+    [nextSection]="quoteTitle()"
     (begin)="begin()"
     (decline)="decline()"
-    (resume)="resume()"
-    (restart)="begin()"
+    (resume)="coverMode === 'section' ? continueFromSection() : resume()"
+    (restart)="restart()"
     (retry)="retry()"
-    (stay)="stay()"
-    (leave)="coverMode === 'exit' ? finish('exited') : askLeave()"
+    (stay)="back()"
+    (leave)="
+      coverMode === 'exit'
+        ? finish('exited')
+        : coverMode === 'section'
+          ? finish('completed')
+          : askLeave()
+    "
   />
 } @else if (card(); as instruction) {
   <app-practice-stage [card]="instruction" (advance)="advance()" (leave)="askLeave()" />

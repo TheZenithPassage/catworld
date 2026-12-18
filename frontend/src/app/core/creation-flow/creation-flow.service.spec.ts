@@ -29,6 +29,22 @@ describe('CreationFlowService', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('keeps a parent booking draft separate while a second flow uses the same forms', () => {
+    const original = service.start('stay');
+    const draft = stayDraft();
+    service.captureStay(original, draft);
+    const restore = service.suspend();
+    navigate('/practice');
+    const practice = service.start('stay');
+    expect(service.has(original)).toBe(false);
+    navigate(`/owners/new?creationFlowId=${original}`);
+    restore();
+    expect(service.has(practice)).toBe(false);
+    service.expectHop(original, '/owners/new', '/stays/new');
+    navigate(`/stays/new?creationFlowId=${original}`);
+    expect(service.consumeStay(original)).toEqual(draft);
+  });
+
   it('isolates identity and keeps independent cat and stay frames one-shot', () => {
     const flowId = service.start('stay');
     const photo = new File(['photo'], 'cat.jpg', { type: 'image/jpeg' });

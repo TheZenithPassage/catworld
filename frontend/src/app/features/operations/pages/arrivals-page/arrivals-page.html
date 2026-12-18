@@ -1,8 +1,12 @@
-<section class="arrivals-page cw-page" aria-labelledby="arrivals-title">
+<section
+  class="arrivals-page cw-page"
+  aria-labelledby="arrivals-title"
+  [attr.data-practice]="state() === 'ready' ? 'family-preparations-ready' : null"
+>
   <header class="page-header page-header--split">
     <div class="heading-with-help">
       <h2 id="arrivals-title">{{ copy().title }}</h2>
-      <app-section-help section="arrivals" />
+      <app-section-help [questions]="[{ topic: 'prepareArrival' }]" section="arrivals" />
     </div>
     <div class="page-actions">
       @if (state() === 'ready') {
@@ -10,7 +14,9 @@
           {{ copy().refresh }}
         </button>
       }
-      <a mat-stroked-button [routerLink]="calendarLink">{{ copy().backToCalendar }}</a>
+      <a mat-stroked-button data-practice="family-return-calendar" [routerLink]="calendarLink">{{
+        copy().backToCalendar
+      }}</a>
     </div>
   </header>
 
@@ -29,9 +35,9 @@
           [value]="daysAhead()"
           [attr.aria-invalid]="invalidDaysAhead() || null"
           [attr.aria-describedby]="invalidDaysAhead() ? 'arrivals-days-error' : null"
-          (input)="changeDaysAhead(days.value)"
-        />
-      </mat-form-field>
+          (input)="changeDaysAhead(days.value)" />
+        <app-context-help matIconSuffix topic="arrivalRange"
+      /></mat-form-field>
       @if (invalidDaysAhead()) {
         <p id="arrivals-days-error" class="days-error" role="status">
           {{ copy().invalidDaysAhead }}
@@ -54,7 +60,7 @@
   } @else {
     <div class="arrival-list">
       @for (stay of stays(); track stay.id) {
-        <article class="arrival">
+        <article class="arrival" [attr.data-practice]="'family-arrival:' + stay.id">
           <div class="stay-heading">
             <div>
               <h3>
@@ -103,6 +109,7 @@
                 <button
                   mat-stroked-button
                   type="button"
+                  [attr.data-practice]="'family-share:' + stay.id"
                   [attr.aria-label]="copy().shareProfile + ' · ' + stay.owner.fullName"
                   (click)="openInvitation(stay)"
                 >
@@ -125,6 +132,7 @@
                     mat-button
                     class="detail-link cw-inline-link"
                     type="button"
+                    [attr.data-practice]="'family-cat:' + cat.id"
                     (click)="openDetail('cat', cat.id)"
                   >
                     {{ cat.name }}
@@ -133,7 +141,13 @@
                 @if (cat.vaccineWarnings.length) {
                   <ul class="preparation-warnings">
                     @for (warning of cat.vaccineWarnings; track warning.vaccineType) {
-                      <li>{{ vaccineWarning(warning) }}</li>
+                      <li
+                        [attr.data-practice]="
+                          'family-warning:' + cat.id + ':' + warning.vaccineType
+                        "
+                      >
+                        {{ vaccineWarning(warning) }}
+                      </li>
                     }
                   </ul>
                 }

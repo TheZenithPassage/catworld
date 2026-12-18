@@ -1,24 +1,38 @@
 <section class="operations-tasks cw-page">
   <header class="page-header page-header--split">
-    <h2>{{ copy().title }}</h2>
-    <button mat-flat-button type="button" (click)="openCreate()">{{ copy().newTask }}</button>
+    <div class="heading-with-help">
+      <h2>{{ copy().title }}</h2>
+      <app-section-help section="tasks" />
+    </div>
+    <button mat-flat-button type="button" data-practice="task-new" (click)="openCreate()">
+      {{ copy().newTask }}
+    </button>
   </header>
 
-  <nav
-    class="cw-wrapping-tabs"
-    mat-tab-nav-bar
-    [disablePagination]="true"
-    [tabPanel]="taskPanel"
-    [attr.aria-label]="copy().tabsLabel"
-  >
-    <div class="tab-grid">
-      @for (filter of tabs; track filter) {
-        <button mat-tab-link type="button" [active]="tab() === filter" (click)="tab.set(filter)">
-          {{ filter === 'ALL' ? copy().all : copy().buckets[filter] }}
-        </button>
-      }
-    </div>
-  </nav>
+  <div class="cw-control-help">
+    <nav
+      class="cw-wrapping-tabs"
+      mat-tab-nav-bar
+      [disablePagination]="true"
+      [tabPanel]="taskPanel"
+      [attr.aria-label]="copy().tabsLabel"
+    >
+      <div class="tab-grid">
+        @for (filter of tabs; track filter) {
+          <button
+            mat-tab-link
+            type="button"
+            [attr.data-practice]="'task-tab-' + filter"
+            [active]="tab() === filter"
+            (click)="tab.set(filter)"
+          >
+            {{ filter === 'ALL' ? copy().all : copy().buckets[filter] }}
+          </button>
+        }
+      </div>
+    </nav>
+    <app-context-help topic="taskBuckets" practiceTask="task:reopen-task" />
+  </div>
 
   <mat-tab-nav-panel #taskPanel class="task-list" [attr.aria-busy]="loading() && !loaded()">
     @if (resolutionError(); as error) {
@@ -49,7 +63,7 @@
         <ul class="task-items">
           @for (task of group.tasks; track task.id) {
             @let action = task.bucket === 'RESOLVED' ? copy().reopen : copy().resolve;
-            <li class="task-item">
+            <li class="task-item" [attr.data-practice]="'task-row-' + task.id">
               <div class="task-copy">
                 <p class="task-description">{{ task.description }}</p>
                 <div class="task-meta">
@@ -74,6 +88,9 @@
                 <button
                   mat-stroked-button
                   type="button"
+                  [attr.data-practice]="
+                    (task.bucket === 'RESOLVED' ? 'task-reopen-' : 'task-resolve-') + task.id
+                  "
                   [disabled]="changingId() !== null"
                   [attr.aria-label]="action + ' · ' + task.description"
                   (click)="toggleResolution(task)"

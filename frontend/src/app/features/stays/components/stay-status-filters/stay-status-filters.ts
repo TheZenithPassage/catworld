@@ -18,6 +18,7 @@ import {
         cwChoice
         class="status-filter"
         [attr.data-stay-status]="option.status"
+        [attr.data-practice]="'stay-status-' + option.status"
         [checked]="visibility()[option.status]"
         (change)="visibilityChange.emit({ status: option.status, checked: $event.checked })"
       >

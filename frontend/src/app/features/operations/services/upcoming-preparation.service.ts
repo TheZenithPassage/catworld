@@ -1,8 +1,10 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { API_BASE_URL } from '../../../core/config/api.config';
+import { PracticeAccess } from '../../../core/practice/practice-access';
 import type { VaccineConflictViolation } from '../../stays/models/stay.model';
 
 export type PreparationVaccineWarning = Pick<
@@ -45,8 +47,16 @@ export function preparationRefreshDelay(
 export class UpcomingPreparationService {
   private readonly http = inject(HttpClient);
   private readonly document = inject(DOCUMENT);
+  private readonly practice = inject(PracticeAccess, { optional: true });
   private readonly url = `${API_BASE_URL}/operations/preparation`;
   private daysAhead = this.readStoredDaysAhead();
+  private practiceDaysAhead = DEFAULT_DAYS_AHEAD;
+
+  constructor() {
+    this.practice?.locationChanged.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.practiceDaysAhead = DEFAULT_DAYS_AHEAD;
+    });
+  }
 
   load(daysAhead = this.readDaysAhead()) {
     return this.http.get<UpcomingStay[]>(this.url, {
@@ -63,10 +73,14 @@ export class UpcomingPreparationService {
   }
 
   readDaysAhead(): string {
-    return this.daysAhead;
+    return this.practice?.active() ? this.practiceDaysAhead : this.daysAhead;
   }
 
   saveDaysAhead(daysAhead: string): void {
+    if (this.practice?.active()) {
+      this.practiceDaysAhead = daysAhead;
+      return;
+    }
     this.daysAhead = daysAhead;
     try {
       this.document.defaultView?.localStorage.setItem(

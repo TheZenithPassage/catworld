@@ -1,13 +1,20 @@
 <section #workspace class="owner-create-page cw-page cw-page--form">
   <header class="page-header create-page-header">
-    <div class="create-page-header__copy">
+    <div class="create-page-header__copy heading-with-help">
       <h2>{{ text().owners.create.title }}</h2>
+      <app-section-help section="owners" />
     </div>
     <div class="form-actions create-page-actions--header">
       <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
         {{ text().owners.create.cancel }}
       </button>
-      <button mat-flat-button type="submit" form="owner-create-form" [disabled]="submitting()">
+      <button
+        mat-flat-button
+        type="submit"
+        form="owner-create-form"
+        data-practice="owner-create-save-header"
+        [disabled]="submitting()"
+      >
         {{ submitting() ? text().owners.create.submitting : text().owners.create.submit }}
       </button>
     </div>
@@ -16,10 +23,14 @@
 
   <form id="owner-create-form" class="owner-form" (ngSubmit)="submit()">
     @if (error(); as errorMessage) {
-      <app-ui-state kind="error" [message]="errorMessage"></app-ui-state>
+      <app-ui-state
+        kind="error"
+        data-practice="owner-create-error"
+        [message]="errorMessage"
+      ></app-ui-state>
     }
 
-    <mat-form-field cwTask="newOwner" appearance="outline">
+    <mat-form-field cwTask="newOwner" appearance="outline" data-practice="owner-create-name">
       <mat-label>{{ text().owners.form.fullName }}</mat-label>
       <input
         matInput
@@ -35,7 +46,7 @@
       }
     </mat-form-field>
 
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" data-practice="owner-create-phone">
       <mat-label>{{ text().owners.form.primaryPhone }}</mat-label>
       <input
         matInput
@@ -44,12 +55,12 @@
         required
         appTrimRequired
         [ngModel]="primaryPhone()"
-        (ngModelChange)="primaryPhone.set($event)"
-      />
+        (ngModelChange)="primaryPhone.set($event)" />
       @if (primaryPhoneError(); as message) {
         <mat-error>{{ message }}</mat-error>
       }
-    </mat-form-field>
+      <app-context-help matIconSuffix topic="ownerContact"
+    /></mat-form-field>
 
     <mat-form-field appearance="outline">
       <mat-label>{{ text().owners.form.address }}</mat-label>
@@ -127,7 +138,12 @@
       <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
         {{ text().owners.create.cancel }}
       </button>
-      <button mat-flat-button type="submit" [disabled]="submitting()">
+      <button
+        mat-flat-button
+        type="submit"
+        data-practice="owner-create-save-footer"
+        [disabled]="submitting()"
+      >
         {{ submitting() ? text().owners.create.submitting : text().owners.create.submit }}
       </button>
     </div>

@@ -26,6 +26,8 @@ export type WelcomeMode =
   | 'capacity'
   | 'error'
   | 'exit'
+  | 'restart'
+  | 'section'
   | 'expired';
 
 @Component({
@@ -37,6 +39,8 @@ export type WelcomeMode =
 export class PracticeWelcome {
   protected readonly entrance = PRACTICE_ENTRANCE_MS;
   readonly mode = input.required<WelcomeMode>();
+  readonly nextSection = input('');
+  readonly persistent = input(true);
   readonly begin = output<void>();
   readonly decline = output<void>();
   readonly resume = output<void>();

@@ -68,5 +68,7 @@
 }
 
 .status-filters {
-  width: min(100%, 40rem);
+  flex: 0 1 40rem;
+  min-inline-size: 0;
+  container-type: inline-size;
 }

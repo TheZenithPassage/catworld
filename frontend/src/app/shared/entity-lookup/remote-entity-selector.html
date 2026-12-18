@@ -76,7 +76,12 @@
   >
     @for (item of items(); track $index) {
       @let result = adapter().present(item);
-      <mat-option class="lookup-option" [value]="item" [attr.aria-label]="optionAriaLabel(result)">
+      <mat-option
+        class="lookup-option"
+        [value]="item"
+        [attr.data-practice]="'lookup-option-' + adapter().id(item)"
+        [attr.aria-label]="optionAriaLabel(result)"
+      >
         <span class="result-content">
           <span class="primary">
             {{ result.primary }}<app-deceased-marker [deceased]="result.primaryDeceased" />

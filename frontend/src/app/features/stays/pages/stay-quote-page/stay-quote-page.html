@@ -3,13 +3,13 @@
   <header class="page-header">
     <div class="heading-with-help">
       <h2>{{ labels.title }}</h2>
-      <app-section-help section="quote" />
+      <app-section-help [questions]="[{ topic: 'estimate' }]" section="quote" />
     </div>
   </header>
 
   <div class="quote-form">
     <div class="quote-schedule">
-      <div cwHelp="estimate" class="quote-dates">
+      <div cwHelp="estimate" class="quote-dates" data-practice="quote-arrival">
         <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
           <mat-label>{{ labels.startDate }}</mat-label>
           <input
@@ -39,7 +39,7 @@
           }
         </mat-form-field>
       </div>
-      <div class="quote-dates">
+      <div class="quote-dates" data-practice="quote-departure">
         <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
           <mat-label>{{ labels.endDate }}</mat-label>
           <input
@@ -69,7 +69,11 @@
           }
         </mat-form-field>
       </div>
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        data-practice="quote-cat-count"
+      >
         <mat-label>{{ labels.catCount }}</mat-label>
         <input
           matInput
@@ -90,7 +94,11 @@
     @let transferCopy = pricingCopy();
     <fieldset class="quote-transfers">
       <legend>{{ transferCopy.transferLegs }}</legend>
-      <mat-checkbox [checked]="arrivalTransfer()" (change)="arrivalTransfer.set($event.checked)">
+      <mat-checkbox
+        data-practice="quote-arrival-transfer"
+        [checked]="arrivalTransfer()"
+        (change)="arrivalTransfer.set($event.checked)"
+      >
         {{ transferCopy.arrivalTransfer }}
       </mat-checkbox>
       <mat-checkbox
@@ -114,12 +122,14 @@
     />
 
     <div class="quote-actions">
+      <app-context-help topic="quote" />
       <button mat-button type="button" (click)="goBack()">{{ labels.back }}</button>
       <button
         mat-flat-button
         type="button"
         cwHelp="quote"
         id="quote-book"
+        data-practice="quote-book"
         [disabled]="navigating()"
         (click)="toBooking()"
       >

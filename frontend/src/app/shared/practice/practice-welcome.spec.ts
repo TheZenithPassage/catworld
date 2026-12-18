@@ -109,7 +109,7 @@ describe('PracticeWelcome', () => {
     expect(leave).toHaveBeenCalledOnce();
   });
 
-  it('explains how to restart before requesting an explicit choice to stay or leave', () => {
+  it('explains how to resume before requesting an explicit choice to stay or leave', () => {
     const component = fixture.componentInstance;
     const stay = vi.fn();
     const leave = vi.fn();
@@ -119,7 +119,7 @@ describe('PracticeWelcome', () => {
 
     expect(dialog.querySelector('#practice-welcome-help')?.textContent).toContain('Ayuda');
     press('Seguir practicando');
-    press('Salir de la guía');
+    press('Guardar y salir');
     expect(stay).toHaveBeenCalledOnce();
     expect(leave).toHaveBeenCalledOnce();
   });
@@ -149,7 +149,7 @@ describe('PracticeWelcome', () => {
     expect(waitingCopy()).toBe('');
     vi.advanceTimersByTime(600);
     fixture.detectChanges();
-    expect(waitingCopy()).toBe('Estamos preparando tu calendario de práctica.');
+    expect(waitingCopy()).toBe('Estamos preparando los datos de práctica.');
 
     show('error');
     show('preparing');

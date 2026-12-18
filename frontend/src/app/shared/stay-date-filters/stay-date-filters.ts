@@ -1,4 +1,5 @@
 import { HelpTarget } from '../guidance/guidance';
+import { ContextHelp } from '../guidance/context-help';
 import { describeStayDates } from './stay-date-description';
 import {
   afterEveryRender,
@@ -34,6 +35,7 @@ type DateInputState = 'EMPTY' | 'EDITING' | 'VALID' | 'INVALID';
   selector: 'app-stay-date-filters',
   imports: [
     HelpTarget,
+    ContextHelp,
     FormsModule,
     MatFormField,
     MatLabel,

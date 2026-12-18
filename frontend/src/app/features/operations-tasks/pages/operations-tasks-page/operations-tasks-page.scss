@@ -135,3 +135,8 @@ button[mat-tab-link] {
     --cw-tabs-per-row: 1;
   }
 }
+
+.cw-wrapping-tabs {
+  min-inline-size: 0;
+  flex: 1;
+}

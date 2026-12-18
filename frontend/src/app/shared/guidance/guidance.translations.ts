@@ -38,6 +38,114 @@ function es({ calendar, monthlyPayments: payments, stays, owners }: AppTranslati
     collapse: 'Reducir ayuda',
     expand: 'Ampliar ayuda',
     topics: {
+      catLookup: tip(
+        'Encontrá la ficha correcta',
+        'Si dos gatos se llaman igual, compará el nombre del dueño antes de abrir la ficha. Desde ahí podés revisar su salud y los cuidados que necesita.',
+      ),
+      vetLookup: tip(
+        'Actualizá el contacto veterinario',
+        'Buscá por nombre y abrí la ficha para editar el contacto. Si varios gatos tienen el mismo veterinario, todos consultan esta ficha.',
+      ),
+      ownerLookup: tip(
+        'Encontrá los datos de una familia',
+        'Buscá al dueño por nombre y abrí su ficha. Desde ahí podés consultar sus datos de contacto y los gatos de la familia.',
+      ),
+      ownerContact: tip(
+        '¿Cómo contactás a la familia?',
+        'Anotá en el teléfono principal el número que usás para coordinar la estadía. Si te dejan otro número, guardá también el nombre de quien atendería.',
+      ),
+      catProfile: tip(
+        'Prepará la ficha para cada visita',
+        'Vinculá al gato con su dueño para encontrarlo al reservar. Anotá sus cuidados habituales en la ficha y dejá los detalles de una visita en su estadía.',
+      ),
+      vetProfile: tip(
+        'Dejá a mano los datos del veterinario',
+        'Anotá el teléfono y la dirección que usarías si un gato necesita atención durante su estadía. Podés vincular esta ficha a varios gatos.',
+      ),
+      privatePhotos: tip(
+        'Guardá comprobantes en la ficha',
+        'Usá esta galería privada para fotos de vacunas u otros comprobantes. Si agregás o quitás una imagen, el cambio se aplica cuando guardás la ficha.',
+      ),
+      deceasedRecord: tip(
+        'Registrar el fallecimiento',
+        'Marcá el fallecimiento al actualizar la ficha. El estado se muestra junto al nombre y la ficha queda disponible para consultar su historial.',
+      ),
+      taskBuckets: tip(
+        'Retomá un pendiente resuelto',
+        'Buscá la tarea en «Resueltos» y reabrila si todavía queda algo por hacer. Vuelve al grupo que corresponde según su fecha límite.',
+      ),
+      ratePeriods: tip(
+        '¿Desde cuándo rige una tarifa?',
+        'Para sugerir un precio de alojamiento, CatWorld toma la tarifa del período que cubre más noches. Si dos períodos cubren la misma cantidad, podés elegir. Agregá un período cuando cambien las tarifas.',
+      ),
+      clearRates: tip(
+        '¿Qué pasa si quitás una tarifa?',
+        'Quitala si dejás de ofrecer ese precio. CatWorld ya no puede sugerir ese importe para la categoría y el período elegidos. Los acuerdos guardados conservan su importe.',
+      ),
+      catalogOptions: tip(
+        'Mantené las opciones de la ficha',
+        'Usá el catálogo para ofrecer el mismo nombre al cargar una raza, un alimento o un antiparasitario. Las variedades de alimento se organizan dentro de su marca.',
+      ),
+      catalogRemoval: tip(
+        '¿Cuándo conviene ocultar una opción?',
+        'Ocultala para que deje de ofrecerse en nuevas cargas y siga figurando en las fichas que ya la usan. Podés volver a mostrarla. Eliminarla es definitivo y solo se permite si no está en uso.',
+      ),
+      accountRole: tip(
+        'Elegí el acceso de la cuenta',
+        'Usá el rol de personal para el trabajo diario y reservá el rol de administrador para quien necesite gestionar cuentas u otras funciones restringidas.',
+      ),
+      accountAccess: tip(
+        '¿Necesitás retirar el acceso?',
+        'Deshabilitá la cuenta para impedir que se use y conservar la posibilidad de habilitarla de nuevo. Eliminar la cuenta es definitivo. Cambiá el rol si la persona sigue trabajando y necesita otros permisos.',
+      ),
+      adjustAgreement: tip(
+        'Corregí el importe acordado',
+        'Usá esta acción si cambió el acuerdo con la familia o si el importe quedó mal anotado. La corrección queda en el historial y el saldo se actualiza con los pagos registrados.',
+      ),
+      quoteAdjustment: tip(
+        '¿Querés ajustar el presupuesto?',
+        'Podés redondear el total o ingresar otro importe, por ejemplo, para ofrecer un descuento. Elegí el motivo para que el ajuste se vea junto al precio final.',
+      ),
+      extendStay: tip(
+        '¿La familia vuelve más tarde?',
+        'Abrí la estadía para revisar la salida prevista. Si cambia la cantidad de noches, solo quien administra la guardería puede guardar las nuevas fechas. El calendario se actualiza al guardar. Si también cambió el precio acordado, se corrige en Precios y pagos.',
+      ),
+      cancelStay: tip(
+        'Cuando una visita no va a ocurrir',
+        'Cancelá la estadía si la familia ya no viene. Queda marcada como cancelada en el historial y libera esas fechas para los gatos de la reserva.',
+      ),
+      deleteRecord: tip(
+        'Antes de eliminar un registro',
+        'Usá la eliminación permanente para un registro que no debería existir, por ejemplo, un duplicado. Después de confirmar ya no lo podés recuperar.',
+      ),
+      takePayment: tip(
+        'Anotá un pago recibido',
+        'Registrá el importe y la fecha en que recibiste el dinero. El pago aparece en el historial y se descuenta del saldo cuando hay un precio acordado.',
+      ),
+      voidPayment: tip(
+        '¿Cuándo conviene anular un pago?',
+        'Anulá un pago registrado por error para sacarlo del total cobrado. Sigue en el historial con estado «Anulado». Si solo quedó mal un dato, podés editarlo.',
+      ),
+      deletePayment: tip(
+        'Eliminar un pago del historial',
+        'Usá esta opción para retirar de forma definitiva un pago que no debería estar en la estadía. Si era un pago activo, también cambia el total cobrado.',
+      ),
+      prepareArrival: tip(
+        'Revisá qué falta antes de recibirlos',
+        'Abrí la ficha del gato si necesitás revisar sus vacunas o sus datos. Si la familia ya mandó una ficha, podés revisar el envío desde el aviso.',
+      ),
+      approveProposal: tip(
+        '¿Qué pasa al aprobar o descartar?',
+        'Al aprobar, solo se guardan en la ficha los cambios que elegiste. Descartá un envío si no corresponde aplicarlo. Sale de la lista de pendientes.',
+      ),
+      replaceInvitation: tip(
+        '¿La familia perdió el enlace?',
+        'Si reemplazás el enlace, compartí el nuevo con la familia. Desactivalo si ya no necesitás que la familia mande datos. En ambos casos el enlace anterior deja de abrir la ficha.',
+      ),
+      requestFields: tip(
+        'Pedí lo que falta de cada gato',
+        'Marcá los datos que la familia tiene que completar o actualizar. Para informar una dosis, la familia necesita adjuntar un comprobante. Una foto sirve para ambas vacunas si muestra las dos.',
+      ),
       day: tip(
         '¿Qué pasa el {example}?',
         'Al elegir el día se abre su resumen. Ahí podés ver quiénes llegan, quiénes se van y qué gatos se quedan en la guardería.',
@@ -94,7 +202,7 @@ function es({ calendar, monthlyPayments: payments, stays, owners }: AppTranslati
       ),
       views: tip(
         'Tres formas de mirar el mes',
-        `En «${modes['daily-labels'].label}» ves los nombres. «${modes['daily-counts'].label}» te dice cuántos gatos hay. En «${modes['entry-exit-markers'].label}» ves solo quién llega y quién se va.`,
+        `En «${modes['daily-labels'].label}» ves los nombres. «${modes['daily-counts'].label}» te dice cuántos gatos hay. En «${modes['entry-exit-markers'].label}» ves solo quién llega y quién se va. Elegí el día para ver su resumen o un nombre para abrir la estadía.`,
       ),
       prep: tip(
         'Antes de que lleguen',
@@ -213,6 +321,114 @@ function en({
     collapse: 'Minimize help',
     expand: 'Expand help',
     topics: {
+      catLookup: tip(
+        'Find the right cat',
+        'If two cats share a name, check the owner before opening the profile. The profile keeps the cat’s health and care details together.',
+      ),
+      vetLookup: tip(
+        'Update a veterinary contact',
+        'Search by name and open the profile to edit the contact. Cats with the same vet all refer to this profile.',
+      ),
+      ownerLookup: tip(
+        'Find a family’s details',
+        'Search by the owner’s name and open their profile. You can find their contact details and see which cats belong to the family.',
+      ),
+      ownerContact: tip(
+        'How do you reach the family?',
+        'Use the primary phone for the person who coordinates the stay. If the family gives you another number, record whose number it is.',
+      ),
+      catProfile: tip(
+        'Keep care details ready for each visit',
+        'Link the cat to its owner so you can find it when booking. Keep routine care in the profile and details for a particular visit in the stay.',
+      ),
+      vetProfile: tip(
+        'Keep the vet’s details handy',
+        'Record the number you would call and the address you would go to if a cat needed care while boarding. You can link this contact to several cats.',
+      ),
+      privatePhotos: tip(
+        'Keep records in the profile',
+        'Use this private gallery for photos of vaccination records or other documents. Adding or removing an image takes effect when you save the profile.',
+      ),
+      deceasedRecord: tip(
+        'Record a death',
+        'Mark the death when updating the profile. The status appears next to the name and the profile stays available for looking up its history.',
+      ),
+      taskBuckets: tip(
+        'Pick up a resolved task',
+        'Find the task under “Resolved” and reopen it if there’s more to do. It returns to the group that matches its due date.',
+      ),
+      ratePeriods: tip(
+        'When does a rate take effect?',
+        'The suggested accommodation price uses the rate from the period that covers the most nights. If two periods cover the same number, you can choose. Add a period when rates change.',
+      ),
+      clearRates: tip(
+        'What happens if you clear a rate?',
+        'Clear a rate when you stop offering that price. CatWorld can no longer suggest that amount for the selected category and period. Saved agreements keep their amounts.',
+      ),
+      catalogOptions: tip(
+        'Keep profile options consistent',
+        'Use the catalog to offer consistent names for breeds, foods and deworming products. Food varieties are organized by brand.',
+      ),
+      catalogRemoval: tip(
+        'When should I hide an option?',
+        'Hide an option to remove it from new selections while keeping it on profiles that already use it. You can show it again later. Deleting is permanent and requires the option to be unused.',
+      ),
+      accountRole: tip(
+        'Choose the account’s access',
+        'Use the staff role for day-to-day work and give the administrator role to people who need to manage accounts or use other restricted features.',
+      ),
+      accountAccess: tip(
+        'Need to remove access?',
+        'Disable the account to prevent someone from using it while keeping the option to re-enable it. Deleting the account is permanent. Change its role if the person still works here and needs different permissions.',
+      ),
+      adjustAgreement: tip(
+        'Correct the agreed price',
+        'Use this when the agreement changed or the wrong amount was entered. The correction stays in the history and the balance updates using recorded payments.',
+      ),
+      quoteAdjustment: tip(
+        'Want to adjust the quote?',
+        'You can round the total or enter a different amount, for example to offer a discount. Choose a reason so the adjustment appears alongside the final price.',
+      ),
+      extendStay: tip(
+        'Is the family returning later?',
+        'Open the stay to check the scheduled departure. If the number of nights changes, only an administrator can save the new dates. Saving updates the calendar. If the agreed price also changed, it can be corrected in Pricing and payments.',
+      ),
+      cancelStay: tip(
+        'When a visit will not happen',
+        'Cancel the stay when the family is no longer coming. It remains in the history as cancelled and frees those dates for the booked cats.',
+      ),
+      deleteRecord: tip(
+        'Before deleting a record',
+        'Use permanent deletion for an entry that should never have been there, such as a duplicate. Once you confirm, you can’t recover it.',
+      ),
+      takePayment: tip(
+        'Record a payment you received',
+        'Enter the amount and the date you received the money. The payment appears in the history and reduces the balance once a price is agreed.',
+      ),
+      voidPayment: tip(
+        'When should I void a payment?',
+        'Void a payment recorded in error to take it out of the amount collected. It stays in the history as “Voided”. If only a detail is wrong, you can edit it.',
+      ),
+      deletePayment: tip(
+        'Delete a payment from the history',
+        'Use this to permanently remove a payment that should not be on the stay. Deleting an active payment also changes the amount collected.',
+      ),
+      prepareArrival: tip(
+        'Check what’s needed before arrival',
+        'Open the cat’s profile to check vaccinations or other details. If the family has already sent a form, follow the notice to review the submission.',
+      ),
+      approveProposal: tip(
+        'What happens when I approve or dismiss a submission?',
+        'Approving saves the changes you selected to the profile. Dismiss a submission when it should not be applied. It leaves the review queue.',
+      ),
+      replaceInvitation: tip(
+        'Has the family lost the link?',
+        'If you replace the link, share the new one with the family. Deactivate the link when you no longer need information from them. Either action makes the old link stop working.',
+      ),
+      requestFields: tip(
+        'Request what each cat needs',
+        'Select the information the family should add or update. The family needs to attach evidence for a dose they report. One photo can cover both vaccinations if it shows both.',
+      ),
       day: tip(
         'What’s happening on {example}?',
         'Choosing a day opens its summary. It shows which cats are arriving, staying or leaving, with scheduled times.',
@@ -269,7 +485,7 @@ function en({
       ),
       views: tip(
         'Three views of the month',
-        `Use “${modes['daily-labels'].label}” to see names and “${modes['daily-counts'].label}” to count the cats. In “${modes['entry-exit-markers'].label}”, you see just the arrivals and departures.`,
+        `Use “${modes['daily-labels'].label}” to see names and “${modes['daily-counts'].label}” to count the cats. In “${modes['entry-exit-markers'].label}”, you see just the arrivals and departures. Choose a day to see its summary or a name to open the stay.`,
       ),
       prep: tip(
         'Before the cats arrive',

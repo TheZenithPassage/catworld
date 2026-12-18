@@ -1,4 +1,6 @@
 import { GuideLayer } from './shared/guidance/guide-layer';
+import { PracticeJourney } from './shared/practice/practice-journey';
+import { PracticeAccess } from './core/practice/practice-access';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
@@ -25,6 +27,7 @@ interface ShellNavigationItem {
   selector: 'app-root',
   imports: [
     GuideLayer,
+    PracticeJourney,
     NgTemplateOutlet,
     RouterOutlet,
     RouterLink,
@@ -57,6 +60,7 @@ export class App {
   readonly authenticatedShell = computed(() => !!this.authenticated() && !this.loginRoute());
   private readonly currentPath = signal(this.router.url);
   readonly practising = computed(() => this.currentPath().split(/[?#]/)[0] === '/practice');
+  protected readonly access = inject(PracticeAccess, { optional: true });
   private readonly viewport = toSignal(inject(BreakpointObserver).observe('(max-width: 767px)'), {
     requireSync: true,
   });

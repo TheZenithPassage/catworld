@@ -40,9 +40,20 @@ interface ManagedOption {
   active: boolean;
 }
 
+import { SectionHelp } from '../../shared/guidance/section-help';
+import { ContextHelp } from '../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-catalog-management',
-  imports: [NgTemplateOutlet, MatButton, MatFormField, MatLabel, MatInput],
+  imports: [
+    SectionHelp,
+    ContextHelp,
+    NgTemplateOutlet,
+    MatButton,
+    MatFormField,
+    MatLabel,
+    MatInput,
+  ],
   templateUrl: './catalog-management.html',
   styleUrl: './catalog-management.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

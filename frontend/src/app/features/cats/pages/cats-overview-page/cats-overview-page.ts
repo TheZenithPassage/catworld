@@ -1,7 +1,7 @@
 import type { CatPhotoFrame } from '../../models/cat.model';
 import { afterNextRender, Component, DestroyRef, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
@@ -14,12 +14,18 @@ import { EntityDetailDialogService } from '../../../../shared/entity-detail/enti
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { CatOverviewItem } from '../../models/cat.model';
 import { CatApiService } from '../../services/cat-api.service';
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-cats-overview-page',
   imports: [
+    SectionHelp,
+    ContextHelp,
     DeceasedMarker,
     MatButton,
     MatFormField,
+    MatSuffix,
     MatInput,
     MatLabel,
     MatPaginator,

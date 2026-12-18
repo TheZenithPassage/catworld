@@ -61,22 +61,32 @@
       [cwHelp]="practice ? undefined : 'bookingActions'"
       [style.visibility]="practiceTransition() ? 'hidden' : null"
     >
-      <a
-        mat-stroked-button
-        [routerLink]="practice ? null : '/stays/quote'"
-        [queryParams]="practice ? null : { returnUrl: returnUrl() }"
-        [attr.inert]="practice ? '' : null"
-      >
-        {{ text().calendar.actions.quote }}
-      </a>
-      @if (practice) {
-        <button #practiceCreateButton mat-flat-button type="button" (click)="practiceCreate.emit()">
-          {{ text().calendar.actions.createStay }}
-        </button>
-      } @else {
-        <a mat-flat-button routerLink="/stays/new" [queryParams]="{ returnUrl: returnUrl() }">
-          {{ text().calendar.actions.createStay }}
+      <div class="booking-buttons">
+        <a
+          mat-stroked-button
+          [routerLink]="practice ? null : '/stays/quote'"
+          [queryParams]="practice ? null : { returnUrl: returnUrl() }"
+          [attr.inert]="practice ? '' : null"
+        >
+          {{ text().calendar.actions.quote }}
         </a>
+        @if (practice) {
+          <button
+            #practiceCreateButton
+            mat-flat-button
+            type="button"
+            (click)="practiceCreate.emit()"
+          >
+            {{ text().calendar.actions.createStay }}
+          </button>
+        } @else {
+          <a mat-flat-button routerLink="/stays/new" [queryParams]="{ returnUrl: returnUrl() }">
+            {{ text().calendar.actions.createStay }}
+          </a>
+        }
+      </div>
+      @if (!practice) {
+        <app-context-help topic="bookingActions" />
       }
     </div>
     @if (!practice) {
@@ -84,12 +94,14 @@
         <a
           routerLink="/operations/arrivals"
           [queryParams]="{ returnUrl: returnUrl() }"
+          data-practice="calendar-preparation"
           cwHelp="prep"
           class="preparation-link cw-inline-link"
           aria-describedby="calendar-preparation-scope"
         >
           {{ preparationLabel() }}<span aria-hidden="true">&nbsp;›</span>
         </a>
+        <app-context-help topic="prep" />
         <span id="calendar-preparation-scope" class="preparation-scope">{{
           preparationScope()
         }}</span>
@@ -98,29 +110,34 @@
   </header>
 
   <div class="calendar-controls" [attr.inert]="practice && !practice.exploration ? '' : null">
-    <mat-button-toggle-group
-      [cwHelp]="practice ? undefined : 'views'"
-      class="view-selector cw-segments"
-      [attr.aria-label]="text().calendar.displayModes.title"
-      [hideSingleSelectionIndicator]="true"
-      [value]="displayMode()"
-      (change)="setDisplayMode($event.value)"
-    >
-      @for (mode of displayModeOptions; track mode) {
-        <mat-button-toggle
-          [value]="mode"
-          [attr.data-calendar-view]="mode"
-          [aria-labelledby]="'calendar-view-label-' + mode + ' calendar-view-description-' + mode"
-        >
-          <span class="view-label" [id]="'calendar-view-label-' + mode">{{
-            text().calendar.displayModes.options[mode].label
-          }}</span>
-          <span hidden [id]="'calendar-view-description-' + mode">{{
-            text().calendar.displayModes.options[mode].description
-          }}</span>
-        </mat-button-toggle>
+    <div class="view-controls">
+      <mat-button-toggle-group
+        [cwHelp]="practice ? undefined : 'views'"
+        class="view-selector cw-segments"
+        [attr.aria-label]="text().calendar.displayModes.title"
+        [hideSingleSelectionIndicator]="true"
+        [value]="displayMode()"
+        (change)="setDisplayMode($event.value)"
+      >
+        @for (mode of displayModeOptions; track mode) {
+          <mat-button-toggle
+            [value]="mode"
+            [attr.data-calendar-view]="mode"
+            [aria-labelledby]="'calendar-view-label-' + mode + ' calendar-view-description-' + mode"
+          >
+            <span class="view-label" [id]="'calendar-view-label-' + mode">{{
+              text().calendar.displayModes.options[mode].label
+            }}</span>
+            <span hidden [id]="'calendar-view-description-' + mode">{{
+              text().calendar.displayModes.options[mode].description
+            }}</span>
+          </mat-button-toggle>
+        }
+      </mat-button-toggle-group>
+      @if (!practice) {
+        <app-context-help topic="views" />
       }
-    </mat-button-toggle-group>
+    </div>
     <div class="filter-disclosure">
       <button
         mat-stroked-button
@@ -134,19 +151,27 @@
         {{ text().calendar.filters.title }}
         <span class="filter-chevron" aria-hidden="true"></span>
       </button>
+      @if (!practice) {
+        <app-context-help topic="filters" />
+      }
       <span id="calendar-applied-filters" aria-live="polite">{{ appliedFiltersLabel() }}</span>
     </div>
   </div>
 
   @if (!practice || practice.exploration) {
     <div id="calendar-filters" class="calendar-filters" [hidden]="!filtersOpen()">
-      <app-stay-status-filters
-        [cwHelp]="practice ? undefined : 'states'"
-        class="status-filters"
-        [attr.aria-label]="text().calendar.statusFiltersAriaLabel"
-        [visibility]="statusVisibility()"
-        (visibilityChange)="setStatusVisibility($event.status, $event.checked)"
-      />
+      <div class="status-filter-row">
+        <app-stay-status-filters
+          [cwHelp]="practice ? undefined : 'states'"
+          class="status-filters"
+          [attr.aria-label]="text().calendar.statusFiltersAriaLabel"
+          [visibility]="statusVisibility()"
+          (visibilityChange)="setStatusVisibility($event.status, $event.checked)"
+        />
+        @if (!practice) {
+          <app-context-help topic="states" />
+        }
+      </div>
       <app-stay-search-filters
         [dateFilters]="draftSearchFilters()"
         [appliedDateFilters]="searchFilters()"

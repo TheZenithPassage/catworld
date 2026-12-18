@@ -16,9 +16,12 @@ import { StayQuotePricing } from '../../components/stay-quote-pricing/stay-quote
 import { STAY_QUOTE_TRANSLATIONS } from '../../components/stay-quote-pricing/stay-quote.translations';
 import { StayQuoteBasis } from '../../models/stay-quote.model';
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-stay-quote-page',
   imports: [
+    ContextHelp,
     SectionHelp,
     HelpTarget,
     MatButton,

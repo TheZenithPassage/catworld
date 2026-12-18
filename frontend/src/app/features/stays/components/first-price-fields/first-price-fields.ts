@@ -196,7 +196,7 @@ export class FirstPriceEditor {
   ],
   template: `
     @let copy = text().stays.pricing;
-    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" data-practice="agreement-amount">
       <mat-label>{{ copy.finalPrice }}</mat-label>
       <input
         matInput
@@ -227,10 +227,15 @@ export class FirstPriceEditor {
       @if (carryQuote()) {
         <p>{{ bookingText().quoteCarried }}</p>
       } @else {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          data-practice="agreement-reason"
+        >
           <mat-label>{{ copy.reason }}</mat-label>
           <mat-select
             data-price-field="reason"
+            [attr.data-practice-value]="decision().reasonCode"
             [disabled]="disabled()"
             [ngModel]="decision().reasonCode"
             [ngModelOptions]="{ standalone: true }"

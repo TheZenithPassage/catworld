@@ -142,6 +142,7 @@ export class HelpTarget {
 @Injectable({ providedIn: 'root' })
 export class HelpPreferences {
   private readonly memory = new Map<string, boolean>();
+  private readonly contextRevision = signal(0);
 
   private read(key: string): boolean {
     if (this.memory.has(key)) return !!this.memory.get(key);
@@ -170,6 +171,16 @@ export class HelpPreferences {
   }
   setDisabled(user: string, value: boolean): void {
     this.write(this.key(user, 'disabled'), value);
+  }
+
+  contextHidden(user: string): boolean {
+    this.contextRevision();
+    return this.read(this.key(user, 'context-hidden'));
+  }
+
+  setContextHidden(user: string, hidden: boolean): void {
+    this.write(this.key(user, 'context-hidden'), hidden);
+    this.contextRevision.update((current) => current + 1);
   }
 
   firstVisit(user: string, section: string): boolean {

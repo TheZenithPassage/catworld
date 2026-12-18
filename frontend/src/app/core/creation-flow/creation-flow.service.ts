@@ -121,6 +121,16 @@ export class CreationFlowService {
     if (flowId === undefined || this.activeFlow?.id === flowId) this.activeFlow = null;
   }
 
+  // The visible editor can be parked by the router. Its parent drafts live here
+  // and must stay apart from any other creation flow opened in the meantime.
+  suspend(): () => void {
+    const saved = this.currentFlow;
+    this.clear();
+    return () => {
+      if (saved && saved.session === this.authSession.authenticated()) this.activeFlow = saved;
+    };
+  }
+
   private startFlow(root: CreationFlowRoot, quoteOrigin?: StayQuoteOrigin): ActiveCreationFlow {
     const flow: ActiveCreationFlow = {
       id: this.createId(),

@@ -2,6 +2,7 @@ import {
   HttpClient,
   HttpErrorResponse,
   HttpInterceptorFn,
+  HttpResponse,
   HttpHeaders,
 } from '@angular/common/http';
 import { Injectable, effect, inject, signal } from '@angular/core';
@@ -9,12 +10,34 @@ import { CanActivateChildFn, Router } from '@angular/router';
 import { Subject, catchError, firstValueFrom, of, takeUntil, tap, throwError, timeout } from 'rxjs';
 import { AuthSessionService } from '../auth/auth-session.service';
 import { API_BASE_URL } from '../config/api.config';
-import { PracticeHistory, PracticeScope } from './practice-history';
+import { PracticeCheckpoint, PracticeHistory, PracticeScope } from './practice-history';
+import { PracticeReturn } from './practice-return';
+import { CreationFlowService } from '../creation-flow/creation-flow.service';
+import { I18nService } from '../i18n/i18n.service';
+import { scopeForRoute, taskTitle, canStudy } from './practice-sections';
 
 const API = API_BASE_URL + '/practice';
 const HANDLE = 'X-CatWorld-Practice';
 const RUNS = API + '/runs';
 export const RECORDS_URL = RUNS + '/current/records';
+export const SCENARIO_URL = RUNS + '/current/scenario';
+export interface JourneyStart {
+  scope: PracticeScope;
+  saved?: PracticeCheckpoint | null;
+  date: string;
+  continuing?: boolean;
+}
+
+function matchesRoute(pattern: string, url: string) {
+  const expected = pattern.split(/[?#]/)[0].split('/');
+  const actual = url.split(/[?#]/)[0].split('/');
+  return (
+    expected.length === actual.length &&
+    expected.every((part, index) =>
+      part.startsWith(':') ? !!actual[index] : part === actual[index],
+    )
+  );
+}
 
 @Injectable()
 export class PracticeAccess {
@@ -22,6 +45,17 @@ export class PracticeAccess {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly history = inject(PracticeHistory);
+  private readonly origin = inject(PracticeReturn);
+  private readonly creation = inject(CreationFlowService);
+  private restoreFlow?: () => void;
+  private readonly i18n = inject(I18nService);
+  readonly journey = signal<JourneyStart | null>(null);
+  readonly mutations = new Subject<{ method: string; path: string; body: unknown }>();
+  private routes: string[] = [];
+  private readonly menuVersion = signal(0);
+  restarting = false;
+  afterCalendar = false;
+  readonly returning = signal(false);
   private checked: unknown;
   private destination = '/calendar';
   private context: 'ordinary' | 'waiting' | { handle: string; username: string } = 'ordinary';
@@ -37,6 +71,7 @@ export class PracticeAccess {
   constructor() {
     effect(() => {
       if (!this.auth.authenticated()) {
+        this.restoreFlow = undefined;
         this.checked = undefined;
         this.enabled.set(false);
         this.reset();
@@ -48,7 +83,12 @@ export class PracticeAccess {
     const session = this.auth.authenticated();
     if (!session) return true;
     const onPractice = url.split(/[?#]/)[0] === '/practice';
-    if (this.active()) return onPractice;
+    if (this.active()) {
+      if (this.returning()) return onPractice;
+      if (!this.journey()) return onPractice;
+      if (this.router.currentNavigation()?.trigger === 'popstate') return false;
+      return this.routes.some((path) => matchesRoute(path, url));
+    }
     if (this.checked !== session) {
       this.checked = undefined;
       this.enabled.set(false);
@@ -66,9 +106,15 @@ export class PracticeAccess {
         } else return onPractice ? this.router.parseUrl('/calendar') : true;
       } else this.enabled.set(status.enabled);
       this.checked = session;
+      if (this.enabled() && this.history.hasPaused(session.username)) {
+        void import('../../shared/practice/practice-catalog').then(() =>
+          this.menuVersion.update((n) => n + 1),
+        );
+      }
       if (this.enabled() && this.history.read(session.username) !== 'ordinary') {
         this.invited = true;
-        this.destination = onPractice ? '/calendar' : url;
+        this.destination =
+          onPractice || typeof this.history.read(session.username) === 'object' ? '/calendar' : url;
         return onPractice ? true : this.router.parseUrl('/practice');
       }
     }
@@ -77,11 +123,90 @@ export class PracticeAccess {
     return true;
   }
 
-  open(scope: PracticeScope) {
-    if (!this.enabled() || this.active()) return;
+  section() {
+    return scopeForRoute(this.router.url);
+  }
+
+  canPractice(scope: PracticeScope) {
+    return this.enabled() && !this.active() && canStudy(scope, this.auth.hasRole('ADMIN'));
+  }
+
+  hasProgress(scope: PracticeScope) {
+    this.menuVersion();
+    const username = this.auth.getUsername();
+    return !!username && !!this.history.saved(username, scope);
+  }
+
+  legacyCalendarFinished() {
+    const username = this.auth.getUsername();
+    return (
+      !!username &&
+      this.history.legacyCalendarFinished(username) &&
+      !this.hasProgress('full') &&
+      !this.history.completed(username, 'full')
+    );
+  }
+
+  tasks() {
+    this.menuVersion();
+    const username = this.auth.getUsername();
+    if (!username || this.active()) return [];
+    return this.history
+      .paused(username)
+      .filter((saved) => this.canPractice(saved.scope))
+      .map((saved) => ({
+        scope: saved.scope,
+        title: taskTitle(saved, this.i18n.language()),
+      }));
+  }
+
+  resume(scope: PracticeScope) {
+    this.open(scope);
+  }
+  restart(scope: PracticeScope) {
+    this.open(scope, 'restart');
+  }
+  continueAfterCalendar() {
+    this.open('full', 'after-calendar');
+  }
+
+  open(scope: PracticeScope, intent: 'open' | 'restart' | 'after-calendar' = 'open') {
+    if (!this.canPractice(scope)) return;
     this.destination = this.router.url;
     this.replay = scope;
-    void this.router.navigateByUrl('/practice');
+    this.restarting = intent === 'restart';
+    this.afterCalendar = intent === 'after-calendar';
+    this.restoreFlow = this.creation.suspend();
+    this.origin.park();
+    void this.router.navigateByUrl('/practice').then((ok) => {
+      this.origin.cancel();
+      if (!ok) {
+        this.restoreFlow?.();
+        this.restoreFlow = undefined;
+        this.reset();
+      }
+    });
+  }
+
+  allow(routes: string[]) {
+    this.routes = routes;
+  }
+
+  async returnToLanding() {
+    this.returning.set(true);
+    if (this.router.url !== '/practice')
+      await this.router.navigateByUrl('/practice', { replaceUrl: true });
+  }
+
+  retryPractice(scope: PracticeScope, restart: boolean) {
+    // Keep interception closed from the last exercise until the new run is ready.
+    this.replay = scope;
+    this.restarting = false;
+    this.afterCalendar = false;
+    if (restart) this.history.forget(this.auth.getUsername()!, scope);
+    this.journey.set(null);
+    this.interrupted.set(false);
+    this.returning.set(false);
   }
 
   enter() {
@@ -152,9 +277,21 @@ export class PracticeAccess {
 
   finish(showHint: boolean) {
     const destination = this.destination;
+    const restoreFlow = this.restoreFlow;
+    this.restoreFlow = undefined;
     this.hint.set(showHint);
+    this.origin.restore();
     this.reset();
-    void this.router.navigateByUrl(destination, { replaceUrl: true });
+    this.returning.set(true);
+    void this.router
+      .navigateByUrl(destination, { replaceUrl: true })
+      .then((ok) => {
+        if (ok) restoreFlow?.();
+      })
+      .finally(() => {
+        this.origin.clear();
+        this.returning.set(false);
+      });
   }
 
   reset() {
@@ -165,6 +302,11 @@ export class PracticeAccess {
     this.destination = '/calendar';
     this.invited = false;
     this.replay = null;
+    this.journey.set(null);
+    this.restarting = this.afterCalendar = false;
+    this.returning.set(false);
+    this.routes = [];
+    this.menuVersion.update((n) => n + 1);
   }
 
   // A tab can replace its own interrupted allocation without owning a second database.
@@ -204,7 +346,7 @@ export const practiceInterceptor: HttpInterceptorFn = (request, next) => {
   const context = access.current;
   if (
     context === 'waiting' ||
-    (context === 'ordinary' && request.url === RECORDS_URL) ||
+    (context === 'ordinary' && [RECORDS_URL, SCENARIO_URL].includes(request.url)) ||
     (typeof context === 'object' && inject(AuthSessionService).getUsername() !== context.username)
   ) {
     return throwError(
@@ -221,6 +363,22 @@ export const practiceInterceptor: HttpInterceptorFn = (request, next) => {
   return next(scoped).pipe(
     takeUntil(access.locationChanged),
     tap({
+      next: (response) => {
+        if (
+          typeof context === 'object' &&
+          context === access.current &&
+          response instanceof HttpResponse &&
+          request.method !== 'GET' &&
+          request.url !== SCENARIO_URL &&
+          request.url !== RECORDS_URL
+        ) {
+          access.mutations.next({
+            method: request.method,
+            path: request.url.slice(API_BASE_URL.length).split('?')[0],
+            body: response.body,
+          });
+        }
+      },
       error: (error: unknown) => {
         if (
           typeof context === 'object' &&

@@ -74,6 +74,7 @@
           matNativeControl
           #litter
           data-quote-field="litterMode"
+          data-practice="quote-litter"
           id="quote-litter-mode"
           [value]="selectedLitterMode()"
           (change)="selectLitter(litter.value)"
@@ -106,7 +107,11 @@
         </mat-form-field>
       }
       @if (selectedLitterMode() === 'ESTIMATE_PENDING') {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          data-practice="quote-litter-quantity"
+        >
           <mat-label>{{ labels.litterQuantity }}</mat-label>
           <input
             matInput
@@ -136,6 +141,8 @@
                   mat-stroked-button
                   type="button"
                   data-quote-field="estimate"
+                  data-practice="quote-include-estimate"
+                  [attr.data-practice-quantity]="estimate.quantityKg"
                   (click)="acceptEstimate()"
                 >
                   {{ labels.litterAcceptEstimate }}
@@ -153,7 +160,9 @@
                 </p>
               </div>
             } @else {
-              <p class="quote-note">{{ labels.litterSettled }}</p>
+              <p class="quote-note" data-practice="quote-included-estimate">
+                {{ labels.litterSettled }}
+              </p>
             }
           } @else {
             <p class="quote-warning">{{ labels.litterEstimateMissing }}</p>
@@ -193,7 +202,12 @@
         <p class="quote-warning">{{ labels.rateMissing }}</p>
       }
       @if (current.subtotal !== null) {
-        <div class="quote-summary">
+        <div
+          class="quote-summary"
+          data-practice="quote-suggestion"
+          [attr.data-practice-amount]="current.subtotal"
+          [attr.data-practice-nights]="current.numberOfNights"
+        >
           <p>
             <span>{{ labels.suggestion }}</span>
             <strong>{{ formatMoney(current.subtotal) }}</strong>
@@ -201,6 +215,7 @@
           <button
             mat-button
             type="button"
+            data-practice="quote-show-breakdown"
             aria-controls="quote-breakdown"
             [attr.aria-expanded]="showBreakdown()"
             (click)="showBreakdown.set(!showBreakdown())"
@@ -209,7 +224,7 @@
           </button>
         </div>
         @if (showBreakdown()) {
-          <dl id="quote-breakdown" class="quote-breakdown">
+          <dl id="quote-breakdown" class="quote-breakdown" data-practice="quote-breakdown">
             @if (current.accommodationAmount !== null && current.nightlyAmount !== null) {
               <dt>
                 {{ labels.accommodation }} · {{ current.numberOfNights }}
@@ -254,6 +269,7 @@
             mat-stroked-button
             type="button"
             (click)="openRounding()"
+            data-practice="quote-open-rounding"
             aria-controls="quote-rounding-options"
             [attr.aria-expanded]="showRounding()"
           >
@@ -264,17 +280,25 @@
               mat-stroked-button
               type="button"
               id="quote-custom-total"
+              data-practice="quote-custom-total"
               (click)="showCustomTotal.set(true)"
             >
               {{ labels.customTotal }}
             </button>
+          }
+          @if (!firstPrice()) {
+            <app-context-help topic="quoteAdjustment" practiceTask="task:adjust-price" />
           }
         </div>
         @if (showRounding()) {
           @if (current.rounding?.includesLitterEstimate) {
             <p class="quote-note">{{ labels.roundingEstimate }}</p>
           }
-          <div id="quote-rounding-options" class="quote-options">
+          <div
+            id="quote-rounding-options"
+            class="quote-options"
+            data-practice="quote-rounding-options"
+          >
             @for (option of [current.rounding?.lower, current.rounding?.upper]; track $index) {
               @if (option) {
                 <button mat-stroked-button type="button" (click)="applyRounding(option)">
@@ -300,6 +324,7 @@
               #manualTotal
               data-quote-field="manualTotal"
               id="quote-manual-total"
+              data-practice="quote-manual-total"
               inputmode="numeric"
               [value]="latest?.total ?? ''"
               (change)="updateTotal(manualTotal.value)"
@@ -317,6 +342,7 @@
               #adjustmentReason
               data-quote-field="reason"
               id="quote-adjustment-reason"
+              data-practice="quote-reason"
               (change)="selectReason(adjustmentReason.value)"
             >
               <option value="" [selected]="reasonChoice() === ''">
@@ -373,7 +399,12 @@
       </div>
     }
     @if (!firstPrice() && current && current.total !== null) {
-      <div class="quote-total" aria-live="polite">
+      <div
+        class="quote-total"
+        aria-live="polite"
+        data-practice="quote-final-total"
+        [attr.data-practice-amount]="current.total"
+      >
         @if (hasAdjustment()) {
           <p class="quote-note">
             {{ labels.adjustment }} {{ formatMoney(adjustment(), true) }}

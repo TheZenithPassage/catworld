@@ -17,6 +17,7 @@ import { Observable } from 'rxjs';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { FormFeedback } from '../../../../shared/forms/form-field-error';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import {
   INITIAL_NIGHTLY_RATE_PERIOD,
@@ -54,7 +55,7 @@ type QuoteIssue = { field: QuoteField; message: string };
 
 @Component({
   selector: 'app-stay-quote-pricing',
-  imports: [MatButton, MatFormField, MatHint, MatInput, MatLabel, UiStateComponent],
+  imports: [ContextHelp, MatButton, MatFormField, MatHint, MatInput, MatLabel, UiStateComponent],
   templateUrl: './stay-quote-pricing.html',
   styleUrl: './stay-quote-pricing.scss',
 })

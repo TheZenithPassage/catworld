@@ -32,9 +32,12 @@ import {
 } from '../../../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
 import { deletionErrorMessage } from '../../../../shared/permanent-deletion/deletion-error';
 import type { CatIntakeInvitationDialogData } from '../../../cat-intake/cat-intake-invitation-dialog';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-owner-detail',
   imports: [
+    ContextHelp,
     DeceasedMarker,
     MatButton,
     MatProgressSpinner,
@@ -72,7 +75,7 @@ import type { CatIntakeInvitationDialogData } from '../../../cat-intake/cat-inta
           (submittingChanged)="submittingChanged.emit($event)"
         />
       } @else {
-        <dl class="detail-fields">
+        <dl class="detail-fields" [attr.data-practice]="'owner-detail-' + owner.id">
           <div class="detail-field detail-field-identity">
             <dt>{{ text().owners.form.fullName }}</dt>
             <dd>{{ owner.fullName }}<app-deceased-marker [deceased]="owner.deceased" /></dd>
@@ -137,6 +140,7 @@ import type { CatIntakeInvitationDialogData } from '../../../cat-intake/cat-inta
                   mat-button
                   type="button"
                   [disabled]="deleting()"
+                  [attr.data-practice]="'owner-stay-' + stay.stayId"
                   (click)="navigate.emit({ entityType: 'stay', entityId: stay.stayId })"
                 >
                   <app-stay-relationship-label [item]="stay" />
@@ -158,6 +162,7 @@ import type { CatIntakeInvitationDialogData } from '../../../cat-intake/cat-inta
         <div class="detail-actions">
           <div class="detail-actions-start">
             @if (owner.canDelete === true) {
+              <app-context-help topic="deleteRecord" />
               <button
                 class="permanent-delete-action"
                 mat-stroked-button

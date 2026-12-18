@@ -14,7 +14,7 @@ import { firstValueFrom, Observable } from 'rxjs';
 import { AuthSessionService } from '../../../core/auth/auth-session.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { PracticeAccess } from '../../../core/practice/practice-access';
-import { PracticeEnd } from '../../../core/practice/practice-history';
+import { PracticeEnd, PracticeHistory } from '../../../core/practice/practice-history';
 import {
   PracticeStage,
   PracticeCard,
@@ -93,15 +93,26 @@ export class PracticePage {
   protected readonly chrome = computed(() => practiceChrome[this.i18n.language()]);
   private readonly lifecycle = inject(DestroyRef);
   private readonly calendar = inject(CALENDAR_PRACTICE);
-  private readonly saved = this.history.entry(this.username);
+  protected readonly storage = inject(PracticeHistory);
+  private readonly saved = this.access.replay
+    ? this.storage.saved(this.username, this.access.replay)
+    : this.storage.read(this.username);
+  protected readonly quoteTitle = computed(() => this.i18n.text().calendar.actions.quote);
   private readonly interrupted = typeof this.saved === 'object' ? this.saved : null;
+  private readonly scope = this.access.replay ?? this.interrupted?.scope ?? 'full';
+  private handingOff = false;
+  private waitingForDecision = false;
+  private restoreLater = false;
+  private previous: WelcomeMode | null = null;
   private retryRun: CalendarPracticeRun | null = null;
   private allocation?: Promise<boolean>;
   private readonly confirming = signal(false);
   private targets: CalendarPracticeTargets | null = null;
   private exiting = false;
   private exploration?: CalendarExploration;
-  readonly mode = signal<WelcomeMode | null>(this.interrupted ? 'resume' : 'welcome');
+  readonly mode = signal<WelcomeMode | null>(
+    this.access.restarting ? 'restart' : this.interrupted ? 'resume' : 'welcome',
+  );
   readonly cover = computed(() => (this.confirming() ? 'exit' : this.mode()));
   readonly card = signal<PracticeCard | null>(null);
   readonly busy = signal(false);
@@ -123,31 +134,96 @@ export class PracticePage {
     afterEveryRender(() => this.exploration?.refresh());
     this.lifecycle.onDestroy(() => {
       this.stopExploration();
-      if (this.access.active()) this.access.reset();
+      if (this.access.active() && !this.handingOff) this.access.reset();
     });
     effect(() => {
-      if (this.access.interrupted() && !this.exiting) {
+      if (this.access.interrupted() && !this.exiting && !this.handingOff) {
         this.stopExploration();
         this.screen.set(null);
         this.mode.set('expired');
       }
     });
-    if (this.access.replay === 'calendar') void this.begin();
+    if (this.access.replay && !this.access.restarting) {
+      if (this.interrupted) void this.resume();
+      else if (this.scope !== 'full' || this.access.afterCalendar) void this.begin();
+    }
   }
 
   begin() {
-    return this.prepare(
-      this.history.begin(this.username, this.access.replay ?? this.interrupted?.scope ?? 'full'),
-    );
+    if ((this.scope !== 'calendar' && this.scope !== 'full') || this.access.afterCalendar)
+      return this.prepareJourney(false);
+    return this.prepare(this.history.begin(this.username, this.scope));
   }
 
   resume() {
-    const saved = this.history.entry(this.username);
-    return typeof saved === 'object' ? this.prepare(saved) : this.begin();
+    const saved = this.history.entry(this.username, this.scope);
+    return typeof saved === 'object' ? this.prepare(saved) : this.prepareJourney(true);
   }
 
   retry() {
-    return this.retryRun ? this.prepare(this.retryRun) : this.resume();
+    return this.retryRun ? this.prepare(this.retryRun) : this.prepareJourney(this.restoreLater);
+  }
+
+  restart() {
+    if (this.mode() === 'restart') return this.begin();
+    this.previous = this.mode();
+    this.mode.set('restart');
+    return;
+  }
+  back() {
+    if (this.mode() === 'restart' && !this.confirming()) {
+      if (this.previous) this.mode.set(this.previous);
+      else void this.finish(null);
+    } else this.stay();
+  }
+
+  async prepareJourney(restore: boolean) {
+    if (this.busy() || this.exiting) return;
+    this.busy.set(true);
+    this.restoreLater = restore;
+    this.mode.set('preparing');
+    try {
+      await this.access.allocate(this.username);
+      if (this.exiting || this.lifecycle.destroyed) return;
+      if (this.confirming()) {
+        this.waitingForDecision = true;
+        return;
+      }
+      this.handOff(restore);
+    } catch (error) {
+      if (!this.exiting)
+        this.mode.set(
+          error instanceof HttpErrorResponse && error.error?.code === 'PRACTICE_CAPACITY'
+            ? 'capacity'
+            : 'error',
+        );
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private handOff(restore: boolean, continuing = false) {
+    this.handingOff = true;
+    this.stopExploration();
+    this.card.set(null);
+    this.mode.set(null);
+    const saved = restore ? this.storage.saved(this.username, this.scope) : null;
+    const date =
+      this.run()?.scenario.referenceDate ??
+      this.history.begin(this.username, this.scope).scenario.referenceDate;
+    this.access.journey.set({
+      scope: this.scope,
+      saved,
+      date,
+      continuing: continuing || saved?.continuing,
+    });
+  }
+
+  private calendarComplete() {
+    if (this.scope === 'calendar') {
+      this.card.set(null);
+      this.mode.set('section');
+    } else this.handOff(false);
   }
 
   private async prepare(run: CalendarPracticeRun) {
@@ -240,6 +316,7 @@ export class PracticePage {
   }
 
   ready(targets: CalendarPracticeTargets) {
+    if (this.handingOff) return;
     if (this.exiting || this.access.interrupted() || (this.mode() && this.mode() !== 'preparing'))
       return;
     this.mode.set(null);
@@ -263,7 +340,7 @@ export class PracticePage {
       {
         show: (card) => this.card.set(card),
         checkpoint: (task) => this.pending(task),
-        finish: () => void this.finish('completed'),
+        finish: () => this.calendarComplete(),
         failed: () => this.failed(),
       },
     );
@@ -442,10 +519,18 @@ export class PracticePage {
 
   stay() {
     this.confirming.set(false);
+    if (this.waitingForDecision) {
+      this.waitingForDecision = false;
+      this.handOff(this.restoreLater);
+    }
   }
 
   decline() {
-    return this.finish(this.mode() === 'welcome' && !this.access.replay ? 'declined' : null);
+    return this.finish(this.mode() === 'welcome' && !this.access.replay ? 'declined' : 'exited');
+  }
+
+  continueFromSection() {
+    this.handOff(false, true);
   }
 
   async finish(outcome: PracticeEnd | null) {
@@ -456,4 +541,12 @@ export class PracticePage {
     await this.access.release(this.username);
     if (!this.lifecycle.destroyed) this.access.finish(!!outcome && !this.access.replay);
   }
+}
+
+@Component({
+  imports: [PracticePage],
+  template: '@if (!access.returning()) { <app-practice-page /> }',
+})
+export class PracticeLanding {
+  protected readonly access = inject(PracticeAccess);
 }

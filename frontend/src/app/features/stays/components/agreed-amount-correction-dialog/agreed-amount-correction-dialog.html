@@ -199,7 +199,7 @@
       }
     }
     @if (error(); as message) {
-      <div data-first-price-error tabindex="-1">
+      <div data-first-price-error data-practice="agreement-form-error" tabindex="-1">
         <app-ui-state kind="error" [message]="message" />
       </div>
     }
@@ -224,6 +224,7 @@
     <button
       mat-flat-button
       type="submit"
+      [attr.data-practice]="firstPrice ? 'submit-first-price' : null"
       [disabled]="
         submitting() ||
         (firstPrice

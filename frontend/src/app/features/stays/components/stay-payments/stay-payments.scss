@@ -30,7 +30,7 @@
 .empty-history {
   margin: 0;
 }
-.payments-header > div {
+.payments-header > div:not(.heading-with-help) {
   display: grid;
   min-width: 0;
   gap: 0.25rem;

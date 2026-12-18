@@ -1,4 +1,5 @@
 import { Guidance, HelpTarget } from '../../../../shared/guidance/guidance';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { StayGuide } from '../../../../core/creation-flow/stay-guide';
 import { Location } from '@angular/common';
@@ -82,6 +83,8 @@ import {
 } from './calendar-daily-aggregate';
 import { CalendarDailySummaryDialog } from './calendar-daily-summary-dialog';
 
+import { PracticeAccess } from '../../../../core/practice/practice-access';
+
 export interface CalendarPracticeOptions {
   month: string;
   // Provided only once the two bookings are ready to explore.
@@ -122,6 +125,7 @@ const LAST_PREPARATION_DATE = Date.parse('9999-12-31');
 @Component({
   selector: 'app-calendar-page',
   imports: [
+    ContextHelp,
     HelpTarget,
     SectionHelp,
     FullCalendarModule,
@@ -144,6 +148,7 @@ export class CalendarPage implements OnDestroy {
   private readonly practiceCreateButton = viewChild('practiceCreateButton', { read: ElementRef });
 
   readonly practice = inject(CALENDAR_PRACTICE, { optional: true });
+  private readonly practiceAccess = inject(PracticeAccess, { optional: true });
   readonly practiceTransition = input(false);
   readonly practiceCreate = output<void>();
   readonly practiceReady = output<CalendarPracticeTargets>();
@@ -1107,8 +1112,9 @@ export class CalendarPage implements OnDestroy {
       statusVisibility: { ...getDefaultStayStatusVisibility(), 'checked-out': true },
     };
 
-    if (this.practice) {
-      defaultPreferences.statusVisibility.cancelled = this.practice.exploration?.cancelled ?? false;
+    if (this.practice || this.practiceAccess?.active()) {
+      defaultPreferences.statusVisibility.cancelled =
+        this.practice?.exploration?.cancelled ?? false;
       return defaultPreferences;
     }
     try {
@@ -1217,7 +1223,8 @@ export class CalendarPage implements OnDestroy {
 
   private storeCalendarPreferences(preferences: CalendarLocalPreferences): void {
     try {
-      localStorage.setItem(this.calendarPreferencesStorageKey, JSON.stringify(preferences));
+      if (!this.practiceAccess?.active())
+        localStorage.setItem(this.calendarPreferencesStorageKey, JSON.stringify(preferences));
     } catch {
       return;
     }

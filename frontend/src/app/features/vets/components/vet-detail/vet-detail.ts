@@ -29,9 +29,18 @@ import {
   isPermanentDeletionConfirmed,
 } from '../../../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
 import { deletionErrorMessage } from '../../../../shared/permanent-deletion/deletion-error';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-vet-detail',
-  imports: [DeceasedMarker, MatButton, MatProgressSpinner, UiStateComponent, VetEditor],
+  imports: [
+    ContextHelp,
+    DeceasedMarker,
+    MatButton,
+    MatProgressSpinner,
+    UiStateComponent,
+    VetEditor,
+  ],
   host: {
     '[attr.aria-busy]': 'loading()',
     '[attr.inert]': 'loading() && detail() ? "" : null',
@@ -62,7 +71,7 @@ import { deletionErrorMessage } from '../../../../shared/permanent-deletion/dele
           (submittingChanged)="submittingChanged.emit($event)"
         />
       } @else {
-        <dl class="detail-fields">
+        <dl class="detail-fields" [attr.data-practice]="'vet-detail-' + vet.id">
           <div class="detail-field detail-field-identity">
             <dt>{{ text().vets.form.name }}</dt>
             <dd>{{ vet.name }}</dd>
@@ -112,6 +121,7 @@ import { deletionErrorMessage } from '../../../../shared/permanent-deletion/dele
         <div class="detail-actions">
           <div class="detail-actions-start">
             @if (vet.canDelete === true) {
+              <app-context-help topic="deleteRecord" />
               <button
                 class="permanent-delete-action"
                 mat-stroked-button
@@ -131,6 +141,7 @@ import { deletionErrorMessage } from '../../../../shared/permanent-deletion/dele
             <button
               mat-flat-button
               type="button"
+              data-practice="vet-edit-footer"
               [disabled]="editDisabled()"
               (click)="requestEdit()"
             >

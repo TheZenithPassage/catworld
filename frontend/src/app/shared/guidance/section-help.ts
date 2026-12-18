@@ -17,19 +17,36 @@ import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { Guidance, HelpPreferences, Welcome } from './guidance';
 import { HelpSymbol } from './help-symbol';
 import { HelpTopic } from './guidance.translations';
+import { explainQuestion, HelpQuestion } from './context-help';
 import { PracticeAccess } from '../../core/practice/practice-access';
 import { I18nService } from '../../core/i18n/i18n.service';
 
 const PRACTICE_MENU = {
   es: {
     full: 'Recorrido completo de práctica',
-    calendar: 'Practicar con el calendario',
+    section: 'Practicar esta sección',
+    resume: 'Reanudar',
+    resumeFull: 'Reanudar recorrido',
+    resumeSection: 'Reanudar sección',
+    restart: 'Reiniciar el recorrido completo',
+    restartSection: 'Reiniciar la práctica de esta sección',
+    continue: 'Continuar después del calendario',
+    showContext: 'Mostrar ayuda contextual',
+    hideContext: 'Ocultar ayuda contextual',
     hint: 'Podés repetir el recorrido desde Ayuda.',
     dismiss: 'Entendido',
   },
   en: {
     full: 'Full practice tour',
-    calendar: 'Practice using the calendar',
+    section: 'Practice this section',
+    resume: 'Resume',
+    resumeFull: 'Resume tour',
+    resumeSection: 'Resume section',
+    restart: 'Restart the full tour',
+    restartSection: 'Restart this section’s practice',
+    continue: 'Continue after the calendar',
+    showContext: 'Show contextual help',
+    hideContext: 'Hide contextual help',
     hint: 'Open Help to practice again at any time.',
     dismiss: 'Got it',
   },
@@ -38,6 +55,7 @@ const PRACTICE_MENU = {
 @Component({
   selector: 'app-section-help',
   imports: [HelpSymbol, MatButton, MatMenu, MatMenuItem, MatMenuTrigger],
+  host: { '[hidden]': 'practice?.active()' },
   template: ` <button
       #origin
       mat-stroked-button
@@ -50,32 +68,82 @@ const PRACTICE_MENU = {
       <app-help-symbol matButtonIcon [outlined]="true" />{{ copy().help }}
     </button>
     <mat-menu #options="matMenu">
-      @if (practice?.enabled()) {
-        <button mat-menu-item type="button" (click)="practice?.open('full')">
-          {{ practiceCopy().full }}
-        </button>
-        @if (section() === 'calendar') {
-          <button mat-menu-item type="button" (click)="practice?.open('calendar')">
-            {{ practiceCopy().calendar }}
+      @if (practice; as access) {
+        @if (access.enabled()) {
+          @for (saved of resumable(); track saved.scope) {
+            <button mat-menu-item type="button" (click)="access.resume(saved.scope)">
+              {{
+                saved.scope === 'full'
+                  ? practiceCopy().resumeFull
+                  : saved.scope.startsWith('task:')
+                    ? practiceCopy().resume
+                    : practiceCopy().resumeSection
+              }}
+              · {{ saved.title }}
+            </button>
+          }
+          @if (access.legacyCalendarFinished()) {
+            <button mat-menu-item type="button" (click)="access.continueAfterCalendar()">
+              {{ practiceCopy().continue }}
+            </button>
+          }
+          @if (practiceSection(); as scope) {
+            @if (access.hasProgress(scope)) {
+              <button mat-menu-item type="button" (click)="access.restart(scope)">
+                {{ practiceCopy().restartSection }}
+              </button>
+            } @else {
+              <button mat-menu-item type="button" (click)="access.open(scope)">
+                {{ practiceCopy().section }}
+              </button>
+            }
+          }
+          @if (access.canPractice('full')) {
+            @if (access.hasProgress('full')) {
+              <button mat-menu-item type="button" (click)="access.restart('full')">
+                {{ practiceCopy().restart }}
+              </button>
+            } @else {
+              <button mat-menu-item type="button" (click)="access.open('full')">
+                {{ practiceCopy().full }}
+              </button>
+            }
+          }
+        }
+      }
+      @if (!practice?.enabled()) {
+        @if (welcome(); as greeting) {
+          <button mat-menu-item type="button" (click)="start('welcome')">
+            {{ greeting.menu }}
           </button>
         }
-      } @else if (welcome(); as greeting) {
-        <button mat-menu-item type="button" (click)="start('welcome')">{{ greeting.menu }}</button>
+        @if (intro().length) {
+          <button mat-menu-item type="button" (click)="start('tour')">
+            {{ manualTour() ?? welcome()?.start ?? copy().intro }}
+          </button>
+          @if (!manualTour() || intro().length > 1) {
+            <button mat-menu-item type="button" (click)="start('markers')">
+              {{ copy().points }}
+            </button>
+          }
+        }
+        @if (taskLabel()) {
+          <button mat-menu-item type="button" (click)="task.emit()">{{ taskLabel() }}</button>
+        }
+        @if (user() && intro().length && !manualTour()) {
+          <button mat-menu-item type="button" (click)="suppress(!disabled())">
+            {{ disabled() ? copy().enable : copy().disable }}
+          </button>
+        }
       }
-      @if (intro().length && (!practice?.enabled() || section() !== 'calendar')) {
-        <button mat-menu-item type="button" (click)="start('tour')">
-          {{ manualTour() ?? welcome()?.start ?? copy().intro }}
+      @for (question of questions(); track question.topic) {
+        <button type="button" mat-menu-item (click)="explain(question)">
+          {{ copy().topics[question.topic].title }}
         </button>
       }
-      @if (!manualTour() || intro().length > 1) {
-        <button mat-menu-item type="button" (click)="start('markers')">{{ copy().points }}</button>
-      }
-      @if (taskLabel() && !practice?.enabled()) {
-        <button mat-menu-item type="button" (click)="task.emit()">{{ taskLabel() }}</button>
-      }
-      @if (user() && !practice?.enabled()) {
-        <button mat-menu-item type="button" (click)="suppress(!disabled())">
-          {{ disabled() ? copy().enable : copy().disable }}
+      @if (user()) {
+        <button mat-menu-item type="button" (click)="toggleContext()">
+          {{ contextHidden() ? practiceCopy().showContext : practiceCopy().hideContext }}
         </button>
       }
     </mat-menu>
@@ -92,6 +160,9 @@ const PRACTICE_MENU = {
       position: relative;
       display: inline-flex;
       vertical-align: middle;
+    }
+    :host([hidden]) {
+      display: none;
     }
     app-help-symbol {
       margin-inline-end: 0.4rem;
@@ -131,6 +202,7 @@ const PRACTICE_MENU = {
 })
 export class SectionHelp {
   readonly section = input.required<string>();
+  readonly questions = input<readonly HelpQuestion[]>([]);
   readonly intro = input<readonly HelpTopic[]>([]);
   readonly welcome = input<Welcome>();
   readonly manualTour = input<string>();
@@ -138,6 +210,11 @@ export class SectionHelp {
   readonly taskLabel = input<string>();
   readonly task = output<void>();
   protected readonly practice = inject(PracticeAccess, { optional: true });
+  protected readonly resumable = computed(() => this.practice?.tasks() ?? []);
+  protected readonly practiceSection = computed(() => {
+    const section = this.practice?.section();
+    return section && this.practice?.canPractice(section) ? section : null;
+  });
   private readonly i18n = inject(I18nService);
   protected readonly practiceCopy = computed(() => PRACTICE_MENU[this.i18n.language()]);
   protected readonly showHint = signal(false);
@@ -148,6 +225,7 @@ export class SectionHelp {
   private readonly dialog = inject(MatDialog, { optional: true });
   readonly copy = this.guidance.text;
   readonly disabled = signal(false);
+  protected readonly contextHidden = computed(() => this.preferences.contextHidden(this.user()));
   private opened = false;
 
   constructor() {
@@ -193,6 +271,13 @@ export class SectionHelp {
   suppress(disabled: boolean): void {
     this.preferences.setDisabled(this.user(), disabled);
     this.refreshPreference();
+  }
+
+  protected toggleContext(): void {
+    this.preferences.setContextHidden(this.user(), !this.contextHidden());
+  }
+  protected explain(question: HelpQuestion) {
+    if (this.dialog) explainQuestion(this.dialog, question, this.practice);
   }
   start(mode: 'welcome' | 'tour' | 'markers', automatic = false): void {
     this.opened = true;

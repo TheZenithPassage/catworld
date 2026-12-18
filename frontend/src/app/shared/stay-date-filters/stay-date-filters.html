@@ -1,4 +1,4 @@
-<mat-form-field appearance="outline" subscriptSizing="dynamic">
+<mat-form-field appearance="outline" subscriptSizing="dynamic" data-practice="stay-date-from">
   <mat-label>{{ text().stays.filters.dateFrom }}</mat-label>
   <input
     #fromInput
@@ -20,7 +20,7 @@
     outOfRange().dateFrom ? text().stays.filters.dateOutOfRange : text().stays.filters.invalidDate
   }}</mat-error>
 </mat-form-field>
-<mat-form-field appearance="outline" subscriptSizing="dynamic">
+<mat-form-field appearance="outline" subscriptSizing="dynamic" data-practice="stay-date-to">
   <mat-label>{{ text().stays.filters.dateTo }}</mat-label>
   <input
     #toInput
@@ -46,33 +46,33 @@
         : text().stays.filters.invalidDate
   }}</mat-error>
 </mat-form-field>
-<mat-form-field
-  appearance="outline"
-  subscriptSizing="dynamic"
-  class="date-mode-filter"
-  cwHelp="period"
->
-  <mat-label>{{ text().stays.filters.dateMatchMode }}</mat-label>
-  <mat-select
-    panelClass="cw-period-options"
-    panelWidth="min(26rem, calc(100vw - 3rem))"
-    [disabled]="!modeAvailable()"
-    [ngModel]="filters().dateMatchMode ?? 'OVERLAPS'"
-    [ngModelOptions]="{ standalone: true }"
-    (ngModelChange)="setMode($event)"
-  >
-    <mat-select-trigger>
-      {{ text().stays.filters.dateModes[filters().dateMatchMode ?? 'OVERLAPS'] }}
-    </mat-select-trigger>
-    @for (mode of modes; track mode) {
-      <mat-option [value]="mode">
-        <span class="date-option-copy">
-          <span>{{ text().stays.filters.dateModes[mode] }}</span>
-          @if (explanations(); as help) {
-            <span class="date-explanation">{{ help[mode] }}</span>
-          }
-        </span>
-      </mat-option>
-    }
-  </mat-select>
-</mat-form-field>
+<div class="date-mode-filter">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" cwHelp="period">
+    <mat-label>{{ text().stays.filters.dateMatchMode }}</mat-label>
+    <mat-select
+      panelClass="cw-period-options"
+      data-practice="stay-date-match-mode"
+      [attr.data-practice-date-mode]="filters().dateMatchMode ?? 'OVERLAPS'"
+      panelWidth="min(26rem, calc(100vw - 3rem))"
+      [disabled]="!modeAvailable()"
+      [ngModel]="filters().dateMatchMode ?? 'OVERLAPS'"
+      [ngModelOptions]="{ standalone: true }"
+      (ngModelChange)="setMode($event)"
+    >
+      <mat-select-trigger>
+        {{ text().stays.filters.dateModes[filters().dateMatchMode ?? 'OVERLAPS'] }}
+      </mat-select-trigger>
+      @for (mode of modes; track mode) {
+        <mat-option [value]="mode">
+          <span class="date-option-copy">
+            <span>{{ text().stays.filters.dateModes[mode] }}</span>
+            @if (explanations(); as help) {
+              <span class="date-explanation">{{ help[mode] }}</span>
+            }
+          </span>
+        </mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <app-context-help topic="period" />
+</div>

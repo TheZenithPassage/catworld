@@ -1,7 +1,8 @@
 <section class="cats-overview-page cw-page">
   <header class="page-header page-header--split">
-    <div>
+    <div class="heading-with-help">
       <h2>{{ text().cats.overview.title }}</h2>
+      <app-section-help section="cats" />
     </div>
     <a mat-flat-button routerLink="/cats/new" class="page-action">{{
       text().cats.overview.create
@@ -13,10 +14,11 @@
       ><input
         matInput
         #q
+        data-practice="cat-search"
         type="search"
         [value]="searchText()"
         [placeholder]="text().cats.overview.searchPlaceholder"
-        (input)="setSearchText(q.value)"
+        (input)="setSearchText(q.value)" /><app-context-help matIconSuffix topic="catLookup"
     /></mat-form-field>
     @if (searchText()) {
       <button mat-stroked-button type="button" class="clear-action" (click)="clearSearch()">
@@ -43,6 +45,7 @@
       @for (cat of cats(); track cat.id) {
         <article
           class="overview-card cat-card"
+          [attr.data-practice]="'cat-row-' + cat.id"
           tabindex="0"
           [attr.aria-label]="
             text().cats.detail.openDetails +

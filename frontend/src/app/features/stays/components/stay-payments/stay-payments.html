@@ -1,13 +1,17 @@
 <section class="payments-panel" aria-labelledby="payments-title">
   <header class="payments-header">
-    <div>
+    <div class="heading-with-help heading-with-help--start">
       <h3 id="payments-title">{{ text().stays.payments.title }}</h3>
+      @if (canMutate()) {
+        <app-context-help topic="takePayment" />
+      }
     </div>
     @if (canMutate()) {
       <button
         mat-flat-button
         type="button"
         data-payment-action="register"
+        data-practice="register-payment"
         [disabled]="mutationLocked()"
         (click)="startRegister($event.currentTarget)"
       >
@@ -16,9 +20,18 @@
     }
   </header>
 
-  <dl class="economics-summary">
+  <dl
+    class="economics-summary"
+    data-practice="stay-payment-summary"
+    [attr.data-practice-price]="stay().agreedAmount"
+    [attr.data-practice-paid]="stay().totalPaid"
+    [attr.data-practice-balance]="stay().remainingAmount"
+  >
     <div class="agreement" [cwHelp]="stay().pricePending ? 'pending' : 'agreed'">
-      <dt>{{ text().stays.pricing.agreement }}</dt>
+      <dt>
+        {{ text().stays.pricing.agreement }}
+        <app-context-help [topic]="stay().pricePending ? 'pending' : 'agreed'" />
+      </dt>
       <dd>
         {{
           stay().pricePending
@@ -28,11 +41,14 @@
       </dd>
     </div>
     <div cwHelp="paid">
-      <dt>{{ text().stays.pricing.totalPaid }}</dt>
+      <dt>{{ text().stays.pricing.totalPaid }} <app-context-help topic="paid" /></dt>
       <dd>{{ formatAmount(stay().totalPaid) }}</dd>
     </div>
     <div [cwHelp]="stay().pricePending ? 'pendingBalance' : 'balance'">
-      <dt>{{ text().stays.pricing.remaining }}</dt>
+      <dt>
+        {{ text().stays.pricing.remaining }}
+        <app-context-help [topic]="stay().pricePending ? 'pendingBalance' : 'balance'" />
+      </dt>
       <dd>{{ formatAmount(stay().remainingAmount) }}</dd>
     </div>
   </dl>
@@ -64,6 +80,12 @@
   @if (stay().payments.length === 0) {
     <p class="empty-history">{{ text().stays.payments.empty }}</p>
   } @else {
+    @if (canMutate()) {
+      <app-context-help topic="voidPayment" />
+    }
+    @if (isAdmin()) {
+      <app-context-help topic="deletePayment" />
+    }
     <ol class="payment-history">
       @for (payment of stay().payments; track payment.paymentId) {
         <li

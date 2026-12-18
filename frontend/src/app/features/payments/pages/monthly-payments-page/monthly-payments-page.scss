@@ -182,8 +182,10 @@ td.money {
 }
 
 @container payments (max-width: 30rem) {
+  .payment-filters .cw-control-help,
   .payment-filters mat-button-toggle-group {
     width: 100%;
+    min-inline-size: 0;
   }
 
   .payment-filters mat-button-toggle {
@@ -196,7 +198,7 @@ td.money {
   }
 }
 
-@container payments (max-width: 14rem) {
+@container payments (max-width: 19rem) {
   .payment-filters mat-button-toggle-group {
     flex-direction: column;
   }

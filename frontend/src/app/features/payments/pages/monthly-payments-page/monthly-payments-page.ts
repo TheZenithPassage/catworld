@@ -117,9 +117,12 @@ export function businessMonth(now: Date, timeZone: string): string {
   );
 }
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-monthly-payments-page',
   imports: [
+    ContextHelp,
     SectionHelp,
     HelpTarget,
     MatButton,

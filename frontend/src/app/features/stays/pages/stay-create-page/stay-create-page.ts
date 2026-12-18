@@ -28,7 +28,7 @@ import { ErrorStateMatcher } from '@angular/material/core';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { Choice } from '../../../../shared/forms/choice.directive';
 import { MatDialog } from '@angular/material/dialog';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
@@ -84,9 +84,12 @@ type ReturnTask = Extract<
   'find-returning-family' | 'try-overlapping-dates' | 'correct-dates'
 >;
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-stay-create-page',
   imports: [
+    ContextHelp,
     HelpTarget,
     SectionHelp,
     StayTip,
@@ -96,6 +99,7 @@ type ReturnTask = Extract<
     MatCheckbox,
     Choice,
     MatFormField,
+    MatSuffix,
     MatError,
     MatInput,
     MatLabel,

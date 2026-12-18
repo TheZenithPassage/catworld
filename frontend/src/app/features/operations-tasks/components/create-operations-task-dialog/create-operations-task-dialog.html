@@ -1,13 +1,14 @@
 <h2 mat-dialog-title>{{ copy().newTask }}</h2>
 
 <form #taskForm="ngForm" (ngSubmit)="create(taskForm, descriptionInput, dateInput)">
-  <mat-dialog-content>
+  <mat-dialog-content data-practice="task-fields">
     <fieldset class="create-fields" [disabled]="saving()">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ copy().description }}</mat-label>
         <textarea
           #descriptionInput
           matInput
+          data-practice="task-description"
           required
           maxlength="500"
           rows="3"
@@ -51,6 +52,8 @@
     <button mat-button type="button" mat-dialog-close [disabled]="saving()">
       {{ copy().cancel }}
     </button>
-    <button mat-flat-button type="submit" [disabled]="saving()">{{ copy().create }}</button>
+    <button mat-flat-button type="submit" data-practice="task-save" [disabled]="saving()">
+      {{ copy().create }}
+    </button>
   </mat-dialog-actions>
 </form>

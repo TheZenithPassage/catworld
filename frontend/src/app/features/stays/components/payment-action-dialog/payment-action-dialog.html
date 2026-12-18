@@ -7,7 +7,7 @@
     @if (data.mode === 'register') {
       @let stay = data.stay;
       @let copy = text().stays;
-      <div class="payment-context">
+      <div class="payment-context" data-practice="payment-context">
         <dl class="payment-family">
           <div>
             <dt>{{ copy.detail.owner }}</dt>
@@ -45,7 +45,7 @@
       </div>
     }
     @if (data.mode !== 'annul') {
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" data-practice="payment-amount">
         <mat-label>{{ text().stays.payments.amount }}</mat-label>
         <input
           matInput
@@ -70,7 +70,7 @@
       </mat-form-field>
     }
     @if (data.mode === 'register') {
-      <mat-form-field appearance="outline" subscriptSizing="dynamic"
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" data-practice="payment-date"
         ><mat-label>{{ text().stays.payments.paymentDate }}</mat-label
         ><input
           matInput
@@ -114,13 +114,18 @@
       </mat-form-field>
     }
     @if (error(); as message) {
-      <app-ui-state kind="error" [message]="message" />
+      <app-ui-state kind="error" [message]="message" data-practice="payment-form-error" />
     }
   </mat-dialog-content>
   <mat-dialog-actions align="end"
     ><button mat-button type="button" [disabled]="submitting()" [mat-dialog-close]="undefined">
       {{ text().stays.payments.cancel }}</button
-    ><button mat-flat-button type="submit" [disabled]="submitting()">
+    ><button
+      mat-flat-button
+      type="submit"
+      [disabled]="submitting()"
+      [attr.data-practice]="data.mode === 'register' ? 'submit-payment' : null"
+    >
       {{
         submitting()
           ? text().stays.payments.submitting

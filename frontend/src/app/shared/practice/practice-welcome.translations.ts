@@ -13,10 +13,22 @@ interface PracticeWelcomeCopy {
   preparing: { title: string; message: string };
   resume: { title: string; message: string };
   expired: { title: string; message: string };
-  exit: { title: string; message: string; help: string };
+  exit: { title: string; message: string; help: string; unavailable: string };
+  restart: { title: string; message: string };
+  section: { title: string; message: string; finished: string };
   capacity: { title: string; message: string };
   error: { title: string; message: string };
-  actions: { resume: string; restart: string; leave: string; stay: string; retry: string };
+  actions: {
+    resume: string;
+    restart: string;
+    leave: string;
+    stay: string;
+    retry: string;
+    save: string;
+    back: string;
+    return: string;
+    next: string;
+  };
 }
 
 export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
@@ -40,7 +52,7 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
     },
     preparing: {
       title: 'Recorrido de práctica',
-      message: 'Estamos preparando tu calendario de práctica.',
+      message: 'Estamos preparando los datos de práctica.',
     },
     resume: {
       title: '¿Seguimos con el recorrido?',
@@ -51,11 +63,21 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
       message:
         'Si retomás el recorrido, vamos a preparar de nuevo los datos de ejemplo y recuperar tu avance.',
     },
+    restart: {
+      title: '¿Querés volver a empezar?',
+      message: 'Si empezás de nuevo, se reemplazará el avance que guardamos en esta práctica.',
+    },
+    section: {
+      title: 'Terminaste esta práctica',
+      message: 'Podés volver a lo que estabas haciendo o seguir con el resto del recorrido.',
+      finished: 'Podés volver a practicar esta tarea desde Ayuda cuando quieras.',
+    },
     exit: {
-      title: '¿Querés salir de la guía?',
-      message:
-        'Se van a descartar los datos de ejemplo y el avance de este recorrido. Vas a volver a trabajar con los datos de tu guardería.',
-      help: 'Podés empezar otro recorrido desde el menú de Ayuda.',
+      title: '¿Querés dejar el recorrido por ahora?',
+      message: 'Vas a volver a trabajar con los datos de tu guardería.',
+      help: 'Podés retomar la actividad desde Ayuda en este navegador. Cuando vuelvas, prepararemos otra vez los datos de ejemplo.',
+      unavailable:
+        'Este navegador no pudo guardar tu avance. Podés retomar desde Ayuda mientras mantengas abierta esta página.',
     },
     capacity: {
       title: 'La práctica está ocupada',
@@ -72,6 +94,10 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
       restart: 'Volver a empezar',
       leave: 'Salir de la guía',
       stay: 'Seguir practicando',
+      save: 'Guardar y salir',
+      back: 'Volver',
+      return: 'Volver a mi trabajo',
+      next: 'Seguir',
       retry: 'Volver a intentar',
     },
   },
@@ -95,7 +121,7 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
     },
     preparing: {
       title: 'Practice walkthrough',
-      message: 'We’re getting your practice calendar ready.',
+      message: 'We’re getting your practice data ready.',
     },
     resume: {
       title: 'Ready to pick up where you left off?',
@@ -106,11 +132,21 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
       message:
         'If you resume the walkthrough, we’ll prepare the sample data again and restore your progress.',
     },
+    restart: {
+      title: 'Start again?',
+      message: 'Starting over will replace your saved progress for this practice.',
+    },
+    section: {
+      title: 'You’ve finished this practice',
+      message: 'You can return to your work or carry on with the rest of the walkthrough.',
+      finished: 'You can practise this task again from Help at any time.',
+    },
     exit: {
-      title: 'Leave the walkthrough?',
-      message:
-        'The sample data and your progress in this walkthrough will be discarded. You’ll go back to working with your boarding records.',
-      help: 'You can start another walkthrough from the Help menu.',
+      title: 'Leave the walkthrough for now?',
+      message: 'You’ll go back to working with your boarding records.',
+      help: 'You can resume this activity from Help in this browser. We’ll prepare the sample data again when you return.',
+      unavailable:
+        'This browser couldn’t save your progress. You can resume from Help while this page stays open.',
     },
     capacity: {
       title: 'Practice is busy right now',
@@ -126,6 +162,10 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
       restart: 'Start again',
       leave: 'Leave walkthrough',
       stay: 'Keep practising',
+      save: 'Save and leave',
+      back: 'Go back',
+      return: 'Return to work',
+      next: 'Continue',
       retry: 'Try again',
     },
   },

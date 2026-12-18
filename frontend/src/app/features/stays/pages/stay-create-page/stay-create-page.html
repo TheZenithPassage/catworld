@@ -19,6 +19,7 @@
       <button
         #practiceSaveTop
         mat-flat-button
+        data-practice="stay-create-save-header"
         type="submit"
         form="stay-create-form"
         [disabled]="submitting() || (practice() && !practiceReadyToSave())"
@@ -30,24 +31,34 @@
 
   <form id="stay-create-form" class="stay-form" (ngSubmit)="submit()">
     @if (!practice() && error(); as errorMessage) {
-      <app-ui-state tabindex="-1" kind="error" [message]="errorMessage"></app-ui-state>
+      <app-ui-state
+        tabindex="-1"
+        kind="error"
+        data-practice="stay-create-error"
+        [message]="errorMessage"
+      ></app-ui-state>
     }
 
     <div class="field-with-action" cwHelp="owner">
-      <app-remote-entity-selector
-        #practiceOwner
-        [adapter]="practice() ? practiceOwnerLookupAdapter : ownerLookupAdapter"
-        [label]="text().stays.create.owner"
-        [required]="true"
-        [attr.inert]="practiceOwnerLocked() ? '' : null"
-        (input)="onOwnerLookupInput($event)"
-        (valueChange)="onOwnerChange($event)"
-      />
+      <div class="cw-control-help">
+        <app-remote-entity-selector
+          #practiceOwner
+          data-practice="stay-owner-lookup"
+          [adapter]="practice() ? practiceOwnerLookupAdapter : ownerLookupAdapter"
+          [label]="text().stays.create.owner"
+          [required]="true"
+          [attr.inert]="practiceOwnerLocked() ? '' : null"
+          (input)="onOwnerLookupInput($event)"
+          (valueChange)="onOwnerChange($event)"
+        />
+        <app-context-help topic="owner" practiceTask="task:choose-family" />
+      </div>
 
       @if (!practice()) {
         <a
           mat-stroked-button
           href="/owners/new"
+          data-practice="stay-create-owner"
           (click)="createRelated('owner', $event)"
           class="related-action"
         >
@@ -57,7 +68,9 @@
     </div>
 
     @if (expectedCatCount(); as count) {
-      <p class="quoted-cat-count">{{ bookingText().quoteCatCount(count) }}</p>
+      <p class="quoted-cat-count" data-practice="quote-carried-cat-count">
+        {{ bookingText().quoteCatCount(count) }}
+      </p>
     }
 
     @if (selectedOwnerId()) {
@@ -74,6 +87,9 @@
         <h3 id="stay-cat-selection-title" class="cat-group-title">
           {{ text().stays.create.catsForOwner }} {{ selectedOwner()?.fullName
           }}<app-deceased-marker [deceased]="selectedOwner()?.deceased" />
+          @if (!practice()) {
+            <app-context-help topic="cats" />
+          }
         </h3>
 
         @if (attempted() === 'cats' && catsIssue(); as issue) {
@@ -90,10 +106,15 @@
                 <mat-checkbox
                   cwChoice
                   class="cat-option"
+                  [attr.data-practice]="'stay-cat-option-' + cat.id"
                   [checked]="isCatSelected(cat.id)"
                   (change)="onCatToggle(cat.id, $event.checked)"
                 >
-                  <span class="cat-option-label cw-choice-label"
+                  <span
+                    class="cat-option-label cw-choice-label"
+                    [attr.data-practice]="
+                      isCatSelected(cat.id) ? 'stay-cat-selected-' + cat.id : null
+                    "
                     >{{ cat.name }}<app-deceased-marker [deceased]="cat.deceased"
                   /></span>
                 </mat-checkbox>
@@ -104,6 +125,7 @@
               <a
                 mat-stroked-button
                 href="/cats/new"
+                data-practice="stay-create-cat"
                 (click)="createRelated('cat', $event)"
                 class="create-cat-option"
               >
@@ -121,6 +143,7 @@
       <div
         #practiceDates
         class="dates"
+        data-practice="stay-create-dates"
         data-feedback-group
         cwHelp="dates"
         [attr.inert]="practiceDatesLocked() ? '' : null"
@@ -153,9 +176,8 @@
             [readOnly]="!!practice() && submitting()"
             [ngModel]="endAt()"
             (ngModelChange)="onEndAtChange($event)"
-          />
+          /><app-context-help matIconSuffix topic="dates" />
         </mat-form-field>
-
         @if (attempted() === 'dates' && dateIssue(); as issue) {
           <p id="dates-error" role="alert" class="field-issue">{{ issue.message }}</p>
         }
@@ -173,6 +195,9 @@
         >
           <span class="cw-choice-label">{{ text().stays.pricing.transferAssistance }}</span>
         </mat-checkbox>
+        @if (!practice()) {
+          <app-context-help topic="transfer" />
+        }
       </div>
     </div>
 
@@ -220,6 +245,7 @@
         [cwHelp]="pricingRequested() ? 'agreement' : 'price'"
       >
         <h3>{{ bookingText().price }}</h3>
+        <app-context-help [topic]="pricingRequested() ? 'agreement' : 'price'" />
       </div>
       @if (pricingRequested()) {
         @if (stalePricing()) {
@@ -283,7 +309,7 @@
           inputmode="numeric"
           [ngModel]="depositAmount()"
           (ngModelChange)="depositAmount.set($event)"
-        />
+        /><app-context-help matIconSuffix topic="deposit" />
       </mat-form-field>
       @if (depositAmount()) {
         <mat-form-field appearance="outline">
@@ -331,6 +357,7 @@
       <button
         #practiceSaveBottom
         id="create-stay-submit"
+        data-practice="stay-create-save-footer"
         mat-flat-button
         type="submit"
         [disabled]="submitting() || (practice() && !practiceReadyToSave())"

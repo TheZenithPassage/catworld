@@ -21,13 +21,35 @@ mat-form-field {
   line-height: 1.4;
   color: var(--color-text-muted);
 }
+.date-mode-filter {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 0.35rem;
+  min-inline-size: 0;
+
+  mat-form-field {
+    flex: 1 1 auto;
+  }
+}
 @container (min-width: 21rem) {
-  mat-form-field:not(.date-mode-filter) {
+  :host > mat-form-field {
     flex-basis: 10rem;
+  }
+}
+@container (max-width: 16rem) {
+  .date-mode-filter {
+    flex-direction: column;
+    align-items: stretch;
+    --cw-topic-label: inline;
   }
 }
 @container (min-width: 43rem) {
   .date-mode-filter {
     flex: 1.65 1 20rem;
+
+    mat-form-field {
+      flex-basis: 14rem;
+    }
   }
 }

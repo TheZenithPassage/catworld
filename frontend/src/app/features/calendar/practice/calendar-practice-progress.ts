@@ -120,8 +120,10 @@ export class CalendarPracticeProgress {
   private readonly time = inject(BusinessTimeService);
   private readonly history = inject(PracticeHistory);
 
-  entry(username: string): 'invite' | 'ordinary' | CalendarPracticeRun {
-    const saved = this.history.read(username);
+  entry(username: string, scope?: PracticeScope): 'invite' | 'ordinary' | CalendarPracticeRun {
+    const saved = scope
+      ? (this.history.saved(username, scope) ?? 'ordinary')
+      : this.history.read(username);
     if (typeof saved === 'string') return saved;
     const episode = episodes.find(([id]) => id === saved.episode)?.[1];
     const task = episode?.find((task) => task.id === saved.pending);
@@ -159,7 +161,8 @@ export class CalendarPracticeProgress {
   }
 
   end(username: string, status: PracticeEnd) {
-    this.history.save(username, status);
+    if (status === 'exited') this.history.pause(username);
+    else this.history.save(username, status);
   }
 
   private today() {

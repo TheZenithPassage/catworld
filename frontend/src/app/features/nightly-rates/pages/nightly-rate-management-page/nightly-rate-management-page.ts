@@ -30,9 +30,14 @@ type ValidationErrorCode = 'required' | 'positiveWhole' | 'tooLong';
 type PeriodErrorCode = 'invalidDate' | 'duplicateDate' | 'atLeastOneRate';
 type RateEntries = Partial<Record<NightlyReferenceRateKey, string>>;
 
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-nightly-rate-management-page',
   imports: [
+    SectionHelp,
+    ContextHelp,
     FormsModule,
     MatButton,
     MatCard,

@@ -90,6 +90,7 @@
           mat-stroked-button
           type="button"
           data-pricing-action="correct-agreement"
+          [attr.data-practice]="currentStay.firstPricePending ? 'confirm-first-price' : null"
           [disabled]="correctionOpen() || paymentMutationLocked()"
           (click)="correctAgreement($event.currentTarget)"
         >
@@ -99,6 +100,7 @@
               : text().stays.pricing.correctAgreement
           }}
         </button>
+        <app-context-help [topic]="currentStay.pricePending ? 'agreement' : 'adjustAgreement'" />
       }
       <app-stay-payments
         [stay]="currentStay"

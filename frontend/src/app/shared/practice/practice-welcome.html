@@ -66,9 +66,15 @@
         <h2 #focusTarget id="practice-welcome-title" tabindex="-1" autofocus>
           {{ message.title }}
         </h2>
-        <p id="practice-welcome-message">{{ message.message }}</p>
+        <p id="practice-welcome-message">
+          {{
+            currentMode === 'section' && !nextSection() ? text.section.finished : message.message
+          }}
+        </p>
         @if (currentMode === 'exit') {
-          <p id="practice-welcome-help">{{ text.exit.help }}</p>
+          <p id="practice-welcome-help">
+            {{ persistent() ? text.exit.help : text.exit.unavailable }}
+          </p>
         }
         <div class="practice-actions">
           @switch (currentMode) {
@@ -77,8 +83,26 @@
                 {{ text.actions.stay }}
               </button>
               <button type="button" mat-stroked-button (click)="leave.emit()">
-                {{ text.actions.leave }}
+                {{ persistent() ? text.actions.save : text.actions.leave }}
               </button>
+            }
+            @case ('restart') {
+              <button type="button" mat-flat-button (click)="stay.emit()">
+                {{ text.actions.back }}
+              </button>
+              <button type="button" mat-stroked-button (click)="restart.emit()">
+                {{ text.actions.restart }}
+              </button>
+            }
+            @case ('section') {
+              <button type="button" mat-flat-button (click)="leave.emit()">
+                {{ text.actions.return }}
+              </button>
+              @if (nextSection()) {
+                <button type="button" mat-stroked-button (click)="resume.emit()">
+                  {{ text.actions.next }} · {{ nextSection() }}
+                </button>
+              }
             }
             @case ('resume') {
               <ng-container [ngTemplateOutlet]="recoveryActions" />

@@ -1,6 +1,9 @@
 <section class="nightly-rates-page cw-page">
   <header class="page-header">
-    <h2>{{ text().nightlyRates.title }}</h2>
+    <div class="heading-with-help">
+      <h2>{{ text().nightlyRates.title }}</h2>
+      <app-section-help section="rates" />
+    </div>
     <p class="price-explanation">{{ text().nightlyRates.totalPriceExplanation }}</p>
   </header>
   @if (actionError()) {
@@ -20,9 +23,12 @@
   } @else {
     @let periodCopy = text().nightlyRates.periods;
     <div class="period-controls">
+      <app-context-help topic="ratePeriods" />
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ periodCopy.label }}</mat-label>
         <mat-select
+          data-practice="rate-period"
+          [attr.data-practice-period]="selectedPeriod()"
           [ngModel]="selectedPeriod()"
           (ngModelChange)="selectPeriod($event)"
           [disabled]="pending() !== null || newPeriod() !== null"
@@ -111,9 +117,16 @@
         </mat-card-content>
       </mat-card>
     }
+    @if (isAdmin()) {
+      <app-context-help topic="clearRates" />
+    }
     <div class="rate-grid">
       @for (key of keys; track key) {
-        <mat-card appearance="outlined" class="rate-card">
+        <mat-card
+          appearance="outlined"
+          class="rate-card"
+          [attr.data-practice]="'rate-category-' + key"
+        >
           <mat-card-header
             ><mat-card-title>{{
               text().nightlyRates.categories[key]
@@ -180,7 +193,7 @@
         </mat-card>
       }
     </div>
-    <div class="rate-grid">
+    <div class="rate-grid" data-practice="rate-extras">
       <mat-card appearance="outlined" class="rate-card">
         <mat-card-header
           ><mat-card-title>{{

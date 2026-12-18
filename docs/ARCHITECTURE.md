@@ -1144,10 +1144,15 @@ step explains the group. For example, the outline expands from a visible
 stay to its own calendar cell. The shared layer follows rendered controls,
 skips missing examples and respects reduced motion.
 
-When practice is enabled, Help offers the complete walkthrough, a direct
-calendar exercise on that page and the existing contextual markers. The
-live booking assistant is separate. Its entry and the older per-section
-automatic tours remain available only in environments without practice.
+When practice is enabled, Help offers the full walkthrough, the current
+section and saved activities. Finishing a section offers a return to work
+or continuation through the remaining sections available to that role.
+Contextual questions are visible by default. The operator can hide them
+per account and browser. Attach a question to the control it explains,
+or put a named question about the whole page in the Help menu. Both open
+the same explanation. A focused practice launched there ends after its
+own task. Live booking assistance and the older automatic introductions
+remain available only in environments without practice.
 
 For help during real work, mount one nonmodal `TaskGuide` beside the form or
 above the bottom navigation. It follows the rendered targets, reserves space
@@ -1163,7 +1168,7 @@ active guide to the first unresolved section. `CreationFlowService` owns the
 draft across forms. Leaving guidance changes none of those values.
 The private family form keeps its optional explanations beside the task.
 
-### Calendar practice data and recovery
+### Administration practice data and recovery
 
 `PracticeAccess` resolves the invitation after login and before activating a
 business route. The welcome at `/practice` allocates nothing. Accepting it
@@ -1180,7 +1185,7 @@ allowlist. Failure or expiry stops the request. A run can be replaced after a
 reload using the tab's temporary handle. Confirming exit or finishing releases
 it. Inactivity and startup cleanup cover abandoned runs.
 
-`features/calendar/practice` owns the sequence and fictional inputs.
+`features/calendar/practice` owns the opening sequence and its fictional inputs.
 `calendarPracticeScenario` derives all dates from one facility day.
 `recordsForPractice` selects prerequisites for the pending task. The isolated
 records endpoint materializes them together using the normal services. The
@@ -1193,17 +1198,36 @@ calendar. A name inside the selected day opens the usual stay detail. Closing
 it returns to the pending day or to its summary, depending on where it opened.
 The same dialog, view switches, search and status filters serve ordinary use.
 
-`PracticeStage` anchors Driver.js to controls supplied by the rendered page.
-Explanations can advance directly. Interactive instructions wait for the
-form or service outcome. Keep instruction copy and scenario values separate.
-When changing a working control, check its practice target and return path.
+`PracticeJourney` continues across normal administration routes. The lazy
+`practice-catalog` composes exercises from their feature areas, filters by
+role and chooses the full path, section or short practice. Each exercise
+owns a stable identifier, prerequisites, entry route and ordered instructions.
+Keep prerequisites sufficient for direct entry as well as natural arrival.
+`PracticeScenarioController` prepares synthetic records in the current run.
+Related activities reuse existing results, including payments and per-cat
+review decisions. A simulated household reply supplies sample evidence
+without sending a link or accepting a public submission. The operator works
+with normal forms, dialogs and services under the signed-in role.
 
-`CalendarPracticeProgress` stores the educational version and outcome per
-account and browser origin. An active run also stores its scope, reference
-date, episode and pending task. Authentication, drafts and business IDs stay
-out of the checkpoint. After sign-in, a fresh database is reconstructed for
-that task. A later facility day restarts the pending episode with new dates.
+`PracticeStage` anchors Driver.js to controls supplied by the rendered page.
+Use semantic targets and the result of the action, such as a selected record
+or a successful mutation for the expected entity. The route guard limits
+movement to destinations used in the activity. When changing a control, check
+the affected exercise, its permission and return path, including any nested
+selector or dialog.
+
+`PracticeHistory` stores educational progress per account and browser origin.
+A confirmed exit pauses that scope for manual resumption. An interruption
+leaves it active for a recovery offer after authentication. Checkpoints
+identify the scope, reference date, episode and pending task. Authentication,
+drafts and business IDs stay outside them. A fresh database is reconstructed
+for that task. A later facility day restarts the episode with new dates.
 An uninterrupted run retains its dates across midnight.
+
+During a manual practice, `PracticeReturn` parks the originating editor in
+memory. `CreationFlowService` suspends any parent drafts separately. Returning
+within that session restores the editor and its original navigation context.
+A reload can recover educational progress, but cannot restore in-memory drafts.
 
 On recovery, `explorationStart` derives the month, view and filters for the
 task from the rebuilt scenario. Reopen any required details above the same

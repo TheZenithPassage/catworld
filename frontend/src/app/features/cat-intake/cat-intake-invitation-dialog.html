@@ -14,7 +14,7 @@
           {{ displayInstant(invitation.expiresAt) }}
         </time>
       </p>
-      <p>{{ copy().replacement }}</p>
+      <p>{{ copy().replacement }} <app-context-help topic="replaceInvitation" /></p>
     }
     @if (link(); as url) {
       <mat-form-field appearance="outline" class="private-link">
@@ -38,7 +38,10 @@
       }
     }
     @if (cats().length) {
-      <h3>{{ copy().existing }}</h3>
+      <div class="heading-with-help heading-with-help--start">
+        <h3>{{ copy().existing }}</h3>
+        <app-context-help topic="requestFields" />
+      </div>
       <ul class="household-cats">
         @for (cat of cats(); track cat.catId) {
           <li>
@@ -59,6 +62,9 @@
               @for (field of selectableFields(cat.requestedFields); track field) {
                 <mat-checkbox
                   [name]="cat.catId + '-' + field"
+                  [attr.data-practice]="
+                    field === 'lastRabiesDate' ? 'family-request:' + cat.catId : null
+                  "
                   [checked]="isSelected(cat.catId, field)"
                   (change)="setSelected(cat.catId, field, $event.checked)"
                   >{{ fieldLabel(field) }}</mat-checkbox
@@ -118,7 +124,15 @@
   }
 </mat-dialog-content>
 <mat-dialog-actions align="end">
-  <button mat-button type="button" [disabled]="busy()" mat-dialog-close>{{ copy().close }}</button>
+  <button
+    mat-button
+    type="button"
+    [disabled]="busy()"
+    mat-dialog-close
+    data-practice="family-request-close"
+  >
+    {{ copy().close }}
+  </button>
   @if (!loading() && feedback() !== 'loadFailed') {
     @if (active()) {
       <button mat-button type="button" [disabled]="busy()" (click)="revoke()">

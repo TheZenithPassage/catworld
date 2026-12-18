@@ -4,7 +4,7 @@ import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -30,13 +30,17 @@ import {
   UpcomingStay,
 } from '../../services/upcoming-preparation.service';
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-arrivals-page',
   imports: [
+    ContextHelp,
     SectionHelp,
     HelpTarget,
     MatButton,
     MatFormField,
+    MatSuffix,
     MatLabel,
     MatInput,
     RouterLink,

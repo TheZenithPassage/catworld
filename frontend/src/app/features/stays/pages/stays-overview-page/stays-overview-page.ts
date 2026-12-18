@@ -41,9 +41,12 @@ import {
   StayStatus,
   StayStatusVisibility,
 } from '../../utils/stay-status.util';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-stays-overview-page',
   imports: [
+    ContextHelp,
     SectionHelp,
     HelpTarget,
     MatButton,

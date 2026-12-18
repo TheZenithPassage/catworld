@@ -5,7 +5,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { ErrorStateMatcher } from '@angular/material/core';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
 
@@ -18,15 +18,21 @@ import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { CreateOwnerRequest } from '../../models/owner.model';
 import { OwnerApiService } from '../../services/owner-api.service';
 
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-owner-create-page',
   imports: [
+    SectionHelp,
+    ContextHelp,
     StayTip,
     HelpTarget,
     FormsModule,
     MatButton,
     MatError,
     MatFormField,
+    MatSuffix,
     MatInput,
     MatLabel,
     TrimRequiredDirective,

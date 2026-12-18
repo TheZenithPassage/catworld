@@ -91,9 +91,12 @@ interface ReviewGroup {
   items: CatIntakeReviewItem[];
 }
 
+import { ContextHelp } from '../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-cat-intake-review',
   imports: [
+    ContextHelp,
     SectionHelp,
     HelpTarget,
     CatProfileOptionField,

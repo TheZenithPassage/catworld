@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { ErrorStateMatcher } from '@angular/material/core';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -15,15 +15,21 @@ import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { Owner, UpdateOwnerRequest } from '../../models/owner.model';
 import { OwnerApiService } from '../../services/owner-api.service';
 
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-owner-editor',
   imports: [
+    SectionHelp,
+    ContextHelp,
     FormsModule,
     RouterLink,
     MatButton,
     MatCheckbox,
     MatError,
     MatFormField,
+    MatSuffix,
     MatInput,
     MatLabel,
     TrimRequiredDirective,

@@ -24,9 +24,14 @@ import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { UserAccount } from '../../models/user-account.model';
 import { UserAccountApiService } from '../../services/user-account-api.service';
 
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-account-management-page',
   imports: [
+    SectionHelp,
+    ContextHelp,
     FormsModule,
     MatButton,
     MatFormField,

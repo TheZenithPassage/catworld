@@ -1,5 +1,6 @@
 package com.allegaeon.catworld.practice;
 
+import com.allegaeon.catworld.model.UserRole;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -13,7 +14,10 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
@@ -185,6 +189,7 @@ public class PracticeRuns {
         final UUID accountId;
         final String handle;
         final HikariDataSource dataSource;
+        final PreparedScenarios preparedScenarios = new PreparedScenarios();
         volatile Instant lastUsed;
 
         Run(UUID accountId, String handle, HikariDataSource dataSource, Instant lastUsed) {
@@ -208,11 +213,21 @@ public class PracticeRuns {
             return run.dataSource;
         }
 
+        PreparedScenarios preparedScenarios() {
+            return run.preparedScenarios;
+        }
+
         @Override
         public void close() {
             run.lastUsed = clock.instant();
             slot.lock.readLock().unlock();
         }
+    }
+
+    static final class PreparedScenarios {
+        LocalDate referenceDate;
+        UserRole role;
+        final Map<String, Map<String, String>> fixtures = new HashMap<>();
     }
 
     public static final class Failure extends RuntimeException {

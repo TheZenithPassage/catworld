@@ -1,6 +1,15 @@
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MatButtonHarness } from '@angular/material/button/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { MatDialogHarness } from '@angular/material/dialog/testing';
+import { MatMenuHarness } from '@angular/material/menu/testing';
+import { firstValueFrom } from 'rxjs';
 import { vi } from 'vitest';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
+import { PracticeAccess } from '../../core/practice/practice-access';
+import { ContextHelp } from './context-help';
 import { SectionHelp } from './section-help';
 import { Guidance, HelpPreferences } from './guidance';
 
@@ -36,6 +45,109 @@ describe('Administration help', () => {
     expect(memory.firstVisit('one', 'calendar')).toBe(false);
     memory.setDisabled('one', true);
     expect(memory.firstVisit('one', 'payments')).toBe(false);
+  });
+
+  it('keeps contextual questions visible by default and stores their preference per account', () => {
+    const help = new HelpPreferences();
+    expect(help.contextHidden('one')).toBe(false);
+    help.setContextHidden('one', true);
+    expect(new HelpPreferences().contextHidden('one')).toBe(true);
+    expect(help.contextHidden('two')).toBe(false);
+    expect(help.disabled('one')).toBe(false);
+    help.setContextHidden('one', false);
+    expect(new HelpPreferences().contextHidden('one')).toBe(false);
+  });
+
+  it('opens a question on demand, returns focus on Escape and hides it in practice', async () => {
+    const active = signal(false);
+    const canPractice = signal(false);
+    const open = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AuthSessionService, useValue: { authenticated: () => ({ username: 'one' }) } },
+        {
+          provide: PracticeAccess,
+          useValue: { active, canPractice, hasProgress: () => false, open },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(ContextHelp);
+    fixture.componentRef.setInput('topic', 'period');
+    fixture.componentRef.setInput('practiceTask', 'task:choose-family');
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const marker = root.querySelector('button')!;
+    const loader = TestbedHarnessEnvironment.documentRootLoader(fixture);
+    expect(await loader.hasHarness(MatDialogHarness)).toBe(false);
+    marker.click();
+    const dialog = await loader.getHarness(MatDialogHarness);
+    expect(await dialog.getTitleText()).toBe(TestBed.inject(Guidance).text().topics.period.title);
+    expect(await dialog.getActionsText()).not.toContain('Practicar esto');
+    const dialogs = TestBed.inject(MatDialog);
+    const closed = firstValueFrom(dialogs.openDialogs[0].afterClosed());
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+    Object.defineProperty(escape, 'keyCode', { value: 27 });
+    document.activeElement?.dispatchEvent(escape);
+    await closed;
+    expect(await loader.hasHarness(MatDialogHarness)).toBe(false);
+    expect(document.activeElement).toBe(marker);
+
+    canPractice.set(true);
+    marker.click();
+    const started = firstValueFrom(dialogs.openDialogs[0].afterClosed());
+    await (await loader.getHarness(MatButtonHarness.with({ text: 'Practicar esto' }))).click();
+    await started;
+    expect(open).toHaveBeenCalledWith('task:choose-family');
+
+    active.set(true);
+    fixture.detectChanges();
+    expect(root.querySelector('button')).toBeNull();
+  });
+
+  it('offers unfinished practice and toggles contextual questions without showing a legacy tour', async () => {
+    const resume = vi.fn();
+    const restart = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AuthSessionService, useValue: { authenticated: () => ({ username: 'one' }) } },
+        {
+          provide: PracticeAccess,
+          useValue: {
+            active: signal(false),
+            enabled: signal(true),
+            hint: signal(false),
+            tasks: () => [{ scope: 'full', title: 'Encontrá una reserva' }],
+            section: () => 'calendar',
+            legacyCalendarFinished: () => false,
+            canPractice: () => true,
+            hasProgress: () => true,
+            resume,
+            restart,
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(SectionHelp);
+    fixture.componentRef.setInput('section', 'calendar');
+    fixture.componentRef.setInput('intro', ['booking', 'day']);
+    fixture.detectChanges();
+    expect(TestBed.inject(Guidance).presentation()).toBeNull();
+    const menu = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatMenuHarness);
+    await menu.open();
+    await menu.clickItem({ text: 'Reanudar recorrido · Encontrá una reserva' });
+    expect(resume).toHaveBeenCalledWith('full');
+    await menu.open();
+    await menu.clickItem({ text: 'Reiniciar la práctica de esta sección' });
+    expect(restart).toHaveBeenCalledWith('calendar');
+    await menu.open();
+    await menu.clickItem({ text: 'Reiniciar el recorrido completo' });
+    expect(restart).toHaveBeenCalledWith('full');
+    await menu.open();
+    await menu.clickItem({ text: 'Ocultar ayuda contextual' });
+    expect(TestBed.inject(HelpPreferences).contextHidden('one')).toBe(true);
+    await menu.open();
+    await menu.clickItem({ text: 'Mostrar ayuda contextual' });
+    expect(TestBed.inject(HelpPreferences).contextHidden('one')).toBe(false);
   });
 
   it('offers the welcome only on a ready calendar and keeps other first visits independent', () => {

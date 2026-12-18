@@ -4,7 +4,7 @@ import { Component, computed, effect, inject, input, output, signal } from '@ang
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { ErrorStateMatcher } from '@angular/material/core';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -14,14 +14,20 @@ import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { UpdateVetRequest, Vet } from '../../models/vet.model';
 import { VetApiService } from '../../services/vet-api.service';
 
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-vet-editor',
   imports: [
+    SectionHelp,
+    ContextHelp,
     FormsModule,
     RouterLink,
     MatButton,
     MatError,
     MatFormField,
+    MatSuffix,
     MatInput,
     MatLabel,
     TrimRequiredDirective,

@@ -41,9 +41,12 @@ import { StayApiService } from '../../services/stay-api.service';
 import { canModifyStay } from '../../utils/stay-status.util';
 import { quoteWithCapturedLitter } from '../../utils/stay-pricing-preview.util';
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-stay-editor',
   imports: [
+    ContextHelp,
     FormsModule,
     MatButton,
     MatCheckbox,

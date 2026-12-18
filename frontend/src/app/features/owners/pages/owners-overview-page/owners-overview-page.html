@@ -2,13 +2,12 @@
   <header class="page-header page-header--split">
     <div class="heading-with-help">
       <h2>{{ text().owners.overview.title }}</h2>
-      @if (canShare()) {
-        <app-section-help
-          section="owners"
-          [intro]="['share']"
-          [manualTour]="guidance.text().topics.share.title"
-        />
-      }
+      <app-section-help
+        section="owners"
+        [questions]="canShare() ? [{ topic: 'share' }] : []"
+        [intro]="canShare() ? ['share'] : []"
+        [manualTour]="canShare() ? guidance.text().topics.share.title : undefined"
+      />
     </div>
     <a mat-flat-button routerLink="/owners/new" class="page-action">{{
       text().owners.overview.create
@@ -20,10 +19,13 @@
       ><input
         matInput
         #searchInput
+        data-practice="owner-search"
         type="search"
         [value]="searchText()"
         [placeholder]="text().owners.overview.searchPlaceholder"
-        (input)="setSearchText(searchInput.value)"
+        (input)="setSearchText(searchInput.value)" /><app-context-help
+        matIconSuffix
+        topic="ownerLookup"
     /></mat-form-field>
     @if (searchText()) {
       <button mat-stroked-button type="button" class="clear-action" (click)="clearSearch()">
@@ -53,6 +55,7 @@
         <article
           class="overview-card selected-row contextual-selection"
           [id]="'owner-' + owner.id"
+          [attr.data-practice]="'owner-row-' + owner.id"
           tabindex="0"
           [attr.aria-label]="
             text().owners.detail.openDetails +
@@ -80,6 +83,7 @@
         <article
           class="overview-card"
           [id]="'owner-' + owner.id"
+          [attr.data-practice]="'owner-row-' + owner.id"
           [class.selected-row]="isSelectedOwner(owner)"
           tabindex="0"
           [attr.aria-label]="

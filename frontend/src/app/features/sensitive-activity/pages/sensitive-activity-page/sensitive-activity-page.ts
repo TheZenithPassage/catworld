@@ -87,9 +87,12 @@ interface ResolvedTemporalFilter {
 const ID_FILTER_KEYS: readonly IdFilterKey[] = ['actorId', 'ownerId', 'catId', 'stayId'];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-sensitive-activity-page',
   imports: [
+    ContextHelp,
     SectionHelp,
     HelpTarget,
     FormsModule,

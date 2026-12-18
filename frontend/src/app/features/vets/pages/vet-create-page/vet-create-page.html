@@ -1,7 +1,8 @@
 <section class="vet-create-page cw-page cw-page--form">
   <header class="page-header create-page-header">
-    <div class="create-page-header__copy">
+    <div class="create-page-header__copy heading-with-help">
       <h2>{{ text().vets.create.title }}</h2>
+      <app-section-help section="vets" />
     </div>
     <div class="form-actions create-page-actions--header">
       <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
@@ -27,12 +28,12 @@
         required
         appTrimRequired
         [ngModel]="name()"
-        (ngModelChange)="name.set($event)"
-      />
+        (ngModelChange)="name.set($event)" />
       @if (nameError(); as message) {
         <mat-error>{{ message }}</mat-error>
       }
-    </mat-form-field>
+      <app-context-help matIconSuffix topic="vetProfile"
+    /></mat-form-field>
 
     <mat-form-field appearance="outline">
       <mat-label>{{ text().vets.form.address }}</mat-label>

@@ -3,6 +3,8 @@
     <app-remote-entity-selector
       #catSelector
       data-stay-search="cat"
+      data-practice="stay-cat-filter"
+      [attr.data-practice-cat-id]="selectedCatId()"
       [adapter]="catAdapter"
       [label]="text().stays.filters.cat"
       [selectionInstruction]="text().entityLookup.chooseCat"

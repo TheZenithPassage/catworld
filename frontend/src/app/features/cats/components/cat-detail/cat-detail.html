@@ -21,7 +21,7 @@
       (submittingChanged)="submittingChanged.emit($event)"
     />
   } @else {
-    <div class="detail-identity">
+    <div class="detail-identity" [attr.data-practice]="'family-cat-detail:' + cat.id">
       @if (cat.hasPhoto) {
         <button
           class="profile-photo-thumbnail"
@@ -74,7 +74,7 @@
         </dd>
       </div>
     </dl>
-    <section class="profile-group">
+    <section class="profile-group" data-practice="cat-care">
       <h4>{{ text().cats.overview.table.care }}</h4>
       <dl class="detail-fields">
         <div class="detail-field">
@@ -99,7 +99,7 @@
         </div>
       </dl>
     </section>
-    <section class="profile-group">
+    <section class="profile-group" data-practice="cat-health">
       <h4>{{ text().cats.overview.table.health }}</h4>
       <dl class="detail-fields">
         <div class="detail-field">
@@ -166,6 +166,7 @@
     </dl>
     <app-cat-informational-photo-gallery
       class="detail-gallery"
+      data-practice="cat-gallery"
       [catId]="cat.id"
       [disabled]="deleting()"
       (openPhoto)="
@@ -204,6 +205,7 @@
     <div class="detail-actions">
       <div class="detail-actions-start">
         @if (canDelete(detail)) {
+          <app-context-help topic="deleteRecord" />
           <button
             class="permanent-delete-action"
             mat-stroked-button
@@ -220,7 +222,13 @@
         }
       </div>
       <div class="detail-actions-end">
-        <button mat-flat-button type="button" [disabled]="editDisabled()" (click)="requestEdit()">
+        <button
+          mat-flat-button
+          type="button"
+          data-practice="cat-edit-footer"
+          [disabled]="editDisabled()"
+          (click)="requestEdit()"
+        >
           {{ text().cats.detail.edit }}
         </button>
       </div>

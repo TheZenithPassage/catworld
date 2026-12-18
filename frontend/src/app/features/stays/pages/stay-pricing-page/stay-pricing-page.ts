@@ -21,9 +21,12 @@ import { formatPesos } from '../../utils/stay-money.util';
 import { calendarReturnUrl } from '../../utils/stay-return-url';
 import { getStayStatus } from '../../utils/stay-status.util';
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-stay-pricing-page',
   imports: [
+    ContextHelp,
     SectionHelp,
     MatButton,
     UiStateComponent,

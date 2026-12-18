@@ -47,9 +47,12 @@ export interface CatIntakeInvitationDialogData {
   stayId?: string;
 }
 
+import { ContextHelp } from '../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-cat-intake-invitation-dialog',
   imports: [
+    ContextHelp,
     MatButton,
     MatFormField,
     MatLabel,

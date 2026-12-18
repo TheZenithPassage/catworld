@@ -20,9 +20,11 @@ import { StayApiService } from '../../services/stay-api.service';
 import { formatPesos } from '../../utils/stay-money.util';
 import { PaymentActionDialog } from '../payment-action-dialog/payment-action-dialog';
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-stay-payments',
-  imports: [HelpTarget, MatButton, UiStateComponent],
+  imports: [ContextHelp, HelpTarget, MatButton, UiStateComponent],
   templateUrl: './stay-payments.html',
   styleUrl: './stay-payments.scss',
 })

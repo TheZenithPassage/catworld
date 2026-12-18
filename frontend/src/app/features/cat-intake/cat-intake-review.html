@@ -26,9 +26,12 @@
       <button mat-button type="button" (click)="open(id)">{{ copy().retry }}</button>
     } @else if (detail(); as detail) {
       <section class="review-detail">
-        <div cwHelp="proposal" class="detail-heading">
+        <div cwHelp="proposal" class="detail-heading" [attr.data-practice]="'family-review:' + id">
           <div>
-            <h3>{{ detail.catName }}</h3>
+            <div class="heading-with-help heading-with-help--start">
+              <h3>{{ detail.catName }}</h3>
+              <app-context-help topic="approveProposal" />
+            </div>
             <p>{{ detail.ownerName }} · {{ detail.catId ? copy().update : copy().create }}</p>
           </div>
           @if (detail.catId; as catId) {
@@ -78,6 +81,7 @@
                         <button
                           type="button"
                           class="proof-thumbnail"
+                          [attr.data-practice]="isPortrait ? null : 'family-review-proof:' + id"
                           [attr.aria-label]="copy().zoomPhoto(photoLabel)"
                           (click)="zoom(photoDialog, photo.url, photoLabel)"
                         >
@@ -164,6 +168,7 @@
                 <div
                   class="review-field"
                   role="group"
+                  [attr.data-practice]="'family-review-field:' + row.field.key"
                   [attr.aria-label]="fieldLabel(row.field.key)"
                   [class.conflicting]="row.conflict"
                 >
@@ -396,7 +401,12 @@
               <p class="empty-approval" role="status">{{ copy().emptyApproval }}</p>
             }
             <div class="review-actions">
-              <button mat-flat-button type="submit" [disabled]="!canApprove()">
+              <button
+                mat-flat-button
+                type="submit"
+                [attr.data-practice]="'family-approve:' + id"
+                [disabled]="!canApprove()"
+              >
                 {{
                   saving() === 'approve'
                     ? copy().approving
@@ -447,7 +457,10 @@
     @if (returnUrl()) {
       <button mat-button type="button" (click)="leave()">{{ copy().backCalendar }}</button>
     }
-    <h3 cwHelp="proposal">{{ copy().pending }}</h3>
+    <div class="heading-with-help heading-with-help--start">
+      <h3 cwHelp="proposal">{{ copy().pending }}</h3>
+      <app-context-help topic="proposal" practiceTask="task:review-cats" />
+    </div>
     @if (loading()) {
       <p role="status">{{ copy().loading }}</p>
     } @else if (listFailed()) {
@@ -462,7 +475,13 @@
           <ul>
             @for (item of group.items; track item.id) {
               <li>
-                <button mat-stroked-button type="button" data-review-item (click)="open(item.id)">
+                <button
+                  mat-stroked-button
+                  type="button"
+                  data-review-item
+                  [attr.data-practice]="'family-proposal:' + item.id"
+                  (click)="open(item.id)"
+                >
                   <span class="item-name">{{ item.catName }}</span>
                   <small>
                     {{ item.catId ? copy().update : copy().create }} ·
@@ -484,10 +503,17 @@
   <div class="photo-dialog">
     <h2 mat-dialog-title>{{ photo.label }}</h2>
     <mat-dialog-content class="photo-stage">
-      <img class="proof-full" [src]="photo.source" [alt]="photo.label" />
+      <img
+        class="proof-full"
+        data-practice="family-review-proof-image"
+        [src]="photo.source"
+        [alt]="photo.label"
+      />
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-button type="button" mat-dialog-close>{{ copy().close }}</button>
+      <button mat-button type="button" mat-dialog-close data-practice="family-review-proof-close">
+        {{ copy().close }}
+      </button>
     </mat-dialog-actions>
   </div>
 </ng-template>

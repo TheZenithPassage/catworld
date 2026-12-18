@@ -1,8 +1,9 @@
 <section class="owner-edit-page cw-page cw-page--form">
   @if (routed()) {
     <header class="page-header page-header--split">
-      <div>
+      <div class="heading-with-help">
         <h2>{{ text().owners.edit.title }}</h2>
+        <app-section-help section="owners" />
       </div>
 
       <a mat-stroked-button routerLink="/owners" class="form-back-link">
@@ -45,12 +46,12 @@
             required
             appTrimRequired
             [ngModel]="primaryPhone()"
-            (ngModelChange)="primaryPhone.set($event)"
-          />
+            (ngModelChange)="primaryPhone.set($event)" />
           @if (primaryPhoneError(); as message) {
             <mat-error>{{ message }}</mat-error>
           }
-        </mat-form-field>
+          <app-context-help matIconSuffix topic="ownerContact"
+        /></mat-form-field>
 
         <mat-form-field appearance="outline">
           <mat-label>{{ text().owners.form.address }}</mat-label>
@@ -133,6 +134,7 @@
           >
             {{ text().entityDetail.noLongerWithUs }}
           </mat-checkbox>
+          <app-context-help topic="deceasedRecord" />
         </fieldset>
 
         <div class="form-actions">

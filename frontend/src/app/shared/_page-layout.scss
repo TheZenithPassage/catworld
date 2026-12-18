@@ -1,3 +1,17 @@
+.heading-with-help {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem 0.85rem;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+.heading-with-help--start {
+  justify-content: flex-start;
+  gap: 0 0.35rem;
+}
+
 // Center in the space left by navigation. The room a task can use varies
 // independently of the size of the viewport.
 .cw-page {
@@ -24,15 +38,6 @@
     > p {
       margin-inline: auto;
     }
-  }
-
-  .heading-with-help {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.65rem 0.85rem;
-    flex-wrap: wrap;
-    min-inline-size: 0;
   }
 
   > :is(.page-header--split, .create-page-header) {
@@ -107,6 +112,24 @@
   @container (max-width: 23rem) {
     .clear-action {
       width: 100%;
+    }
+  }
+}
+
+.cw-control-help {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+@container (max-width:16rem) {
+  .cw-control-help:has(app-context-help:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    --cw-topic-label: inline;
+    > app-context-help {
+      justify-self: center;
     }
   }
 }

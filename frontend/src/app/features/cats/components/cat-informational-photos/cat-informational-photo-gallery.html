@@ -6,7 +6,12 @@
   [attr.aria-busy]="loading()"
 >
   <header>
-    <h3>{{ t.title }}</h3>
+    <div class="heading-with-help heading-with-help--start">
+      <h3>{{ t.title }}</h3>
+      @if (editable()) {
+        <app-context-help topic="privatePhotos" />
+      }
+    </div>
     @if (editable()) {
       <input #fileInput type="file" hidden [accept]="acceptedFormats" (change)="select($event)" />
       <button

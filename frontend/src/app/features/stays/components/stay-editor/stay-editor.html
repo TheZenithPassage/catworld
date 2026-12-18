@@ -1,6 +1,10 @@
 <section class="stay-edit-page">
   @if (error(); as errorMessage) {
-    <app-ui-state kind="error" [message]="errorMessage"></app-ui-state>
+    <app-ui-state
+      kind="error"
+      data-practice="stay-edit-error"
+      [message]="errorMessage"
+    ></app-ui-state>
   }
 
   @if (stayLoaded()) {
@@ -38,7 +42,7 @@
             </mat-form-field>
 
             <div>
-              <mat-form-field appearance="outline">
+              <mat-form-field appearance="outline" data-practice="stay-edit-departure">
                 <mat-label>{{ text().stays.edit.endDateTime }}</mat-label>
                 <input
                   matInput
@@ -69,6 +73,7 @@
             >
               <span class="cw-choice-label">{{ text().stays.pricing.transferAssistance }}</span>
             </mat-checkbox>
+            <app-context-help topic="transfer" />
           </div>
         </div>
 
@@ -114,7 +119,10 @@
         }
 
         <section class="pricing-panel" aria-live="polite">
-          <h3>{{ text().stays.pricing.title }}</h3>
+          <div class="heading-with-help heading-with-help--start">
+            <h3>{{ text().stays.pricing.title }}</h3>
+            <app-context-help topic="extendStay" />
+          </div>
           @if (entity().pricePending) {
             <p>{{ text().stays.pricing.pricePending }}</p>
           } @else if (entity().agreedAmount !== null) {
@@ -126,6 +134,7 @@
             <button
               mat-stroked-button
               type="button"
+              data-practice="stay-check-new-price"
               [disabled]="!datesValid() || submitting()"
               (click)="requestCurrentPricing()"
             >
@@ -137,7 +146,7 @@
           } @else if (previewError(); as message) {
             <app-ui-state kind="error" [message]="message" />
           } @else if (pricingPreview(); as preview) {
-            <p>
+            <p data-practice="stay-revised-suggestion">
               {{ text().stays.pricing.suggestion }}
               {{
                 preview.total !== null
@@ -167,7 +176,13 @@
         </mat-form-field>
 
         <div class="form-actions">
-          <button id="update-stay-submit" mat-flat-button type="submit" [disabled]="saveDisabled()">
+          <button
+            id="update-stay-submit"
+            mat-flat-button
+            type="submit"
+            data-practice="stay-save"
+            [disabled]="saveDisabled()"
+          >
             {{ submitting() ? text().stays.edit.submitting : text().stays.edit.submit }}
           </button>
           @if (showCancel()) {

@@ -3,7 +3,7 @@ import { Guidance, HelpTarget } from '../../../../shared/guidance/guidance';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
@@ -17,14 +17,18 @@ import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { OwnerOverviewItem } from '../../models/owner.model';
 import { OwnerApiService } from '../../services/owner-api.service';
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-owners-overview-page',
   imports: [
+    ContextHelp,
     SectionHelp,
     HelpTarget,
     DeceasedMarker,
     MatButton,
     MatFormField,
+    MatSuffix,
     MatInput,
     MatLabel,
     MatPaginator,

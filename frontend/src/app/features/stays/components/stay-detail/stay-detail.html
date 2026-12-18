@@ -95,7 +95,10 @@
       @for (type of movementTypes; track type) {
         @let isArrival = type === 'ARRIVAL';
         @let scheduled = isArrival ? stay.startAt : stay.endAt;
-        <div class="detail-field">
+        <div
+          class="detail-field"
+          [attr.data-practice]="isArrival ? null : 'stay-scheduled-departure'"
+        >
           <dt>
             {{ isArrival ? movementLabels.scheduledArrival : movementLabels.scheduledDeparture }}
           </dt>
@@ -128,7 +131,7 @@
           </div>
         }
       }
-      <div class="detail-field">
+      <div class="detail-field" data-practice="stay-nights">
         <dt>{{ text().stays.detail.nights }}</dt>
         <dd>{{ stay.numberOfNights }}</dd>
       </div>
@@ -201,6 +204,12 @@
     <div class="detail-actions stay-actions">
       <div class="detail-actions-start">
         @if (stay.canCancel) {
+          <app-context-help topic="cancelStay" />
+        }
+        @if (canDelete(stay)) {
+          <app-context-help topic="deleteRecord" />
+        }
+        @if (stay.canCancel) {
           <button
             mat-stroked-button
             type="button"
@@ -227,6 +236,9 @@
         }
       </div>
       <div class="detail-actions-end">
+        @if (editAvailable()) {
+          <app-context-help topic="extendStay" />
+        }
         @if (pricingAvailable()) {
           <button
             mat-stroked-button
@@ -241,6 +253,7 @@
           <button
             mat-flat-button
             type="button"
+            data-practice="stay-edit"
             [disabled]="actionsDisabled()"
             (click)="editRequested.emit()"
           >

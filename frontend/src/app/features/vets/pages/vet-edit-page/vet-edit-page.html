@@ -1,8 +1,9 @@
 <section class="vet-edit-page cw-page cw-page--form">
   @if (routed()) {
     <header class="page-header page-header--split">
-      <div>
+      <div class="heading-with-help">
         <h2>{{ text().vets.edit.title }}</h2>
+        <app-section-help section="vets" />
       </div>
 
       <a mat-stroked-button routerLink="/vets" class="form-back-link">
@@ -29,12 +30,12 @@
             required
             appTrimRequired
             [ngModel]="name()"
-            (ngModelChange)="name.set($event)"
-          />
+            (ngModelChange)="name.set($event)" />
           @if (nameError(); as message) {
             <mat-error>{{ message }}</mat-error>
           }
-        </mat-form-field>
+          <app-context-help matIconSuffix topic="vetProfile"
+        /></mat-form-field>
 
         <mat-form-field appearance="outline">
           <mat-label>{{ text().vets.form.address }}</mat-label>
@@ -78,6 +79,7 @@
           <textarea
             matInput
             name="notes"
+            data-practice="vet-notes-input"
             rows="5"
             [errorStateMatcher]="notesErrorStateMatcher"
             [ngModel]="notes()"
@@ -99,7 +101,12 @@
               {{ text().vets.detail.cancel }}
             </button>
           }
-          <button mat-flat-button type="submit" [disabled]="saveDisabled()">
+          <button
+            mat-flat-button
+            type="submit"
+            data-practice="vet-save-footer"
+            [disabled]="saveDisabled()"
+          >
             {{ submitting() ? text().vets.edit.submitting : text().vets.edit.submit }}
           </button>
         </div>

@@ -405,13 +405,7 @@ export class CalendarExploration {
     this.host.show({ body: '', target: this.grid, animation: 'panorama' });
     await this.animateVisits('finish');
     if (this.stopped) return;
-    this.host.show({ ...this.copy.closing, action: this.copy.finish, animation: 'finish' });
-    this.presented = this.grid;
-    this.step = {
-      anchor: () => this.grid,
-      copy: this.copy.closing,
-      resolve: () => this.host.finish(),
-    };
+    this.host.finish();
   }
   private fail() {
     this.destroy();

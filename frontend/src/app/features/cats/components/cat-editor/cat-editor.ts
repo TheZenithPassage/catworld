@@ -18,7 +18,7 @@ import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { ErrorStateMatcher } from '@angular/material/core';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
@@ -60,15 +60,21 @@ import { CatCareFields } from '../cat-care-fields/cat-care-fields';
 import { CatInformationalPhotoGallery } from '../cat-informational-photos/cat-informational-photo-gallery';
 import { catPhotoRequestError } from '../../utils/cat-photo-file';
 
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-cat-editor',
   imports: [
+    SectionHelp,
+    ContextHelp,
     FormsModule,
     RouterLink,
     MatButton,
     MatCheckbox,
     MatError,
     MatFormField,
+    MatSuffix,
     MatInput,
     MatLabel,
     RemoteEntitySelector,

@@ -10,6 +10,7 @@
     </div>
     <p [cwHelp]="events().length ? undefined : 'history'">
       {{ text().sensitiveActivity.description }}
+      <app-context-help topic="history" />
     </p>
   </header>
 
@@ -49,7 +50,10 @@
         </div>
       </section>
       <section class="filter-group" cwHelp="events" aria-labelledby="occurred-heading">
-        <h3 id="occurred-heading">{{ text().sensitiveActivity.filters.eventOccurred }}</h3>
+        <div class="heading-with-help heading-with-help--start">
+          <h3 id="occurred-heading">{{ text().sensitiveActivity.filters.eventOccurred }}</h3>
+          <app-context-help topic="events" />
+        </div>
         <div class="filter-grid">
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ text().sensitiveActivity.filters.occurredFrom }}</mat-label>
@@ -160,7 +164,10 @@
           }
           <span class="stay-subtitle">{{ text().sensitiveActivity.filters.staySubtitle }}</span>
         </summary>
-        <h3 cwHelp="visit">{{ text().sensitiveActivity.filters.stayPeriod }}</h3>
+        <div class="heading-with-help heading-with-help--start">
+          <h3 cwHelp="visit">{{ text().sensitiveActivity.filters.stayPeriod }}</h3>
+          <app-context-help topic="visit" />
+        </div>
         <app-stay-date-filters
           [filters]="dateFilters()"
           (filtersChange)="updateStayDates($event)"
@@ -318,6 +325,12 @@
             <article
               cwHelp="history"
               tabindex="0"
+              [attr.data-practice]="
+                'history-event-' +
+                event.eventType +
+                '-' +
+                (event.affectedContext?.stayId ?? event.eventId)
+              "
               [attr.aria-label]="text().sensitiveActivity.openDetail + ': ' + eventLabel(event)"
               (click)="openDetail(event)"
               (keydown)="activateDetail($event, event)"

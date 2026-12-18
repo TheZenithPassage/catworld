@@ -31,7 +31,7 @@ export const routes: Routes = [
     path: 'practice',
     canActivate: [authGuard],
     loadComponent: () =>
-      import('./features/calendar/practice/practice-page').then((m) => m.PracticePage),
+      import('./features/calendar/practice/practice-page').then((m) => m.PracticeLanding),
   },
   {
     path: 'login',
