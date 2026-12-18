@@ -15,6 +15,8 @@ import {
 export const CALENDAR_EPISODES = {
   calendar: [
     { id: 'introduce-calendar', records: 'empty' },
+    { id: 'explain-stay', records: 'empty' },
+    { id: 'highlight-today', records: 'empty' },
     { id: 'open-booking', records: 'empty' },
   ],
   'first-reservation': [
@@ -26,6 +28,7 @@ export const CALENDAR_EPISODES = {
   ],
   'returning-family': [
     { id: 'introduce-families', records: 'first-visit' },
+    { id: 'review-month', records: 'busy-month' },
     { id: 'find-returning-family', records: 'busy-month' },
   ],
   'date-conflict': [

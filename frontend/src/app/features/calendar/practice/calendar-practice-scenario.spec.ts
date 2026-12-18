@@ -19,6 +19,7 @@ describe('Calendar practice', () => {
 
   it.each([
     ['2026-12-18', '2026-12-21', '2026-12-28', '2026-12-21', '2027-01-21'],
+    ['2026-12-30', '2027-01-02', '2027-01-09', '2027-01-02', '2027-02-02'],
     ['2027-01-26', '2027-01-29', '2027-02-05', '2027-02-01', '2027-03-01'],
     ['2028-01-24', '2028-01-27', '2028-02-03', '2028-01-27', '2028-02-27'],
     ['2027-01-24', '2027-01-27', '2027-02-03', '2027-02-01', '2027-03-01'],
@@ -40,6 +41,14 @@ describe('Calendar practice', () => {
     expect(attempted.endAt.slice(8)).toBe(second.endAt.slice(8));
     expect(calculateStayNights(second.startAt, second.endAt)).toBe(2);
     expect(supportingVisits.firstGroup.booking.startAt.slice(0, 7)).toBe(start.slice(0, 7));
+    const { kira, pipo, trufa } = supportingVisits;
+    for (const { booking } of [kira, pipo, trufa]) {
+      expect(booking.startAt.slice(0, 7)).toBe(start.slice(0, 7));
+      expect(booking.endAt.slice(0, 7)).toBe(start.slice(0, 7));
+    }
+    expect(kira.booking.startAt.slice(8, 10)).toBe('01');
+    expect(kira.booking.endAt < pipo.booking.startAt).toBe(true);
+    expect(pipo.booking.endAt < trufa.booking.startAt).toBe(true);
     expect(supportingVisits.sharedDeparture.booking.endAt).toBe(corrected + 'T16:00');
     const transfer = supportingVisits.withTransfer.booking;
     expect(transfer.departureTransferRequired).toBe(true);

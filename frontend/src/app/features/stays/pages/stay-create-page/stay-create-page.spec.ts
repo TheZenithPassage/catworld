@@ -1347,7 +1347,21 @@ describe('StayCreatePage', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }
 
-    it('requires the namesake search and cat selection, then retains the draft through a real overlap response', async () => {
+    it.each(['Luna', 'lun', 'Ana Ruiz', 'ruiz'])(
+      'accepts the same returning family after searching for %s',
+      (query) => {
+        openPractice('find-returning-family');
+        typeOwnerSearch(query);
+        selectOwner(ana);
+        fixture.detectChanges();
+        expect(component.selectedOwnerId()).toBe(ana.id);
+        expect(component.practiceCatsLocked()).toBe(false);
+        expect(component.selectedCatIds()).toEqual([]);
+        expect(component.practiceDatesLocked()).toBe(true);
+      },
+    );
+
+    it('keeps an incorrect choice visible and requires the intended family and cat before booking', async () => {
       queryParams = {
         ownerId: 'owner-1',
         catId: 'cat-1',
@@ -1365,13 +1379,22 @@ describe('StayCreatePage', () => {
       typeOwnerSearch('  lu Na ');
       await vi.waitFor(() => expect(ownerApiService.searchOwners).toHaveBeenCalledWith('Luna', 0));
       selectOwner(laura);
-      expect(component.selectedOwner()).toBeNull();
+      fixture.detectChanges();
+      const lookup = (fixture.nativeElement as HTMLElement).querySelector(
+        'app-remote-entity-selector',
+      )!;
+      expect(lookup.querySelector('input')!.value).toContain(laura.fullName);
+      expect(component.selectedOwner()).toEqual(laura);
+      expect(component.practiceOwnerLocked()).toBe(false);
+      expect(component.practiceCatsLocked()).toBe(true);
+      component.onCatToggle('laura-luna', true);
+      expect(component.selectedCatIds()).toEqual([]);
       expect(pending).not.toHaveBeenCalled();
+      lookup.querySelector('button')!.click();
+      expect(component.selectedOwner()).toBeNull();
       typeOwnerSearch('Ana Ruiz');
       selectOwner(ana);
-      expect(component.selectedOwner()).toBeNull();
-      typeOwnerSearch('Luna');
-      selectOwner(ana);
+      expect(component.selectedOwner()).toEqual(ana);
       expect(component.selectedCatIds()).toEqual([]);
       expect(pending).not.toHaveBeenCalled();
       fixture.detectChanges();

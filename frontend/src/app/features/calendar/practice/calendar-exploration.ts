@@ -11,6 +11,7 @@ import {
   type CalendarPracticeRun,
   type ExplorationTask,
 } from './calendar-practice-progress';
+import { practiceMotion } from '../../../shared/practice/practice-motion';
 import { explorationCopy } from './calendar-exploration.translations';
 import {
   framePracticeVisits,
@@ -410,7 +411,7 @@ export class CalendarExploration {
                 { opacity: 1, scale: 1 },
                 { opacity: 0, scale: 0.9 },
               ],
-              { duration: 340, fill: 'forwards', easing: 'ease-in' },
+              { duration: practiceMotion.filter, fill: 'forwards', easing: 'ease-in' },
             )
           : node.animate(
               phase === 'restore'
@@ -424,9 +425,12 @@ export class CalendarExploration {
                     { scale: 1 },
                   ],
               {
-                duration: phase === 'restore' ? 330 : 540,
+                duration:
+                  phase === 'restore' ? practiceMotion.filter : practiceMotion.acknowledgement,
                 delay:
-                  ((phase === 'restore' ? 230 : 430) * index) / Math.max(1, targets.length - 1),
+                  ((phase === 'restore' ? practiceMotion.dayStagger : practiceMotion.filter) *
+                    index) /
+                  Math.max(1, targets.length - 1),
                 easing: 'ease-in-out',
                 fill: 'backwards',
               },

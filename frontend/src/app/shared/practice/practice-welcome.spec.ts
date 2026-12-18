@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 
 import { RuntimeConfigService } from '../../core/config/runtime-config.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { practiceMotion } from './practice-motion';
 import { PracticeWelcome, type WelcomeMode } from './practice-welcome';
 
 describe('PracticeWelcome', () => {
@@ -170,7 +171,7 @@ describe('PracticeWelcome', () => {
     const waitingCopy = () => dialog.querySelector('[role="status"]')?.textContent?.trim();
     expect(waitingCopy()).toBe('');
 
-    vi.advanceTimersByTime(1100);
+    vi.advanceTimersByTime(practiceMotion.logo);
     fixture.detectChanges();
     expect(waitingCopy()).toBe('');
     vi.advanceTimersByTime(600);

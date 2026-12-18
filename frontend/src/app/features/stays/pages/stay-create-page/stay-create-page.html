@@ -48,7 +48,7 @@
           [label]="text().stays.create.owner"
           [required]="true"
           [attr.inert]="practiceOwnerLocked() ? '' : null"
-          (input)="onOwnerLookupInput($event)"
+          (input)="onOwnerLookupInput()"
           (valueChange)="onOwnerChange($event)"
         />
         <app-context-help topic="owner" practiceTask="task:choose-family" />

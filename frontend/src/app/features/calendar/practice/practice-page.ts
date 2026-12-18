@@ -43,7 +43,11 @@ import {
   ExplorationTask,
 } from './calendar-practice-progress';
 import { CalendarExploration, explorationStart } from './calendar-exploration';
-import { playPracticeVisits, practiceVisits } from './calendar-practice-motion';
+import {
+  framePracticeVisits,
+  playPracticeVisits,
+  practiceVisits,
+} from './calendar-practice-motion';
 import { FirstPracticeBooking } from './first-practice-booking';
 import { practiceCopy } from './practice-page.translations';
 import { PracticeIds, PracticeRecords } from './practice-records';
@@ -292,6 +296,9 @@ export class PracticePage {
         this.screen.set('return');
         break;
       case 'introduce-calendar':
+      case 'explain-stay':
+      case 'highlight-today':
+      case 'review-month':
       case 'open-booking':
       case 'show-first-visit':
       case 'introduce-families':
@@ -338,8 +345,9 @@ export class PracticePage {
       return;
     this.mode.set(null);
     this.targets = targets;
-    if (targets.reveals.length) {
-      await playPracticeVisits(targets.overview, targets.reveals, (card) => this.card.set(card));
+    for (const [visitId, effects] of targets.reveals) {
+      framePracticeVisits(targets.grid, visitId);
+      await playPracticeVisits(targets.overview, effects, (card) => this.card.set(card));
       if (this.lifecycle.destroyed || this.exiting || this.targets !== targets || this.mode())
         return;
     }
@@ -387,6 +395,15 @@ export class PracticePage {
       case 'introduce-calendar':
         this.card.set({ ...text.intro, action: text.next, target: overview, animation: 'intro' });
         break;
+      case 'explain-stay':
+        this.card.set({ ...text.stay, target: overview, action: text.next });
+        break;
+      case 'highlight-today': {
+        const today = this.calendarPage()?.practiceToday();
+        if (today) this.card.set({ ...text.today, target: today, action: text.next });
+        else this.advance();
+        break;
+      }
       case 'open-booking':
         this.card.set({ ...text.start, target: create, interactive: true });
         break;
@@ -399,8 +416,9 @@ export class PracticePage {
         });
         break;
       case 'introduce-families':
+      case 'review-month':
         this.card.set({
-          ...text.more,
+          ...(run.pending === 'review-month' ? text.month : text.more),
           action: text.next,
           target: overview,
           keepVisible: () => practiceVisits(grid),
@@ -434,6 +452,14 @@ export class PracticePage {
     }
     switch (this.run()?.pending) {
       case 'introduce-calendar':
+        this.pending('explain-stay');
+        this.describeCalendar();
+        break;
+      case 'explain-stay':
+        this.pending('highlight-today');
+        this.describeCalendar();
+        break;
+      case 'highlight-today':
         this.pending('open-booking');
         this.describeCalendar();
         break;
@@ -444,6 +470,10 @@ export class PracticePage {
       case 'introduce-families':
         void this.addFamilies();
         break;
+      case 'review-month':
+        this.pending('find-returning-family');
+        this.describeCalendar();
+        break;
       case 'show-return-visit':
         this.explore('check-return-visit');
         break;
@@ -452,7 +482,7 @@ export class PracticePage {
 
   private async addFamilies() {
     this.busy.set(true);
-    const run = { ...this.run()!, pending: 'find-returning-family' } as const;
+    const run = { ...this.run()!, pending: 'review-month' } as const;
     try {
       const ids = await this.records.prepare(run, this.ids()!);
       if (this.lifecycle.destroyed || this.exiting) return;

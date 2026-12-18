@@ -84,10 +84,8 @@ import {
 import { CalendarDailySummaryDialog } from './calendar-daily-summary-dialog';
 
 import { PracticeAccess } from '../../../../core/practice/practice-access';
-import {
-  framePracticeVisits,
-  trackPracticeOverview,
-} from '../../practice/calendar-practice-motion';
+import { practiceMotion } from '../../../../shared/practice/practice-motion';
+import { practiceVisits, trackPracticeOverview } from '../../practice/calendar-practice-motion';
 
 export interface CalendarPracticeOptions {
   month: string;
@@ -106,7 +104,7 @@ export interface CalendarPracticeOptions {
 export interface CalendarPracticeTargets {
   grid: HTMLElement;
   overview: HTMLElement;
-  reveals: Animation[];
+  reveals: Map<string, Animation[]>;
   create: HTMLElement;
   visit: HTMLElement | null;
 }
@@ -164,7 +162,6 @@ export class CalendarPage implements OnDestroy {
   private practiceReadyFrame?: number;
   private readonly practiceRevealedEvents = new Set<string>();
   private readonly practiceReveals = new Map<HTMLElement, Animation>();
-  private readonly practiceSupportDelays = new Map<string, number>();
 
   private readonly stayApiService = inject(StayApiService);
   private readonly entityDetailDialog = inject(EntityDetailDialogService);
@@ -730,24 +727,18 @@ export class CalendarPage implements OnDestroy {
     this.dayDialog?.close();
   }
 
+  practiceToday(): HTMLElement | null {
+    const today = this.practiceGrid()?.nativeElement.querySelector<HTMLElement>(
+      '.fc-day-today:not(.fc-day-other)',
+    );
+    return today?.offsetHeight ? today : null;
+  }
+
   private practiceVisitId(): string | null {
     if (!this.practice) return null;
     return this.practice.reveal === 'return' || this.practice.reveal === null
       ? (this.practice.returnVisitId ?? this.practice.firstVisitId)
       : this.practice.firstVisitId;
-  }
-
-  private preparePracticeSupportDelays(stays: Stay[]): void {
-    if (this.practice?.reveal !== 'support') return;
-    const support = stays
-      .filter((stay) => stay.stayId !== this.practice?.firstVisitId && !stay.cancelledAt)
-      .sort((a, b) => a.startAt.localeCompare(b.startAt));
-    this.practiceSupportDelays.clear();
-    let delay = 160;
-    support.forEach((stay, index) => {
-      this.practiceSupportDelays.set(stay.stayId, delay);
-      delay += index < 2 ? 550 : 165;
-    });
   }
 
   private preparePracticeEvent(element: HTMLElement, event: EventApi): void {
@@ -759,14 +750,15 @@ export class CalendarPage implements OnDestroy {
     element.classList.toggle('practice-visit', featured);
     if (this.practiceRevealedEvents.has(event.id)) return;
 
-    let delay = this.practiceSupportDelays.get(stayId);
+    let delay: number | undefined =
+      !featured && practice.reveal === 'support' ? practiceMotion.betweenVisits : undefined;
     if (featured && (practice.reveal === 'first' || practice.reveal === 'return')) {
       const firstVisibleDay = Math.max(
         Date.parse(practice.month + '-01'),
         Date.parse(event.extendedProps['stayStartAt'].slice(0, 10)),
       );
       const dayOffset = (Date.parse(event.startStr) - firstVisibleDay) / 86_400_000;
-      delay = 120 + dayOffset * 140;
+      delay = practiceMotion.betweenVisits + dayOffset * practiceMotion.dayStagger;
     }
     if (delay === undefined) return;
 
@@ -783,7 +775,7 @@ export class CalendarPage implements OnDestroy {
         },
         { opacity: 1, clipPath: 'inset(0)', scale: '1' },
       ],
-      { duration: 420, delay, easing: 'ease-out', fill: 'backwards' },
+      { duration: practiceMotion.visit, delay, easing: 'ease-out', fill: 'backwards' },
     );
     reveal.pause();
     this.practiceReveals.set(element, reveal);
@@ -801,13 +793,19 @@ export class CalendarPage implements OnDestroy {
       const create = this.practiceCreateButton()?.nativeElement;
       if (!grid || !overview || !create) return;
       const visitId = this.practiceVisitId();
-      const reveals: Animation[] = [];
+      const reveals = new Map<string, Animation[]>();
       if (this.practiceReveals.size) {
-        const visible = framePracticeVisits(grid, visitId);
-        for (const [node, effect] of this.practiceReveals) {
-          if (visible.includes(node)) reveals.push(effect);
-          else effect.cancel();
+        // A stay can have several day labels. Keep them together in calendar order.
+        for (const node of practiceVisits(grid)) {
+          const effect = this.practiceReveals.get(node);
+          if (!effect) continue;
+          const id = node.dataset['practiceStay']!;
+          const group = reveals.get(id);
+          if (group) group.push(effect);
+          else reveals.set(id, [effect]);
+          this.practiceReveals.delete(node);
         }
+        for (const effect of this.practiceReveals.values()) effect.cancel();
         this.practiceReveals.clear();
       }
       const visit = Array.from(grid.querySelectorAll<HTMLElement>('[data-practice-stay]')).find(
@@ -982,7 +980,6 @@ export class CalendarPage implements OnDestroy {
           if (id !== this.requestId) return;
           const stays = response.body ?? [];
           if (this.practice) {
-            this.preparePracticeSupportDelays(stays);
             this.practiceReadyRequest = id;
             this.stays.set(stays);
             this.loading.set(false);

@@ -16,10 +16,9 @@ import { MatButton } from '@angular/material/button';
 
 import { RuntimeConfigService } from '../../core/config/runtime-config.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { practiceMotion } from './practice-motion';
 import { practiceFrame } from './practice-stage';
 import { PRACTICE_WELCOME_COPY } from './practice-welcome.translations';
-
-const PRACTICE_ENTRANCE_MS = 1000;
 
 export type WelcomeMode =
   | 'welcome'
@@ -39,7 +38,7 @@ export type WelcomeMode =
   styleUrl: './practice-welcome.scss',
 })
 export class PracticeWelcome {
-  protected readonly entrance = PRACTICE_ENTRANCE_MS;
+  protected readonly entrance = practiceMotion.logo;
   readonly mode = input.required<WelcomeMode>();
   readonly opening = input(false);
   readonly nextSection = input('');
@@ -77,7 +76,7 @@ export class PracticeWelcome {
       if (!mark.isConnected || !target.isConnected || reduced.matches) return;
       const { stagePadding, stageRadius } = practiceFrame;
       const start = mark.getBoundingClientRect();
-      const duration = 760;
+      const duration = practiceMotion.calendarReveal;
       const timing = { duration, fill: 'forwards' as const, easing: 'ease-in-out' };
       curtain.animate([{ opacity: 1 }, { opacity: 0, offset: 0.8 }, { opacity: 0 }], timing);
       mark.animate([{ opacity: 1 }, { opacity: 0, scale: 0.78 }], {
@@ -123,10 +122,7 @@ export class PracticeWelcome {
     effect((onCleanup) => {
       this.showPreparationMessage.set(false);
       if (this.mode() === 'preparing' && !this.revealing()) {
-        const timer = setTimeout(
-          () => this.showPreparationMessage.set(true),
-          PRACTICE_ENTRANCE_MS + 600,
-        );
+        const timer = setTimeout(() => this.showPreparationMessage.set(true), this.entrance + 600);
         onCleanup(() => clearTimeout(timer));
       }
     });

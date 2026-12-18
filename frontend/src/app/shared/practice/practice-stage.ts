@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { driver, type Popover, type PopoverDOM } from 'driver.js';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { practiceMotion } from './practice-motion';
 
 export interface PracticeCard {
   title?: string;
@@ -67,7 +68,7 @@ export class PracticeStage {
     overlayClickBehavior: 'none',
     overlayColor: 'var(--practice-overlay-fill, rgb(25 13 24 / 68%))',
     overlayOpacity: 1,
-    duration: 340,
+    duration: practiceMotion.spotlight,
     ...practiceFrame,
     popoverOffset: 12,
     focus: 'none',
@@ -243,6 +244,10 @@ export class PracticeStage {
 
   private renderChrome(popover: PopoverDOM): void {
     this.popover = popover;
+    popover.wrapper.style.setProperty(
+      '--practice-acknowledgement',
+      practiceMotion.acknowledgement + 'ms',
+    );
     const bar = this.document.createElement('div');
     bar.className = 'practice-stage-bar';
     const label = this.document.createElement('span');
@@ -319,12 +324,16 @@ export class PracticeStage {
       // view. Read the current elements again if the page reflows.
       x = target.left + (target.width - bounds.width) / 2;
       y = target.top + (target.height - bounds.height) / 2;
-      const results = this.step?.keepVisible?.().map((item) => item.getBoundingClientRect());
+      const results = this.step
+        ?.keepVisible?.()
+        .map((item) => item.getBoundingClientRect())
+        .filter((rect) => rect.right > x && rect.left < x + bounds.width);
       if (results?.some((rect) => rect.bottom > y && rect.top < y + bounds.height)) {
         const before = Math.min(...results.map((rect) => rect.top)) - bounds.height - 14;
         const after = Math.max(...results.map((rect) => rect.bottom)) + 14;
         if (before >= viewport.top + 8) y = before;
         else if (after + bounds.height <= target.bottom - 8) y = after;
+        else y = viewport.top + 8;
       }
     }
     const left = this.clamp(x, viewport.left, viewport.width, bounds.width);

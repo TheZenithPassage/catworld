@@ -44,6 +44,9 @@ describe('CalendarPracticeProgress', () => {
     const first = recordsForPractice({ ...run, pending: 'introduce-families' });
     expect(first.visits).toEqual([run.scenario.firstVisit]);
     expect(first.visitToCancel).toBeNull();
+    const review = recordsForPractice({ ...run, pending: 'review-month' });
+    expect(review).toEqual(recordsForPractice({ ...run, pending: 'find-returning-family' }));
+    expect(review.families).toEqual(run.scenario.families);
   });
 
   it('stores only the pending work and rebuilds the same scenario on the next entry', () => {

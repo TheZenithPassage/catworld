@@ -15,6 +15,14 @@ export function practiceCopy(
           title: 'El calendario de la guardería',
           body: 'Desde acá podés consultar qué gatos vamos a recibir, cuáles se quedan con nosotros y cuándo vienen a buscarlos.',
         },
+        stay: {
+          title: 'Tu guardería, de un vistazo',
+          body: 'Cuando una familia te pide que cuides a su gato, podés registrar su visita en CatWorld. A esa visita la llamamos estadía.\n\nEn el calendario vas a encontrar el nombre de cada gato durante los días que se queda con vos.',
+        },
+        today: {
+          title: '¿Dónde estamos hoy?',
+          body: 'Fijate en el día que aparece resaltado. Es la fecha de hoy. Te va a servir de referencia para reconocer las próximas llegadas y las estadías que ya están en curso.',
+        },
         start: {
           title: 'Una guardería que empieza a cobrar vida',
           body: `${owner} se va de vacaciones y necesita que cuides a ${cat}, su gata, durante una semana. Para reservarle un lugar, elegí «${createStay}».`,
@@ -26,6 +34,9 @@ export function practiceCopy(
         more: {
           title: 'Un mes con más movimiento',
           body: `En la guardería hay gatos que llegan por primera vez y otros que ya conocen hasta su rincón favorito. Por ahora, en nuestro calendario de práctica solo tenemos la reserva de ${cat}. Vamos a incorporar algunas más para que puedas ver cómo se organiza un mes con mayor actividad.`,
+        },
+        month: {
+          body: 'Mirá qué días hay más gatos en la guardería y cuáles están más tranquilos.',
         },
         again: {
           title: `${cat} vuelve a visitarnos`,
@@ -44,6 +55,14 @@ export function practiceCopy(
           title: 'Your boarding calendar',
           body: 'See which cats are arriving, who is staying with you and when each family is coming to pick them up.',
         },
+        stay: {
+          title: 'Your cattery at a glance',
+          body: 'When a family asks you to look after their cat, you can record the visit in CatWorld. We call each visit a stay.\n\nYou’ll see the cat’s name on the calendar for each day they spend with you.',
+        },
+        today: {
+          title: 'Where are we today?',
+          body: 'The highlighted date is today. Use it as a reference to see which cats are already with you and who’s arriving soon.',
+        },
         start: {
           title: 'Your first guest',
           body: `${owner} is going on vacation and needs you to look after her cat, ${cat}, for a week. Choose “${createStay}” to reserve a place for her.`,
@@ -55,6 +74,9 @@ export function practiceCopy(
         more: {
           title: 'A busier month',
           body: `Some cats are first-time visitors. Others already have a favorite spot. Right now, ${cat} has the only booking on your practice calendar. Let’s add a few more to see how to organize a busier month.`,
+        },
+        month: {
+          body: 'Take a moment to see which days are busy and which are quieter.',
         },
         again: {
           title: `${cat} is coming back`,

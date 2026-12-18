@@ -18,11 +18,9 @@ export const STAY_RETURN_PRACTICE_TEXT = {
   es: {
     returning: (cat: string) => `${cat} vuelve a visitarnos`,
     find: (cat: string, field: string, owner: string) =>
-      `Escribí ${cat} en «${field}». Vas a encontrar dos familias con una gata que se llama igual. Elegí a ${owner}.`,
-    wrongOwner: (selected: string, cat: string, owner: string) =>
-      `Elegiste a ${selected}. Volvé a escribir ${cat} y buscá a ${owner}, que vino la primera vez.`,
-    searchByCat: (cat: string, field: string, owner: string) =>
-      `Escribí ${cat} en ${field} y elegí a ${owner} entre las familias que aparecen.`,
+      `En «${field}» podés buscar por el nombre del gato o de su dueño. Si escribís ${cat}, vas a ver dos familias. Elegí a ${owner} en la lista.`,
+    wrongFamily: (selected: string, cat: string, owner: string) =>
+      `Elegiste a ${selected}. Para reservarle un lugar a la misma ${cat} de la primera visita, borrá la selección con la cruz y buscá a ${owner}.`,
     selectCat: (owner: string, cat: string) =>
       `Ya encontraste a ${owner}. Marcá la casilla de ${cat} para incluirla en la reserva.`,
     conflict: '¿Qué pasa si nos equivocamos de fecha?',
@@ -42,11 +40,9 @@ export const STAY_RETURN_PRACTICE_TEXT = {
   en: {
     returning: (cat: string) => `${cat} is coming back`,
     find: (cat: string, field: string, owner: string) =>
-      `Type ${cat} in “${field}”. Two families have a cat with that name. Choose ${owner}.`,
-    wrongOwner: (selected: string, cat: string, owner: string) =>
-      `You chose ${selected}. Type ${cat} again and look for ${owner}, who booked the first visit.`,
-    searchByCat: (cat: string, field: string, owner: string) =>
-      `Type ${cat} in ${field}, then choose ${owner} from the families listed.`,
+      `In “${field}”, you can search by the cat’s name or the owner’s. If you type ${cat}, you’ll see two families. Choose ${owner} from the list.`,
+    wrongFamily: (selected: string, cat: string, owner: string) =>
+      `You chose ${selected}. To book the same ${cat} as last time, use the cross to clear the selection and look for ${owner}.`,
     selectCat: (owner: string, cat: string) =>
       `You found ${owner}. Tick the box next to ${cat} to include her in the booking.`,
     conflict: 'What if we pick the wrong dates?',

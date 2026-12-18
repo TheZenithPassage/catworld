@@ -1199,6 +1199,10 @@ it. Inactivity and startup cleanup cover abandoned runs.
 `recordsForPractice` selects prerequisites for the pending task. The isolated
 records endpoint materializes them together using the normal services. The
 operator creates the owner, cat and bookings through their usual endpoints.
+The return exercise checks the selected owner ID and the presence of the
+original cat ID in that household. The search text only narrows the results.
+A different family stays selected until the operator clears the selection.
+The operator must still choose the cat explicitly on the first attempt.
 Only a genuine overlap response advances the date correction exercise.
 
 `CalendarExploration` continues on the same calendar after the second booking.
@@ -1208,8 +1212,11 @@ it returns to the pending day or to its summary, depending on where it opened.
 The same dialog, view switches, search and status filters serve ordinary use.
 
 During practice, the opening frame and `PracticeStage` share a target that
-tracks the visible part of the calendar above fixed navigation. The calendar
-frames the relevant dates before playing effects on mounted booking labels.
+tracks the visible part of the calendar above fixed navigation. The optional
+orientation step uses the current-day cell in the displayed booking month.
+`practiceMotion` centralizes the pace of tutorial effects. The calendar groups
+mounted day labels by stay ID and frames each new stay before playing its
+effects. The operator advances from the populated month at their own pace.
 When filtering, the practice preview briefly retains the outgoing labels
 while the normal search result determines which ones stay in place. The next
 instruction waits for the effects to finish. Reduced motion preserves the

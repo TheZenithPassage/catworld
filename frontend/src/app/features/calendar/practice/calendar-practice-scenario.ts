@@ -54,6 +54,9 @@ function familiesFor(reference: Date) {
     },
     nube: { owner: owner('Julia Vera', '0000-0004'), cats: [cat('Nube', 'FEMALE')] },
     tomas: { owner: owner('Leo Vidal', '0000-0005'), cats: [cat('Tomás', 'MALE')] },
+    kira: { owner: owner('Clara Soler', '0000-0006'), cats: [cat('Kira', 'FEMALE')] },
+    pipo: { owner: owner('Bruno Costa', '0000-0007'), cats: [cat('Pipo', 'MALE')] },
+    trufa: { owner: owner('Inés Gil', '0000-0008'), cats: [cat('Trufa', 'FEMALE')] },
   };
 }
 
@@ -70,6 +73,8 @@ export function calendarPracticeScenario(referenceDate: string) {
     throw new RangeError('Invalid practice date');
   }
   const first = plusDays(reference, FIRST_ARRIVAL_OFFSET);
+  const monthStart = plusDays(first, 1 - first.getUTCDate());
+  const nextMonth = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 1));
   const { attempt, corrected } = returnDates(first);
   const laterInWeek = plusDays(first, 4);
   const groupArrival =
@@ -89,6 +94,10 @@ export function calendarPracticeScenario(referenceDate: string) {
     conflictingAttempt: visit('ana', attempt, RETURN_NIGHTS),
     returnVisit: visit('ana', corrected, RETURN_NIGHTS),
     supportingVisits: {
+      // Spread the extra visits across the displayed month, clear of the return lesson.
+      kira: visit('kira', monthStart, 3),
+      pipo: visit('pipo', plusDays(monthStart, 11), 4),
+      trufa: visit('trufa', plusDays(nextMonth, -4), 3),
       // These must already be visible in the first month, even if Luna arrives on its last day.
       otherLuna: visit('laura', plusDays(first, -1), 3),
       firstGroup: visit('siblings', groupArrival, 2),

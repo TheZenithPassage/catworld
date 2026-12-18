@@ -217,8 +217,6 @@ export class StayCreatePage implements OnInit, AfterViewInit {
 
   readonly availableCats = computed(() => this.selectedOwner()?.currentCats ?? []);
   private readonly practiceTask = signal<ReturnTask | null>(null);
-  private readonly practiceSearchFeedback = signal<{ ownerName?: string } | null>(null);
-  private readonly practiceSearch = signal('');
   private readonly practiceSaveFinished = signal(false);
   private readonly practiceBooking = computed(() => {
     const scenario = this.practice()?.run.scenario;
@@ -265,11 +263,11 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     present: (owner) => this.ownerLookupAdapter.present(owner),
     resolve: (id) => this.ownerLookupAdapter.resolve(id),
     search: (query, page) => {
-      const cat = this.practice()?.run.scenario.families.ana.cats[0].name;
-      return this.ownerLookupAdapter.search(
-        cat && matchesPracticeName(query, cat) ? cat : query,
-        page,
+      const family = this.practice()!.run.scenario.families.ana;
+      const example = [family.cats[0].name, family.owner.fullName].find((name) =>
+        matchesPracticeName(query, name),
       );
+      return this.ownerLookupAdapter.search(example ?? query, page);
     },
   };
   private ownerResetGeneration = 0;
@@ -328,12 +326,8 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     if (queryOwnerId) this.ownerSelector().resolveKnownId(queryOwnerId);
   }
 
-  onOwnerLookupInput(event?: Event): void {
-    if (this.practice()) {
-      this.practiceSearch.set((event?.target as HTMLInputElement | null)?.value ?? '');
-      this.practiceSearchFeedback.set(null);
-      return;
-    }
+  onOwnerLookupInput(): void {
+    if (this.practice()) return;
     this.returnQuerySelectionApplicable = false;
     this.pendingRestoredRelationships = null;
   }
@@ -567,24 +561,11 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   private selectPracticeOwner(owner: OwnerLookup | null): void {
     const practice = this.practice();
     if (!practice || this.submitting()) return;
-    const finding = this.practiceTask() === 'find-returning-family';
-    if (owner) {
-      const cat = practice.run.scenario.families.ana.cats[0].name;
-      if (
-        owner.id !== practice.ownerId ||
-        (finding && !matchesPracticeName(this.practiceSearch(), cat))
-      ) {
-        this.practiceSearchFeedback.set(
-          owner.id === practice.ownerId ? {} : { ownerName: owner.fullName },
-        );
-        this.practiceSearch.set('');
-        this.ownerSelector().clear();
-        return;
-      }
-    }
+    // An ordinary lookup selection stays visible even when the exercise expects another family.
     this.resetOwnerDependentState();
     this.selectedOwner.set(owner);
-    if (owner && !finding && this.practiceFamilyReady()) this.selectedCatIds.set([practice.catId]);
+    if (this.practiceBooking() && this.practiceFamilyReady())
+      this.selectedCatIds.set([practice.catId]);
   }
 
   private advancePractice(task: ReturnTask): void {
@@ -659,27 +640,30 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     const owner = family.owner.fullName;
     const ownerTarget = this.practiceOwner()?.nativeElement;
 
-    if (task === 'find-returning-family') {
-      const feedback = this.practiceSearchFeedback();
-      const catStep = this.practiceFamilyReady();
-      const search = feedback?.ownerName
-        ? copy.wrongOwner(feedback.ownerName, cat, owner)
-        : feedback
-          ? copy.searchByCat(cat, fields.owner, owner)
-          : copy.find(cat, fields.owner, owner);
+    if (!this.practiceFamilyReady()) {
+      const selected = this.selectedOwner();
+      const search =
+        task === 'find-returning-family'
+          ? copy.find(cat, fields.owner, owner)
+          : copy.restore(owner);
       return {
         title: copy.returning(cat),
-        body: catStep ? copy.selectCat(owner, cat) : search,
-        target: catStep ? this.practiceCats()?.nativeElement : ownerTarget,
+        body: selected ? copy.wrongFamily(selected.fullName, cat, owner) : search,
+        target: ownerTarget,
+        interactive: true,
+      };
+    }
+    if (task === 'find-returning-family') {
+      return {
+        title: copy.returning(cat),
+        body: copy.selectCat(owner, cat),
+        target: this.practiceCats()?.nativeElement,
         interactive: true,
       };
     }
 
     const corrected = task === 'correct-dates';
     const title = corrected ? copy.correct(cat) : copy.conflict;
-    if (!this.practiceFamilyReady()) {
-      return { title, body: copy.restore(owner), target: ownerTarget, interactive: true };
-    }
     const dates = this.practiceBooking();
     if (!dates) return null;
     const locale = this.i18nService.formattingLocale();

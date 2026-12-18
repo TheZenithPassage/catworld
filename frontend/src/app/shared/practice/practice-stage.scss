@@ -260,15 +260,15 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .driver-popover.practice-stage-card.practice-stage-success {
-    animation: practice-stage-confirmed 360ms ease-out both;
+    animation: practice-stage-confirmed var(--practice-acknowledgement) ease-out both;
   }
 
   .practice-stage-card:is(.practice-stage-intro, .practice-stage-finish) .practice-stage-mark {
-    animation: practice-stage-reveal 460ms ease-out both;
+    animation: practice-stage-reveal var(--practice-acknowledgement) ease-out both;
   }
 
   .driver-popover.practice-stage-card.practice-stage-finish {
-    animation: practice-stage-farewell 420ms ease-out both;
+    animation: practice-stage-farewell var(--practice-acknowledgement) ease-out both;
   }
 }
 
