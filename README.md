@@ -17,7 +17,7 @@ CatWorld is an administration system for cat boarding. Its Angular interface and
 - Sign in with database-backed HTTP Basic credentials. `ADMIN` manages accounts and rates; `STAFF` has operational access within the backend's role rules.
 - Store normalized cat photos in MySQL; serve them through an authenticated JPEG resource with a digest ETag.
 
-The detailed rules and role boundaries are in [Architecture](docs/ARCHITECTURE.md).
+Use the [architecture map](docs/ARCHITECTURE.md#source-of-truth) to locate domain decisions, role boundaries and the code behind them.
 
 ## Stack
 
@@ -45,9 +45,9 @@ Use synthetic records in a local environment:
 
 1. Sign in as `ADMIN`, add an owner and reference vet, then add a cat with an optional profile photo. Open the cat detail and photo.
 2. Configure a nightly reference rate for the stay's dates. Configure the transfer or litter rate if you want to include those estimates.
-3. Open **Quote** from the calendar, enter dates and a cat count, and choose an amount. Convert the quote to a stay and select the owner and cats. To try the pending-price workflow, choose **Create stay** directly, leave the price pending, and optionally record a deposit.
+3. Open **Quote a stay** from the calendar, enter dates and a cat count, and choose an amount. Convert the quote to a stay and select the owner and cats. To try the pending-price workflow, choose **Create stay** directly, leave the price pending, and optionally record a deposit.
 4. Open **Pricing & Payments** from the stay details. If the price is pending, agree the first price as an administrator. Record a payment and inspect the resulting balance and payment condition.
-5. Find the stay through the overview filters and open its day in the calendar. Review sensitive economic activity from **More** as an administrator after a price override or another recorded sensitive change.
+5. Find the stay through the overview filters and open its day in the calendar. After a price override or another recorded sensitive change, open **Price and payment history** as an administrator. Look in **More** if space is limited.
 
 ## Validation
 
@@ -83,7 +83,7 @@ These are validation commands, not claims that a particular release or deploymen
 CatWorld remains a layered Spring Boot monolith (`controller -> service -> repository -> database`). DTOs and mappers separate HTTP contracts from JPA entities. Flyway manages the schema. In production Nginx serves Angular assets and proxies API requests to Spring Boot on the internal Compose network. MySQL uses a persistent volume. Cloudflare Tunnel and Access protect the administration listener at `admin.catworld.com.ar`. An optional listener serves private intake links at `fichas.catworld.com.ar`.
 
 - [Agent guidance and approved work contracts in Product Context](https://github.com/TheZenithPassage/product-context/blob/main/README.md#find-the-relevant-context)
-- [Architecture and domain contracts](docs/ARCHITECTURE.md)
+- [Application architecture and domain model](docs/ARCHITECTURE.md)
 - [PlantUML diagrams](docs/uml)
 - [Production operations, release and recovery procedures](docs/OPERATIONS.md)
 - [Frontend development](frontend/README.md)

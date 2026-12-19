@@ -2,6 +2,31 @@
 
 CatWorld is a full-stack administration system for cat-boarding operations.
 
+## Source of Truth
+
+Use the relevant section to locate responsibilities, understand constraints and
+trace effects across boundaries. The code, configuration and migrations on the
+revision under review establish what runs. The [README](../README.md) covers
+setup and validation. [Diagrams](#diagrams) illustrate selected relationships.
+[Product Context](../README.md#architecture-and-operations) records intent and
+links to approved requirements. A mismatch between a
+requirement and the implementation warrants investigation.
+
+Start with the boundary the change crosses.
+
+- [Application layers](#architecture-style) separate HTTP handling, business
+  decisions and [persistence](#persistence). [Operations](OPERATIONS.md)
+  covers deployment and recovery.
+- [Stay timing](#scheduled-stay-lifecycle) affects [daily preparation](#calendar-and-upcoming-preparation),
+  eligibility and [payments](#payments). A scheduled event need not have occurred.
+- [Family intake](#cat-profiles-and-family-intake) separates proposed information
+  from staff approval. [Authentication](#authentication) governs staff access.
+- [Interface foundations](#frontend-ui-foundation) connect shared controls to
+  [ordinary help](#contextual-help-and-stay-guidance) and [isolated practice](#administration-practice-data-and-recovery).
+  The same control can participate in both kinds of guidance.
+
+## Cat profiles and family intake
+
 Cat profile photos use one optional `cat_photos` row owned by a Cat through a
 shared UUID primary/foreign key with database cascade deletion. The row stores
 the complete normalized JPEG, its dimensions, byte size, SHA-256 digest and
@@ -181,10 +206,6 @@ represents own litter except for the recorded CatWorld choice. Blank values
 remain unconfirmed. The legacy `litterBrand` view remains available to older
 clients. Tutors can describe special litter needs in the care instructions.
 Historical preferences remain visible in administration and earlier proposals.
-
-This document describes the currently implemented architecture and domain behavior. It is not a permanent limit on future CatWorld product scope.
-
-This document focuses on the backend architecture, domain model, persistence decisions and testing strategy.
 
 ## Scope
 
@@ -998,33 +1019,27 @@ feature workflows.
 
 ### Material Theming
 
-`frontend/src/styles.scss` owns the application-wide Material theme.
-
-The theme:
-
-- Uses Angular Material public Sass APIs from `@angular/material`.
-- Defines plum navigation and headings, warm ivory surfaces, orange primary
-  actions and light blue selection accents. Locally served Fraunces headings
-  and Inter labels and data also appear in the private family site.
-- Provides the Material system tokens that future Material components inherit.
-- Supports light and dark palettes through the root `data-theme` attribute,
-  including Material/CDK overlays, native `color-scheme` and FullCalendar surfaces.
+[The administration theme](../frontend/src/styles.scss) defines typography,
+semantic colors and Material overrides, including the treatment of floating
+surfaces. The root `data-theme` selects the palette for both ordinary content
+and overlays. Follow a changed token to all of its uses. A date control can
+share a cue with the calendar, and contextual help can describe its appearance
+without importing the token. The standalone [family form](../frontend/intake-site/intake.css)
+owns its equivalent styling outside Angular.
 
 The public and authenticated shells expose the same accessible dark-mode toggle
-in English and Spanish. `ThemeService` keeps an explicit `catworld.theme` value
+in English and Spanish. [ThemeService](../frontend/src/app/core/theme/theme.service.ts)
+keeps an explicit `catworld.theme` value
 (`light` or `dark`) in browser local storage, independent of accounts and login.
 Without a valid explicit choice it follows the OS preference, including live
 changes, and falls back to light if detection is unavailable. Inferred values
 are never persisted. Storage failures leave switching and the current page's
 in-memory explicit choice usable.
 
-The synchronous initializer in `frontend/src/index.html` applies the same
-resolution policy before the app renders; the service tests cover agreement
-between that initializer and Angular. Keep both policies and the initial document
-backgrounds aligned when changing theme behavior. Global `--color-*` tokens own
-application surfaces and semantic states; component styles consume those tokens.
-Calendar events have a separate operational palette. The full Cat World logo
-has a light backing. The compact navigation and favicon use the small mark.
+The [synchronous initializer](../frontend/src/index.html) applies the same
+resolution policy before the app renders. Keep the two paths and initial
+backgrounds aligned. The stay identity palette is independent of movement
+direction and status.
 
 Material customization must use supported theming APIs and public component
 APIs. CatWorld must not rely on private Angular Material selectors, internal
@@ -1032,40 +1047,16 @@ DOM structure or implementation details for customization.
 
 ### Styling Responsibilities
 
-Global styles are limited to:
+Global styles own theming, document defaults, shared utilities and library
+integration. Feature components own local layout. The [administration layout](../frontend/src/app/shared/_page-layout.scss)
+centers the working area left by navigation. [Profile forms](../frontend/src/app/shared/_profile-form.scss)
+share field layout across creation and editing. [Record lists](../frontend/src/app/shared/_record-layout.scss)
+switch headings and cells together using the container's width. The scroll
+owner determines where comparison headings stick.
 
-- Material theme setup.
-- Document and application-level defaults.
-- CatWorld design tokens and CSS custom properties.
-- Truly shared utilities.
-- Integration boundaries for external libraries.
-
-Use the [page composition rules](https://github.com/TheZenithPassage/product-context/blob/main/products/catworld/skills/catworld-frontend/SKILL.md#page-composition)
-when choosing the working width. In `app/shared/_page-layout.scss`, `.cw-page`
-centers a list in the space left by navigation. Its `--form`, `--work` and
-`--wide` variants support profiles, multi-part forms and comparisons. The
-same stylesheet aligns headings, actions and searches. Create and edit screens
-for cats, owners and vets share the grid and field spacing in `_profile-form.scss`.
-Component SCSS owns the remaining local layout.
-
-Payments and Accounts use `cwRecordList` around a `.cw-record-table`. Container
-queries use the thresholds in `_record-layout.scss` to switch the table and
-its cells to labelled records together. When the table fits, the page scrolls
-and column headings stick to the viewport. Only an oversized comparison
-scrolls inside its own region, with the headings pinned there.
-
-Shared utilities should stay small, semantic and broadly useful across
-approved migrated surfaces. They should not become a parallel component system.
-Global styles must not recreate native button, input, select, textarea, table
-or checkbox component systems for authenticated administration surfaces that
-use Angular Material.
-
-FullCalendar remains a custom integration where Material does not provide the
-relevant calendar interaction or structure. FullCalendar-specific styling stays
-explicitly separate from Material component customization. The compact month
-tracks a marker at the weekday header's sticky offset. The marker shares the
-month height with the header so changes to controls above the grid do not
-trigger an early handoff.
+Keep FullCalendar styling in its integration. The weekday header's sticky
+offset determines the compact month handoff. Tracking the main title instead
+would switch too early when controls above the grid wrap.
 
 ### Material Completion and Native Boundaries
 
@@ -1093,12 +1084,14 @@ once. Keep independent actions outside that label.
 `StayStatusFilters` owns the shared controls on the calendar and stays
 list. Each page retains its own search state and applies visibility changes.
 
-Retained native markup is limited to explicit boundaries:
+Native controls have distinct roles at these boundaries:
 
 - Native `<select>` elements may remain inside `mat-form-field` with
   `matNativeControl` for short option lists where Angular Material explicitly
   supports the native select control and the existing form behavior does not
   require the custom `mat-select` overlay.
+- [Date and time entry](#date-and-time-entry) uses native constraints behind
+  the shared segmented editor and its visual picker.
 - Plain router links handle inline navigation, such as the preparation count,
   and the home logo. These retain text flow and image proportions without
   the padding or interaction styling of a button.
@@ -1120,69 +1113,49 @@ styling.
 ### Material Shell and Shared States
 
 The authenticated shell uses Material buttons and menus with inline SVG icons.
-Desktop navigation uses a collapsible sidebar. The browser remembers an explicit
-choice in `catworld.navigation.collapsed`. The available height between the brand
-and utilities determines how many destinations fit. More appears for overflow.
-Up to 767 CSS pixels wide, the bottom bar fits as many of the first four
-translated destinations as their labels allow. More keeps all remaining
-authorized destinations in order, followed by language, theme and sign-out.
-Both layouts derive navigation from the same role-aware list.
+[The application shell](../frontend/src/app/app.ts) derives both navigation
+layouts from one ordered, role-aware list. Available space and translated
+labels determine overflow. The desktop collapse choice is local to the
+browser. A destination can move into the overflow menu while practice is
+running. The active role and route still determine whether it is available.
 
-Day and record details, long dialog editors and media viewers use the available
-phone viewport. Short confirmations stay compact. On desktop the day dialog
-opens at the right edge of the month. The dark theme gives floating dialogs
-a warm edge and dims the preceding layer. Full-screen surfaces omit the edge.
+Shared dialog styles distinguish overlays from full-screen content. The
+originating view owns the selected record, filters and return destination.
+For the calendar, a stay can open from the month or from a daily summary,
+so dismissing the same dialog can restore different layers.
 
 ### Contextual help and stay guidance
 
-In the administration, `SectionHelp` offers a tour, contextual markers or a
-guided action when the feature supplies one. Register the actual control with
-`cwHelp` and a topic from `shared/guidance/guidance.translations.ts`. Specify
-the tour order at the section. FullCalendar uses the same registry from its
-mount and unmount hooks. Register an item's containing element when a later
-step explains the group. For example, the outline expands from a visible
-stay to its own calendar cell. The shared layer follows rendered controls,
-skips missing examples and respects reduced motion.
+[The administration language service](../frontend/src/app/core/i18n/i18n.service.ts)
+uses the application catalogs. Feature explanations and practice prompts can
+also live with their consumers. The [family catalog](../frontend/intake-site/intake.es-AR.js)
+belongs to the separate intake site.
 
-When practice is enabled, Help offers the full tutorial, the current
-section and saved activities. Finishing a section offers a return to work
-or continuation through the remaining sections available to that role.
-Contextual questions are visible by default. The operator can hide them
-per account and browser. Attach a question to the control it explains,
-or put a named question about the whole page in the Help menu. Both open
-the same explanation. A focused practice launched there ends after its
-own task. Live booking assistance and the older automatic introductions
-remain available only in environments without practice.
+[SectionHelp](../frontend/src/app/shared/guidance/section-help.ts) uses the
+`cwHelp` registry and the [contextual catalog](../frontend/src/app/shared/guidance/guidance.translations.ts).
+Feature components register rendered controls and supply the order. The
+[anchor directive](../frontend/src/app/shared/guidance/guidance.ts) lets a
+task target a different region from the associated help topic. FullCalendar
+registers on mount and unmount. An anchor can disappear as the view changes.
+The [practice catalog](../frontend/src/app/shared/practice/practice-catalog.ts)
+separately determines which exercises apply to the role and entry point.
 
-For help during real work, mount one nonmodal `TaskGuide` beside the form or
-above the bottom navigation. It follows the rendered targets, reserves space
-for the controls and leaves the form editable. A `cwHelp` target can also
-identify the current task step. Set `cwTask` when the task groups controls
-differently or a control needs only a task outline.
-
-`StayTip` supplies the booking explanation and related owner and cat steps.
-`StayGuide` tracks the step and the saved stay to point out. The booking form
-uses `STAY_SECTIONS` for both guide order and submission. Next checks the
-current section. Either Create action checks the whole form and returns an
-active guide to the first unresolved section. `CreationFlowService` owns the
-draft across forms. Leaving guidance changes none of those values.
-The private family form keeps its optional explanations beside the task.
+Where practice is disabled, live assistance can still operate on **real**
+records. `TaskGuide` and `StayGuide` follow the booking form's `STAY_SECTIONS`.
+The form owns validation and `CreationFlowService` owns drafts across forms.
+Leaving assistance leaves drafts and completed writes intact. Compare
+[practice recovery](#administration-practice-data-and-recovery) before changing
+the handling of a shared control or an exit.
 
 ### Administration practice data and recovery
 
-`PracticeAccess` resolves the invitation after login and before activating a
-business route. At `/practice`, a native modal introduces CatWorld and offers
-guided practice or ordinary work. The demo describes the shared workspace
-in place of real records. Both use the same welcome and language catalogs.
-
-The inert backdrop reuses `CalendarPage` with the current business month
-and no practice visit IDs. It reads no operational records, leaves calendar
-preferences alone and has no tutorial event bindings. Displaying the welcome
-creates neither a progress record nor a practice database. Entering the
-workspace proceeds to the requested route with its usual preferences.
-Only accepting practice starts the opening sequence and allocates a temporary
-database on the [configured MySQL server](OPERATIONS.md#enable-administration-practice).
-The scenario calendar can appear while Flyway runs. Saving waits for allocation.
+[PracticeAccess](../frontend/src/app/core/practice/practice-access.ts)
+resolves the invitation after authentication and before a business route loads.
+The [welcome](../frontend/src/app/shared/practice/practice-welcome.ts)
+uses an inert calendar without reading operational records or writing progress.
+Only accepting practice allocates a temporary database on the
+[configured MySQL server](OPERATIONS.md#enable-administration-practice).
+The scenario can appear while Flyway runs. Saving waits for allocation.
 
 The HTTP interceptor cancels outstanding reads on a context switch and marks
 exercise requests with both `practice=true` and an opaque run header. Spring
@@ -1190,111 +1163,82 @@ authenticates the ordinary account. `PracticeRequestFilter` checks the handle,
 account and operation before binding the request to a temporary datasource.
 Existing services run with the authenticated role and a local practice actor.
 Uploads, external invitations and other unrelated operations are outside the
-allowlist. Failure or expiry stops the request. A run can be replaced after a
-reload using the tab's temporary handle. Confirming exit or finishing releases
-it. Inactivity and startup cleanup cover abandoned runs.
+allowlist. Failure or expiry stops the request. Confirming exit or finishing
+releases the run. Inactivity and startup cleanup cover abandoned runs.
 
-`features/calendar/practice` owns the opening sequence and its fictional inputs.
-`calendarPracticeScenario` derives all dates from one facility day.
-`recordsForPractice` selects prerequisites for the pending task. The isolated
-records endpoint materializes them together using the normal services. The
-operator creates the owner, cat and bookings through their usual endpoints.
-The return exercise checks the selected owner ID and the presence of the
-original cat ID in that household. The search text only narrows the results.
-A different family stays selected until the operator clears the selection.
-The operator must still choose the cat explicitly on the first attempt.
-The practice asks for just the conflicting dates. An operator who anticipates
-the correction gets a hint about the exercise. Only a genuine overlap response
-reveals the requested month. The first stay and the rejected draft survive
-the transition to correcting both dates.
+The [calendar scenario](../frontend/src/app/features/calendar/practice/calendar-practice-scenario.ts)
+derives the fictional records and dates from one facility day. The
+[episode definitions](../frontend/src/app/features/calendar/practice/calendar-practice-progress.ts)
+select prerequisites for the pending task. Normal services materialize them.
+A lookup must resolve to the intended household and cat by identity. Search
+text can match more than one household. Only an actual overlap response
+triggers the correction exercise. Preserve the earlier booking and rejected draft.
 
-`CalendarExploration` continues on the same calendar after the second booking.
-It follows the rendered day groups in order and reads the totals from the
-calendar. A name inside the selected day opens the usual stay detail. Closing
-it returns to the pending day or to its summary, depending on where it opened.
-The same dialog, view switches, search and status filters serve ordinary use.
+For a change to the calendar, follow the distinction between the
+[daily calculation](../frontend/src/app/features/calendar/pages/calendar-page/calendar-daily-aggregate.ts),
+[event construction](../frontend/src/app/features/calendar/pages/calendar-page/stay-calendar-events.ts)
+and [presentation](../frontend/src/app/features/calendar/pages/calendar-page/calendar-page.ts).
+The [grid styles](../frontend/src/app/features/calendar/pages/calendar-page/calendar-grid.scss)
+position the markers. The [exercise](../frontend/src/app/features/calendar/practice/calendar-exploration.ts)
+uses the rendered result. Its [prompts](../frontend/src/app/features/calendar/practice/calendar-exploration.translations.ts)
+and the [ordinary help](#contextual-help-and-stay-guidance) describe that result
+independently. A change to a cue can leave the calculation correct and both
+explanations misleading.
 
-During practice, the opening frame and `PracticeStage` share a target that
-tracks the visible part of the calendar above fixed navigation. The opening
-combines orientation and the meaning of a stay. Older checkpoints for the
-second introduction resume at that combined step. The optional
-orientation step uses the current-day cell in the displayed booking month.
-`practiceMotion` centralizes the pace of tutorial effects. The calendar groups
-mounted day labels by stay ID and frames each new stay before playing its
-effects. The operator advances from the populated month at their own pace.
-When filtering, the practice preview briefly retains the outgoing labels
-while the normal search result determines which ones stay in place. The next
-instruction waits for the effects to finish. Reduced motion preserves the
-same framing and skips the effects.
+[PracticeStage](../frontend/src/app/shared/practice/practice-stage.ts)
+anchors Driver.js to the live controls. Calendar animation groups rendered
+labels by stay ID. A changed filter can leave old labels on screen during an
+effect. The filtered records determine the result. Reduced motion skips the
+effects while keeping the result available.
 
-`PracticeJourney` continues across normal administration routes. The lazy
-`practice-catalog` composes exercises from their feature areas, filters by
-role and chooses the full path, section or short practice. Each exercise
-owns a stable identifier, prerequisites, entry route and ordered instructions.
-Keep prerequisites sufficient for direct entry as well as natural arrival.
-`PracticeScenarioController` prepares synthetic records in the current run.
-Related activities reuse existing results, including payments and per-cat
-review decisions. A simulated household reply supplies sample evidence
-without sending a link or accepting a public submission. The operator works
-with normal forms, dialogs and services under the signed-in role.
+[PracticeJourney](../frontend/src/app/shared/practice/practice-journey.ts)
+runs the feature lessons on ordinary routes. A step depends on the relevant
+selection or successful operation. The route guard limits movement to the
+activity. [PracticeScenarioController](../src/main/java/com/allegaeon/catworld/practice/PracticeScenarioController.java)
+delegates preparation to the scenario for that activity. A task may start
+directly or reuse results from earlier exercises. Family replies are simulated
+inside the run without issuing an invitation or accepting a public submission.
 
-`PracticeStage` anchors Driver.js to controls supplied by the rendered page.
-Use semantic targets and the result of the action, such as a selected record
-or a successful mutation for the expected entity. The route guard limits
-movement to destinations used in the activity. When changing a control, check
-the affected exercise, its permission and return path, including any nested
-selector or dialog.
+Recovery depends on three distinct lifetimes.
 
-`PracticeHistory` stores educational progress per account and browser origin.
-A confirmed exit pauses that scope for manual resumption. An interruption
-leaves it active for a recovery offer after authentication. Checkpoints
-identify the scope, reference date, episode and pending task. Authentication,
-drafts and business IDs stay outside them. A fresh database is reconstructed
-for that task. A later facility day restarts the episode with new dates.
-An uninterrupted run retains its dates across midnight.
-
-During a manual practice, `PracticeReturn` parks the originating editor in
-memory. `CreationFlowService` suspends any parent drafts separately. Returning
-within that session restores the editor and its original navigation context.
-A reload can recover educational progress, but cannot restore in-memory drafts.
-
-On recovery, `explorationStart` derives the month, view and filters for the
-task from the rebuilt scenario. Reopen any required details above the same
-summary. Resolve a saved selection through the practice cat lookup using the
-new run's ID. Check both direct recovery and arrival from the preceding task
-when changing a checkpoint.
+- **Learning progress.** [PracticeHistory](../frontend/src/app/core/practice/practice-history.ts)
+  keeps a checkpoint per scope in local storage for this account and browser
+  origin. If storage is unavailable, progress can be limited to the running
+  page. Saving and exiting pauses the task for manual resumption. An interruption
+  leaves an active checkpoint for a recovery offer after authentication.
+  A checkpoint identifies the reference date, episode and pending task.
+  When combining tasks, check how the episode definitions resolve previous
+  task identifiers. A later facility day restarts the episode with new dates.
+  An uninterrupted run keeps its dates across midnight.
+- **Practice records.** Resuming rebuilds the task from its checkpoint and
+  scenario in a fresh database. A handle retained by the tab lets
+  [PracticeRuns](../src/main/java/com/allegaeon/catworld/practice/PracticeRuns.java)
+  replace its previous run. It does not retrieve the old rows. Resolve saved
+  choices against the new IDs. `explorationStart` derives the month, view and
+  filters so a detail can reopen over the correct parent.
+- **Unsubmitted work.** During manual practice,
+  [PracticeReturn](../frontend/src/app/core/practice/practice-return.ts)
+  can park the originating editor in memory.
+  [CreationFlowService](../frontend/src/app/core/creation-flow/creation-flow.service.ts)
+  suspends parent drafts separately. The return path can restore both in the
+  same authenticated session. Reloading or closing the page loses these drafts,
+  even when the practice checkpoint survives.
 
 ### Date and time entry
 
-Administration forms, filters and practice use `TemporalPicker` as one
-Material form-field control and Angular value accessor. Day, month, year,
-hour and minute are editable in local order as appropriate for each field.
-Tab and Shift+Tab move one part at a time. Finishing a part keeps focus
-there until a navigation key, a separator or the next digit. Left and right
-move between parts, and up and down adjust the focused part. Pasting
-accepts local values with or without separators and ISO form values.
+Administration forms, filters and practice share [TemporalPicker](../frontend/src/app/shared/temporal-picker/temporal-picker.ts).
+The visible segments own the draft. A hidden native input carries the local
+ISO value and browser constraints. Both an incomplete edit and an empty
+optional field lack an ISO value, but only the latter is valid. The owning
+form handles business-time conversion and submission.
 
-The visible parts keep the draft. A hidden native input carries the local
-ISO value, browser constraints and existing form and practice bindings.
-An incomplete or impossible value has no ISO representation but still
-fails validation. An intentionally empty optional field remains valid.
-The owning form retains business-time conversion and submission rules.
-Month-based reports commit on leaving the group, Enter or confirmation.
-
-The trigger opens a lazy Material dialog with its own draft. The calendar
-uses the facility's current day. Departure fields can mark arrival for
-reference. Hours and five-minute options use a keyboard-navigable grid.
-Any minute can also be entered with the on-screen or physical keypad.
-Only confirmation publishes a valid result. Escape and cancellation
-preserve the previous draft, including a partially typed value.
-
-During practice, the field and the dialog linked through `aria-controls`
-belong to one task. The exercise supplies an optional target and hint
-level. The first visit opens the requested month and marks choices without
-applying them. The next booking supplies the instruction alone. After the
-overlap response, the calendar points towards the requested month while
-the operator changes dates and keeps the times. The independent family
-site retains native controls and the birth-year option.
+The [visual editor](../frontend/src/app/shared/temporal-picker/temporal-dialog.ts)
+has a separate draft so cancellation can restore a partial edit. Its
+[styles](../frontend/src/app/shared/temporal-picker/temporal-dialog.scss)
+use shared theme roles for reference dates and active choices. During practice,
+the field and the dialog linked by `aria-controls` are one task. A scenario
+hint must never count as a selection. The independent family form uses native
+controls and also supports a birth year alone.
 
 ### Booking and quote validation
 
@@ -1390,9 +1334,9 @@ deletion remains a separate interaction.
 The login, account management, owner create/edit, vet create/edit, cat
 create/edit and stay create/edit forms use Angular Material form fields,
 inputs, supported native selects, checkboxes and buttons for their interactive
-controls where Material provides the matching control role. Each routed form
-page keeps its own signal-based field state, request payload shaping, submit
-method, navigation and responsive form layout in component SCSS.
+controls where Material provides the matching control role. The owning page
+controls form state, request payloads, submission and navigation. Shared
+[layout styles](#styling-responsibilities) supply the common profile grid.
 
 Related-record creation continuity uses one focused root-provided Angular
 creation-flow service. A same-tab in-memory flow is identified by the opaque
@@ -1504,32 +1448,18 @@ results load. A new query discards the prior accumulated session and starts at
 page zero. Lookup has no paginator, custom overlay, inline fallback, page-clamp
 recovery or concurrent-mutation reconciliation.
 
-Loading, no-result and failure states are distinct, localized and field-local.
-One passive suffix status slot shows a spinner while loading, a green approval
-check for an explicit valid selection, or a red exclamation mark after a
-successful zero-result search or a failed required/unresolved submission.
-Angular Material owns the corresponding field error state and renders the
-localized reason through `mat-error` in its normally reserved subscript area,
-without custom external error rows or dynamic layout expansion. Editing clears
-prior submit validation before the new lookup lifecycle, and clear restores
-the neutral state. Infrastructure failure remains separate: Retry remains
-immediate, preserves the typed query and stays outside the listbox. Passive
-loaded/total progress remains outside option semantics. A committed selection
-uses the approval check in the same suffix slot and
-uses a green outline plus lighter green control background rather than adding a
-separate selected-status row. The adapter-selected presentation stays inside
-the input; Owner selections include every available current Cat name in one
-parenthesized list after the Owner name and clip visually to the available
-single-line width. Stored
-failures reset when language changes while derived labels always use the active
-language. Owner results retain every ordered current Cat as secondary context;
-Cat results retain current Owner context; Vet results remain name-only. Option
-context wraps vertically at full width without horizontal overflow. Cat
-create/edit, Stay create, and Stay search filters are the confirmed consumers;
-those features own form timing, domain mutations and cross-field reset policy
-rather than recreating lookup/search or label behavior. Stays overview and
-Calendar retain each selector's clear action and intentionally expose no
-additional composition-level Clear Filters button.
+The [shared selector](../frontend/src/app/shared/entity-lookup/remote-entity-selector.ts)
+distinguishes a selected ID from a query awaiting selection, an empty result
+and a failed request. The [field template](../frontend/src/app/shared/entity-lookup/remote-entity-selector.html)
+uses a status slot and dynamically sized Material feedback. A failed request
+can be retried without losing the query. A selection has a non-color cue and
+uses the [same selection styles](../frontend/src/app/shared/entity-lookup/_lookup-control.scss)
+as profile options. Check both consumers when changing that treatment.
+
+[Lookup adapters](../frontend/src/app/shared/entity-lookup/domain-lookup.adapters.ts)
+supply the context needed to distinguish similar names. The calling form
+owns domain mutations, validation timing and cross-field resets. Clearing a
+single selector differs from [clearing the whole search](#stay-date-filters-and-explicit-application).
 
 Entity lookup changes no database schema, UML diagram, authentication policy,
 deployment topology or operational procedure.
@@ -1697,38 +1627,30 @@ or one-sided date. Query predicates include arrival/departure boundary days
 regardless of stored time and apply before overview count/paging or collection
 response hydration. Unfiltered reads remain compatible; no schema changes occur.
 
-The reusable `shared/stay-date-filters` component owns only optional From/To,
-the compact Material mode selector, native input validity, submit-time
-Material errors and localized draft explanations including the year, shown as
-subtitles inside each option. The closed selector keeps the date inputs' height. Its model
-also supplies the existing inclusive date matcher. Owner/Cat and the projected
-Filter action remain in the Stay search composition. At widths of 800px and above,
-From, To, the mode selector, outlined Clear and compact Filter share one row.
-Below 800px, Clear and Filter share equal widths in that order; at 520px and
-below Filter then Clear stack at full width. Clear resets the entity/date draft
-and date errors without changing applied filters or immediate status.
+The [date filter](../frontend/src/app/shared/stay-date-filters/stay-date-filters.ts)
+uses the [shared temporal editor](#date-and-time-entry) for both boundaries.
+The [model](../frontend/src/app/shared/stay-date-filters/stay-date-filter.model.ts)
+and [localized explanations](../frontend/src/app/shared/stay-date-filters/stay-date-description.ts)
+must agree with the inclusive server predicates, including one-sided and
+single-day ranges. A partial edit differs from an empty boundary even when
+both produce an empty normalized value. An unusable range disables the mode
+choice without discarding it. Clearing both dates restores `OVERLAPS`.
+Applying validates the draft and associates a reversed range with its end.
 
-Both native date inputs use the frontend-only bounds 2000-01-01 through
-2200-12-31. Native value and validity distinguish empty, partial editing, valid
-and invalid states; keyboard completion, blur/change and rendered model writes
-resynchronize that state even when the normalized value remains empty. Backend
-LocalDate semantics remain unchanged. Same-day intervals use dedicated localized
-single-day explanations for all three modes.
+[Stay search](../frontend/src/app/features/stays/components/stay-search-filters/stay-search-filters.ts)
+combines those dates with mutually exclusive owner and cat selections.
+Each page owns its applied criteria. Edits wait for explicit application.
+Status visibility takes effect immediately and persists independently.
+Clearing the whole search resets both draft and applied search criteria,
+including validation, while keeping status choices.
 
-Empty dates disable the mode selector; usable one-sided or ordered two-sided
-dates enable it. Native-invalid/out-of-range input and reversed ranges disable it and hide
-help without resetting the mode. Clearing both dates resets OVERLAPS. Filter
-stays enabled and validates via the component before applying any draft; native
-bad input uses the existing directive, and reversed-range errors belong to To.
-Errors appear after submission and disappear when corrected.
-
-Status visibility applies immediately and persists independently of invalid or
-pending non-status drafts. Stays resets page zero, synchronizes its applied route
-and reloads using the applied non-status query. Calendar filters the already
-bounded population without another collection request. Owner/Cat lookup remains
-live and mutually exclusive, but selections and date criteria
-stay draft until Filter. Pagination and contextual selection
-use applied criteria. Legacy routes without a mode initialize OVERLAPS.
+- [Stays](../frontend/src/app/features/stays/pages/stays-overview-page/stays-overview-page.ts)
+  returns to the first page and reloads when clearing an applied search.
+  Paging uses the applied criteria even while another draft is pending.
+- [Calendar](../frontend/src/app/features/calendar/pages/calendar-page/calendar-page.ts)
+  filters the bounded population already loaded for the month. Opening or
+  folding the panel preserves pending edits. Its summary reflects the applied
+  search.
 
 Calendar waits for FullCalendar's logical currentStart/currentEnd interval and
 converts its exclusive end into the last inclusive local date. Every initial,
@@ -1740,18 +1662,12 @@ loading and empty states so view navigation stays available. Display mode is
 an immediate independent preference, and event/daily-summary transformation
 uses the applied filtered population. Adjacent-month cells are hidden so dates
 outside the loaded logical interval cannot present incomplete operational results.
-The month heading and view controls precede the grid. The collapsed filter
-summary reflects applied criteria. Toggling the panel preserves pending edits.
-Daily labels use a per-stay stripe and tinted background. The first and last
-days of the sequence communicate the boundaries. Entry/exit markers and daily
-counts share the arrival and departure theme roles. Entry/exit mode uses
-start/end alignment and counts use arrows. A same-day stay has both markers.
-Transfers use a car silhouette above the name on phones and beside it on
-desktop. The daily summary and stay detail name the scheduled transfer leg.
-Localized accessible event names include boundary and transfer meaning.
-Individual Stay labels use fluid typography and compact horizontal spacing to
-prioritize real cat-name characters; when the supported minimum size is reached,
-overflow is clipped without reserving space for an ellipsis.
+
+The [calendar rendering and practice consumers](#administration-practice-data-and-recovery)
+share the distinction between stay identity and movement direction. A stay
+that begins and ends on the same day contributes both movements. The daily
+summary, stay detail and accessible event names identify which scheduled leg
+has a transfer. The grid owns how those cues fit alongside the names.
 
 ### Component Conventions
 
@@ -1968,18 +1884,9 @@ The frontend workflow:
 
 ## Diagrams
 
-PlantUML diagrams live in:
-
-```txt
-docs/uml/
-```
-
-Current diagrams:
-
-- `01-domain-classes.puml`
-- `02-db-schema.puml`
-- `03-components.puml`
-- `04-sequence-create-stay.puml`
+The [PlantUML sources](uml/) illustrate the domain, schema, components and
+the booking sequence. Verify details against the implementation on the same
+revision.
 
 ## Transfer pricing
 
@@ -2012,15 +1919,6 @@ No real credentials are required to run this project locally.
 The committed environment examples use dummy local values. The real `.env` file is ignored by Git.
 
 Database credentials for real environments must be provided through environment variables or external secret management, not committed to the repository.
-
-## Source of Truth
-
-The source of truth for architecture and modeling is:
-
-- `README.md`
-- `docs/ARCHITECTURE.md`
-- `docs/uml/*`
-
 
 ## Payments
 
