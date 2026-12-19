@@ -13,6 +13,7 @@ import {
   untracked,
   viewChild,
   ViewChild,
+  viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -270,6 +271,7 @@ export class CatEditor {
         },
       });
   }
+  private readonly healthDates = viewChildren(TemporalPicker);
   submit(): void {
     if (this.submitting() || this.staleEdit() || this.loadingData()) return;
     this.error.set(null);
@@ -306,6 +308,7 @@ export class CatEditor {
       this.sexError.set(this.text().cats.edit.errors.sexRequired);
       return;
     }
+    if (this.healthDates().some((control) => control.badInput)) return;
     if (this.notes().length > 10000) {
       this.notesError.set(this.text().cats.edit.errors.notesTooLong);
       return;

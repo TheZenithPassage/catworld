@@ -28,38 +28,33 @@
           <div class="dates">
             <mat-form-field appearance="outline">
               <mat-label>{{ text().stays.edit.startDateTime }}</mat-label>
-              <input
-                #startAtInput
-                matInput
+              <app-temporal-picker
                 type="datetime-local"
                 name="startAt"
                 required
-                [attr.min]="lockedArrivalDay() ? lockedArrivalDay() + 'T00:00' : null"
-                [attr.max]="lockedArrivalDay() ? lockedArrivalDay() + 'T23:59' : null"
-                [attr.aria-describedby]="arrivalDayChanged() ? 'stay-arrival-day-locked' : null"
+                [min]="lockedArrivalDay() ? lockedArrivalDay() + 'T00:00' : null"
+                [max]="lockedArrivalDay() ? lockedArrivalDay() + 'T23:59' : null"
+                [aria-describedby]="arrivalDayChanged() ? 'stay-arrival-day-locked' : undefined"
                 [ngModel]="startAt()"
                 (ngModelChange)="onStartAtChange($event)"
               />
-              <app-temporal-picker matIconSuffix [field]="startAtInput" />
             </mat-form-field>
 
             <div>
               <mat-form-field appearance="outline" data-practice="stay-edit-departure">
                 <mat-label>{{ text().stays.edit.endDateTime }}</mat-label>
-                <input
-                  #endAtInput
-                  matInput
+                <app-temporal-picker
                   type="datetime-local"
                   name="endAt"
+                  [reference]="startAt()"
                   required
                   [attr.aria-invalid]="endBeforeActualArrival() ? 'true' : null"
-                  [attr.aria-describedby]="
-                    endBeforeActualArrival() ? 'stay-departure-before-actual-arrival' : null
+                  [aria-describedby]="
+                    endBeforeActualArrival() ? 'stay-departure-before-actual-arrival' : undefined
                   "
                   [ngModel]="endAt()"
                   (ngModelChange)="onEndAtChange($event)"
                 />
-                <app-temporal-picker matIconSuffix [field]="endAtInput" />
               </mat-form-field>
               @if (endBeforeActualArrival()) {
                 <p id="stay-departure-before-actual-arrival" class="pricing-warning" role="alert">

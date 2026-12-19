@@ -18,6 +18,7 @@ import {
   inject,
   signal,
   viewChild,
+  viewChildren,
   afterRenderEffect,
   computed,
   effect,
@@ -26,8 +27,7 @@ import { FormsModule, NgForm } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCard, MatCardContent } from '@angular/material/card';
 import { ErrorStateMatcher } from '@angular/material/core';
-import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
-import { MatInput } from '@angular/material/input';
+import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatDialog } from '@angular/material/dialog';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
@@ -38,7 +38,6 @@ import { Subscription } from 'rxjs';
 import { formatRecordedPesos } from '../../../stays/utils/stay-money.util';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
-import { NativeBadInputDirective } from '../../../../shared/forms/native-bad-input.directive';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import { nightlyRatePeriodLabel } from '../../../nightly-rates/models/nightly-reference-rate.model';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
@@ -94,7 +93,6 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
   selector: 'app-sensitive-activity-page',
   imports: [
     TemporalPicker,
-    MatSuffix,
     ContextHelp,
     SectionHelp,
     HelpTarget,
@@ -109,11 +107,9 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
     MatCardContent,
     MatError,
     MatFormField,
-    MatInput,
     MatLabel,
     MatPaginator,
     PaginatorLayout,
-    NativeBadInputDirective,
     UiStateComponent,
   ],
   templateUrl: './sensitive-activity-page.html',
@@ -144,6 +140,7 @@ export class SensitiveActivityPage {
   readonly exactLoading = signal(false);
   readonly exactError = signal(false);
   readonly stayDates = viewChild(StayDateFiltersComponent);
+  private readonly occurrenceEditors = viewChildren(TemporalPicker);
   readonly nativeOccurrenceInvalid = signal(false);
   readonly unresolvedSelectors = signal({ actorId: false, ownerId: false, catId: false });
   readonly dateFilters = computed<StayDateFilters>(() => ({
@@ -373,15 +370,6 @@ export class SensitiveActivityPage {
     });
   }
 
-  captureOccurrenceValidity(event: Event): void {
-    const form = event.currentTarget as HTMLFormElement;
-    this.nativeOccurrenceInvalid.set(
-      Array.from(form.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]')).some(
-        (input) => !input.validity.valid,
-      ),
-    );
-  }
-
   updateFilter(key: keyof SensitiveActivityFilters, value: string): void {
     if (
       ['ownerId', 'catId', 'stayFrom', 'stayTo', 'stayDateMatchMode'].includes(key) &&
@@ -392,6 +380,7 @@ export class SensitiveActivityPage {
 
     this.selectionConflict.set(Boolean(this.filters().ownerId && this.filters().catId));
     if (key === 'occurredFrom' || key === 'occurredTo') {
+      this.nativeOccurrenceInvalid.set(this.occurrenceEditors().some((editor) => editor.badInput));
       this.editedTemporalFilters.add(key);
       this.clearFilterError(key);
       this.clearFilterError('occurredTo', 'invalidPeriod');
@@ -459,6 +448,8 @@ export class SensitiveActivityPage {
 
   clearFilters(): void {
     this.invalidateStay();
+    for (const editor of this.occurrenceEditors())
+      editor.ngControl?.control?.reset('', { emitEvent: false });
     this.nativeOccurrenceInvalid.set(false);
     this.advancedExpanded.set(false);
     this.initializingSelectors = true;

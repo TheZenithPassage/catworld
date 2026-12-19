@@ -10,6 +10,7 @@ import {
   inject,
   signal,
   ViewChild,
+  viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -247,6 +248,7 @@ export class CatCreatePage implements AfterViewInit {
     this.vetRawContentPresent.set(state.rawContentPresent);
   }
 
+  private readonly healthDates = viewChildren(TemporalPicker);
   submit(): void {
     if (this.submitting()) return;
     this.error.set(null);
@@ -273,6 +275,7 @@ export class CatCreatePage implements AfterViewInit {
       this.sexError.set(this.text().cats.create.errors.sexRequired);
       return;
     }
+    if (this.healthDates().some((control) => control.badInput)) return;
     if (this.notes().length > 10000) {
       this.notesError.set(this.text().cats.create.errors.notesTooLong);
       return;

@@ -14,9 +14,7 @@
       (ngModelChange)="birthYear.set($event); error.set(null)"
     />
   } @else {
-    <input
-      #birthDateInput
-      matInput
+    <app-temporal-picker
       type="date"
       name="birthDate"
       required
@@ -25,9 +23,6 @@
       [ngModel]="birthDate()"
       (ngModelChange)="birthDate.set($event); error.set(null)"
     />
-  }
-  @if (dateField(); as date) {
-    <app-temporal-picker matIconSuffix [field]="date.nativeElement" />
   }
   @if (error(); as message) {
     <mat-error>{{ message }}</mat-error>

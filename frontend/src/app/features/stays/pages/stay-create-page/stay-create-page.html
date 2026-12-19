@@ -155,38 +155,37 @@
           <div class="dates">
             <mat-form-field appearance="outline">
               <mat-label>{{ text().stays.create.startDateTime }}</mat-label>
-              <input
-                #startAtInput
-                matInput
+              <app-temporal-picker
                 type="datetime-local"
-                [attr.aria-describedby]="
-                  attempted() === 'dates' && dateIssue() ? 'dates-error' : null
+                [aria-describedby]="
+                  attempted() === 'dates' && dateIssue() ? 'dates-error' : undefined
                 "
                 name="startAt"
+                [target]="correction()?.startAt"
+                guidance="navigate"
                 required
                 [readOnly]="!!practice() && submitting()"
                 [ngModel]="startAt()"
                 (ngModelChange)="onStartAtChange($event)"
               />
-              <app-temporal-picker matIconSuffix [field]="startAtInput" />
             </mat-form-field>
 
             <mat-form-field appearance="outline">
               <mat-label>{{ text().stays.create.endDateTime }}</mat-label>
-              <input
-                #endAtInput
-                matInput
+              <app-temporal-picker
                 type="datetime-local"
-                [attr.aria-describedby]="
-                  attempted() === 'dates' && dateIssue() ? 'dates-error' : null
+                [aria-describedby]="
+                  attempted() === 'dates' && dateIssue() ? 'dates-error' : undefined
                 "
                 name="endAt"
+                [target]="correction()?.endAt"
+                guidance="navigate"
+                [reference]="startAt()"
                 required
                 [readOnly]="!!practice() && submitting()"
                 [ngModel]="endAt()"
                 (ngModelChange)="onEndAtChange($event)"
               />
-              <app-temporal-picker matIconSuffix [field]="endAtInput" />
             </mat-form-field>
           </div>
           <app-context-help topic="dates" />
@@ -329,19 +328,16 @@
           @if (depositAmount()) {
             <mat-form-field appearance="outline">
               <mat-label>{{ bookingText().depositDate }}</mat-label>
-              <input
-                #depositDateInput
-                matInput
+              <app-temporal-picker
                 type="date"
-                [attr.aria-describedby]="
-                  attempted() === 'deposit' && depositIssue() ? 'deposit-error' : null
+                [aria-describedby]="
+                  attempted() === 'deposit' && depositIssue() ? 'deposit-error' : undefined
                 "
                 name="depositDate"
                 required
                 [ngModel]="depositDate()"
                 (ngModelChange)="depositDate.set($event)"
               />
-              <app-temporal-picker matIconSuffix [field]="depositDateInput" />
             </mat-form-field>
           }
         </div>

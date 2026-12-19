@@ -185,15 +185,13 @@
 
       <mat-form-field appearance="outline">
         <mat-label>{{ text().cats.form.lastInternalDewormingDate }}</mat-label>
-        <input
-          #lastInternalDewormingDateInput
-          matInput
+        <app-temporal-picker
           type="date"
           name="lastInternalDewormingDate"
           [ngModel]="lastInternalDewormingDate()"
           (ngModelChange)="lastInternalDewormingDate.set($event)"
         />
-        <app-temporal-picker matIconSuffix [field]="lastInternalDewormingDateInput" />
+        <mat-error>{{ text().validation.invalidDate }}</mat-error>
       </mat-form-field>
 
       <app-cat-profile-option-field
@@ -207,41 +205,35 @@
 
       <mat-form-field appearance="outline">
         <mat-label>{{ text().cats.form.lastExternalDewormingDate }}</mat-label>
-        <input
-          #lastExternalDewormingDateInput
-          matInput
+        <app-temporal-picker
           type="date"
           name="lastExternalDewormingDate"
           [ngModel]="lastExternalDewormingDate()"
           (ngModelChange)="lastExternalDewormingDate.set($event)"
         />
-        <app-temporal-picker matIconSuffix [field]="lastExternalDewormingDateInput" />
+        <mat-error>{{ text().validation.invalidDate }}</mat-error>
       </mat-form-field>
 
       <mat-form-field appearance="outline">
         <mat-label>{{ text().cats.form.lastTripleFelineDate }}</mat-label>
-        <input
-          #lastTripleFelineDateInput
-          matInput
+        <app-temporal-picker
           type="date"
           name="lastTripleFelineDate"
           [ngModel]="lastTripleFelineDate()"
           (ngModelChange)="lastTripleFelineDate.set($event)"
         />
-        <app-temporal-picker matIconSuffix [field]="lastTripleFelineDateInput" />
+        <mat-error>{{ text().validation.invalidDate }}</mat-error>
       </mat-form-field>
 
       <mat-form-field appearance="outline" data-practice="cat-rabies-date">
         <mat-label>{{ text().cats.form.lastRabiesDate }}</mat-label>
-        <input
-          #lastRabiesDateInput
-          matInput
+        <app-temporal-picker
           type="date"
           name="lastRabiesDate"
           [ngModel]="lastRabiesDate()"
           (ngModelChange)="lastRabiesDate.set($event)"
         />
-        <app-temporal-picker matIconSuffix [field]="lastRabiesDateInput" />
+        <mat-error>{{ text().validation.invalidDate }}</mat-error>
       </mat-form-field>
 
       <mat-form-field appearance="outline">

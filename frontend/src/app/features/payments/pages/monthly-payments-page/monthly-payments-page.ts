@@ -15,8 +15,7 @@ import {
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-toggle';
-import { MatSuffix, MatFormField, MatLabel } from '@angular/material/form-field';
-import { MatInput } from '@angular/material/input';
+import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -124,7 +123,6 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
   selector: 'app-monthly-payments-page',
   imports: [
     TemporalPicker,
-    MatSuffix,
     ContextHelp,
     SectionHelp,
     HelpTarget,
@@ -133,7 +131,6 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
     MatButtonToggleGroup,
     MatFormField,
     MatLabel,
-    MatInput,
     MatPaginator,
     PaginatorLayout,
     RemoteEntitySelector,
@@ -289,7 +286,7 @@ export class MonthlyPaymentsPage {
     });
   }
 
-  selectMonth(value: string, field: HTMLInputElement): void {
+  selectMonth(value: string, field: Pick<HTMLInputElement, 'value'>): void {
     if (!MONTH_FORMAT.test(value)) {
       field.value = this.month();
       return;

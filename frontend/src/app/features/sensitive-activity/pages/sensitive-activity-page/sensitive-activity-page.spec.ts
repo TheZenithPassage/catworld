@@ -382,17 +382,15 @@ describe('SensitiveActivityPage', () => {
   it('blocks a partial datetime-local rejected on blur without replacing results', () => {
     const requestsBeforeApply = api.getActivity.mock.calls.length;
     const root = fixture.nativeElement as HTMLElement;
-    const from = root.querySelector('#sensitive-occurred-from') as HTMLInputElement;
+    const from = root.querySelector<HTMLInputElement>(
+      'app-temporal-picker:has(#sensitive-occurred-from) [data-part=day]',
+    )!;
     const fromControl = fixture.componentInstance.filters().occurredFrom;
     expect(fromControl).toBe('');
     expect(from.getAttribute('aria-invalid')).toBe('false');
 
-    let badInput = false;
-    Object.defineProperty(from, 'validity', {
-      configurable: true,
-      get: () => ({ badInput }) as ValidityState,
-    });
-    badInput = true;
+    from.value = '2';
+    from.dispatchEvent(new Event('input'));
     from.dispatchEvent(new Event('blur'));
     fixture.detectChanges();
 
@@ -415,7 +413,8 @@ describe('SensitiveActivityPage', () => {
     expect(root.querySelectorAll('.activity-list article')).toHaveLength(0);
     expect(fixture.componentInstance.events()).toHaveLength(events.length);
 
-    badInput = false;
+    from.value = '';
+    from.dispatchEvent(new Event('input'));
     from.dispatchEvent(new Event('blur'));
     (root.querySelector('button[type="submit"]') as HTMLButtonElement).click();
     fixture.detectChanges();
@@ -685,7 +684,7 @@ describe('SensitiveActivityPage', () => {
   async function dateInput(name: string, value: string) {
     const input = (
       name === 'stayFrom' || name === 'stayTo'
-        ? fixture.nativeElement.querySelectorAll('app-stay-date-filters input')[
+        ? fixture.nativeElement.querySelectorAll('app-stay-date-filters input[type=date]')[
             name === 'stayFrom' ? 0 : 1
           ]
         : fixture.nativeElement.querySelector('[name="' + name + '"]')
@@ -1018,7 +1017,7 @@ describe('SensitiveActivityPage', () => {
     );
     const c = fixture.componentInstance;
     const input = fixture.nativeElement.querySelector(
-      'app-stay-date-filters input',
+      'app-stay-date-filters input[type=date]',
     ) as HTMLInputElement;
     input.value = '';
     let partial = true;

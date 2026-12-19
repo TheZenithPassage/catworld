@@ -485,7 +485,9 @@ describe('StayEditor', () => {
     component.submit();
     fixture.detectChanges();
 
-    const departure = fixture.nativeElement.querySelector('input[name="endAt"]');
+    const departure = fixture.nativeElement.querySelector(
+      'app-temporal-picker:has(input[name="endAt"]) [data-part=day]',
+    );
     expect(departure.getAttribute('aria-describedby')).toBe('stay-departure-before-actual-arrival');
     expect(
       fixture.nativeElement.querySelector('#stay-departure-before-actual-arrival')?.textContent,

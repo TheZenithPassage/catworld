@@ -19,11 +19,10 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
-import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { NativeBadInputDirective } from '../../../../shared/forms/native-bad-input.directive';
 import {
   OperationsTask,
   OperationsTaskApiService,
@@ -37,7 +36,6 @@ type CreateError = 'invalidDate' | 'createFailed' | 'linkMissing';
   selector: 'app-create-operations-task-dialog',
   imports: [
     TemporalPicker,
-    MatSuffix,
     FormsModule,
     MatButton,
     MatDialogActions,
@@ -48,7 +46,7 @@ type CreateError = 'invalidDate' | 'createFailed' | 'linkMissing';
     MatFormField,
     MatInput,
     MatLabel,
-    NativeBadInputDirective,
+
     OperationsTaskLinkPicker,
   ],
   templateUrl: './create-operations-task-dialog.html',

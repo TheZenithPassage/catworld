@@ -1,9 +1,9 @@
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
-import { Component, ElementRef, inject, input, model, viewChild } from '@angular/core';
+import { Component, inject, input, model } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { ErrorStateMatcher } from '@angular/material/core';
-import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 
@@ -14,16 +14,7 @@ export function parseBirthYear(value: string): number | null {
 
 @Component({
   selector: 'app-cat-birth-field',
-  imports: [
-    TemporalPicker,
-    MatSuffix,
-    FormsModule,
-    MatCheckbox,
-    MatError,
-    MatFormField,
-    MatInput,
-    MatLabel,
-  ],
+  imports: [TemporalPicker, FormsModule, MatCheckbox, MatError, MatFormField, MatInput, MatLabel],
   templateUrl: './cat-birth-field.html',
   styles: [
     `
@@ -48,7 +39,6 @@ export function parseBirthYear(value: string): number | null {
   ],
 })
 export class CatBirthField {
-  protected readonly dateField = viewChild<ElementRef<HTMLInputElement>>('birthDateInput');
   readonly text = inject(I18nService).text;
   readonly birthDate = model.required<string>();
   readonly birthYear = model.required<string>();

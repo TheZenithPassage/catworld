@@ -123,7 +123,9 @@ describe('StayQuotePage', () => {
     click('quote-book');
 
     expect(navigation).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(element('quote-end-time'));
+    expect(document.activeElement).toBe(
+      element('quote-end-time').closest('app-temporal-picker')?.querySelector('[data-part=hour]'),
+    );
     const content = fixture.nativeElement as HTMLElement;
     expect(content.querySelector('mat-hint[role="alert"]')?.textContent).toContain(
       'Completá la fecha y hora de salida.',

@@ -44,15 +44,13 @@
         <label for="payments-month">{{ monthLabel }}</label>
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ monthLabel }}</mat-label>
-          <input
-            matInput
+          <app-temporal-picker
             id="payments-month"
             type="month"
             [value]="month()"
             #monthInput
-            (change)="selectMonth(monthInput.value, monthInput)"
+            (committed)="selectMonth($event, monthInput)"
           />
-          <app-temporal-picker matIconSuffix [field]="monthInput" />
         </mat-form-field>
       </div>
     }

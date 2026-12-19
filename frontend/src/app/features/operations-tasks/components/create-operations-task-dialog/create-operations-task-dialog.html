@@ -1,6 +1,6 @@
 <h2 mat-dialog-title>{{ copy().newTask }}</h2>
 
-<form #taskForm="ngForm" (ngSubmit)="create(taskForm, descriptionInput, dateInput)">
+<form #taskForm="ngForm" (ngSubmit)="create(taskForm, descriptionInput, dateInput.field)">
   <mat-dialog-content data-practice="task-fields">
     <fieldset class="create-fields" [disabled]="saving()">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -27,17 +27,14 @@
 
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ copy().dueDate }}</mat-label>
-        <input
+        <app-temporal-picker
           #dateInput
-          matInput
-          appNativeBadInput
           type="date"
           name="dueDate"
           min="1000-01-01"
           max="9999-12-31"
           [(ngModel)]="dueDate"
         />
-        <app-temporal-picker matIconSuffix [field]="dateInput" />
         <mat-error>{{ copy().invalidDate }}</mat-error>
       </mat-form-field>
 

@@ -652,7 +652,9 @@ describe('StayCreatePage', () => {
     component.submit();
     fixture.detectChanges();
     expect(component.guide.step()).toBe('dates');
-    expect(document.activeElement).toBe(page.querySelector('[name=endAt]'));
+    expect(document.activeElement).toBe(
+      page.querySelector('app-temporal-picker:has([name=endAt]) [data-part=day]'),
+    );
     expect(stayApiService.createStay).not.toHaveBeenCalled();
   });
 

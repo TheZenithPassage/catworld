@@ -219,12 +219,6 @@ th:last-child {
   .payment-month mat-label {
     display: none;
   }
-
-  .payment-month input {
-    margin-inline-start: -0.5rem;
-    width: calc(100% + 0.5rem);
-    font-size: 0.8125rem;
-  }
 }
 
 @container record-list (max-width: #{record-layout.$wide}) {

@@ -6,7 +6,6 @@ import {
   afterEveryRender,
   Component,
   ChangeDetectorRef,
-  ElementRef,
   computed,
   inject,
   input,
@@ -16,12 +15,10 @@ import {
 } from '@angular/core';
 import { FormsModule, NgModel } from '@angular/forms';
 import { ErrorStateMatcher } from '@angular/material/core';
-import { MatSuffix, MatFormField, MatLabel, MatError } from '@angular/material/form-field';
-import { MatInput } from '@angular/material/input';
+import { MatFormField, MatLabel, MatError } from '@angular/material/form-field';
 import { MatSelect, MatSelectTrigger } from '@angular/material/select';
 import { MatOption } from '@angular/material/core';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { NativeBadInputDirective } from '../forms/native-bad-input.directive';
 import {
   DATE_MATCH_MODES,
   StayDateFilters,
@@ -36,18 +33,15 @@ type DateInputState = 'EMPTY' | 'EDITING' | 'VALID' | 'INVALID';
   selector: 'app-stay-date-filters',
   imports: [
     TemporalPicker,
-    MatSuffix,
     HelpTarget,
     ContextHelp,
     FormsModule,
     MatFormField,
     MatLabel,
     MatError,
-    MatInput,
     MatSelect,
     MatSelectTrigger,
     MatOption,
-    NativeBadInputDirective,
   ],
   templateUrl: './stay-date-filters.html',
   styleUrl: './stay-date-filters.scss',
@@ -59,8 +53,8 @@ export class StayDateFiltersComponent {
   readonly filters = input<StayDateFilters>({ dateMatchMode: 'OVERLAPS' });
   readonly filtersChange = output<StayDateFilters>();
   readonly modes = DATE_MATCH_MODES;
-  private readonly fromInput = viewChild<ElementRef<HTMLInputElement>>('fromInput');
-  private readonly toInput = viewChild<ElementRef<HTMLInputElement>>('toInput');
+  private readonly fromInput = viewChild<TemporalPicker>('fromInput');
+  private readonly toInput = viewChild<TemporalPicker>('toInput');
   private readonly fromModel = viewChild<NgModel>('fromModel');
   private readonly toModel = viewChild<NgModel>('toModel');
   readonly submitted = signal(false);
@@ -122,16 +116,12 @@ export class StayDateFiltersComponent {
     };
   });
 
-  dateInput(field: Boundary, event: Event): void {
-    const element = event.target as HTMLInputElement;
+  dateInput(field: Boundary, value: string): void {
     const previousState = this.dateStates()[field];
     this.syncNativeStates();
-    if (
-      previousState === this.dateStates()[field] &&
-      element.value === (this.filters()[field] ?? '')
-    )
+    if (previousState === this.dateStates()[field] && value === (this.filters()[field] ?? ''))
       return;
-    const next = { ...this.dateDraft(), [field]: element.value };
+    const next = { ...this.dateDraft(), [field]: value };
     if (this.dateStates().dateFrom === 'EMPTY' && this.dateStates().dateTo === 'EMPTY')
       next.dateMatchMode = 'OVERLAPS';
     this.filtersChange.emit(next);
@@ -142,10 +132,6 @@ export class StayDateFiltersComponent {
   }
 
   clear(): void {
-    // Clear native partial edits even when their normalized model value is already empty.
-    for (const input of [this.fromInput(), this.toInput()]) {
-      if (input) input.nativeElement.value = '';
-    }
     this.fromModel()?.control.reset('', { emitEvent: false });
     this.toModel()?.control.reset('', { emitEvent: false });
     this.submitted.set(false);
@@ -181,13 +167,12 @@ export class StayDateFiltersComponent {
       ['dateTo', this.toInput()],
     ] as const) {
       if (!ref) continue;
-      const { value, validity } = ref.nativeElement;
-      // badInput exposes raw, non-empty native segments even when value is ''.
+      const { value, validity } = ref.field;
       const state: DateInputState = value
         ? validity.valid
           ? 'VALID'
           : 'INVALID'
-        : validity.badInput
+        : ref.badInput
           ? 'EDITING'
           : validity.valid
             ? 'EMPTY'

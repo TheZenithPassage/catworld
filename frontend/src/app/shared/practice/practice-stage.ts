@@ -555,26 +555,23 @@ export class PracticeStage {
     if (
       (!this.dialogLayer &&
         !this.target?.closest(dialogContainer) &&
-        !this.nativeDate(event.relatedTarget)) ||
+        !this.temporalControl(event.relatedTarget)) ||
       this.isInScope(event.target)
     )
       return;
     this.popover?.wrapper.focus({ preventScroll: true });
   };
 
-  private nativeDate(node: EventTarget | null) {
-    return (
-      node instanceof HTMLInputElement &&
-      ['date', 'datetime-local', 'time', 'month'].includes(node.type)
-    );
+  private temporalControl(node: EventTarget | null) {
+    return node instanceof Element && !!node.closest('app-temporal-picker');
   }
 
   private readonly localTab = (event: KeyboardEvent) => {
     // Driver traps Tab at window level even with allowKeyboardControl off. Keep the
-    // browser's segment navigation and the linked dialog's own CDK focus trap.
+    // field's segment navigation and the linked dialog's own CDK focus trap.
     if (event.key !== 'Tab' || !this.isInScope(event.target)) return;
     if (
-      this.nativeDate(event.target) ||
+      this.temporalControl(event.target) ||
       this.linkedPanels().some(
         (panel) =>
           event.target instanceof Node &&

@@ -20,8 +20,6 @@
       class="filters"
       role="search"
       [attr.aria-label]="text().sensitiveActivity.filters.label"
-      (input)="captureOccurrenceValidity($event)"
-      (focusout)="captureOccurrenceValidity($event)"
       (ngSubmit)="applyFilters(filtersForm)"
     >
       @if (
@@ -57,19 +55,15 @@
         <div class="filter-grid">
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ text().sensitiveActivity.filters.occurredFrom }}</mat-label>
-            <input
-              #occurredFromInput
+            <app-temporal-picker
               id="sensitive-occurred-from"
               #occurredFromModel="ngModel"
-              appNativeBadInput
-              matInput
               type="datetime-local"
               [errorStateMatcher]="filterErrorStateMatchers.occurredFrom"
               [ngModel]="filters().occurredFrom"
               (ngModelChange)="updateFilter('occurredFrom', $event)"
               name="occurredFrom"
             />
-            <app-temporal-picker matIconSuffix [field]="occurredFromInput" />
             <mat-error>
               @if (filterErrors().occurredFrom === 'nonexistentBusinessTime') {
                 {{ text().sensitiveActivity.filters.invalidBusinessDateTime }}
@@ -83,19 +77,15 @@
           </mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ text().sensitiveActivity.filters.occurredTo }}</mat-label>
-            <input
-              #occurredToInput
+            <app-temporal-picker
               id="sensitive-occurred-to"
               #occurredToModel="ngModel"
-              appNativeBadInput
-              matInput
               type="datetime-local"
               [errorStateMatcher]="filterErrorStateMatchers.occurredTo"
               [ngModel]="filters().occurredTo"
               (ngModelChange)="updateFilter('occurredTo', $event)"
               name="occurredTo"
             />
-            <app-temporal-picker matIconSuffix [field]="occurredToInput" />
             <mat-error>
               @if (filterErrors().occurredTo === 'invalidPeriod') {
                 {{ text().sensitiveActivity.filters.invalidPeriod }}

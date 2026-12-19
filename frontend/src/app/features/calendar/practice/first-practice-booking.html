@@ -132,18 +132,17 @@
         <div class="booking-fields booking-fields--dates">
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ text().stays.create.startDateTime }}</mat-label>
-            <input
-              #startAtInput
-              matInput
+            <app-temporal-picker
               type="datetime-local"
               name="startAt"
+              [target]="booking().startAt"
+              guidance="target"
               required
               [ngModel]="startAt()"
               (ngModelChange)="editDateTime('startAt', $event)"
               [errorStateMatcher]="startErrorState"
               [disabled]="busy()"
             />
-            <app-temporal-picker matIconSuffix [field]="startAtInput" />
             @if (startError(); as message) {
               <mat-error>{{ message }}</mat-error>
             }
@@ -151,18 +150,18 @@
 
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ text().stays.create.endDateTime }}</mat-label>
-            <input
-              #endAtInput
-              matInput
+            <app-temporal-picker
               type="datetime-local"
               name="endAt"
+              [target]="booking().endAt"
+              guidance="target"
+              [reference]="startAt()"
               required
               [ngModel]="endAt()"
               (ngModelChange)="editDateTime('endAt', $event)"
               [errorStateMatcher]="endErrorState"
               [disabled]="busy()"
             />
-            <app-temporal-picker matIconSuffix [field]="endAtInput" />
             @if (endError(); as message) {
               <mat-error>{{ message }}</mat-error>
             }

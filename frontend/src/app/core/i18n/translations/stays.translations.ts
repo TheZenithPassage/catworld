@@ -150,7 +150,6 @@ export interface StaysTranslations {
     dateMatchMode: string;
     dateModes: Record<'OVERLAPS' | 'STAY_WITHIN_RANGE' | 'RANGE_WITHIN_STAY', string>;
     invalidDateRange: string;
-    invalidDate: string;
     dateOutOfRange: string;
     dateHelp: Record<
       'OVERLAPS' | 'STAY_WITHIN_RANGE' | 'RANGE_WITHIN_STAY',
@@ -483,7 +482,6 @@ export const STAYS_TRANSLATIONS = {
         RANGE_WITHIN_STAY: 'Cubre todo el período',
       },
       invalidDateRange: 'La fecha «Hasta» tiene que ser igual o posterior a «Desde».',
-      invalidDate: 'Ingresá una fecha válida y completa.',
       dateOutOfRange: 'Ingresá una fecha entre el 1 de enero de 2000 y el 31 de diciembre de 2200.',
       dateHelp: {
         OVERLAPS: {
@@ -829,7 +827,6 @@ export const STAYS_TRANSLATIONS = {
         RANGE_WITHIN_STAY: 'Covers the entire period',
       },
       invalidDateRange: 'The “To” date must be on or after “From.”',
-      invalidDate: 'Enter a complete, valid date.',
       dateOutOfRange: 'Enter a date between 1 January 2000 and 31 December 2200.',
       dateHelp: {
         OVERLAPS: {

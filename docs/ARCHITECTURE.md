@@ -1266,18 +1266,35 @@ when changing a checkpoint.
 
 ### Date and time entry
 
-The administration pairs a native date, local date-time, time or month input
-with a shared `TemporalPicker` suffix. Its lazy Material dialog edits a draft.
-It uses facility-local calendar days and keeps the original minutes until
-edited. Applying the draft uses the input's existing constraints and emits
-the same input and change events as manual entry. Dismissing it leaves the
-value untouched. Business-time conversion remains with the owning form.
+Administration forms, filters and practice use `TemporalPicker` as one
+Material form-field control and Angular value accessor. Day, month, year,
+hour and minute are editable in local order as appropriate for each field.
+Tab and Shift+Tab move one part at a time. Finishing a part keeps focus
+there until a navigation key, a separator or the next digit. Left and right
+move between parts, and up and down adjust the focused part. Pasting
+accepts local values with or without separators and ISO form values.
 
-During practice, the field and the editor linked through `aria-controls`
-belong to one task. The editor displays the relevant instruction. Native
-segments and the dialog keep their own Tab behavior inside the guide. The
-separate family site exposes the browser picker alongside manual entry and
-keeps its birth-year option independent of the administration bundle.
+The visible parts keep the draft. A hidden native input carries the local
+ISO value, browser constraints and existing form and practice bindings.
+An incomplete or impossible value has no ISO representation but still
+fails validation. An intentionally empty optional field remains valid.
+The owning form retains business-time conversion and submission rules.
+Month-based reports commit on leaving the group, Enter or confirmation.
+
+The trigger opens a lazy Material dialog with its own draft. The calendar
+uses the facility's current day. Departure fields can mark arrival for
+reference. Hours and five-minute options use a keyboard-navigable grid.
+Any minute can also be entered with the on-screen or physical keypad.
+Only confirmation publishes a valid result. Escape and cancellation
+preserve the previous draft, including a partially typed value.
+
+During practice, the field and the dialog linked through `aria-controls`
+belong to one task. The exercise supplies an optional target and hint
+level. The first visit opens the requested month and marks choices without
+applying them. The next booking supplies the instruction alone. After the
+overlap response, the calendar points towards the requested month while
+the operator changes dates and keeps the times. The independent family
+site retains native controls and the birth-year option.
 
 ### Booking and quote validation
 

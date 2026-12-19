@@ -29,7 +29,7 @@ import { ErrorStateMatcher } from '@angular/material/core';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { Choice } from '../../../../shared/forms/choice.directive';
 import { MatDialog } from '@angular/material/dialog';
-import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
@@ -91,7 +91,6 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
   selector: 'app-stay-create-page',
   imports: [
     TemporalPicker,
-    MatSuffix,
     ContextHelp,
     HelpTarget,
     SectionHelp,
@@ -228,6 +227,9 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     if (task === 'correct-dates') return scenario?.returnVisit.booking;
     return undefined;
   });
+  protected readonly correction = computed(() =>
+    this.practiceTask() === 'correct-dates' ? this.practiceBooking() : undefined,
+  );
   private readonly practiceFamilyReady = computed(() => {
     const practice = this.practice();
     return (

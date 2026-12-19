@@ -12,7 +12,7 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
-import { MatSuffix, MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
@@ -32,7 +32,6 @@ export interface PaymentActionDialogData {
   selector: 'app-payment-action-dialog',
   imports: [
     TemporalPicker,
-    MatSuffix,
     FormsModule,
     MatButton,
     MatDialogActions,

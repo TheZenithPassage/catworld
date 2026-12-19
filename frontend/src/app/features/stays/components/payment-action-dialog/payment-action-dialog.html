@@ -72,9 +72,7 @@
     @if (data.mode === 'register') {
       <mat-form-field appearance="outline" subscriptSizing="dynamic" data-practice="payment-date"
         ><mat-label>{{ text().stays.payments.paymentDate }}</mat-label
-        ><input
-          #paymentDateInput
-          matInput
+        ><app-temporal-picker
           type="date"
           name="paymentDate"
           required
@@ -82,7 +80,6 @@
           [ngModel]="paymentDate()"
           (ngModelChange)="paymentDate.set($event)"
         />
-        <app-temporal-picker matIconSuffix [field]="paymentDateInput" />
         @if (attempted() && !paymentDate()) {
           <mat-error>{{ text().stays.payments.errors.dateRequired }}</mat-error>
         }

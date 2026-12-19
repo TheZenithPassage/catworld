@@ -21,7 +21,11 @@ export class FormFeedback {
     afterNextRender(
       () => {
         if (!current()) return;
-        const element = this.host.querySelector<HTMLElement>(selector);
+        const target = this.host.querySelector<HTMLElement>(selector);
+        const element =
+          target
+            ?.closest('app-temporal-picker')
+            ?.querySelector<HTMLInputElement>('input[data-part]') ?? target;
         if (!element?.isConnected) return;
         element.focus({ preventScroll: true });
         const field =

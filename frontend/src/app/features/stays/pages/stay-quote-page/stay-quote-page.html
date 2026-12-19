@@ -12,30 +12,24 @@
       <div cwHelp="estimate" class="quote-dates" data-practice="quote-arrival">
         <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
           <mat-label>{{ labels.startDate }}</mat-label>
-          <input
-            matInput
-            #arrivalDate
+          <app-temporal-picker
             id="quote-start-date"
             type="date"
             [value]="startDate()"
-            (change)="startDate.set(arrivalDate.value)"
+            (valueChange)="startDate.set($event)"
           />
-          <app-temporal-picker matIconSuffix [field]="arrivalDate" />
           @if (scheduleValidation('quote-start-date'); as message) {
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
           }
         </mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
           <mat-label>{{ labels.startTime }}</mat-label>
-          <input
-            matInput
-            #arrivalTime
+          <app-temporal-picker
             id="quote-start-time"
             type="time"
             [value]="startTime()"
-            (change)="startTime.set(arrivalTime.value)"
+            (valueChange)="startTime.set($event)"
           />
-          <app-temporal-picker matIconSuffix [field]="arrivalTime" />
           @if (scheduleValidation('quote-start-time'); as message) {
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
           }
@@ -44,30 +38,25 @@
       <div class="quote-dates" data-practice="quote-departure">
         <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
           <mat-label>{{ labels.endDate }}</mat-label>
-          <input
-            matInput
-            #departureDate
+          <app-temporal-picker
             id="quote-end-date"
+            [reference]="startDate()"
             type="date"
             [value]="endDate()"
-            (change)="endDate.set(departureDate.value)"
+            (valueChange)="endDate.set($event)"
           />
-          <app-temporal-picker matIconSuffix [field]="departureDate" />
           @if (scheduleValidation('quote-end-date'); as message) {
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
           }
         </mat-form-field>
         <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
           <mat-label>{{ labels.endTime }}</mat-label>
-          <input
-            matInput
-            #departureTime
+          <app-temporal-picker
             id="quote-end-time"
             type="time"
             [value]="endTime()"
-            (change)="endTime.set(departureTime.value)"
+            (valueChange)="endTime.set($event)"
           />
-          <app-temporal-picker matIconSuffix [field]="departureTime" />
           @if (scheduleValidation('quote-end-time'); as message) {
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
           }
