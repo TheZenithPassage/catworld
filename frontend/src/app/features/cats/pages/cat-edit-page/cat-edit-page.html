@@ -186,12 +186,14 @@
       <mat-form-field appearance="outline">
         <mat-label>{{ text().cats.form.lastInternalDewormingDate }}</mat-label>
         <input
+          #lastInternalDewormingDateInput
           matInput
           type="date"
           name="lastInternalDewormingDate"
           [ngModel]="lastInternalDewormingDate()"
           (ngModelChange)="lastInternalDewormingDate.set($event)"
         />
+        <app-temporal-picker matIconSuffix [field]="lastInternalDewormingDateInput" />
       </mat-form-field>
 
       <app-cat-profile-option-field
@@ -206,34 +208,40 @@
       <mat-form-field appearance="outline">
         <mat-label>{{ text().cats.form.lastExternalDewormingDate }}</mat-label>
         <input
+          #lastExternalDewormingDateInput
           matInput
           type="date"
           name="lastExternalDewormingDate"
           [ngModel]="lastExternalDewormingDate()"
           (ngModelChange)="lastExternalDewormingDate.set($event)"
         />
+        <app-temporal-picker matIconSuffix [field]="lastExternalDewormingDateInput" />
       </mat-form-field>
 
       <mat-form-field appearance="outline">
         <mat-label>{{ text().cats.form.lastTripleFelineDate }}</mat-label>
         <input
+          #lastTripleFelineDateInput
           matInput
           type="date"
           name="lastTripleFelineDate"
           [ngModel]="lastTripleFelineDate()"
           (ngModelChange)="lastTripleFelineDate.set($event)"
         />
+        <app-temporal-picker matIconSuffix [field]="lastTripleFelineDateInput" />
       </mat-form-field>
 
       <mat-form-field appearance="outline" data-practice="cat-rabies-date">
         <mat-label>{{ text().cats.form.lastRabiesDate }}</mat-label>
         <input
+          #lastRabiesDateInput
           matInput
           type="date"
           name="lastRabiesDate"
           [ngModel]="lastRabiesDate()"
           (ngModelChange)="lastRabiesDate.set($event)"
         />
+        <app-temporal-picker matIconSuffix [field]="lastRabiesDateInput" />
       </mat-form-field>
 
       <mat-form-field appearance="outline">

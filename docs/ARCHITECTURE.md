@@ -1144,7 +1144,7 @@ step explains the group. For example, the outline expands from a visible
 stay to its own calendar cell. The shared layer follows rendered controls,
 skips missing examples and respects reduced motion.
 
-When practice is enabled, Help offers the full walkthrough, the current
+When practice is enabled, Help offers the full tutorial, the current
 section and saved activities. Finishing a section offers a return to work
 or continuation through the remaining sections available to that role.
 Contextual questions are visible by default. The operator can hide them
@@ -1203,7 +1203,10 @@ The return exercise checks the selected owner ID and the presence of the
 original cat ID in that household. The search text only narrows the results.
 A different family stays selected until the operator clears the selection.
 The operator must still choose the cat explicitly on the first attempt.
-Only a genuine overlap response advances the date correction exercise.
+The practice asks for just the conflicting dates. An operator who anticipates
+the correction gets a hint about the exercise. Only a genuine overlap response
+reveals the requested month. The first stay and the rejected draft survive
+the transition to correcting both dates.
 
 `CalendarExploration` continues on the same calendar after the second booking.
 It follows the rendered day groups in order and reads the totals from the
@@ -1212,7 +1215,9 @@ it returns to the pending day or to its summary, depending on where it opened.
 The same dialog, view switches, search and status filters serve ordinary use.
 
 During practice, the opening frame and `PracticeStage` share a target that
-tracks the visible part of the calendar above fixed navigation. The optional
+tracks the visible part of the calendar above fixed navigation. The opening
+combines orientation and the meaning of a stay. Older checkpoints for the
+second introduction resume at that combined step. The optional
 orientation step uses the current-day cell in the displayed booking month.
 `practiceMotion` centralizes the pace of tutorial effects. The calendar groups
 mounted day labels by stay ID and frames each new stay before playing its
@@ -1258,6 +1263,21 @@ task from the rebuilt scenario. Reopen any required details above the same
 summary. Resolve a saved selection through the practice cat lookup using the
 new run's ID. Check both direct recovery and arrival from the preceding task
 when changing a checkpoint.
+
+### Date and time entry
+
+The administration pairs a native date, local date-time, time or month input
+with a shared `TemporalPicker` suffix. Its lazy Material dialog edits a draft.
+It uses facility-local calendar days and keeps the original minutes until
+edited. Applying the draft uses the input's existing constraints and emits
+the same input and change events as manual entry. Dismissing it leaves the
+value untouched. Business-time conversion remains with the owning form.
+
+During practice, the field and the editor linked through `aria-controls`
+belong to one task. The editor displays the relevant instruction. Native
+segments and the dialog keep their own Tab behavior inside the guide. The
+separate family site exposes the browser picker alongside manual entry and
+keeps its birth-year option independent of the administration bundle.
 
 ### Booking and quote validation
 

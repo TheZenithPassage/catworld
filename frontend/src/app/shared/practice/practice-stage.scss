@@ -1,4 +1,13 @@
 .practice-stage-active {
+  // A linked picker carries this instruction and has its own backdrop and focus trap.
+  &:has([data-practice-instruction]:not(:empty)) {
+    .driver-overlay,
+    .practice-stage-card,
+    .practice-stage-layer {
+      visibility: hidden;
+    }
+  }
+
   // Keep the task's scroll containers available beneath the cutout. The component
   // filters pointer events, including blank regions within the cutout.
   :where(:has(.driver-active-element)) {

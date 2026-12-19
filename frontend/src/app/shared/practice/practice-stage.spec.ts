@@ -60,7 +60,7 @@ describe(PracticeStage.name, () => {
     fixture.componentInstance.leave.subscribe(leave);
     const card = show({ body: 'Elegí Luna <Ana Ruiz>.' });
 
-    expect(card.getAttribute('aria-label')).toBe('Práctica');
+    expect(card.getAttribute('aria-label')).toBe('Modo práctica');
     expect(card.querySelector('.driver-popover-description')?.textContent).toBe(
       'Elegí Luna <Ana Ruiz>.',
     );
@@ -72,7 +72,7 @@ describe(PracticeStage.name, () => {
     TestBed.inject(I18nService).language.set('en');
     show({ title: 'The calendar', body: 'The first practice booking.', action: 'Continue' });
     expect(card.getAttribute('aria-labelledby')).toBe('driver-popover-title');
-    expect(card.querySelector('.driver-popover-close-btn')?.textContent).toBe('Exit guide');
+    expect(card.querySelector('.driver-popover-close-btn')?.textContent).toBe('Leave practice');
     const next = card.querySelector<HTMLButtonElement>('.driver-popover-next-btn')!;
     expect(next.textContent).toBe('Continue');
     next.click();

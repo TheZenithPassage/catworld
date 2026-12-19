@@ -41,6 +41,7 @@ export class PracticeWelcome {
   protected readonly entrance = practiceMotion.logo;
   readonly mode = input.required<WelcomeMode>();
   readonly opening = input(false);
+  readonly fullTutorial = input(true);
   readonly nextSection = input('');
   readonly persistent = input(true);
   readonly begin = output<void>();

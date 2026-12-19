@@ -58,6 +58,7 @@
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ text().sensitiveActivity.filters.occurredFrom }}</mat-label>
             <input
+              #occurredFromInput
               id="sensitive-occurred-from"
               #occurredFromModel="ngModel"
               appNativeBadInput
@@ -68,6 +69,7 @@
               (ngModelChange)="updateFilter('occurredFrom', $event)"
               name="occurredFrom"
             />
+            <app-temporal-picker matIconSuffix [field]="occurredFromInput" />
             <mat-error>
               @if (filterErrors().occurredFrom === 'nonexistentBusinessTime') {
                 {{ text().sensitiveActivity.filters.invalidBusinessDateTime }}
@@ -82,6 +84,7 @@
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ text().sensitiveActivity.filters.occurredTo }}</mat-label>
             <input
+              #occurredToInput
               id="sensitive-occurred-to"
               #occurredToModel="ngModel"
               appNativeBadInput
@@ -92,6 +95,7 @@
               (ngModelChange)="updateFilter('occurredTo', $event)"
               name="occurredTo"
             />
+            <app-temporal-picker matIconSuffix [field]="occurredToInput" />
             <mat-error>
               @if (filterErrors().occurredTo === 'invalidPeriod') {
                 {{ text().sensitiveActivity.filters.invalidPeriod }}

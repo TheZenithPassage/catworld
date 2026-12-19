@@ -1,3 +1,4 @@
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -18,7 +19,7 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -35,6 +36,8 @@ type CreateError = 'invalidDate' | 'createFailed' | 'linkMissing';
 @Component({
   selector: 'app-create-operations-task-dialog',
   imports: [
+    TemporalPicker,
+    MatSuffix,
     FormsModule,
     MatButton,
     MatDialogActions,

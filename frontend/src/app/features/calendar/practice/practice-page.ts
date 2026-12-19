@@ -112,7 +112,7 @@ export class PracticePage {
     : this.storage.read(this.username);
   protected readonly quoteTitle = computed(() => this.i18n.text().calendar.actions.quote);
   private readonly interrupted = typeof this.saved === 'object' ? this.saved : null;
-  private readonly scope = this.access.replay ?? this.interrupted?.scope ?? 'full';
+  protected readonly scope = this.access.replay ?? this.interrupted?.scope ?? 'full';
   protected handingOff = false;
   private waitingForDecision = false;
   private restoreLater = false;
@@ -296,7 +296,6 @@ export class PracticePage {
         this.screen.set('return');
         break;
       case 'introduce-calendar':
-      case 'explain-stay':
       case 'highlight-today':
       case 'review-month':
       case 'open-booking':
@@ -389,14 +388,12 @@ export class PracticePage {
       this.i18n.language(),
       run.scenario,
       this.i18n.text().calendar.actions.createStay,
+      this.i18n.formattingLocale(),
     );
     const { overview, grid, create, visit } = this.targets!;
     switch (run.pending) {
       case 'introduce-calendar':
         this.card.set({ ...text.intro, action: text.next, target: overview, animation: 'intro' });
-        break;
-      case 'explain-stay':
-        this.card.set({ ...text.stay, target: overview, action: text.next });
         break;
       case 'highlight-today': {
         const today = this.calendarPage()?.practiceToday();
@@ -452,10 +449,6 @@ export class PracticePage {
     }
     switch (this.run()?.pending) {
       case 'introduce-calendar':
-        this.pending('explain-stay');
-        this.describeCalendar();
-        break;
-      case 'explain-stay':
         this.pending('highlight-today');
         this.describeCalendar();
         break;
@@ -558,6 +551,7 @@ export class PracticePage {
             this.i18n.language(),
             this.run()!.scenario,
             this.i18n.text().calendar.actions.createStay,
+            this.i18n.formattingLocale(),
           ).problem,
         );
       else this.failed();

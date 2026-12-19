@@ -31,6 +31,7 @@ export const copy = {
   unavailable: 'Este enlace no está disponible. Pedile a CatWorld que te comparta uno nuevo.',
   onlyYear: 'Solo sé el año',
   birthYear: 'Año de nacimiento',
+  openDatePicker: (field) => `Abrir calendario para ${field.toLocaleLowerCase('es-AR')}`,
   chooseOption: 'Elegí una opción',
   female: 'Hembra',
   male: 'Macho',

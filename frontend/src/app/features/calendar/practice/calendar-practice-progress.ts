@@ -15,7 +15,6 @@ import {
 export const CALENDAR_EPISODES = {
   calendar: [
     { id: 'introduce-calendar', records: 'empty' },
-    { id: 'explain-stay', records: 'empty' },
     { id: 'highlight-today', records: 'empty' },
     { id: 'open-booking', records: 'empty' },
   ],
@@ -129,7 +128,9 @@ export class CalendarPracticeProgress {
       : this.history.read(username);
     if (typeof saved === 'string') return saved;
     const episode = episodes.find(([id]) => id === saved.episode)?.[1];
-    const task = episode?.find((task) => task.id === saved.pending);
+    // The former second introduction is now part of the opening card.
+    const pending = saved.pending === 'explain-stay' ? 'introduce-calendar' : saved.pending;
+    const task = episode?.find((task) => task.id === pending);
     if (!episode || !task) return 'invite';
     const today = this.today();
     return {

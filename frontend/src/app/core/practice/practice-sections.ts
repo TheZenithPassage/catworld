@@ -60,6 +60,6 @@ export function taskTitle(saved: PracticeCheckpoint, language: 'es' | 'en'): str
   return (titles.get(saved.pending) ??
     calendar[saved.episode] ??
     (saved.scope === 'full'
-      ? { es: 'Recorrido completo', en: 'Full walkthrough' }
+      ? { es: 'Tutorial completo', en: 'Full tutorial' }
       : { es: 'Práctica de esta sección', en: 'Section practice' }))[language];
 }

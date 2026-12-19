@@ -51,6 +51,7 @@
 @if (cover(); as coverMode) {
   <app-practice-welcome
     [mode]="coverMode"
+    [fullTutorial]="scope === 'full'"
     [opening]="opening()"
     [persistent]="storage.persistent()"
     [nextSection]="quoteTitle()"

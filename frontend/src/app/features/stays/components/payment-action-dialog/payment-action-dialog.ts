@@ -1,3 +1,4 @@
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -11,7 +12,7 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
-import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
@@ -30,6 +31,8 @@ export interface PaymentActionDialogData {
 @Component({
   selector: 'app-payment-action-dialog',
   imports: [
+    TemporalPicker,
+    MatSuffix,
     FormsModule,
     MatButton,
     MatDialogActions,

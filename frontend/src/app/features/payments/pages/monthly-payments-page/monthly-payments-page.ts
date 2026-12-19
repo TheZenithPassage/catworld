@@ -1,3 +1,4 @@
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { HttpClient } from '@angular/common/http';
@@ -14,7 +15,7 @@ import {
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-toggle';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
@@ -122,6 +123,8 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
 @Component({
   selector: 'app-monthly-payments-page',
   imports: [
+    TemporalPicker,
+    MatSuffix,
     ContextHelp,
     SectionHelp,
     HelpTarget,

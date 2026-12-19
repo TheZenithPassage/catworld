@@ -39,7 +39,7 @@ export function explorationCopy(
   const state = stays.status.cancelled;
   return {
     next: es ? 'Continuar' : 'Continue',
-    finish: es ? 'Finalizar el recorrido' : 'Finish tour',
+    finish: es ? 'Finalizar el tutorial' : 'Finish tutorial',
     check: es
       ? {
           title: `¿Cómo quedó la reserva de ${luna}?`,
@@ -191,11 +191,11 @@ export function explorationCopy(
     closing: es
       ? {
           title: '¡Ya conocés tu calendario!',
-          body: 'Empezamos con un calendario vacío y, paso a paso, aprendiste a registrar una familia, preparar una reserva, corregir fechas y organizar el día a día de la guardería.\n\nCuando quieras repasar algo, vas a encontrar el recorrido en el menú de Ayuda. Ahora podés empezar a utilizar CatWorld por tu cuenta.',
+          body: 'Empezamos con un calendario vacío y, paso a paso, aprendiste a registrar una familia, preparar una reserva, corregir fechas y organizar el día a día de la guardería.\n\nCuando quieras repasar algo, vas a encontrar el tutorial en el menú de Ayuda. Ahora podés empezar a utilizar CatWorld por tu cuenta.',
         }
       : {
           title: 'You’re ready to use your calendar!',
-          body: 'You started with an empty calendar. Now you’ve added a family, booked a stay, corrected dates and planned a day at the boarding facility.\n\nYou can take the tour again from Help whenever you like. You’re ready to start using CatWorld on your own.',
+          body: 'You started with an empty calendar. Now you’ve added a family, booked a stay, corrected dates and planned a day at the boarding facility.\n\nYou can take the tutorial again from Help whenever you like. You’re ready to start using CatWorld on your own.',
         },
   };
 }

@@ -19,6 +19,14 @@ describe('CalendarPracticeProgress', () => {
 
   afterEach(() => localStorage.removeItem(key));
 
+  it('resumes the old second introduction at the combined opening without losing the lesson', () => {
+    const opening = progress.checkpoint(progress.begin(account, 'full'));
+    const stored = localStorage.getItem(key)!;
+    expect(stored).toContain('introduce-calendar');
+    localStorage.setItem(key, stored.replace('introduce-calendar', 'explain-stay'));
+    expect(progress.entry(account)).toEqual(opening);
+  });
+
   it('keeps an invitation pending and respects each explicit choice for this account and version only', () => {
     expect(progress.entry(account)).toBe('invite');
     expect(localStorage.getItem(key)).toBeNull();

@@ -1,9 +1,10 @@
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
-import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
 
@@ -21,6 +22,8 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
 @Component({
   selector: 'app-stay-quote-page',
   imports: [
+    TemporalPicker,
+    MatSuffix,
     ContextHelp,
     SectionHelp,
     HelpTarget,

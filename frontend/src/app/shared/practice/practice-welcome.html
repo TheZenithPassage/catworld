@@ -156,7 +156,9 @@
 </dialog>
 
 <ng-template #recoveryActions>
-  <button type="button" mat-flat-button (click)="resume.emit()">{{ copy().actions.resume }}</button>
+  <button type="button" mat-flat-button (click)="resume.emit()">
+    {{ fullTutorial() ? copy().actions.resume : copy().actions.resumePractice }}
+  </button>
   <button type="button" mat-stroked-button (click)="restart.emit()">
     {{ copy().actions.restart }}
   </button>

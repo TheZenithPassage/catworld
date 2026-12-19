@@ -440,6 +440,41 @@ function dateLimits(input) {
   input.max = localToday();
 }
 
+function dateFieldLabel(title, input, required) {
+  const field = element('div', 'field');
+  const label = element('label', '', copy.fieldLabel(title, required));
+  input.id = label.htmlFor = 'date-' + ++labelNumber;
+
+  const control = element('div', 'date-control');
+  field.append(label, control);
+  control.append(input);
+  // Keep the native trigger when the browser doesn't let us replace its icon.
+  if (!CSS.supports('selector(::-webkit-calendar-picker-indicator)')) return field;
+
+  const icon = element('span', 'date-picker-icon');
+  icon.setAttribute('aria-hidden', 'true');
+
+  if (typeof input.showPicker === 'function') {
+    const picker = element('button', 'date-picker');
+    picker.type = 'button';
+    picker.setAttribute('aria-label', copy.openDatePicker(title));
+    picker.append(icon);
+    picker.addEventListener('click', () => {
+      try {
+        input.showPicker();
+      } catch {
+        // A browser can expose showPicker without allowing it in this context.
+        picker.replaceWith(icon);
+        input.focus();
+      }
+    });
+    control.append(picker);
+  } else {
+    control.append(icon);
+  }
+  return field;
+}
+
 function createBirthField(title, initial, required) {
   const field = element('div', 'birth-field');
   const date = element('input');
@@ -447,7 +482,7 @@ function createBirthField(title, initial, required) {
   date.name = 'birthDate';
   dateLimits(date);
   date.value = initial.birthDate ?? '';
-  const dateLabel = fieldLabel(title, date);
+  const dateLabel = dateFieldLabel(title, date, required);
 
   const year = element('input');
   year.name = 'birthYear';
@@ -488,7 +523,7 @@ function createField([key, title, type, requiredForNew, maxLength, hint], initia
   const required = Boolean(isNew && requiredForNew);
   const labelText = copy.fieldLabel(title, required);
   const initialValue = initial[key] ?? '';
-  if (type === 'birth') return createBirthField(labelText, initial, required);
+  if (type === 'birth') return createBirthField(title, initial, required);
   const input = element(
     type === 'coat' ? 'select' : ['select', 'textarea'].includes(type) ? type : 'input',
   );
@@ -521,7 +556,9 @@ function createField([key, title, type, requiredForNew, maxLength, hint], initia
       hint,
     );
   }
-  return { control: fieldLabel(labelText, input), input, read: () => input.value };
+  const control =
+    type === 'date' ? dateFieldLabel(title, input, required) : fieldLabel(labelText, input);
+  return { control, input, read: () => input.value };
 }
 
 function refreshActions() {

@@ -156,6 +156,7 @@
             <mat-form-field appearance="outline">
               <mat-label>{{ text().stays.create.startDateTime }}</mat-label>
               <input
+                #startAtInput
                 matInput
                 type="datetime-local"
                 [attr.aria-describedby]="
@@ -167,11 +168,13 @@
                 [ngModel]="startAt()"
                 (ngModelChange)="onStartAtChange($event)"
               />
+              <app-temporal-picker matIconSuffix [field]="startAtInput" />
             </mat-form-field>
 
             <mat-form-field appearance="outline">
               <mat-label>{{ text().stays.create.endDateTime }}</mat-label>
               <input
+                #endAtInput
                 matInput
                 type="datetime-local"
                 [attr.aria-describedby]="
@@ -183,6 +186,7 @@
                 [ngModel]="endAt()"
                 (ngModelChange)="onEndAtChange($event)"
               />
+              <app-temporal-picker matIconSuffix [field]="endAtInput" />
             </mat-form-field>
           </div>
           <app-context-help topic="dates" />
@@ -326,6 +330,7 @@
             <mat-form-field appearance="outline">
               <mat-label>{{ bookingText().depositDate }}</mat-label>
               <input
+                #depositDateInput
                 matInput
                 type="date"
                 [attr.aria-describedby]="
@@ -336,6 +341,7 @@
                 [ngModel]="depositDate()"
                 (ngModelChange)="depositDate.set($event)"
               />
+              <app-temporal-picker matIconSuffix [field]="depositDateInput" />
             </mat-form-field>
           }
         </div>

@@ -82,7 +82,7 @@ describe('Administration help', () => {
     marker.click();
     const dialog = await loader.getHarness(MatDialogHarness);
     expect(await dialog.getTitleText()).toBe(TestBed.inject(Guidance).text().topics.period.title);
-    expect(await dialog.getActionsText()).not.toContain('Practicar esto');
+    expect(await dialog.getActionsText()).not.toContain('Practicar esta tarea');
     const dialogs = TestBed.inject(MatDialog);
     const closed = firstValueFrom(dialogs.openDialogs[0].afterClosed());
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
@@ -95,7 +95,9 @@ describe('Administration help', () => {
     canPractice.set(true);
     marker.click();
     const started = firstValueFrom(dialogs.openDialogs[0].afterClosed());
-    await (await loader.getHarness(MatButtonHarness.with({ text: 'Practicar esto' }))).click();
+    await (
+      await loader.getHarness(MatButtonHarness.with({ text: 'Practicar esta tarea' }))
+    ).click();
     await started;
     expect(open).toHaveBeenCalledWith('task:choose-family');
 
@@ -134,13 +136,13 @@ describe('Administration help', () => {
     expect(TestBed.inject(Guidance).presentation()).toBeNull();
     const menu = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatMenuHarness);
     await menu.open();
-    await menu.clickItem({ text: 'Reanudar recorrido · Encontrá una reserva' });
+    await menu.clickItem({ text: 'Continuar tutorial · Encontrá una reserva' });
     expect(resume).toHaveBeenCalledWith('full');
     await menu.open();
     await menu.clickItem({ text: 'Reiniciar la práctica de esta sección' });
     expect(restart).toHaveBeenCalledWith('calendar');
     await menu.open();
-    await menu.clickItem({ text: 'Reiniciar el recorrido completo' });
+    await menu.clickItem({ text: 'Reiniciar el tutorial completo' });
     expect(restart).toHaveBeenCalledWith('full');
     await menu.open();
     await menu.clickItem({ text: 'Ocultar ayuda contextual' });

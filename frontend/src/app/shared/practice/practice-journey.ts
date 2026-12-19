@@ -41,8 +41,8 @@ const messages = {
     navigate: (name: string) => 'Entrá en «' + name + '» desde el menú.',
     first:
       'Ya sabés cómo organizar las visitas en el calendario. Ahora vamos a preparar un presupuesto sin reservar un lugar todavía.',
-    finish: 'Finalizar el recorrido',
-    title: '¡Terminaste el recorrido!',
+    finish: 'Finalizar el tutorial',
+    title: '¡Terminaste el tutorial!',
     summary:
       'Ya practicaste cómo organizar las reservas, preparar cada visita y llevar el control de lo que paga cada familia.',
     partial: 'Ya recorriste las tareas que siguen a la sección que elegiste.',
@@ -54,8 +54,8 @@ const messages = {
     navigate: (name: string) => 'Open “' + name + '” from the menu.',
     first:
       'You’ve seen how to organise visits in the calendar. Now let’s prepare a quote without reserving a place yet.',
-    finish: 'Finish walkthrough',
-    title: 'You’ve finished the walkthrough!',
+    finish: 'Finish tutorial',
+    title: 'You’ve finished the tutorial!',
     summary:
       'You’ve practised organising bookings, preparing for each stay and keeping track of payments from families.',
     partial: 'You’ve worked through the activities following your chosen section.',
@@ -70,6 +70,7 @@ const messages = {
     @if (cover(); as mode) {
       <app-practice-welcome
         [mode]="mode"
+        [fullTutorial]="start().scope === 'full'"
         [persistent]="history.persistent()"
         [nextSection]="nextSection()"
         (leave)="leave(mode)"

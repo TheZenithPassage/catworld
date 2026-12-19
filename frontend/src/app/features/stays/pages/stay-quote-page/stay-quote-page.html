@@ -20,6 +20,7 @@
             [value]="startDate()"
             (change)="startDate.set(arrivalDate.value)"
           />
+          <app-temporal-picker matIconSuffix [field]="arrivalDate" />
           @if (scheduleValidation('quote-start-date'); as message) {
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
           }
@@ -34,6 +35,7 @@
             [value]="startTime()"
             (change)="startTime.set(arrivalTime.value)"
           />
+          <app-temporal-picker matIconSuffix [field]="arrivalTime" />
           @if (scheduleValidation('quote-start-time'); as message) {
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
           }
@@ -50,6 +52,7 @@
             [value]="endDate()"
             (change)="endDate.set(departureDate.value)"
           />
+          <app-temporal-picker matIconSuffix [field]="departureDate" />
           @if (scheduleValidation('quote-end-date'); as message) {
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
           }
@@ -64,6 +67,7 @@
             [value]="endTime()"
             (change)="endTime.set(departureTime.value)"
           />
+          <app-temporal-picker matIconSuffix [field]="departureTime" />
           @if (scheduleValidation('quote-end-time'); as message) {
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
           }

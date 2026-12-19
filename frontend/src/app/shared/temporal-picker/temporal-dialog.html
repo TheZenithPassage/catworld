@@ -1,0 +1,45 @@
+<h2 mat-dialog-title>{{ data.label }}</h2>
+<mat-dialog-content>
+  <p [attr.data-practice-instruction]="data.field.name"></p>
+  @if (hasDate) {
+    <mat-calendar
+      #calendar
+      [startView]="monthOnly ? 'year' : 'month'"
+      [startAt]="selected()"
+      [selected]="selected()"
+      [minDate]="min"
+      [maxDate]="max"
+      (selectedChange)="selected.set($event)"
+      (monthSelected)="monthOnly && selected.set($event)"
+      (viewChanged)="monthOnly && $event === 'month' && (calendar.currentView = 'year')"
+    />
+  }
+  @if (hasTime) {
+    <div class="clock">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
+        <mat-label>{{ text.hour }}</mat-label>
+        <select matNativeControl [ngModel]="hour()" (ngModelChange)="hour.set($event)">
+          <option value="" disabled>––</option>
+          @for (h of hours; track h) {
+            <option [value]="h">{{ h }}</option>
+          }
+        </select>
+      </mat-form-field>
+      <span aria-hidden="true">:</span>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
+        <mat-label>{{ text.minute }}</mat-label>
+        <select matNativeControl [ngModel]="minute()" (ngModelChange)="minute.set($event)">
+          @for (m of minutes; track m) {
+            <option [value]="m">{{ m }}</option>
+          }
+        </select>
+      </mat-form-field>
+    </div>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button mat-dialog-close>{{ text.cancel }}</button>
+  <button mat-flat-button [disabled]="!result()" [mat-dialog-close]="result()">
+    {{ text.apply }}
+  </button>
+</mat-dialog-actions>

@@ -29,6 +29,7 @@
             <mat-form-field appearance="outline">
               <mat-label>{{ text().stays.edit.startDateTime }}</mat-label>
               <input
+                #startAtInput
                 matInput
                 type="datetime-local"
                 name="startAt"
@@ -39,12 +40,14 @@
                 [ngModel]="startAt()"
                 (ngModelChange)="onStartAtChange($event)"
               />
+              <app-temporal-picker matIconSuffix [field]="startAtInput" />
             </mat-form-field>
 
             <div>
               <mat-form-field appearance="outline" data-practice="stay-edit-departure">
                 <mat-label>{{ text().stays.edit.endDateTime }}</mat-label>
                 <input
+                  #endAtInput
                   matInput
                   type="datetime-local"
                   name="endAt"
@@ -56,6 +59,7 @@
                   [ngModel]="endAt()"
                   (ngModelChange)="onEndAtChange($event)"
                 />
+                <app-temporal-picker matIconSuffix [field]="endAtInput" />
               </mat-form-field>
               @if (endBeforeActualArrival()) {
                 <p id="stay-departure-before-actual-arrival" class="pricing-warning" role="alert">

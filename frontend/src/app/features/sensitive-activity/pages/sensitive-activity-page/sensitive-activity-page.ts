@@ -1,3 +1,4 @@
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { ActivitySummarySnapshot, composeActivitySummary } from '../../models/filter-summary';
@@ -25,7 +26,7 @@ import { FormsModule, NgForm } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCard, MatCardContent } from '@angular/material/card';
 import { ErrorStateMatcher } from '@angular/material/core';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatDialog } from '@angular/material/dialog';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
@@ -92,6 +93,8 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
 @Component({
   selector: 'app-sensitive-activity-page',
   imports: [
+    TemporalPicker,
+    MatSuffix,
     ContextHelp,
     SectionHelp,
     HelpTarget,

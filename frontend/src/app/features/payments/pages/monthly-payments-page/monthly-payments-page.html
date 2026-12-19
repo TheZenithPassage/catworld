@@ -52,6 +52,7 @@
             #monthInput
             (change)="selectMonth(monthInput.value, monthInput)"
           />
+          <app-temporal-picker matIconSuffix [field]="monthInput" />
         </mat-form-field>
       </div>
     }

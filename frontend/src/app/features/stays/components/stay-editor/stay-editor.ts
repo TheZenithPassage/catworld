@@ -1,3 +1,4 @@
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { formatPesos } from '../../utils/stay-money.util';
 import { stayFormError } from '../../utils/stay-form-error';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -17,7 +18,7 @@ import { MatCheckbox } from '@angular/material/checkbox';
 import { Choice } from '../../../../shared/forms/choice.directive';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
@@ -46,6 +47,8 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
 @Component({
   selector: 'app-stay-editor',
   imports: [
+    TemporalPicker,
+    MatSuffix,
     ContextHelp,
     FormsModule,
     MatButton,

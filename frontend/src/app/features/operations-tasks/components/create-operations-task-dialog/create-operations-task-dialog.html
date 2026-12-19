@@ -37,6 +37,7 @@
           max="9999-12-31"
           [(ngModel)]="dueDate"
         />
+        <app-temporal-picker matIconSuffix [field]="dateInput" />
         <mat-error>{{ copy().invalidDate }}</mat-error>
       </mat-form-field>
 

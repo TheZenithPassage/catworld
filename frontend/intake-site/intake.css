@@ -243,6 +243,7 @@ fieldset {
 }
 
 .field > span,
+.field > label,
 .catalog-label {
   font-weight: 620;
 }
@@ -253,7 +254,6 @@ fieldset {
 }
 
 .birth-field {
-  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: end;
@@ -266,9 +266,9 @@ fieldset {
   min-width: min(100%, 9.25rem);
 }
 
-.birth-field > .field > span:first-child {
-  inline-size: max-content;
-  max-inline-size: 100cqi;
+.birth-field > .field:has(.date-control) {
+  flex-basis: 10.25rem;
+  min-width: min(100%, 10.25rem);
 }
 
 .catalog-suggestions,
@@ -405,6 +405,96 @@ textarea {
 textarea {
   min-height: 5rem;
   resize: vertical;
+}
+
+.date-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.date-control > .field-error {
+  grid-row: 1;
+  margin-bottom: 0.3rem;
+}
+
+.date-control > input,
+.date-control > .date-picker,
+.date-control > .date-picker-icon {
+  grid-area: 2 / 1;
+}
+
+.date-control:has(.date-picker) > input {
+  padding-inline-end: 2.75rem;
+}
+
+.date-control:has(.date-picker) > input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+.date-control > .date-picker {
+  display: grid;
+  place-items: center;
+  justify-self: end;
+  inline-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.55rem;
+  color: var(--heading);
+  background: transparent;
+  outline-offset: -4px;
+}
+
+.date-control > .date-picker:hover {
+  color: var(--blue-text);
+  background: var(--blue-soft);
+}
+
+.date-picker-icon {
+  position: relative;
+  display: block;
+  inline-size: 1.05rem;
+  block-size: 0.95rem;
+  border: 2px solid currentColor;
+  border-radius: 0.16rem;
+}
+
+.date-picker-icon::before {
+  position: absolute;
+  inset: -0.02rem 0 0;
+  block-size: 0.28rem;
+  border-bottom: 2px solid currentColor;
+  content: '';
+}
+
+.date-picker-icon::after {
+  position: absolute;
+  inset-block-start: -0.22rem;
+  inset-inline: 0.12rem;
+  block-size: 0.26rem;
+  border-inline: 2px solid currentColor;
+  content: '';
+}
+
+.date-control > .date-picker-icon {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .date-control:has(> .date-picker-icon) > input {
+    padding-inline-end: 2.75rem;
+  }
+
+  .date-control:has(> .date-picker-icon) > input::-webkit-calendar-picker-indicator {
+    opacity: 0;
+  }
+
+  .date-control > .date-picker-icon {
+    display: block;
+    place-self: center end;
+    margin-inline-end: 0.85rem;
+    color: var(--heading);
+    pointer-events: none;
+  }
 }
 
 button {

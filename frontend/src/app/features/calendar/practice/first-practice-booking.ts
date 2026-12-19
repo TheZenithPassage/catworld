@@ -1,3 +1,4 @@
+import { TemporalPicker } from '../../../shared/temporal-picker/temporal-picker';
 import {
   afterRenderEffect,
   ChangeDetectionStrategy,
@@ -14,7 +15,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import type { ErrorStateMatcher } from '@angular/material/core';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { BusinessTimeService } from '../../../core/time/business-time.service';
@@ -30,7 +31,17 @@ import { FIRST_PRACTICE_BOOKING_TEXT } from './first-practice-booking.translatio
 
 @Component({
   selector: 'app-first-practice-booking',
-  imports: [FormsModule, MatButton, MatError, MatFormField, MatInput, MatLabel, UiStateComponent],
+  imports: [
+    TemporalPicker,
+    MatSuffix,
+    FormsModule,
+    MatButton,
+    MatError,
+    MatFormField,
+    MatInput,
+    MatLabel,
+    UiStateComponent,
+  ],
   templateUrl: './first-practice-booking.html',
   styleUrl: './first-practice-booking.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -158,7 +169,8 @@ export class FirstPracticeBooking {
         const target = this.activeGroup()?.nativeElement;
         const body = this.instructionBody();
         if (target && body) {
-          untracked(() => this.instruction.emit({ body, target, interactive: true }));
+          const fieldHints = { startAt: this.arrival(), endAt: this.departure() };
+          untracked(() => this.instruction.emit({ body, target, interactive: true, fieldHints }));
         }
       },
     });

@@ -1,3 +1,4 @@
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -66,6 +67,7 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
 @Component({
   selector: 'app-cat-editor',
   imports: [
+    TemporalPicker,
     SectionHelp,
     ContextHelp,
     FormsModule,

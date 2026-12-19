@@ -90,7 +90,7 @@ describe('PracticeWelcome', () => {
     expect(cancel.defaultPrevented).toBe(true);
     expect(decline).not.toHaveBeenCalled();
 
-    press('Iniciar práctica guiada');
+    press('Iniciar tutorial');
     press('Entrar a mi guardería');
     expect(begin).toHaveBeenCalledOnce();
     expect(decline).toHaveBeenCalledOnce();
@@ -128,9 +128,9 @@ describe('PracticeWelcome', () => {
     component.leave.subscribe(leave);
     show(mode);
 
-    press('Resume walkthrough');
+    press('Continue tutorial');
     press('Start again');
-    press('Leave walkthrough');
+    press('Leave practice');
     expect(resume).toHaveBeenCalledOnce();
     expect(restart).toHaveBeenCalledOnce();
     expect(leave).toHaveBeenCalledOnce();

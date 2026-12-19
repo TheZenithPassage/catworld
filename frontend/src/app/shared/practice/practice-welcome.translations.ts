@@ -23,6 +23,7 @@ interface PracticeWelcomeCopy {
   error: { title: string; message: string };
   actions: {
     resume: string;
+    resumePractice: string;
     restart: string;
     leave: string;
     stay: string;
@@ -48,29 +49,27 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
         'Creamos CatWorld para que puedas reunir toda esa información en un mismo lugar, organizarte con tranquilidad y dedicar más tiempo a disfrutar de lo que hacés.',
       ],
       invitation: '¿Cómo querés empezar?',
-      introduction:
-        'Te invitamos a descubrir CatWorld a través de un recorrido interactivo, paso a paso y a tu ritmo.',
-      exampleData:
-        'Podés probar con total tranquilidad. Durante el recorrido vas a trabajar exclusivamente con datos de ejemplo.',
+      introduction: 'Con el tutorial vas a aprender a usar CatWorld paso a paso y a tu ritmo.',
+      exampleData: 'Vas a practicar con datos de ejemplo.',
       work: 'Si preferís, también podés entrar directamente a tu guardería y empezar a trabajar con datos reales.',
       demoWork:
         'Si preferís, también podés entrar directamente a tu guardería y trabajar con los datos compartidos de la demostración.',
-      start: 'Iniciar práctica guiada',
+      start: 'Iniciar tutorial',
       decline: 'Entrar a mi guardería',
       later: 'También podés iniciar la práctica más adelante desde Ayuda.',
     },
     preparing: {
-      title: 'Recorrido de práctica',
+      title: 'Modo práctica',
       message: 'Estamos preparando los datos de práctica.',
     },
     resume: {
-      title: '¿Seguimos con el recorrido?',
+      title: '¿Seguimos con la práctica?',
       message: 'Podés seguir con la actividad que te quedó pendiente.',
     },
     expired: {
       title: 'Tu sesión de práctica terminó',
       message:
-        'Si retomás el recorrido, vamos a preparar de nuevo los datos de ejemplo y recuperar tu avance.',
+        'Si retomás la práctica, vamos a preparar de nuevo los datos de ejemplo y recuperar tu avance.',
     },
     restart: {
       title: '¿Querés volver a empezar?',
@@ -78,11 +77,11 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
     },
     section: {
       title: 'Terminaste esta práctica',
-      message: 'Podés volver a lo que estabas haciendo o seguir con el resto del recorrido.',
+      message: 'Podés volver a lo que estabas haciendo o seguir con el resto del tutorial.',
       finished: 'Podés volver a practicar esta tarea desde Ayuda cuando quieras.',
     },
     exit: {
-      title: '¿Querés dejar el recorrido por ahora?',
+      title: '¿Querés dejar la práctica por ahora?',
       message: 'Vas a volver a trabajar con los datos de tu guardería.',
       help: 'Podés retomar la actividad desde Ayuda en este navegador. Cuando vuelvas, prepararemos otra vez los datos de ejemplo.',
       unavailable:
@@ -94,14 +93,15 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
         'En este momento todos los espacios de práctica están en uso. Podés volver a intentar o usar CatWorld por tu cuenta.',
     },
     error: {
-      title: 'No pudimos preparar el recorrido',
+      title: 'No pudimos preparar la práctica',
       message:
-        'Podés volver a intentar ahora o encontrar el recorrido más tarde en el menú de Ayuda.',
+        'Podés volver a intentar ahora o encontrar el tutorial más tarde en el menú de Ayuda.',
     },
     actions: {
-      resume: 'Retomar el recorrido',
+      resume: 'Continuar tutorial',
+      resumePractice: 'Continuar la práctica',
       restart: 'Volver a empezar',
-      leave: 'Salir de la guía',
+      leave: 'Salir de la práctica',
       stay: 'Seguir practicando',
       save: 'Guardar y salir',
       back: 'Volver',
@@ -123,19 +123,17 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
         'We created CatWorld to bring all that information together in one place, so you can plan with confidence and spend more time enjoying what you do.',
       ],
       invitation: 'How would you like to start?',
-      introduction:
-        'Get to know CatWorld with an interactive walkthrough, step by step and at your own pace.',
-      exampleData:
-        'Feel free to try things out. You’ll work exclusively with sample data during the walkthrough.',
+      introduction: 'The tutorial will guide you through CatWorld step by step, at your own pace.',
+      exampleData: 'You’ll practise with sample data.',
       work: 'If you prefer, you can go straight to your cattery and start working with real data.',
       demoWork:
         'If you prefer, you can go straight to your cattery and work with the shared demo data.',
-      start: 'Start guided practice',
+      start: 'Start tutorial',
       decline: 'Go to my cattery',
       later: 'You can also start guided practice later from Help.',
     },
     preparing: {
-      title: 'Practice walkthrough',
+      title: 'Practice mode',
       message: 'We’re getting your practice data ready.',
     },
     resume: {
@@ -145,7 +143,7 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
     expired: {
       title: 'Your practice session ended',
       message:
-        'If you resume the walkthrough, we’ll prepare the sample data again and restore your progress.',
+        'If you resume your practice, we’ll prepare the sample data again and restore your progress.',
     },
     restart: {
       title: 'Start again?',
@@ -153,11 +151,11 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
     },
     section: {
       title: 'You’ve finished this practice',
-      message: 'You can return to your work or carry on with the rest of the walkthrough.',
+      message: 'You can return to your work or carry on with the rest of the tutorial.',
       finished: 'You can practise this task again from Help at any time.',
     },
     exit: {
-      title: 'Leave the walkthrough for now?',
+      title: 'Leave practice for now?',
       message: 'You’ll go back to working with your boarding records.',
       help: 'You can resume this activity from Help in this browser. We’ll prepare the sample data again when you return.',
       unavailable:
@@ -169,13 +167,14 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
         'All practice spaces are currently in use. You can try again or use CatWorld on your own.',
     },
     error: {
-      title: 'We couldn’t prepare the walkthrough',
-      message: 'You can try again now or find the walkthrough later in the Help menu.',
+      title: 'We couldn’t prepare your practice',
+      message: 'You can try again now or find the tutorial later in the Help menu.',
     },
     actions: {
-      resume: 'Resume walkthrough',
+      resume: 'Continue tutorial',
+      resumePractice: 'Continue practice',
       restart: 'Start again',
-      leave: 'Leave walkthrough',
+      leave: 'Leave practice',
       stay: 'Keep practising',
       save: 'Save and leave',
       back: 'Go back',

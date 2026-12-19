@@ -32,9 +32,9 @@ mat-form-field {
     flex: 1 1 auto;
   }
 }
-@container (min-width: 21rem) {
+@container (min-width: 25rem) {
   :host > mat-form-field {
-    flex-basis: 10rem;
+    flex-basis: 12rem;
   }
 }
 @container (max-width: 16rem) {
@@ -48,7 +48,7 @@ mat-form-field {
     }
   }
 }
-@container (min-width: 43rem) {
+@container (min-width: 47rem) {
   .date-mode-filter {
     flex: 1.65 1 20rem;
 

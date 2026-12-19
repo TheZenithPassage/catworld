@@ -1,3 +1,4 @@
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
 import { FormFeedback, formFieldError } from '../../../../shared/forms/form-field-error';
@@ -64,6 +65,7 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
 @Component({
   selector: 'app-cat-create-page',
   imports: [
+    TemporalPicker,
     SectionHelp,
     ContextHelp,
     StayTip,

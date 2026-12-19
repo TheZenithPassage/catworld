@@ -64,6 +64,7 @@
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>{{ periodCopy.effectiveFrom }}</mat-label>
               <input
+                #effectiveFromInput
                 matInput
                 id="nightly-rate-effective-from"
                 name="effectiveFrom"
@@ -74,6 +75,7 @@
                 (ngModelChange)="setEffectiveFrom($event)"
                 [disabled]="periodPending()"
               />
+              <app-temporal-picker matIconSuffix [field]="effectiveFromInput" />
             </mat-form-field>
             @if (periodError(); as error) {
               <p class="field-error" role="alert">{{ periodCopy[error] }}</p>

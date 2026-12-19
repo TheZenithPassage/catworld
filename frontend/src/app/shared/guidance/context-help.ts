@@ -23,7 +23,7 @@ export interface HelpQuestion {
   practiceTask?: PracticeScope;
 }
 
-const PRACTICE_LABEL = { es: 'Practicar esto', en: 'Practice this' };
+const PRACTICE_LABEL = { es: 'Practicar esta tarea', en: 'Practice this task' };
 const RESUME_LABEL = { es: 'Retomar esta práctica', en: 'Resume this practice' };
 
 @Component({

@@ -16,6 +16,7 @@
     (blur)="dateInput('dateFrom', $event)"
     [errorStateMatcher]="fromMatcher"
   />
+  <app-temporal-picker matIconSuffix [field]="fromInput" />
   <mat-error>{{
     outOfRange().dateFrom ? text().stays.filters.dateOutOfRange : text().stays.filters.invalidDate
   }}</mat-error>
@@ -38,6 +39,7 @@
     (blur)="dateInput('dateTo', $event)"
     [errorStateMatcher]="toMatcher"
   />
+  <app-temporal-picker matIconSuffix [field]="toInput" />
   <mat-error>{{
     reversed()
       ? text().stays.filters.invalidDateRange

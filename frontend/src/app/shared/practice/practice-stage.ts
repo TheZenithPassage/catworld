@@ -23,11 +23,13 @@ export interface PracticeCard {
   onHighlighted?: () => void;
   keepVisible?: () => HTMLElement[];
   extraTargets?: HTMLElement[];
+  /** A linked editor may need only the part of the task that belongs to its field. */
+  fieldHints?: Readonly<Record<string, string>>;
 }
 
 export const practiceChrome = {
-  es: { label: 'Práctica', leave: 'Salir de la guía' },
-  en: { label: 'Practice', leave: 'Exit guide' },
+  es: { label: 'Modo práctica', leave: 'Salir de la práctica' },
+  en: { label: 'Practice mode', leave: 'Leave practice' },
 };
 
 export const practiceFrame = { stagePadding: 4, stageRadius: 12 };
@@ -106,7 +108,10 @@ export class PracticeStage {
   }
 
   private show(step: PracticeCard, text: typeof practiceChrome.es): void {
-    const target = step.animation !== 'finish' && step.target?.isConnected ? step.target : null;
+    const element = step.animation !== 'finish' && step.target?.isConnected ? step.target : null;
+    // A task can identify an input directly. Its visual picker belongs to the same field.
+    const field = element?.closest<HTMLElement>('mat-form-field');
+    const target = field?.querySelector('app-temporal-picker') ? field : element;
     const previous = this.step;
     const move =
       !previous ||
@@ -198,6 +203,7 @@ export class PracticeStage {
       this.document.addEventListener(type, this.guardPointer, { capture: true, signal });
     }
     this.document.addEventListener('keydown', this.guardKey, { capture: true, signal });
+    this.document.addEventListener('keydown', this.localTab, { signal });
     this.document.addEventListener('submit', this.guardSubmit, { capture: true, signal });
     this.document.addEventListener('focusin', this.guardFocus, { capture: true, signal });
     this.document.addEventListener('toggle', this.dialogToggled, { capture: true, signal });
@@ -299,6 +305,15 @@ export class PracticeStage {
     const { wrapper } = popover;
     this.raiseAboveDialog();
     const panel = this.linkedPanels()[0];
+    // Allow an auxiliary dialog to present the current instruction in its own scroll area.
+    const prompt = panel?.querySelector<HTMLElement>('[data-practice-instruction]');
+    if (prompt) {
+      const hint =
+        this.step?.fieldHints?.[prompt.dataset['practiceInstruction'] ?? ''] ??
+        this.step?.body ??
+        '';
+      if (prompt.textContent !== hint) prompt.textContent = hint;
+    }
     // A centered dialog can move its controls as it loads, even when the
     // controls keep their size and reduced motion suppresses transitions.
     const dialog = this.target?.closest(dialogContainer);
@@ -321,9 +336,10 @@ export class PracticeStage {
     } else if (
       this.step?.animation === 'panorama' ||
       (this.step?.keepVisible && fitsAbove) ||
-      (this.step?.animation === 'intro' && (fitsAbove || target.height < bounds.height))
+      (this.step?.animation === 'intro' &&
+        (fitsAbove || target.height < bounds.height || target.width < bounds.width * 1.5))
     ) {
-      // On short screens the calendar would disappear behind a centered introduction.
+      // On short or narrow screens the grid would disappear behind a centered card.
       x = target.left + (target.width - bounds.width) / 2;
       y = target.top - bounds.height - 14;
     } else if (dock) {
@@ -537,11 +553,36 @@ export class PracticeStage {
   private readonly guardFocus = (event: FocusEvent) => {
     // Material can autofocus after its enter animation, including on nested dialogs.
     if (
-      (!this.dialogLayer && !this.target?.closest(dialogContainer)) ||
+      (!this.dialogLayer &&
+        !this.target?.closest(dialogContainer) &&
+        !this.nativeDate(event.relatedTarget)) ||
       this.isInScope(event.target)
     )
       return;
     this.popover?.wrapper.focus({ preventScroll: true });
+  };
+
+  private nativeDate(node: EventTarget | null) {
+    return (
+      node instanceof HTMLInputElement &&
+      ['date', 'datetime-local', 'time', 'month'].includes(node.type)
+    );
+  }
+
+  private readonly localTab = (event: KeyboardEvent) => {
+    // Driver traps Tab at window level even with allowKeyboardControl off. Keep the
+    // browser's segment navigation and the linked dialog's own CDK focus trap.
+    if (event.key !== 'Tab' || !this.isInScope(event.target)) return;
+    if (
+      this.nativeDate(event.target) ||
+      this.linkedPanels().some(
+        (panel) =>
+          event.target instanceof Node &&
+          panel.contains(event.target) &&
+          panel.querySelector(dialogContainer),
+      )
+    )
+      event.stopPropagation();
   };
 
   private readonly guardKey = (event: KeyboardEvent) => {

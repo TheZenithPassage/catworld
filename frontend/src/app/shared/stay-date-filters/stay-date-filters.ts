@@ -1,3 +1,4 @@
+import { TemporalPicker } from '../temporal-picker/temporal-picker';
 import { HelpTarget } from '../guidance/guidance';
 import { ContextHelp } from '../guidance/context-help';
 import { describeStayDates } from './stay-date-description';
@@ -15,7 +16,7 @@ import {
 } from '@angular/core';
 import { FormsModule, NgModel } from '@angular/forms';
 import { ErrorStateMatcher } from '@angular/material/core';
-import { MatFormField, MatLabel, MatError } from '@angular/material/form-field';
+import { MatSuffix, MatFormField, MatLabel, MatError } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatSelect, MatSelectTrigger } from '@angular/material/select';
 import { MatOption } from '@angular/material/core';
@@ -34,6 +35,8 @@ type DateInputState = 'EMPTY' | 'EDITING' | 'VALID' | 'INVALID';
 @Component({
   selector: 'app-stay-date-filters',
   imports: [
+    TemporalPicker,
+    MatSuffix,
     HelpTarget,
     ContextHelp,
     FormsModule,

@@ -365,8 +365,17 @@ mat-form-field:has(input[type='date'], input[type='datetime-local']) {
   }
 
   mat-form-field input[type='datetime-local'] {
-    margin-inline: -0.5rem;
-    width: calc(100% + 1rem);
+    margin-inline-start: -0.5rem;
+    width: calc(100% + 0.5rem);
+    // Let the native editor wrap between the date and the clock on very narrow screens.
+    &::-webkit-datetime-edit-fields-wrapper {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-inline-size: 6rem;
+      row-gap: 0.15rem;
+      font-variant-numeric: tabular-nums;
+    }
   }
 
   .mat-mdc-form-field-type-mat-native-select select.mat-mdc-form-field-input-control {
@@ -451,6 +460,21 @@ html {
       calendar-container-background-color: var(--color-surface),
       calendar-container-text-color: var(--color-text),
       calendar-header-text-color: var(--color-text-muted),
+      calendar-body-label-text-color: var(--color-text-muted),
+      calendar-date-text-color: var(--color-text),
+      calendar-date-disabled-state-text-color: color-mix(
+          in srgb,
+          var(--color-text) 48%,
+          transparent
+        ),
+      calendar-date-today-outline-color: var(--color-plum),
+      calendar-date-today-selected-state-outline-color: var(--color-plum),
+      calendar-date-selected-state-background-color: var(--color-secondary),
+      calendar-date-selected-state-text-color: var(--mat-sys-on-secondary),
+      calendar-date-focus-state-background-color: var(--color-secondary-soft),
+      calendar-date-hover-state-background-color: var(--color-secondary-soft),
+      calendar-navigation-button-icon-color: var(--color-text-heading),
+      calendar-period-button-icon-color: var(--color-text-heading),
       calendar-period-button-text-color: var(--color-text),
       calendar-container-elevation-shadow: var(--floating-shadow),
       calendar-container-touch-elevation-shadow: var(--floating-shadow),

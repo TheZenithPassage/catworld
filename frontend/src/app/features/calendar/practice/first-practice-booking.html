@@ -133,6 +133,7 @@
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ text().stays.create.startDateTime }}</mat-label>
             <input
+              #startAtInput
               matInput
               type="datetime-local"
               name="startAt"
@@ -142,6 +143,7 @@
               [errorStateMatcher]="startErrorState"
               [disabled]="busy()"
             />
+            <app-temporal-picker matIconSuffix [field]="startAtInput" />
             @if (startError(); as message) {
               <mat-error>{{ message }}</mat-error>
             }
@@ -150,6 +152,7 @@
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ text().stays.create.endDateTime }}</mat-label>
             <input
+              #endAtInput
               matInput
               type="datetime-local"
               name="endAt"
@@ -159,6 +162,7 @@
               [errorStateMatcher]="endErrorState"
               [disabled]="busy()"
             />
+            <app-temporal-picker matIconSuffix [field]="endAtInput" />
             @if (endError(); as message) {
               <mat-error>{{ message }}</mat-error>
             }

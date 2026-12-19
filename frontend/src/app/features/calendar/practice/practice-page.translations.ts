@@ -5,27 +5,30 @@ export function practiceCopy(
   language: AppLanguage,
   scenario: CalendarPracticeScenario,
   createStay: string,
+  locale: string,
 ) {
+  const today = new Intl.DateTimeFormat(locale, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(scenario.referenceDate + 'T00:00:00Z'));
   const cat = scenario.families.ana.cats[0].name;
   const owner = scenario.families.ana.owner.fullName.split(' ')[0];
   return language === 'es'
     ? {
         next: 'Continuar',
         intro: {
-          title: 'El calendario de la guardería',
-          body: 'Desde acá podés consultar qué gatos vamos a recibir, cuáles se quedan con nosotros y cuándo vienen a buscarlos.',
-        },
-        stay: {
-          title: 'Tu guardería, de un vistazo',
-          body: 'Cuando una familia te pide que cuides a su gato, podés registrar su visita en CatWorld. A esa visita la llamamos estadía.\n\nEn el calendario vas a encontrar el nombre de cada gato durante los días que se queda con vos.',
+          title: 'El calendario de tu guardería',
+          body: 'Cuando una familia te pregunta si tenés lugar para cuidar a su gato, acá podés ver qué otros gatos van a estar con vos esos días.\n\nCada estadía aparece en el calendario con el nombre del gato, desde el día que llega hasta el día que se va.\n\nVamos a verlo con un ejemplo.',
         },
         today: {
-          title: '¿Dónde estamos hoy?',
-          body: 'Fijate en el día que aparece resaltado. Es la fecha de hoy. Te va a servir de referencia para reconocer las próximas llegadas y las estadías que ya están en curso.',
+          title: `Hoy es ${today}`,
+          body: 'El día de hoy aparece resaltado en el calendario. Así podés ubicarte fácilmente entre las estadías que ya comenzaron y las que están por empezar.',
         },
         start: {
-          title: 'Una guardería que empieza a cobrar vida',
-          body: `${owner} se va de vacaciones y necesita que cuides a ${cat}, su gata, durante una semana. Para reservarle un lugar, elegí «${createStay}».`,
+          title: `La primera reserva de ${cat}`,
+          body: `${scenario.families.ana.owner.fullName} se va de vacaciones y te pidió que cuides a ${cat}, su gata, durante una semana.\n\nVamos a reservarle un lugar. Elegí «${createStay}».`,
         },
         first: {
           title: '¡Tu primera reserva!',
@@ -52,20 +55,16 @@ export function practiceCopy(
     : {
         next: 'Continue',
         intro: {
-          title: 'Your boarding calendar',
-          body: 'See which cats are arriving, who is staying with you and when each family is coming to pick them up.',
-        },
-        stay: {
-          title: 'Your cattery at a glance',
-          body: 'When a family asks you to look after their cat, you can record the visit in CatWorld. We call each visit a stay.\n\nYou’ll see the cat’s name on the calendar for each day they spend with you.',
+          title: 'Your cattery’s calendar',
+          body: 'When someone asks if you can look after their cat, you can check here to see which other cats will be with you then.\n\nEach stay appears on the calendar with the cat’s name, from the day they arrive to the day they leave.\n\nLet’s try it together.',
         },
         today: {
-          title: 'Where are we today?',
-          body: 'The highlighted date is today. Use it as a reference to see which cats are already with you and who’s arriving soon.',
+          title: `Today is ${today}`,
+          body: 'Today is highlighted on the calendar. It helps you see which cats are already with you and who’s arriving soon.',
         },
         start: {
-          title: 'Your first guest',
-          body: `${owner} is going on vacation and needs you to look after her cat, ${cat}, for a week. Choose “${createStay}” to reserve a place for her.`,
+          title: `${cat}’s first booking`,
+          body: `${scenario.families.ana.owner.fullName} is going on holiday and has asked you to look after her cat, ${cat}, for a week.\n\nChoose “${createStay}” to book her a place.`,
         },
         first: {
           title: 'Your first booking!',

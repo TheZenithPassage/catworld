@@ -1,3 +1,4 @@
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { StayGuide } from '../../../../core/creation-flow/stay-guide';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
@@ -28,7 +29,7 @@ import { ErrorStateMatcher } from '@angular/material/core';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { Choice } from '../../../../shared/forms/choice.directive';
 import { MatDialog } from '@angular/material/dialog';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
@@ -89,6 +90,8 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
 @Component({
   selector: 'app-stay-create-page',
   imports: [
+    TemporalPicker,
+    MatSuffix,
     ContextHelp,
     HelpTarget,
     SectionHelp,
@@ -663,25 +666,45 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     }
 
     const corrected = task === 'correct-dates';
-    const title = corrected ? copy.correct(cat) : copy.conflict;
+    const title = corrected ? copy.correct : copy.conflict(cat);
     const dates = this.practiceBooking();
     if (!dates) return null;
     const locale = this.i18nService.formattingLocale();
-    const format = (value: string) => this.businessTime.formatLocalDateTime(value, locale);
     const requested = practice.run.scenario.returnVisit.booking;
+    const ahead =
+      this.startAt().slice(0, 10) === requested.startAt.slice(0, 10) ||
+      this.endAt().slice(0, 10) === requested.endAt.slice(0, 10);
     const setup = corrected
-      ? copy.correctSetup
-      : copy.conflictSetup(owner.split(' ')[0], format(requested.startAt), format(requested.endAt));
-    const instructions = copy.dates(
-      fields.startDateTime,
-      format(dates.startAt),
-      fields.endDateTime,
-      format(dates.endAt),
-    );
+      ? copy.correctSetup(
+          cat,
+          owner.split(' ')[0],
+          new Intl.DateTimeFormat(locale, {
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'UTC',
+          }).format(new Date(requested.startAt + 'Z')),
+        )
+      : ahead
+        ? copy.early
+        : copy.conflictSetup(cat);
+    const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' });
+    const format = (value: string) =>
+      dateFormat.format(new Date(value + 'Z')) +
+      ' · ' +
+      this.businessTime.formatLocalTime(value, locale);
+    const fieldHints = { startAt: format(dates.startAt), endAt: format(dates.endAt) };
+    const labels = this.text().calendar.compactMarkerLabels;
+    const instructions = `${labels.start} · ${fieldHints.startAt}\n${labels.end} · ${fieldHints.endAt}`;
     const datesTarget = this.practiceDates()?.nativeElement;
 
     if (!this.practiceReadyToSave()) {
-      return { title, body: `${setup}\n\n${instructions}`, target: datesTarget, interactive: true };
+      return {
+        title,
+        body: `${setup}\n\n${instructions}`,
+        target: datesTarget,
+        interactive: true,
+        fieldHints,
+      };
     }
     const top = this.practiceSaveTop()?.nativeElement;
     const bottom = this.practiceSaveBottom()?.nativeElement;
@@ -690,6 +713,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
       title,
       body: corrected ? copy.saveCorrected(fields.submit) : copy.save(fields.submit),
       target,
+      fieldHints,
       extraTargets: [top, bottom, datesTarget].filter(
         (element): element is HTMLElement => !!element && element !== target,
       ),
