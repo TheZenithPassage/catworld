@@ -47,7 +47,7 @@ export function registerLessonTitles(exercises: readonly { id: string; title: Na
 
 const calendar: Record<string, Name> = {
   calendar: { es: 'Conocer el calendario', en: 'Explore the calendar' },
-  'first-reservation': { es: 'La primera reserva de Luna', en: 'Luna’s first booking' },
+  'first-reservation': { es: 'Crear tu primera estadía', en: 'Create your first stay' },
   'returning-family': { es: 'Una familia que vuelve', en: 'A returning family' },
   'date-conflict': { es: 'Revisar las fechas de Luna', en: 'Check Luna’s dates' },
   'stay-detail': { es: 'Consultar una estadía', en: 'Check a stay' },

@@ -27,7 +27,7 @@ export function practiceCopy(
           body: 'El día de hoy aparece resaltado en el calendario. Así podés ubicarte fácilmente entre las estadías que ya comenzaron y las que están por empezar.',
         },
         start: {
-          title: `La primera reserva de ${cat}`,
+          title: 'Creá tu primera estadía',
           body: `${scenario.families.ana.owner.fullName} se va de vacaciones y te pidió que cuides a ${cat}, su gata, durante una semana.\n\nVamos a reservarle un lugar. Elegí «${createStay}».`,
         },
         first: {
@@ -63,7 +63,7 @@ export function practiceCopy(
           body: 'Today is highlighted on the calendar. It helps you see which cats are already with you and who’s arriving soon.',
         },
         start: {
-          title: `${cat}’s first booking`,
+          title: 'Create your first stay',
           body: `${scenario.families.ana.owner.fullName} is going on holiday and has asked you to look after her cat, ${cat}, for a week.\n\nChoose “${createStay}” to book her a place.`,
         },
         first: {
