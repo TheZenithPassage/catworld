@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
-import { NavigationError, Router } from '@angular/router';
+import { NavigationError, Router, Scroll } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -139,6 +139,19 @@ export class PracticeJourney {
     this.changes.observe(document.body, { subtree: true, childList: true });
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
       if (event instanceof NavigationError && !this.exiting) this.fail('error');
+      // Route restoration can reset the page after Driver revealed its first
+      // result. Correct only that handoff, never the operator's own scrolling.
+      if (event instanceof Scroll && this.displayed?.context) {
+        const card = this.displayed;
+        queueMicrotask(() => {
+          const target = card.target;
+          if (this.displayed !== card || this.cover() || !target?.isConnected) return;
+          const bounds = target.getBoundingClientRect();
+          if (bounds.top < 0 || bounds.bottom > window.innerHeight) {
+            target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }
+        });
+      }
     });
     this.access.mutations.pipe(takeUntilDestroyed()).subscribe((result) => {
       const match = this.instruction?.saved;
@@ -387,10 +400,12 @@ export class PracticeJourney {
       return;
     this.presented = true;
     const interactive = !!(step.done || step.saved);
+    const context = copy.context;
     this.displayed = {
       title: copy.title,
       body: copy.body,
       target,
+      context: context && (() => context.map(resolveTarget)),
       extraTargets,
       interactive,
       animation: step.animation,

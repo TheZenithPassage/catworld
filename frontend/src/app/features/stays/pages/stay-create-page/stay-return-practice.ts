@@ -30,7 +30,7 @@ export const STAY_RETURN_PRACTICE_TEXT = {
       'Primero vamos a probar con las fechas que coinciden con la reserva anterior. Así vas a ver cómo te avisa CatWorld.',
     correct: '¡Nos equivocamos de mes!',
     correctSetup: (cat: string, owner: string, month: string) =>
-      `CatWorld nos avisó antes de guardar dos veces la estadía de ${cat}. ${owner} pidió esas dos noches para ${month}. Cambiá las fechas y conservá los horarios.`,
+      `${cat} ya tenía una reserva. ${owner} pidió esas dos noches para ${month}. Cambiá las fechas y mantené los horarios.`,
     save: (label: string) => `Elegí «${label}» para registrar la reserva.`,
     saveCorrected: (label: string) => `Elegí «${label}». El precio quedará por definir.`,
     restore: (owner: string) => `Cargá los datos de ${owner} para retomar la reserva.`,
@@ -52,7 +52,7 @@ export const STAY_RETURN_PRACTICE_TEXT = {
       'First, let’s try the dates that overlap the first stay. You’ll see how CatWorld alerts you.',
     correct: 'We picked the wrong month!',
     correctSetup: (cat: string, owner: string, month: string) =>
-      `CatWorld caught the mistake before we booked ${cat} in twice. ${owner} asked for those two nights in ${month}. Change both dates and keep the times as they are.`,
+      `${cat} already has a booking. ${owner} meant those two nights in ${month}. Change both dates and keep the times.`,
     save: (label: string) => `Choose “${label}” to book the stay.`,
     saveCorrected: (label: string) => `Select “${label}”. You can set the price later.`,
     restore: (owner: string) => `Load ${owner}'s details to resume the booking.`,

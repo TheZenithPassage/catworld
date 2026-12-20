@@ -33,7 +33,9 @@
             (ngModelChange)="selectPeriod($event)"
             [disabled]="pending() !== null || newPeriod() !== null"
           >
-            <mat-select-trigger>{{ selectedPeriodLabel() }}</mat-select-trigger>
+            <mat-select-trigger data-practice="rate-period-label">
+              {{ selectedPeriodLabel() }}
+            </mat-select-trigger>
             @for (period of periods(); track period.effectiveFrom) {
               <mat-option [value]="period.effectiveFrom">{{ periodLabel(period) }}</mat-option>
             }
@@ -129,12 +131,17 @@
           [attr.data-practice]="'rate-category-' + key"
         >
           <mat-card-header
-            ><mat-card-title>{{
+            ><mat-card-title [attr.data-practice]="'rate-title-' + key">{{
               text().nightlyRates.categories[key]
             }}</mat-card-title></mat-card-header
           >
           <mat-card-content>
-            <p class="current-rate" [class.unavailable]="rate(key) === null">
+            <p
+              class="current-rate"
+              [class.unavailable]="rate(key) === null"
+              [attr.data-practice]="'rate-amount-' + key"
+              [attr.data-practice-rate]="rate(key)"
+            >
               {{ money(rate(key)) ?? text().nightlyRates.unavailable }}
             </p>
             @if (isAdmin()) {
@@ -197,7 +204,7 @@
     <div class="rate-grid" data-practice="rate-extras">
       <mat-card appearance="outlined" class="rate-card">
         <mat-card-header
-          ><mat-card-title>{{
+          ><mat-card-title data-practice="rate-transfer-title">{{
             text().nightlyRates.transfer.title
           }}</mat-card-title></mat-card-header
         >
@@ -212,7 +219,11 @@
               (actionTriggered)="loadTransferRate()"
             />
           } @else {
-            <p class="current-rate" [class.unavailable]="transferRate() === null">
+            <p
+              class="current-rate"
+              [class.unavailable]="transferRate() === null"
+              data-practice="rate-transfer-amount"
+            >
               {{ money(transferRate()) ?? text().nightlyRates.transfer.unavailable }}
             </p>
             @if (isAdmin()) {
@@ -265,7 +276,9 @@
       <mat-card appearance="outlined" class="rate-card">
         @let copy = text().nightlyRates;
         <mat-card-header
-          ><mat-card-title>{{ copy.litter.title }}</mat-card-title></mat-card-header
+          ><mat-card-title data-practice="rate-litter-title">{{
+            copy.litter.title
+          }}</mat-card-title></mat-card-header
         >
         <mat-card-content>
           @if (litterLoading()) {
@@ -278,7 +291,11 @@
               (actionTriggered)="loadLitterRate()"
             />
           } @else {
-            <p class="current-rate" [class.unavailable]="litterRate() === null">
+            <p
+              class="current-rate"
+              [class.unavailable]="litterRate() === null"
+              data-practice="rate-litter-amount"
+            >
               {{ money(litterRate()) ?? copy.transfer.unavailable }}
             </p>
             @if (isAdmin()) {

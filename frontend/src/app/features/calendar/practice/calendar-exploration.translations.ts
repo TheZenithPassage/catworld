@@ -101,15 +101,18 @@ export function explorationCopy(
       es
         ? {
             title: `${bookings} reservas, ${count} gatos`,
-            body: `¿Recordás a ${pair}? Aunque comparten una estadía, cada uno cuenta. El total incluye a quienes pasan por la guardería en distintos momentos del día. La flecha ↓ ${arrivals} indica cuántos llegan y ↑ ${departures} cuántos se van.`,
+            body: `En «${view('daily-counts')}» contamos a todos los gatos que pasan por la guardería ese día, aunque no coincidan. Las flechas muestran cuántos llegan (↓ ${arrivals}) y cuántos se van (↑ ${departures}).`,
           }
         : {
             title: `${bookings} bookings, ${count} cats`,
-            body: `Remember ${pair}? They share a booking but each counts. This includes cats here at different times of day. The arrows show how many arrive (↓ ${arrivals}) and leave (↑ ${departures}).`,
+            body: `“${view('daily-counts')}” counts each cat here that day, even if they visit at different times. The arrows show how many arrive (↓ ${arrivals}) and leave (↑ ${departures}).`,
           },
     total: es
       ? `Elegí el total del ${first} para ver quiénes son.`
       : `Select the total for ${first} to see who they are.`,
+    readTotal: es
+      ? `Buscá a ${pair}. Comparten una reserva y cada uno cuenta en el total. Cuando termines, cerrá el resumen.`
+      : `Find ${pair}. They share a booking and each counts towards the total. Close the summary when you’re ready.`,
     chooseMoves: es
       ? `Para coordinar horarios con las familias, elegí «${view('entry-exit-markers')}».`
       : `To coordinate times with families, choose “${view('entry-exit-markers')}”.`,
@@ -182,6 +185,9 @@ export function explorationCopy(
     hide: es
       ? `Desmarcá «${state}» para volver a ocultar las reservas canceladas.`
       : `Clear “${state}” to hide canceled bookings again.`,
+    hidden: es
+      ? `La reserva de ${cancelled} quedó oculta en el calendario.`
+      : `${cancelled}’s booking is now hidden on the calendar.`,
     today: es
       ? `Para volver a la fecha actual desde cualquier mes, elegí «${calendar.navigation.today}».`
       : `Choose “${calendar.navigation.today}” to return to today from any month.`,

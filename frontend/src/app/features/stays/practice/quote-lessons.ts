@@ -6,6 +6,7 @@ import type { Cat } from '../../cats/models/cat.model';
 import type { Owner } from '../../owners/models/owner.model';
 import { STAY_QUOTE_TRANSLATIONS } from '../components/stay-quote-pricing/stay-quote.translations';
 import type { Stay } from '../models/stay.model';
+import { formatPesos } from '../utils/stay-money.util';
 
 const OWNER = 'Eva Sosa';
 const PHONE = '1100000063';
@@ -92,6 +93,15 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
   const nights = () => suggestion()?.dataset['practiceNights'];
   const subtotal = () => suggestion()?.dataset['practiceAmount'];
   const quoteTotal = () => ctx.find('quote-final-total')?.dataset['practiceAmount'];
+  const money = (value: string) => formatPesos(value, ctx.es ? 'es-AR' : 'en-GB');
+  const selectedCats = CATS.map(
+    ({ name }) =>
+      () =>
+        ctx.find('stay-cat-selected-' + ctx.data['quoteCat' + name]),
+  );
+  const bookedStay = () => ctx.find('calendar-stay-' + ctx.data['quoteStay']);
+  const bookedDay = () =>
+    bookedStay()?.closest('.fc-daygrid-day')?.querySelector<HTMLElement>('.fc-daygrid-day-top');
 
   function createCat({ name, sex }: (typeof CATS)[number]): Instruction[] {
     const sexLabel = sex === 'MALE' ? cat.form.male : cat.form.female;
@@ -103,6 +113,7 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
           `Select “${stay.create.createCat}” to add ${name} from the booking.`,
         ),
         target: 'stay-create-cat',
+        context: ['stay-owner-lookup', ...selectedCats],
         routes: [bookingPath, catPath],
         done: () => onRoute(ctx, catPath) && control(ctx, 'cat-create-name')?.value === '',
       },
@@ -112,6 +123,7 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
           `Enter ${name} in “${cat.form.name}”. The family is already on the form. Birth and vaccination dates are filled in for this example.`,
         ),
         target: 'cat-create-name',
+        context: ['cat-create-owner'],
         routes: [bookingPath, catPath],
         setup: () => prefillCatHistory(ctx),
         done: () => matchesName(control(ctx, 'cat-create-name')?.value, name),
@@ -179,6 +191,7 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
         `Set “${quote.endDate}” to ${localDate(firstDeparture)} at 10:00. Let’s see what four nights would cost for one cat.`,
       ),
       target: 'quote-departure',
+      context: ['quote-arrival', 'quote-cat-count'],
       done: () => {
         const amount = subtotal();
         if (
@@ -194,10 +207,11 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
     },
     {
       body: say(
-        `El «${quote.suggestion}» se calcula con las noches y la tarifa del período. Todavía podés comparar fechas y cambiar la cantidad de gatos.`,
-        `“${quote.suggestion}” uses the number of nights and the rate for that period. You can still compare dates and change the number of cats.`,
+        `Este «${quote.suggestion}» es para un gato durante cuatro noches. CatWorld usa la tarifa que corresponde a esas fechas.`,
+        `This “${quote.suggestion}” is for one cat over four nights. CatWorld uses the rate for those dates.`,
       ),
       target: 'quote-suggestion',
+      context: ['quote-cat-count', 'quote-arrival', 'quote-departure'],
     },
     {
       body: say(
@@ -205,10 +219,30 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
         `Eva is bringing Tilo and Oliva. Set “${quote.catCount}” to 2.`,
       ),
       target: 'quote-cat-count',
-      done: () =>
-        Number(control(ctx, 'quote-cat-count')?.value) === 2 &&
-        !!subtotal() &&
-        subtotal() !== ctx.data['quoteOneCat'],
+      context: ['quote-suggestion'],
+      done: () => {
+        const total = subtotal();
+        if (
+          Number(control(ctx, 'quote-cat-count')?.value) !== 2 ||
+          nights() !== '4' ||
+          !total ||
+          total === ctx.data['quoteOneCat']
+        )
+          return false;
+        ctx.data['quoteTwoCats'] = total;
+        return true;
+      },
+    },
+    {
+      get body() {
+        const oneCat = money(ctx.data['quoteOneCat']);
+        return say(
+          `Con un gato, las cuatro noches salían ${oneCat}. Las fechas son las mismas. Mirá cuánto sugiere ahora CatWorld para Tilo y Oliva.`,
+          `Four nights for one cat cost ${oneCat}. The dates are the same. Look at what CatWorld suggests now for Tilo and Oliva.`,
+        );
+      },
+      target: 'quote-suggestion',
+      context: ['quote-cat-count', 'quote-departure'],
     },
     {
       body: say(
@@ -216,18 +250,23 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
         `Eva might be away one more day. Try ${localDate(departure)} in “${quote.endDate}” to see what five nights would cost.`,
       ),
       target: 'quote-departure',
+      context: ['quote-cat-count', 'quote-suggestion'],
       done: () =>
         control(ctx, 'quote-departure', 'input[type=date]')?.value === departure &&
         control(ctx, 'quote-departure', 'input[type=time]')?.value === '10:00' &&
-        nights() === '5',
+        nights() === '5' &&
+        !!subtotal(),
     },
     {
-      title: say('Traslado y piedritas', 'Transfer and litter'),
-      body: say(
-        'Eva prefiere las cinco noches. Nos pide que busquemos a los gatos y quiere usar las piedritas de la guardería. El alojamiento y cada servicio aparecen por separado en la cotización.',
-        'Eva prefers five nights. She wants us to pick up her cats and supply their litter. The quote shows accommodation and each extra separately.',
-      ),
+      get body() {
+        const fourNights = money(ctx.data['quoteTwoCats']);
+        return say(
+          `Con los dos gatos, cuatro noches salían ${fourNights}. Mirá el sugerido al sumar una noche. Eva prefiere las cinco noches y nos pide traslado y piedritas.`,
+          `Four nights for both cats cost ${fourNights}. Look at the suggestion with one more night. Eva prefers five nights and asks for pickup and litter.`,
+        );
+      },
       target: 'quote-suggestion',
+      context: ['quote-cat-count', 'quote-departure'],
     },
     {
       body: say(
@@ -262,6 +301,7 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
         `Select “${quote.litterAcceptEstimate}” to add the estimate to the quote.`,
       ),
       target: 'quote-include-estimate',
+      context: ['quote-litter-estimate'],
       done: () => !!ctx.find('quote-included-estimate') && !!quoteTotal(),
     },
     {
@@ -270,6 +310,7 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
         `Open “${quote.breakdown}” to see the five nights, transfer and litter.`,
       ),
       target: 'quote-show-breakdown',
+      context: ['quote-final-total'],
       done: () => !!ctx.find('quote-breakdown'),
     },
     {
@@ -279,6 +320,7 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
         'Here you can see the cost of each part so you can explain it to Eva. The five nights use the rate for two cats.',
       ),
       target: 'quote-breakdown',
+      context: ['quote-suggestion', 'quote-final-total'],
     },
     {
       body: say(
@@ -286,6 +328,7 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
         `Select “${quote.rounding}” to see the amounts you can offer Eva.`,
       ),
       target: 'quote-open-rounding',
+      context: ['quote-final-total'],
       done: () => !!ctx.find('quote-rounding-options'),
     },
     {
@@ -294,6 +337,7 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
         `Offer one of the rounded totals or select “${quote.exactTotal}”. The final price reflects your choice.`,
       ),
       target: 'quote-rounding-options',
+      context: ['quote-suggestion'],
       done: () => {
         const total = quoteTotal();
         if (!total || ctx.find('quote-rounding-options')) return false;
@@ -302,19 +346,12 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
       },
     },
     {
-      title: say('Del presupuesto a la reserva', 'From quote to booking'),
       body: say(
-        'Eva aceptó el precio final. Ahora podemos usar los datos del presupuesto para hacer la reserva.',
-        'Eva accepted the final price. We can now use the quote details to book her cats in.',
-      ),
-      target: 'quote-final-total',
-    },
-    {
-      body: say(
-        `Elegí «${quote.book}». Vas a encontrar las fechas, el precio y los servicios que preparaste.`,
-        `Select “${quote.book}”. The dates, price and extras will carry across.`,
+        `Revisá el precio final que aceptó Eva. Elegí «${quote.book}» para llevar las fechas, el precio y los servicios a la reserva.`,
+        `Check the final price Eva accepted. Select “${quote.book}” to carry the dates, price and extras into the booking.`,
       ),
       target: 'quote-book',
+      context: ['quote-final-total'],
       routes: [quotePath, bookingPath],
       done: () =>
         onRoute(ctx, bookingPath) &&
@@ -329,6 +366,7 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
         `It’s her first visit. Select “${stay.create.createOwner}” to register Eva from here.`,
       ),
       target: 'stay-create-owner',
+      context: ['quote-carried-cat-count', 'stay-create-dates', 'agreement-amount'],
       routes: [bookingPath, ownerPath],
       done: () => onRoute(ctx, ownerPath) && !!ctx.find('owner-create-name'),
     },
@@ -376,6 +414,7 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
         'Both cats are included. When you return from their profiles, the dates and the final price are still ready to save.',
       ),
       target: 'agreement-amount',
+      context: ['stay-create-dates', ...selectedCats],
       routes: [catPath, bookingPath],
       setup: () =>
         onRoute(ctx, bookingPath) &&
@@ -389,32 +428,40 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
       ),
       target: 'stay-create-save-header',
       extra: ['stay-create-save-footer', 'stay-create-error'],
+      context: ['stay-create-dates', ...selectedCats, 'agreement-amount'],
       routes: [bookingPath, '/calendar'],
       saved: {
         method: 'POST',
         path: /^\/stays$/,
         accept: (body) => {
           const saved = body as Partial<Stay> | null;
-          return Boolean(
-            saved?.stayId &&
-            saved.ownerId === ctx.data['quoteOwner'] &&
-            saved.catIds?.length === CATS.length &&
-            CATS.every(({ name }) => saved.catIds?.includes(ctx.data['quoteCat' + name])) &&
-            saved.startAt?.slice(0, 16) === arrival + 'T10:00' &&
-            saved.endAt?.slice(0, 16) === departure + 'T10:00' &&
-            saved.agreedAmount === ctx.data['quoteFinalAmount'] &&
-            saved.quotePricing?.arrivalTransferRequired &&
-            saved.quotePricing.litterMode === 'ESTIMATE_ACCEPTED',
-          );
+          if (
+            !(
+              saved?.stayId &&
+              saved.ownerId === ctx.data['quoteOwner'] &&
+              saved.catIds?.length === CATS.length &&
+              CATS.every(({ name }) => saved.catIds?.includes(ctx.data['quoteCat' + name])) &&
+              saved.startAt?.slice(0, 16) === arrival + 'T10:00' &&
+              saved.endAt?.slice(0, 16) === departure + 'T10:00' &&
+              saved.agreedAmount === ctx.data['quoteFinalAmount'] &&
+              saved.quotePricing?.arrivalTransferRequired &&
+              saved.quotePricing.litterMode === 'ESTIMATE_ACCEPTED'
+            )
+          )
+            return false;
+          ctx.data['quoteStay'] = saved.stayId;
+          return true;
         },
       },
     },
     {
       title: say('Tilo y Oliva ya tienen su reserva', 'Tilo and Oliva are booked in'),
       body: say(
-        'Ahora podés volver a consultar el precio, los extras y las fechas desde el detalle de la estadía.',
-        'You can come back to the stay details to see the price, extras and dates.',
+        `En el calendario ya figura la reserva de Tilo y Oliva, del ${localDate(arrival)} al ${localDate(departure)}. Desde sus nombres podés abrir el detalle y consultar el precio y los extras.`,
+        `Tilo and Oliva’s booking is on the calendar, from ${localDate(arrival)} to ${localDate(departure)}. You can open the stay details from their names to check the price and extras.`,
       ),
+      target: bookedStay,
+      context: [bookedDay],
       routes: [bookingPath, '/calendar'],
       setup: () => onRoute(ctx, '/calendar'),
       animation: 'success',
@@ -457,6 +504,7 @@ const adjustQuote: Exercise = {
           ? `Escribí ${price} en «${quote.manualTotal}» en pesos enteros. Podés ingresarlo sin separadores (78000).`
           : `Enter ${price} in “${quote.manualTotal}” in whole pesos. You can type it without separators (78000).`,
         target: 'quote-manual-total',
+        context: ['quote-suggestion', 'quote-final-total'],
         done: () => total()?.dataset['practiceAmount'] === '78000' && !!ctx.find('quote-reason'),
       },
       {
@@ -464,6 +512,7 @@ const adjustQuote: Exercise = {
           ? `Elegí «${quote.reasons.discount}» en «${quote.adjustmentReason}» para dejar claro por qué cambió el precio.`
           : `Choose “${quote.reasons.discount}” in “${quote.adjustmentReason}” to show why the price changed.`,
         target: 'quote-reason',
+        context: ['quote-final-total'],
         done: () =>
           control(ctx, 'quote-reason')?.value === 'discount' &&
           total()?.dataset['practiceAmount'] === '78000',
@@ -473,6 +522,7 @@ const adjustQuote: Exercise = {
           ? 'El presupuesto muestra el ajuste y el precio final. Si la familia acepta, podés llevarlo a una reserva.'
           : 'The quote shows the adjustment and the final price. If the family accepts it, you can carry it into a booking.',
         target: 'quote-final-total',
+        context: ['quote-suggestion', 'quote-reason'],
       },
     ];
   },

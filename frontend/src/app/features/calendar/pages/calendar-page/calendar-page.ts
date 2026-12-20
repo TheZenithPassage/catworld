@@ -477,6 +477,10 @@ export class CalendarPage implements OnDestroy {
             el.dataset['practiceTotal'] = event.startStr;
         }
       } else {
+        const stayId = event.extendedProps['stayId'];
+        if (this.practiceAccess?.active() && typeof stayId === 'string') {
+          el.dataset['practice'] = 'calendar-stay-' + stayId;
+        }
         el.setAttribute('role', 'button');
         el.tabIndex = 0;
         el.style.cursor = 'pointer';

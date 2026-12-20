@@ -4,6 +4,7 @@ import {
   afterEveryRender,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   effect,
   inject,
@@ -135,6 +136,9 @@ export class PracticePage {
   readonly screen = signal<'calendar' | 'first' | 'return' | null>(null);
   private readonly calendarPage = viewChild(CalendarPage);
   private readonly welcome = viewChild(PracticeWelcome);
+  private readonly returnBooking = viewChild<unknown, ElementRef<HTMLElement>>('returnBooking', {
+    read: ElementRef,
+  });
   protected readonly opening = signal(false);
   readonly returning = computed(() => {
     const ids = this.ids(),
@@ -344,6 +348,9 @@ export class PracticePage {
       return;
     this.mode.set(null);
     this.targets = targets;
+    // The entrance belongs to this batch. Switching views mounts new labels
+    // for the same stay without a new batch to play their paused animations.
+    this.calendar.reveal = null;
     for (const [visitId, effects] of targets.reveals) {
       framePracticeVisits(targets.grid, visitId);
       await playPracticeVisits(targets.overview, effects, (card) => this.card.set(card));
@@ -391,24 +398,56 @@ export class PracticePage {
       this.i18n.formattingLocale(),
     );
     const { overview, grid, create, visit } = this.targets!;
+    const month = () => {
+      const page = grid.closest('app-calendar-page');
+      return (
+        page?.querySelector<HTMLElement>('.calendar-sticky-month--visible') ??
+        page?.querySelector<HTMLElement>('.month-title')
+      );
+    };
+    const bookingContext = () => [
+      month(),
+      ...practiceVisits(grid).filter(
+        (label) =>
+          label !== visit && label.dataset['practiceStay'] === visit?.dataset['practiceStay'],
+      ),
+    ];
     switch (run.pending) {
       case 'introduce-calendar':
-        this.card.set({ ...text.intro, action: text.next, target: overview, animation: 'intro' });
+        this.card.set({
+          ...text.intro,
+          action: text.next,
+          target: overview,
+          context: () => [month()],
+          animation: 'intro',
+        });
         break;
       case 'highlight-today': {
         const today = this.calendarPage()?.practiceToday();
-        if (today) this.card.set({ ...text.today, target: today, action: text.next });
-        else this.advance();
+        if (today) {
+          this.card.set({
+            ...text.today,
+            target: today,
+            action: text.next,
+            context: () => [month()],
+          });
+        } else this.advance();
         break;
       }
       case 'open-booking':
-        this.card.set({ ...text.start, target: create, interactive: true });
+        this.card.set({
+          ...text.start,
+          target: create,
+          interactive: true,
+          context: () => [month()],
+        });
         break;
       case 'show-first-visit':
         this.card.set({
           ...text.first,
           action: text.next,
           target: visit ?? overview,
+          context: bookingContext,
           animation: 'success',
         });
         break;
@@ -418,16 +457,23 @@ export class PracticePage {
           ...(run.pending === 'review-month' ? text.month : text.more),
           action: text.next,
           target: overview,
+          context: () => [month()],
           keepVisible: () => practiceVisits(grid),
         });
         break;
       case 'find-returning-family':
-        this.card.set({ ...text.again, target: create, interactive: true });
+        this.card.set({
+          ...text.again,
+          target: create,
+          interactive: true,
+          context: bookingContext,
+        });
         break;
       case 'show-return-visit':
         this.card.set({
           ...text.booked,
           target: visit ?? overview,
+          context: bookingContext,
           action: text.next,
           animation: 'success',
         });
@@ -496,6 +542,30 @@ export class PracticePage {
     this.card.set(null);
     if (pending === 'open-booking') this.pending('create-owner');
     this.show(this.run()!.pending);
+  }
+
+  protected returnInstruction(card: PracticeCard) {
+    if (!card.target) {
+      this.card.set(card);
+      return;
+    }
+    this.card.set({
+      ...card,
+      context: () => {
+        const form = this.returnBooking()?.nativeElement;
+        const catId = this.ids()?.catId;
+        return [
+          form?.querySelector<HTMLElement>('[data-practice="stay-owner-lookup"]'),
+          form?.querySelector<HTMLElement>(
+            catId ? `[data-practice="stay-cat-selected-${CSS.escape(catId)}"]` : '.cat-group-title',
+          ) ?? form?.querySelector<HTMLElement>('.cat-selection'),
+          form?.querySelector<HTMLElement>('.practice-date-error'),
+          card.fieldHints
+            ? form?.querySelector<HTMLElement>('[data-practice="stay-create-dates"]')
+            : null,
+        ].filter((element) => element !== card.target && !card.target?.contains(element ?? null));
+      },
+    });
   }
 
   owner(request: CreateOwnerRequest) {

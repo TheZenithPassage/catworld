@@ -64,7 +64,7 @@
           @for (task of group.tasks; track task.id) {
             @let action = task.bucket === 'RESOLVED' ? copy().reopen : copy().resolve;
             <li class="task-item" [attr.data-practice]="'task-row-' + task.id">
-              <div class="task-copy">
+              <div class="task-copy" [attr.data-practice]="'task-copy-' + task.id">
                 <p class="task-description">{{ task.description }}</p>
                 <div class="task-meta">
                   @if (task.dueDate; as dueDate) {

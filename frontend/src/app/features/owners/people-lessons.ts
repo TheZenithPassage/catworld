@@ -1,4 +1,7 @@
-import type { Exercise, Instruction, LessonContext } from '../../core/practice/lesson';
+import { CATS_TRANSLATIONS } from '../../core/i18n/translations/cats.translations';
+import { STAYS_TRANSLATIONS } from '../../core/i18n/translations/stays.translations';
+import { VETS_TRANSLATIONS } from '../../core/i18n/translations/vets.translations';
+import type { Exercise, Instruction, LessonContext, Target } from '../../core/practice/lesson';
 import { normalizeSearchText } from '../../core/search/search-text.util';
 
 function fieldValue(ctx: LessonContext, key: string): string {
@@ -37,10 +40,11 @@ function findRecord(
   ];
 }
 
-function closeRecord(ctx: LessonContext, body: string): Instruction {
+function closeRecord(ctx: LessonContext, body: string, context: Target[]): Instruction {
   return {
     body,
     target: 'entity-close',
+    context,
     done: () => !ctx.find('entity-close'),
   };
 }
@@ -64,9 +68,11 @@ const findFamily: Exercise = {
     const { data, es } = ctx;
     const { ownerId, ownerName, catName, previousStayId } = data;
     const ownerDetail = `owner-detail-${ownerId}`;
+    const ownerNameField = `owner-name-${ownerId}`;
     const previousStay = `stay-detail-${previousStayId}`;
-    const stayNights = () =>
-      ctx.find(previousStay)?.querySelector<HTMLElement>('[data-practice="stay-nights"]');
+    const stayField = (key: string) => () =>
+      ctx.find(previousStay)?.querySelector<HTMLElement>(`[data-practice="${key}"]`);
+    const stayNights = stayField('stay-nights');
     return [
       ...findRecord(
         ctx,
@@ -79,27 +85,30 @@ const findFamily: Exercise = {
         es ? 'Abrí la ficha de la familia.' : 'Open the family’s record.',
       ),
       {
-        target: ownerDetail,
+        target: `owner-phone-${ownerId}`,
+        context: [ownerNameField],
         body: es
-          ? 'En la ficha podés consultar el teléfono de la familia y, si lo registraste, un contacto alternativo. Más abajo están sus gatos y sus estadías.'
-          : 'The record holds the family’s phone number and an alternate contact if one was recorded. Their cats and stays are listed below.',
+          ? `En la ficha de ${ownerName} tenés a mano su teléfono. También podés consultar las visitas de ${catName}.`
+          : `${ownerName}’s record keeps her phone number handy. You can also look up ${catName}’s visits here.`,
       },
       {
         target: `owner-stay-${previousStayId}`,
+        context: [ownerNameField],
         body: es
           ? `Abrí la visita anterior de ${catName} para consultar cuándo se quedó con nosotros.`
           : `Open ${catName}’s previous visit to see when she stayed with us.`,
         done: () => !!stayNights(),
       },
       {
-        target: stayNights,
-        body: es
-          ? 'Las fechas y la cantidad de noches quedan en el detalle de la estadía. Podés consultarlas aunque la visita ya haya terminado.'
-          : 'The stay record keeps the dates and the number of nights. You can look them up after the visit.',
-      },
-      {
         target: 'entity-back',
-        body: es ? 'Volvé a la ficha de la familia.' : 'Go back to the family’s record.',
+        context: [
+          stayField('stay-scheduled-arrival'),
+          stayField('stay-scheduled-departure'),
+          stayNights,
+        ],
+        body: es
+          ? `Fijate cuándo llegó ${catName}, cuándo se fue y cuántas noches se quedó. Cuando termines, volvé a la ficha de ${ownerName}.`
+          : `Check when ${catName} arrived, when she left and how many nights she stayed. When you’re ready, go back to ${ownerName}’s record.`,
         done: () => !!ctx.find(ownerDetail),
       },
       closeRecord(
@@ -107,6 +116,7 @@ const findFamily: Exercise = {
         es
           ? 'Cerrá la ficha para volver a la búsqueda.'
           : 'Close the record to return to your search.',
+        [ownerNameField, `owner-stay-${previousStayId}`],
       ),
     ];
   },
@@ -122,6 +132,7 @@ const chooseFamily: Exercise = {
   title: { es: 'Elegir un Dueño y su gato', en: 'Choose a family and their cat' },
   steps: (ctx) => {
     const { es, data } = ctx;
+    const copy = STAYS_TRANSLATIONS[es ? 'es' : 'en'].create;
     const { catId, catName, ownerId, ownerName } = data;
     const catOption = `stay-cat-option-${catId}`;
     return [
@@ -129,12 +140,13 @@ const chooseFamily: Exercise = {
         target: 'stay-owner-lookup',
         extra: [`lookup-option-${ownerId}`],
         body: es
-          ? `Para preparar una reserva para ${catName}, buscá a ${ownerName} en Dueño y elegila en las sugerencias.`
-          : `To prepare a booking for ${catName}, search for ${ownerName} in Owner and select her from the suggestions.`,
+          ? `Para preparar una reserva para ${catName}, buscá a ${ownerName} en «${copy.owner}» y elegila en las sugerencias.`
+          : `To prepare a booking for ${catName}, search for ${ownerName} in “${copy.owner}” and select her from the suggestions.`,
         done: () => !!ctx.find(catOption),
       },
       {
         target: catOption,
+        context: ['stay-cat-selection-family'],
         body: es
           ? `Ahora aparecen los gatos de la familia. Marcá a ${catName} para incluirla en la reserva.`
           : `The family’s cats are now available. Select ${catName} to add her to the booking.`,
@@ -142,9 +154,10 @@ const chooseFamily: Exercise = {
       },
       {
         target: catOption,
+        context: ['stay-cat-selection-family'],
         body: es
-          ? 'Ya elegiste quién se queda. Al preparar una reserva completa, el próximo paso es indicar la llegada y la salida.'
-          : 'You’ve chosen who’s staying. When making a full booking, the next step is to enter the arrival and departure dates.',
+          ? `${catName} quedó marcada entre los gatos de ${ownerName}. En una reserva, ahora podrías indicar cuándo llega y cuándo se va.`
+          : `${catName} is ticked in ${ownerName}’s list of cats. In a booking, you’d now be ready to enter when she arrives and leaves.`,
       },
     ];
   },
@@ -159,7 +172,16 @@ const reviewCat: Exercise = {
   title: { es: 'Preparar el cuidado de un gato', en: 'Plan a cat’s care' },
   steps: (ctx) => {
     const { es, data } = ctx;
+    const copy = CATS_TRANSLATIONS[es ? 'es' : 'en'].form;
     const { catId, catName, ownerName, vetId, vetName } = data;
+    const catDetail = `family-cat-detail:${catId}`;
+    const vetContact = `cat-vet-contact-${vetId}`;
+    const savedCare = () => {
+      const instructions = ctx.find('cat-care-instructions');
+      return instructions && hasCareNote(instructions.querySelector('dd')?.textContent)
+        ? instructions
+        : null;
+    };
     const careNote = es
       ? 'Dejar el plato junto al refugio.'
       : 'Put the food bowl next to her hiding spot.';
@@ -181,28 +203,33 @@ const reviewCat: Exercise = {
           : `Open the profile for ${ownerName}’s cat, ${catName}.`,
       ),
       {
-        target: `family-cat-detail:${catId}`,
+        target: 'cat-profile-photo',
+        context: [catDetail],
+        optional: true,
         body: es
-          ? 'El retrato sirve para reconocer a cada gato en el listado y en su ficha. Si hay uno guardado, podés abrirlo desde la miniatura.'
-          : 'A profile photo helps you recognize a cat in the list and on their profile. If a photo is on file, you can open it from the thumbnail.',
+          ? `El retrato te ayuda a reconocer a ${catName} en la ficha y en el listado.`
+          : `The profile photo helps you recognize ${catName} here and in the list.`,
       },
       {
         target: 'cat-care',
+        context: [catDetail],
         body: es
-          ? `Antes de que llegue ${catName}, podés repasar qué come, qué piedritas usa y cómo acompañarla durante la estadía.`
-          : `Before ${catName} arrives, you can check what she eats, which litter she uses and how to help her settle in.`,
+          ? `Antes de que llegue ${catName}, fijate qué alimento usa y cómo conviene servírselo.`
+          : `Before ${catName} arrives, check what she eats and how to serve it.`,
       },
       {
         target: 'cat-health',
+        context: [catDetail],
         body: es
-          ? 'En Salud quedan las fechas de vacunación y desparasitación. Consultalas cuando estés preparando una nueva visita.'
-          : 'Health keeps vaccination and deworming dates in one place. Check them when preparing for a new visit.',
+          ? `En Salud podés consultar cuándo vacunaron a ${catName} antes de preparar otra visita.`
+          : `Under Health, you can check when ${catName} was vaccinated before preparing another visit.`,
       },
       {
-        target: 'cat-gallery',
+        target: () => ctx.find('cat-gallery')?.querySelector<HTMLElement>('[data-photo-id]'),
+        optional: true,
         body: es
-          ? 'La galería reúne fotos de referencia, por ejemplo una imagen del envase de su alimento. Esas fotos quedan junto al resto de su ficha.'
-          : 'The gallery holds reference photos, such as a picture of the food packaging. They’re kept alongside the rest of the cat’s profile.',
+          ? 'La galería guarda fotos de referencia junto a la ficha. Por ejemplo, podés guardar una foto del envase para reconocer el alimento.'
+          : 'The gallery keeps reference photos together with the profile. For example, a photo of the packaging can help you recognize the food.',
       },
       {
         target: () => ctx.find('family-cat-edit') ?? ctx.find('cat-edit-footer'),
@@ -216,20 +243,21 @@ const reviewCat: Exercise = {
         target: 'cat-vet-lookup',
         extra: [`lookup-option-${vetId}`],
         body: es
-          ? `Buscá a ${vetName} en Veterinario y elegila en las sugerencias para vincular su ficha.`
-          : `Search for ${vetName} in Vet and select her from the suggestions to link her record.`,
+          ? `Buscá a ${vetName} en «${copy.vet}» y elegila en las sugerencias para vincular su ficha.`
+          : `Search for ${vetName} in “${copy.vet}” and select her from the suggestions to link her record.`,
         done: vetSelected,
       },
       {
         target: 'cat-care-input',
         body: es
-          ? `En Indicaciones extra, conservá la rutina que ya figura y agregá al final «${careNote}»`
-          : `In Extra instructions, keep the existing routine and add “${careNote}” at the end.`,
+          ? `En «${copy.careInstructions}», conservá la rutina que ya figura y agregá al final «${careNote}»`
+          : `In “${copy.careInstructions}”, keep the existing routine and add “${careNote}” at the end.`,
         done: () => hasCareNote(fieldValue(ctx, 'cat-care-input')),
       },
       {
         target: () => ctx.find('cat-editor-header-save') ?? ctx.find('cat-editor-save'),
         extra: [() => (ctx.find('cat-editor-header-save') ? ctx.find('cat-editor-save') : null)],
+        context: ['cat-care-input', 'cat-vet-lookup'],
         body: es
           ? `Guardá los cambios de ${catName}.`
           : `Save the changes to ${catName}’s profile.`,
@@ -242,11 +270,19 @@ const reviewCat: Exercise = {
           },
         },
       },
+      {
+        target: savedCare,
+        context: [catDetail, vetContact],
+        body: es
+          ? `La indicación nueva de ${catName} quedó junto a su rutina de comida. Fijate cómo quedó escrita para la próxima visita.`
+          : `${catName}’s new instruction is alongside her feeding routine. Check how it will read at her next visit.`,
+      },
       closeRecord(
         ctx,
         es
-          ? `Ya guardaste la indicación de ${catName} y vinculaste a su veterinaria. Cerrá la ficha para volver al listado.`
-          : `You saved ${catName}’s care instruction and linked her vet. Close the profile to return to the list.`,
+          ? `En la ficha de ${catName} ya figura ${vetName}. Desde su nombre podés abrir el contacto cuando lo necesites. Cerrá la ficha para volver al listado.`
+          : `${vetName} now appears on ${catName}’s profile. You can open her contact details from her name whenever you need them. Close the profile to return to the list.`,
+        [vetContact, catDetail],
       ),
     ];
   },
@@ -273,13 +309,13 @@ const findVet: Exercise = {
           ? 'Abrí su ficha para ver dónde atiende.'
           : 'Open her record to find her practice address.',
       ),
-      {
-        target: `vet-detail-${vetId}`,
-        body: es
-          ? 'Acá podés consultar el teléfono, el domicilio y la matrícula que tengas registrados. Cuando vinculás a un gato con su veterinario, también podés llegar a este contacto desde la ficha del gato.'
-          : 'Here you can find the phone number, address and registration number on file. Linking a cat with their vet also makes this contact available from the cat’s profile.',
-      },
-      closeRecord(ctx, es ? 'Cerrá la ficha de contacto.' : 'Close the contact record.'),
+      closeRecord(
+        ctx,
+        es
+          ? `Buscá el domicilio y el teléfono de ${vetName}. Podés volver al listado cuando termines de consultar el contacto.`
+          : `Look up ${vetName}’s address and phone number. When you’re done with the contact, you can return to the list.`,
+        [`vet-name-${vetId}`, `vet-phone-${vetId}`, `vet-address-${vetId}`],
+      ),
     ];
   },
 };
@@ -294,6 +330,7 @@ const editVet: Exercise = {
   title: { es: 'Actualizar una ficha veterinaria', en: 'Update a veterinary contact' },
   steps: (ctx) => {
     const { es, data } = ctx;
+    const copy = VETS_TRANSLATIONS[es ? 'es' : 'en'].form;
     const { vetId, vetName } = data;
     const note = es ? 'Atiende con turno previo.' : 'Sees patients by appointment.';
     return [
@@ -315,12 +352,13 @@ const editVet: Exercise = {
       },
       {
         target: 'vet-notes-input',
-        body: es ? `Agregá en Notas «${note}»` : `Add “${note}” in Notes.`,
+        body: es ? `Agregá en «${copy.notes}» «${note}»` : `Add “${note}” in “${copy.notes}”.`,
         done: () => includesNote(fieldValue(ctx, 'vet-notes-input'), note),
       },
       {
         target: () => ctx.find('entity-save-header') ?? ctx.find('vet-save-footer'),
         extra: [() => (ctx.find('entity-save-header') ? ctx.find('vet-save-footer') : null)],
+        context: ['vet-notes-input'],
         body: es ? 'Guardá el cambio.' : 'Save the change.',
         saved: {
           method: 'PUT',
@@ -330,7 +368,10 @@ const editVet: Exercise = {
       },
       closeRecord(
         ctx,
-        es ? 'La nota ya quedó guardada. Cerrá la ficha.' : 'Your note is saved. Close the record.',
+        es
+          ? `Buscá la nota sobre el turno previo en la ficha de ${vetName}. Cerrá la ficha cuando termines de revisarla.`
+          : `Look for the appointment note in ${vetName}’s record. Close the record when you’ve checked it.`,
+        [`vet-notes-${vetId}`, `vet-name-${vetId}`],
       ),
     ];
   },

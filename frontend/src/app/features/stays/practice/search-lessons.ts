@@ -53,6 +53,7 @@ export const searchLessons: Exercise[] = [
       const stayResult = `stay-result-${stayId}`;
       const cancelledResult = `stay-result-${cancelledStayId}`;
       const coversPeriod = 'RANGE_WITHIN_STAY';
+      const periodFilters = ['stay-date-from', 'stay-date-to', 'stay-date-match-mode'];
       return [
         {
           target: 'stay-cat-filter',
@@ -63,13 +64,22 @@ export const searchLessons: Exercise[] = [
         },
         {
           target: 'stay-apply-filters',
+          context: ['stay-cat-filter'],
           body: es
             ? `Usá «${filters.apply}» para ver las estadías de ${catName}.`
             : `Use “${filters.apply}” to see ${catName}’s stays.`,
           done: () => searchParams(ctx).get('catId') === catId && !!ctx.find(stayResult),
         },
         {
+          target: stayResult,
+          context: ['stay-cat-filter'],
+          body: es
+            ? `La búsqueda quedó aplicada a ${catName}, la gata de ${ownerName}. En su reserva podés ver cuándo llega, cuándo se va y en qué estado está.`
+            : `The search is now for ${ownerName}’s cat, ${catName}. Her booking shows when she arrives, when she leaves and the booking status.`,
+        },
+        {
           target: 'stay-status-cancelled',
+          context: ['stay-cat-filter'],
           body: es
             ? `También podés consultar reservas pasadas o canceladas. Activá «${status.cancelled}» para mostrar la visita que se canceló. El estado se aplica en el momento.`
             : `You can also look up past or canceled bookings. Turn on “${status.cancelled}” to see the canceled visit. The status filter applies immediately.`,
@@ -77,6 +87,7 @@ export const searchLessons: Exercise[] = [
         },
         {
           target: cancelledResult,
+          context: ['stay-status-cancelled', 'stay-cat-filter'],
           body: es
             ? `Acá está la reserva cancelada de ${catName}. La familia puede volver a reservar y cada visita conserva su propio estado.`
             : `Here’s ${catName}’s canceled booking. Her family can book again, and each visit keeps its own status.`,
@@ -90,6 +101,7 @@ export const searchLessons: Exercise[] = [
         },
         {
           target: 'stay-date-to',
+          context: ['stay-date-from'],
           body: es
             ? `En «${filters.dateTo}», ingresá el ${displayDate(dateTo, es)}.`
             : `In “${filters.dateTo},” enter ${displayDate(dateTo, es)}.`,
@@ -97,6 +109,7 @@ export const searchLessons: Exercise[] = [
         },
         {
           target: 'stay-date-match-mode',
+          context: ['stay-date-from', 'stay-date-to'],
           body: es
             ? `En «${filters.dateMatchMode}», elegí «${filters.dateModes[coversPeriod]}». Buscamos una estadía que incluya los dos días, aunque empiece antes o termine después.`
             : `Under “${filters.dateMatchMode},” choose “${filters.dateModes[coversPeriod]}.” We’re looking for a stay that includes both days, even if it starts earlier or ends later.`,
@@ -106,6 +119,7 @@ export const searchLessons: Exercise[] = [
         },
         {
           target: 'stay-apply-filters',
+          context: periodFilters,
           body: es
             ? `Elegí «${filters.apply}» para buscar con ese período.`
             : `Choose “${filters.apply}” to search using those dates.`,
@@ -122,9 +136,10 @@ export const searchLessons: Exercise[] = [
         },
         {
           target: stayResult,
+          context: periodFilters,
           body: es
-            ? `Encontraste la reserva. «${filters.dateModes.OVERLAPS}» sirve para buscar cualquier coincidencia con el período. «${filters.dateModes.STAY_WITHIN_RANGE}» sirve para buscar visitas que empiezan y terminan dentro de esas fechas.`
-            : `You found the booking. Use “${filters.dateModes.OVERLAPS}” to find any overlap. Use “${filters.dateModes.STAY_WITHIN_RANGE}” to find visits whose arrival and departure both fall within those dates.`,
+            ? `Compará las fechas de la reserva de ${catName} con el período del ${displayDate(dateFrom, es)} al ${displayDate(dateTo, es)}. La reserva aparece porque abarca todo ese período.`
+            : `Compare the dates on ${catName}’s booking with the period from ${displayDate(dateFrom, es)} to ${displayDate(dateTo, es)}. The booking appears because it covers that whole period.`,
         },
       ];
     },
@@ -159,6 +174,10 @@ export const searchLessons: Exercise[] = [
         const field = ctx.find('stay-scheduled-departure');
         return field?.querySelector('time')?.dateTime.slice(0, 16) === expectedEnd ? field : null;
       };
+      const revisedSuggestion = () => {
+        const field = ctx.find('stay-revised-suggestion');
+        return field?.dataset['practiceAmount'] ? field : null;
+      };
       return [
         {
           target: `stay-result-${stayId}`,
@@ -171,6 +190,7 @@ export const searchLessons: Exercise[] = [
           target: () =>
             ctx.find('stay-edit-header') ?? ctx.find('stay-actions-menu') ?? ctx.find('stay-edit'),
           extra: ['stay-edit', 'stay-edit-menu-item'],
+          context: ['stay-scheduled-departure'],
           body: es
             ? `Elegí «${detail.edit}» en el detalle de la estadía. En una pantalla chica también lo encontrás en «${actions}».`
             : `Choose “${detail.edit}” in the stay details. On a small screen, you can also find it under “${actions}.”`,
@@ -178,6 +198,7 @@ export const searchLessons: Exercise[] = [
         },
         {
           target: 'stay-edit-departure',
+          context: ['stay-edit-identity'],
           body: es
             ? `En «${edit.endDateTime}», pasá la salida al ${displayDate(newDeparture, es)}. Conservá el horario de las ${departureTime}.`
             : `In “${edit.endDateTime},” move the departure to ${displayDate(newDeparture, es)}. Keep the time at ${departureTime}.`,
@@ -185,20 +206,23 @@ export const searchLessons: Exercise[] = [
         },
         {
           target: 'stay-check-new-price',
+          context: ['stay-edit-departure', 'stay-edit-price-pending'],
           body: es
             ? `Una noche más cambia el precio sugerido. Elegí «${checkNewPrice}» para revisar cuánto costaría la estadía con las nuevas fechas.`
             : `One more night changes the suggested price. Choose “${checkNewPrice}” to see what the stay would cost with the new dates.`,
-          done: () => !!ctx.find('stay-revised-suggestion'),
+          done: () => !!revisedSuggestion(),
         },
         {
-          target: 'stay-revised-suggestion',
+          target: revisedSuggestion,
+          context: ['stay-edit-departure', 'stay-edit-price-pending'],
           body: es
-            ? 'Este es el precio sugerido para las nuevas fechas. Como el precio de esta reserva todavía está por definir, podés acordarlo con la familia y registrarlo después.'
-            : 'This is the suggested price for the new dates. The price for this booking is still pending, so you can agree it with the family and record it later.',
+            ? `Este es el precio sugerido con una noche más para ${catName}. El precio sigue pendiente. Podés guardar la nueva fecha y acordar el importe con la familia más adelante.`
+            : `This is the suggested price with one more night for ${catName}. The price is still pending. You can save the new date and agree on the amount with the family later.`,
         },
         {
           target: () => ctx.find('stay-save-header') ?? ctx.find('stay-save'),
           extra: ['stay-save', 'stay-edit-error'],
+          context: ['stay-edit-departure'],
           body: es
             ? `Elegí «${save}» o «${edit.submit}» para confirmar la nueva fecha de salida.`
             : `Choose “${save}” or “${edit.submit}” to confirm the new departure date.`,
@@ -212,16 +236,13 @@ export const searchLessons: Exercise[] = [
           },
         },
         {
-          target: scheduledDeparture,
+          target: () =>
+            scheduledDeparture() &&
+            openDetail()?.querySelector<HTMLElement>('[data-practice-close]'),
+          context: [scheduledDeparture, 'stay-nights'],
           body: es
-            ? `Ahora ${catName} tiene una noche más reservada. El calendario también muestra la nueva fecha de salida.`
-            : `${catName} is now booked for one more night. The calendar also shows the new departure date.`,
-        },
-        {
-          target: () => openDetail()?.querySelector<HTMLElement>('[data-practice-close]'),
-          body: es
-            ? 'Cerrá el detalle para volver a la búsqueda.'
-            : 'Close the details to return to your search.',
+            ? `${catName} se queda una noche más. Revisá que la salida figure el ${displayDate(newDeparture, es)} a las ${departureTime}. Después, cerrá el detalle para volver a la búsqueda.`
+            : `${catName} is staying one more night. Check that the departure now shows ${displayDate(newDeparture, es)} at ${departureTime}. Then close the details to return to your search.`,
           done: () => !openDetail(),
         },
       ];

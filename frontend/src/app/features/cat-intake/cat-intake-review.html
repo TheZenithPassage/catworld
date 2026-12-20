@@ -10,6 +10,7 @@
     <p
       class="notice"
       [attr.role]="message === 'approved' || message === 'dismissed' ? 'status' : 'alert'"
+      [attr.data-practice]="message === 'approved' ? 'family-review-approved' : null"
     >
       {{ copy()[message] }}
     </p>
@@ -471,7 +472,9 @@
     } @else {
       @for (group of groups(); track group.ownerId) {
         <section class="owner-group">
-          <h4>{{ group.ownerName }}</h4>
+          <h4 [attr.data-practice]="'family-proposal-owner:' + group.ownerId">
+            {{ group.ownerName }}
+          </h4>
           <ul>
             @for (item of group.items; track item.id) {
               <li>

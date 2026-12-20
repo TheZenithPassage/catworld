@@ -5,7 +5,7 @@
 >
   <header class="page-header page-header--split">
     <div class="heading-with-help">
-      <h2 id="arrivals-title">{{ copy().title }}</h2>
+      <h2 id="arrivals-title" data-practice="family-preparations-heading">{{ copy().title }}</h2>
       <app-section-help [questions]="[{ topic: 'prepareArrival' }]" section="arrivals" />
     </div>
     <div class="page-actions">
@@ -56,13 +56,13 @@
       (actionTriggered)="loadPreparation()"
     />
   } @else if (stays().length === 0) {
-    <app-ui-state kind="empty" [message]="copy().empty" />
+    <app-ui-state kind="empty" [message]="copy().empty" data-practice="family-preparations-empty" />
   } @else {
-    <div class="arrival-list">
+    <div class="arrival-list" data-practice="family-preparations-list">
       @for (stay of stays(); track stay.id) {
         <article class="arrival" [attr.data-practice]="'family-arrival:' + stay.id">
           <div class="stay-heading">
-            <div>
+            <div [attr.data-practice]="'family-arrival-identity:' + stay.id">
               <h3>
                 <button
                   mat-button

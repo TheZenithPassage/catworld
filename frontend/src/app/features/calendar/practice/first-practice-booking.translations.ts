@@ -12,6 +12,8 @@ const es = {
     `${owner} va a traer a ${cat} el ${date}. Indicá esa fecha y hora en el ingreso.`,
   departure: (owner: string, cat: string, date: string) =>
     `${owner} vuelve a buscar a ${cat} el ${date}. Indicá esa fecha y hora en la salida.`,
+  arrivalHint: (cat: string, date: string) => `${cat} llega el ${date}.`,
+  departureHint: (cat: string, date: string) => `${cat} se va el ${date}.`,
   saveInstruction: (cat: string, action: string) =>
     `Elegí «${action}» para guardar la reserva de ${cat} y verla en el calendario.`,
   dateAndTime: (date: string, time: string) => `${date} a las ${time}`,
@@ -35,6 +37,8 @@ const en: typeof es = {
     `${owner} will drop ${cat} off on ${date}. Enter the arrival date and time.`,
   departure: (owner, cat, date) =>
     `${owner} will pick ${cat} up on ${date}. Enter the departure date and time.`,
+  arrivalHint: (cat, date) => `${cat} arrives on ${date}.`,
+  departureHint: (cat, date) => `${cat} leaves on ${date}.`,
   saveInstruction: (cat, action) =>
     `Select “${action}” to save ${cat}’s reservation and see it on the calendar.`,
   dateAndTime: (date, time) => `${date} at ${time}`,

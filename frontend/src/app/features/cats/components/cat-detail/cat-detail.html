@@ -25,6 +25,7 @@
       @if (cat.hasPhoto) {
         <button
           class="profile-photo-thumbnail"
+          data-practice="cat-profile-photo"
           type="button"
           [disabled]="deleting()"
           [attr.aria-label]="text().cats.detail.viewPhoto"
@@ -55,7 +56,10 @@
           </button>
         </dd>
       </div>
-      <div class="detail-field">
+      <div
+        class="detail-field"
+        [attr.data-practice]="cat.vetId ? 'cat-vet-contact-' + cat.vetId : null"
+      >
         <dt>{{ text().cats.form.vet }}</dt>
         <dd>
           @if (cat.vetId) {
@@ -93,7 +97,10 @@
           <dt>{{ text().cats.form.personality }}</dt>
           <dd>{{ value(cat.personality) }}</dd>
         </div>
-        <div class="detail-field detail-field-notes detail-field-care-instructions">
+        <div
+          class="detail-field detail-field-notes detail-field-care-instructions"
+          data-practice="cat-care-instructions"
+        >
           <dt>{{ text().cats.form.careInstructions }}</dt>
           <dd>{{ value(cat.careInstructions) }}</dd>
         </div>
@@ -106,7 +113,11 @@
           <dt>{{ text().cats.form.lastTripleFelineDate }}</dt>
           <dd>{{ date(cat.lastTripleFelineDate) }}</dd>
         </div>
-        <div class="detail-field">
+        <div
+          class="detail-field"
+          data-practice="cat-rabies-recorded"
+          [attr.data-practice-date]="cat.lastRabiesDate"
+        >
           <dt>{{ text().cats.form.lastRabiesDate }}</dt>
           <dd>{{ date(cat.lastRabiesDate) }}</dd>
         </div>

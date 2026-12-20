@@ -96,11 +96,14 @@
             }}
           </div>
           <dl>
-            <div class="payment-amount">
+            <div
+              class="payment-amount"
+              [attr.data-practice]="'stay-payment-amount-' + payment.paymentId"
+            >
               <dt>{{ text().stays.payments.amount }}</dt>
               <dd>{{ formatAmount(payment.amount) }}</dd>
             </div>
-            <div>
+            <div [attr.data-practice]="'stay-payment-date-' + payment.paymentId">
               <dt>{{ text().stays.payments.date }}</dt>
               <dd>{{ formatPaymentDate(payment.paymentDate) }}</dd>
             </div>

@@ -146,7 +146,7 @@
     </form>
   } @else {
     <div class="option">
-      <div>
+      <div [attr.data-practice]="'catalog-option-label-' + option.id">
         <strong>{{ option.name }}</strong>
         <small>{{
           !option.active

@@ -72,15 +72,18 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
         />
       } @else {
         <dl class="detail-fields" [attr.data-practice]="'vet-detail-' + vet.id">
-          <div class="detail-field detail-field-identity">
+          <div
+            class="detail-field detail-field-identity"
+            [attr.data-practice]="'vet-name-' + vet.id"
+          >
             <dt>{{ text().vets.form.name }}</dt>
             <dd>{{ vet.name }}</dd>
           </div>
-          <div class="detail-field">
+          <div class="detail-field" [attr.data-practice]="'vet-phone-' + vet.id">
             <dt>{{ text().vets.form.phoneNumber }}</dt>
             <dd>{{ value(vet.phoneNumber) }}</dd>
           </div>
-          <div class="detail-field">
+          <div class="detail-field" [attr.data-practice]="'vet-address-' + vet.id">
             <dt>{{ text().vets.form.address }}</dt>
             <dd>{{ value(vet.address) }}</dd>
           </div>
@@ -88,7 +91,7 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
             <dt>{{ text().vets.form.registrationNumber }}</dt>
             <dd>{{ value(vet.registrationNumber) }}</dd>
           </div>
-          <div class="detail-field detail-field-notes">
+          <div class="detail-field detail-field-notes" [attr.data-practice]="'vet-notes-' + vet.id">
             <dt>{{ text().vets.form.notes }}</dt>
             <dd>{{ value(vet.notes) }}</dd>
           </div>

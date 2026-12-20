@@ -377,6 +377,16 @@ A simulated family response stays inside the exercise. A successful action
 on the expected record advances an interactive task. The highlight alone
 cannot establish completion.
 
+An [instruction](../frontend/src/app/core/practice/lesson.ts) distinguishes
+the current control and its allowed alternatives from the evidence an
+operator needs to read. [PracticeJourney](../frontend/src/app/shared/practice/practice-journey.ts)
+and [calendar practice](../frontend/src/app/features/calendar/practice/calendar-exploration.ts)
+resolve those references against the live screen. The stage handles the
+[visible evidence](../frontend/src/app/shared/practice/practice-context.ts)
+and the handoff between layers. Making a result readable must never grant
+an action or advance an exercise. When changing a dialog or replacing a
+record in place, check the return path as well as the initial highlight.
+
 Changing context cancels outstanding reads. Exercise requests carry both
 a practice marker and a run handle. After staff authentication,
 [PracticeRequestFilter](../src/main/java/com/allegaeon/catworld/practice/PracticeRequestFilter.java) checks

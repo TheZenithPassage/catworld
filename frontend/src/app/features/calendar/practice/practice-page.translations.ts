@@ -15,6 +15,13 @@ export function practiceCopy(
   }).format(new Date(scenario.referenceDate + 'T00:00:00Z'));
   const cat = scenario.families.ana.cats[0].name;
   const owner = scenario.families.ana.owner.fullName.split(' ')[0];
+  const dateRange = (booking: typeof scenario.returnVisit.booking) =>
+    new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).formatRange(
+      new Date(booking.startAt + 'Z'),
+      new Date(booking.endAt + 'Z'),
+    );
+  const firstDates = dateRange(scenario.firstVisit.booking);
+  const returnDates = dateRange(scenario.returnVisit.booking);
   return language === 'es'
     ? {
         next: 'Continuar',
@@ -47,7 +54,7 @@ export function practiceCopy(
         },
         booked: {
           title: `Ya reservaste las dos visitas de ${cat}`,
-          body: `La primera reserva sigue intacta. Esta vez recuperaste los datos de ${owner} y de ${cat}, y corregiste el mes sin tener que empezar de nuevo.`,
+          body: `La primera reserva sigue guardada (${firstDates}). En el calendario de este mes podés ver su nueva visita (${returnDates}).`,
         },
 
         problem: 'No pudimos guardar los datos. Revisalos y volvé a intentar.',
@@ -83,7 +90,7 @@ export function practiceCopy(
         },
         booked: {
           title: `Both visits are booked for ${cat}`,
-          body: `The first booking is still intact. You found ${owner} and ${cat} and corrected the month without starting over.`,
+          body: `The first booking is still saved (${firstDates}). Look for her new visit (${returnDates}) on this month’s calendar.`,
         },
 
         problem: 'We couldn’t save these details. Check them and try again.',

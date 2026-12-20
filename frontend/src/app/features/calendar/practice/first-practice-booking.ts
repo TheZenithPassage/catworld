@@ -61,6 +61,7 @@ export class FirstPracticeBooking {
   private readonly time = inject(BusinessTimeService);
   private readonly feedback = new FormFeedback();
   private readonly activeGroup = viewChild<ElementRef<HTMLElement>>('activeGroup');
+  private readonly completedRecords = viewChild<ElementRef<HTMLElement>>('completedRecords');
 
   protected readonly text = this.i18n.text;
   protected readonly copy = computed(() => FIRST_PRACTICE_BOOKING_TEXT[this.i18n.language()]);
@@ -168,8 +169,21 @@ export class FirstPracticeBooking {
         const target = this.activeGroup()?.nativeElement;
         const body = this.instructionBody();
         if (target && body) {
-          const fieldHints = { startAt: this.arrival(), endAt: this.departure() };
-          untracked(() => this.instruction.emit({ body, target, interactive: true, fieldHints }));
+          const copy = this.copy();
+          const cat = this.cat().name;
+          const fieldHints = {
+            startAt: copy.arrivalHint(cat, this.arrival()),
+            endAt: copy.departureHint(cat, this.departure()),
+          };
+          untracked(() =>
+            this.instruction.emit({
+              body,
+              target,
+              interactive: true,
+              context: () => [this.completedRecords()?.nativeElement],
+              fieldHints,
+            }),
+          );
         }
       },
     });

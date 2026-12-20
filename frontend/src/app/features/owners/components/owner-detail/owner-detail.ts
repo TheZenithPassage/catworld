@@ -76,11 +76,14 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
         />
       } @else {
         <dl class="detail-fields" [attr.data-practice]="'owner-detail-' + owner.id">
-          <div class="detail-field detail-field-identity">
+          <div
+            class="detail-field detail-field-identity"
+            [attr.data-practice]="'owner-name-' + owner.id"
+          >
             <dt>{{ text().owners.form.fullName }}</dt>
             <dd>{{ owner.fullName }}<app-deceased-marker [deceased]="owner.deceased" /></dd>
           </div>
-          <div class="detail-field">
+          <div class="detail-field" [attr.data-practice]="'owner-phone-' + owner.id">
             <dt>{{ text().owners.form.primaryPhone }}</dt>
             <dd>{{ owner.primaryPhone }}</dd>
           </div>

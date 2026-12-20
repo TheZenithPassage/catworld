@@ -35,6 +35,12 @@ describe(PracticeStage.name, () => {
       matches: true,
       addEventListener: () => undefined,
     }));
+    // jsdom does not lay out even visible elements.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.isConnected && !this.hidden ? new DOMRect(80, 100, 150, 38) : new DOMRect();
+    });
     fixture = TestBed.createComponent(PracticeStage);
     page = document.createElement('main');
     document.body.append(page);
@@ -43,6 +49,7 @@ describe(PracticeStage.name, () => {
   afterEach(() => {
     fixture.destroy();
     page.remove();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -212,6 +219,54 @@ describe(PracticeStage.name, () => {
       Reflect.deleteProperty(HTMLElement.prototype, 'showPopover');
       Reflect.deleteProperty(HTMLElement.prototype, 'hidePopover');
     }
+  });
+
+  it('keeps supporting facts readable without enabling unrelated actions or stale references', async () => {
+    const close = document.createElement('button');
+    const row = document.createElement('button');
+    const action = vi.fn();
+    const unrelated = vi.fn();
+    close.addEventListener('click', action);
+    row.addEventListener('click', unrelated);
+    page.append(close, row);
+    const card = show({
+      body: 'Check the amount before returning.',
+      target: close,
+      interactive: true,
+      context: () => [row],
+    });
+    const readable = () => document.querySelector('#practice-readable-context');
+    await vi.waitFor(() => expect(readable()?.children).toHaveLength(2));
+    expect(card.ariaDetailsElements).toEqual([row]);
+    row.click();
+    close.click();
+    expect(unrelated).not.toHaveBeenCalled();
+    expect(action).toHaveBeenCalledOnce();
+    row.remove();
+    document.dispatchEvent(new Event('transitionend'));
+    await vi.waitFor(() => expect(readable()).toBeNull());
+    expect(card.ariaDetailsElements).toEqual([]);
+  });
+
+  it('waits for a replacement with usable bounds before revealing a result', async () => {
+    const first = document.createElement('button');
+    const replacement = document.createElement('button');
+    const ready = vi.fn();
+    page.append(first, replacement);
+    show({ body: 'Open the detail.', target: first, interactive: true });
+    first.remove();
+    replacement.hidden = true;
+    show({ body: 'Read the result.', target: replacement, onHighlighted: ready });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(ready).not.toHaveBeenCalled();
+    expect(document.body.classList.contains('practice-stage-between')).toBe(true);
+    replacement.hidden = false;
+    document.dispatchEvent(new Event('transitionend'));
+    await vi.waitFor(() => expect(ready).toHaveBeenCalledOnce());
+    expect(document.body.classList.contains('practice-stage-between')).toBe(false);
+    replacement.remove();
+    document.dispatchEvent(new Event('transitionend'));
+    expect(document.body.classList.contains('practice-stage-between')).toBe(true);
   });
 
   it('centers the closing card and leaves the calendar inactive', () => {

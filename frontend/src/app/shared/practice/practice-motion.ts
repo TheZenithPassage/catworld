@@ -3,6 +3,7 @@ export const practiceMotion = {
   logo: 2150,
   calendarReveal: 1680,
   spotlight: 900,
+  resultPreview: 720,
   acknowledgement: 960,
   visit: 960,
   dayStagger: 335,

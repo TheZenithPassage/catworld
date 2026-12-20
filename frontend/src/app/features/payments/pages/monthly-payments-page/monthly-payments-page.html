@@ -16,7 +16,9 @@
         (change)="selectView($event.value)"
         [attr.aria-label]="text().views"
       >
-        <mat-button-toggle value="received">{{ text().received }}</mat-button-toggle>
+        <mat-button-toggle value="received" data-practice="show-received">
+          {{ text().received }}
+        </mat-button-toggle>
         <mat-button-toggle value="outstanding" data-practice="show-outstanding">
           {{ text().outstanding }}
         </mat-button-toggle> </mat-button-toggle-group
@@ -168,7 +170,7 @@
       }
     } @else {
       @if (!result.query.pricePendingOnly) {
-        <div class="monthly-total">
+        <div class="monthly-total" data-practice="payments-outstanding-total">
           <div class="total-explanation">
             <span>{{ text().outstandingTotal }}</span>
             <small>{{ text().outstandingTotalScope }}</small>

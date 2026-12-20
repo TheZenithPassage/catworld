@@ -97,7 +97,7 @@
         @let scheduled = isArrival ? stay.startAt : stay.endAt;
         <div
           class="detail-field"
-          [attr.data-practice]="isArrival ? null : 'stay-scheduled-departure'"
+          [attr.data-practice]="isArrival ? 'stay-scheduled-arrival' : 'stay-scheduled-departure'"
         >
           <dt>
             {{ isArrival ? movementLabels.scheduledArrival : movementLabels.scheduledDeparture }}

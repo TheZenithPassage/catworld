@@ -131,7 +131,7 @@
         </mat-form-field>
         @if (current?.litterEstimate; as estimate) {
           @if (estimate.amount != null && estimate.ratePerKg != null) {
-            <p>
+            <p data-practice="quote-litter-estimate">
               {{ formatQuantity(estimate.quantityKg) }} kg × {{ formatMoney(estimate.ratePerKg) }} =
               <strong>{{ formatMoney(estimate.amount) }}</strong>
             </p>

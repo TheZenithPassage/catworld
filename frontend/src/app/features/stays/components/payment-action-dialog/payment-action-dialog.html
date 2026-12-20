@@ -8,7 +8,7 @@
       @let stay = data.stay;
       @let copy = text().stays;
       <div class="payment-context" data-practice="payment-context">
-        <dl class="payment-family">
+        <dl class="payment-family" data-practice="payment-family">
           <div>
             <dt>{{ copy.detail.owner }}</dt>
             <dd>{{ stay.ownerName }}</dd>
@@ -18,7 +18,7 @@
             <dd>{{ catNames() }}</dd>
           </div>
         </dl>
-        <dl class="payment-balances">
+        <dl class="payment-balances" data-practice="payment-balances">
           <div>
             <dt>{{ copy.pricing.agreement }}</dt>
             <dd>

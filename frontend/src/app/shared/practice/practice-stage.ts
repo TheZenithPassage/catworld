@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { driver, type Popover, type PopoverDOM } from 'driver.js';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { avoidContext, showContext, visibleContext } from './practice-context';
 import { practiceMotion } from './practice-motion';
 
 export interface PracticeCard {
@@ -22,6 +23,8 @@ export interface PracticeCard {
   animation?: 'success' | 'intro' | 'panorama' | 'finish';
   onHighlighted?: () => void;
   keepVisible?: () => HTMLElement[];
+  /** Resolve the supporting evidence again after scrolling or a layout change. */
+  context?: () => (HTMLElement | null | undefined)[];
   extraTargets?: HTMLElement[];
   /** A linked editor may need only the part of the task that belongs to its field. */
   fieldHints?: Readonly<Record<string, string>>;
@@ -61,8 +64,8 @@ export class PracticeStage {
   private readonly panelChanges = new MutationObserver(() => this.refresh());
   private readonly surfaceSize =
     typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.refresh());
-  private observedPanel?: HTMLElement;
-  private observedDialog?: Element | null;
+  private observed: Element[] = [];
+  private readingArea?: HTMLElement;
   private readonly spotlight = driver({
     allowClose: false,
     allowScroll: true,
@@ -77,17 +80,15 @@ export class PracticeStage {
     scrollIntoView: { block: 'nearest', inline: 'nearest' },
     onPopoverRender: (popover) => this.renderChrome(popover),
     onPopoverPositioned: (popover) => this.position(popover),
-    onHighlighted: () => {
-      this.spotlight.refresh();
-      this.step?.onHighlighted?.();
-    },
   });
   private step?: PracticeCard;
   private popover?: PopoverDOM;
   private target: HTMLElement | null = null;
   private dialogLayer: Element | null = null;
   private raisedCard?: HTMLElement;
-  private layerFrame = 0;
+  private changingLayer = false;
+  private highlighted?: () => void;
+  private previewTimer?: number;
   private text = practiceChrome.es;
 
   constructor() {
@@ -100,24 +101,91 @@ export class PracticeStage {
       this.listeners.abort();
       this.panelChanges.disconnect();
       this.surfaceSize?.disconnect();
-      this.window.cancelAnimationFrame(this.layerFrame);
+      this.reserveReadingSpace();
+      this.window.clearTimeout(this.previewTimer);
       this.spotlight.destroy();
       this.topLayer.remove();
-      this.document.body.classList.remove('practice-stage-active', 'practice-stage-raised');
+      this.document.body.classList.remove(
+        'practice-stage-active',
+        'practice-stage-raised',
+        'practice-stage-between',
+      );
     });
   }
 
   private show(step: PracticeCard, text: typeof practiceChrome.es): void {
-    const element = step.animation !== 'finish' && step.target?.isConnected ? step.target : null;
+    this.window.clearTimeout(this.previewTimer);
+    this.previewTimer = undefined;
+    const element = step.animation !== 'finish' ? (step.target ?? null) : null;
+    if (element && !element.isConnected) {
+      this.suspend();
+      return;
+    }
     // A task can identify an input directly. Its visual picker belongs to the same field.
     const field = element?.closest<HTMLElement>('mat-form-field');
     const target = field?.querySelector('app-temporal-picker') ? field : element;
     const previous = this.step;
+    const origin = this.target;
+    const sameSurface =
+      origin?.isConnected &&
+      target &&
+      origin.closest(dialogContainer) === target.closest(dialogContainer);
     const move =
       !previous ||
       this.target !== target ||
       !!previous.interactive !== !!step.interactive ||
       previous.animation !== step.animation;
+    // Let the changed screen register before moving to an off-screen result.
+    // The timer only moves the spotlight. It can never complete an instruction.
+    if (
+      previous?.interactive &&
+      step.context &&
+      sameSurface &&
+      target &&
+      target !== origin &&
+      !this.motion.matches &&
+      !this.inView(target)
+    ) {
+      this.previewTimer = this.window.setTimeout(() => {
+        this.previewTimer = undefined;
+        this.present(step, text, target, move, false);
+      }, practiceMotion.resultPreview);
+      return;
+    }
+    const glide = !!(
+      sameSurface &&
+      origin !== target &&
+      this.inView(origin) &&
+      this.inView(target)
+    );
+    this.present(step, text, target, move, glide);
+  }
+
+  private inView(element: HTMLElement): boolean {
+    const rect = element.getBoundingClientRect();
+    return (
+      !!rect.width &&
+      !!rect.height &&
+      rect.right > 0 &&
+      rect.left < this.window.innerWidth &&
+      rect.top < this.window.innerHeight &&
+      rect.bottom > 0
+    );
+  }
+
+  private get readingResult() {
+    return !!this.step?.context && !this.step.animation && !this.step.keepVisible;
+  }
+
+  private present(
+    step: PracticeCard,
+    text: typeof practiceChrome.es,
+    target: HTMLElement | null,
+    move: boolean,
+    glide: boolean,
+  ): void {
+    if (target && !target.isConnected) return this.suspend();
+    const previous = this.step;
     this.step = step;
     if (this.target !== target || previous?.extraTargets !== step.extraTargets) {
       this.panelChanges.disconnect();
@@ -132,18 +200,25 @@ export class PracticeStage {
     }
     this.target = target;
     this.text = text;
+    this.highlighted = step.onHighlighted;
 
     if (!previous) this.activate();
     const popover = this.popoverCopy(step);
     if (!move) {
       this.spotlight.updatePopover(popover);
       this.updateChrome();
-      this.spotlight.refresh();
-      step.onHighlighted?.();
+      this.refresh();
       return;
     }
 
-    const large = target && target.clientHeight >= this.window.innerHeight / 2;
+    const readingResult = this.readingResult;
+    const bottomPadding =
+      Number.parseFloat(
+        this.window.getComputedStyle(this.document.documentElement).scrollPaddingBottom,
+      ) || 0;
+    const available = this.window.innerHeight - bottomPadding;
+    const large =
+      target && target.clientHeight >= (readingResult ? available : this.window.innerHeight / 2);
     if (large && !step.interactive) {
       const bounds = target.getBoundingClientRect();
       const scrollable = target.closest('mat-dialog-content')?.getBoundingClientRect();
@@ -154,12 +229,15 @@ export class PracticeStage {
         target.scrollIntoView({ block: 'start', inline: 'nearest' });
       }
     }
-    // The opening already arrives at the grid. Take over at that exact position.
+    // Transitions across surfaces have no shared origin. Driver must start at
+    // the new element, never at the zero rectangle of a detached element.
+    this.changingLayer = true;
+    if (previous && !glide) this.suspend();
+    this.reserveReadingSpace();
     this.spotlight.setConfig({
       ...this.spotlight.getConfig(),
-      animate:
-        !this.motion.matches &&
-        (!!previous || (step.animation !== 'intro' && step.animation !== 'panorama')),
+      animate: glide && !this.motion.matches,
+      smoothScroll: !!step.context && !this.motion.matches,
     });
     this.spotlight.highlight({
       element: target ?? undefined,
@@ -168,6 +246,14 @@ export class PracticeStage {
       scrollIntoView: step.interactive || !large ? { block: 'nearest', inline: 'nearest' } : false,
       disableActiveInteraction: !step.interactive,
       allowedElements: () => this.allowedElements(),
+      onHighlighted: () => {
+        // Driver can position the new popover synchronously, before its SVG
+        // has caught up. Reveal both only after the current cutout is drawn.
+        if (this.target !== target) return;
+        this.changingLayer = false;
+        this.raiseAboveDialog();
+        this.refresh();
+      },
       popover: {
         ...popover,
         // Prefer the space after the current controls so that earlier answers
@@ -180,19 +266,21 @@ export class PracticeStage {
     });
     // Driver freezes an immediately enclosing scroll container, even with allowScroll.
     target?.parentElement?.classList.remove('driver-active-element-parent-no-scroll');
-    if (target && step.interactive && !target.closest(dialogContainer)) {
-      const bottomPadding = Number.parseFloat(
-        this.window.getComputedStyle(this.document.documentElement).scrollPaddingBottom,
-      );
-      if (target.getBoundingClientRect().bottom > this.window.innerHeight - bottomPadding) {
+    if (
+      target &&
+      (step.interactive || (readingResult && !large)) &&
+      !target.closest(dialogContainer)
+    ) {
+      if (target.getBoundingClientRect().bottom > available) {
         // On phones, the fixed navigation takes part of the layout viewport.
-        target.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' });
+        target.scrollIntoView({
+          block: 'end',
+          inline: 'nearest',
+          behavior: step.context && !this.motion.matches ? 'smooth' : 'instant',
+        });
       }
     }
     this.raiseAboveDialog();
-    // The first cutout is created on Driver's next animation frame.
-    this.window.cancelAnimationFrame(this.layerFrame);
-    this.layerFrame = this.window.requestAnimationFrame(() => this.raiseAboveDialog());
   }
 
   private activate(): void {
@@ -209,6 +297,8 @@ export class PracticeStage {
     this.document.addEventListener('toggle', this.dialogToggled, { capture: true, signal });
     this.document.addEventListener('transitionend', this.refresh, { signal });
     this.document.addEventListener('animationend', this.refresh, { signal });
+    this.document.addEventListener('transitioncancel', this.refresh, { signal });
+    this.document.addEventListener('animationcancel', this.refresh, { signal });
     this.window.visualViewport?.addEventListener('resize', this.refresh, { signal });
     this.window.visualViewport?.addEventListener('scroll', this.refresh, { signal });
     this.motion.addEventListener(
@@ -220,7 +310,20 @@ export class PracticeStage {
     );
   }
 
-  private readonly refresh = () => this.spotlight.refresh();
+  private suspend(): void {
+    this.document.body.classList.add('practice-stage-between');
+  }
+
+  private hasAnchor() {
+    if (!this.target) return true;
+    const box = this.target.getBoundingClientRect();
+    return this.target.isConnected && box.width > 0 && box.height > 0;
+  }
+
+  private readonly refresh = () => {
+    if (!this.hasAnchor()) return this.suspend();
+    this.spotlight.refresh();
+  };
 
   private readonly dialogToggled = (event: Event) => {
     if (event.target instanceof Element && event.target.matches('.cdk-overlay-popover')) {
@@ -302,6 +405,25 @@ export class PracticeStage {
   }
 
   private position(popover: PopoverDOM): void {
+    if (popover !== this.popover) return;
+    if (!this.hasAnchor()) return this.suspend();
+    // Let a sliding panel or a scaling dialog settle before anchoring to
+    // its contents. Animations inside the task do not delay the guide.
+    const pane = this.target?.closest('.cdk-overlay-pane');
+    const surface = this.target?.closest('.mat-mdc-dialog-surface');
+    if (
+      [pane, surface].some((node) =>
+        node
+          ?.getAnimations?.()
+          .some(
+            (animation) =>
+              animation.playState === 'running' &&
+              animation.effect?.getTiming().iterations !== Infinity,
+          ),
+      )
+    )
+      return this.suspend();
+    if (!this.changingLayer) this.document.body.classList.remove('practice-stage-between');
     const { wrapper } = popover;
     this.raiseAboveDialog();
     const panel = this.linkedPanels()[0];
@@ -317,15 +439,27 @@ export class PracticeStage {
     // A centered dialog can move its controls as it loads, even when the
     // controls keep their size and reduced motion suppresses transitions.
     const dialog = this.target?.closest(dialogContainer);
-    if (panel !== this.observedPanel || dialog !== this.observedDialog) {
+    const context = (this.step?.context?.() ?? []).filter(
+      (node): node is HTMLElement =>
+        !!node?.isConnected &&
+        node !== this.target &&
+        (!dialog || node.closest(dialogContainer) === dialog),
+    );
+    const observed = [panel, dialog, ...context].filter((node): node is Element => !!node);
+    if (
+      observed.length !== this.observed.length ||
+      observed.some((node, i) => node !== this.observed[i])
+    ) {
       this.surfaceSize?.disconnect();
-      if (panel) this.surfaceSize?.observe(panel);
-      if (dialog) this.surfaceSize?.observe(dialog);
-      this.observedPanel = panel;
-      this.observedDialog = dialog;
+      for (const element of observed) this.surfaceSize?.observe(element);
+      this.observed = observed;
     }
+    wrapper.ariaDetailsElements = context;
     const position = this.fitViewport(wrapper, panel?.getBoundingClientRect());
     const { viewport, target, above, below, dock } = position;
+    const regions = visibleContext(context, viewport);
+    const path = this.document.querySelector<SVGPathElement>('.driver-overlay path');
+    if (path) showContext(path, regions);
     const bounds = wrapper.getBoundingClientRect();
     const fitsAbove = above >= bounds.height + 22;
     let x = bounds.left;
@@ -362,6 +496,44 @@ export class PracticeStage {
         else y = viewport.top + 8;
       }
     }
+    const firstResult = context.find((element) => element.closest('mat-dialog-content'));
+    const readingArea = firstResult?.closest<HTMLElement>('mat-dialog-content');
+    const area = readingArea?.getBoundingClientRect();
+    const headerAction = area && target && target.bottom <= area.top;
+    const footerAction = area && target && target.top >= area.bottom;
+    const pinned = !!(headerAction || footerAction) && !panel;
+    if (pinned && readingArea && area) {
+      // Dock below the readable rows when the action is in a fixed header.
+      // A footer action already has the card directly above it.
+      if (dock && headerAction) {
+        y = viewport.bottom - bounds.height - 8;
+        x = viewport.left + (viewport.width - bounds.width) / 2;
+      }
+      const entering = this.readingArea !== readingArea;
+      this.reserveReadingSpace(readingArea, dock ? y : viewport.bottom);
+      if (entering && firstResult) {
+        const result = firstResult.getBoundingClientRect();
+        const bottom = Math.min(area.bottom, dock ? y : viewport.bottom);
+        const delta =
+          Math.min(0, result.top - area.top - 8) ||
+          Math.max(0, Math.min(result.bottom - bottom + 8, result.top - area.top - 8));
+        if (delta)
+          readingArea.scrollBy({
+            top: delta,
+            behavior: this.motion.matches ? 'instant' : 'smooth',
+          });
+      }
+    } else {
+      this.reserveReadingSpace();
+    }
+    if (target && regions.length && !panel && !(pinned && dock)) {
+      ({ x, y } = avoidContext(
+        new DOMRect(x, y, bounds.width, bounds.height),
+        viewport,
+        target,
+        regions,
+      ));
+    }
     const left = this.clamp(x, viewport.left, viewport.width, bounds.width);
     const top = this.clamp(y, viewport.top, viewport.height, bounds.height);
     if (left !== bounds.left) {
@@ -376,6 +548,24 @@ export class PracticeStage {
     const active = this.document.activeElement;
     if (!this.isInScope(active)) {
       wrapper.focus({ preventScroll: true });
+    }
+    if (!this.changingLayer) {
+      const callback = this.highlighted;
+      this.highlighted = undefined;
+      callback?.();
+    }
+  }
+
+  private reserveReadingSpace(content?: HTMLElement, top = 0) {
+    if (content !== this.readingArea) {
+      this.readingArea?.classList.remove('practice-reading-area');
+      this.readingArea?.style.removeProperty('--practice-inset');
+      this.readingArea = content;
+    }
+    if (content) {
+      const inset = Math.max(0, content.getBoundingClientRect().bottom - top + 12);
+      content.classList.add('practice-reading-area');
+      content.style.setProperty('--practice-inset', inset + 'px');
     }
   }
 
@@ -405,10 +595,14 @@ export class PracticeStage {
       Math.max(target.left - viewport.left, viewport.right - target.right) >=
         wrapper.offsetWidth + 20;
     const inDialog = !!this.target?.closest(dialogContainer);
-    const dock = !!target && (hasPanel || (!beside && (inDialog || this.step?.interactive)));
+    const room = Math.max(above, below) - 20;
+    const dock =
+      !!target &&
+      (hasPanel ||
+        (!beside && (inDialog || this.step?.interactive || (this.readingResult && room >= 72))));
     // Let the card scroll on a short phone viewport, leaving room for the control
     // or the visible part of a group in a scrollable summary.
-    const limit = dock ? Math.max(72, Math.max(above, below) - 20) : viewport.height;
+    const limit = dock ? Math.max(72, room) : viewport.height;
     wrapper.style.setProperty(
       '--practice-viewport-height',
       Math.min(viewport.height - 16, limit) + 'px',
@@ -512,6 +706,7 @@ export class PracticeStage {
   private isInScope(node: EventTarget | null): boolean {
     if (!(node instanceof Node)) return false;
     if (this.popover?.wrapper.contains(node)) return true;
+    if (this.previewTimer !== undefined) return false;
     return (
       !!this.step?.interactive &&
       (!!this.target?.contains(node) || this.allowedElements().some((root) => root.contains(node)))
@@ -583,6 +778,21 @@ export class PracticeStage {
   };
 
   private readonly guardKey = (event: KeyboardEvent) => {
+    if (
+      this.readingArea &&
+      ['PageDown', 'PageUp'].includes(event.key) &&
+      this.isInScope(event.target) &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      const area = this.readingArea;
+      const visible =
+        area.clientHeight - parseFloat(area.style.getPropertyValue('--practice-inset'));
+      event.preventDefault();
+      area.scrollBy({ top: Math.max(1, visible * 0.85) * (event.key === 'PageDown' ? 1 : -1) });
+      return;
+    }
     if (event.key === 'Escape') {
       if (
         event.defaultPrevented ||

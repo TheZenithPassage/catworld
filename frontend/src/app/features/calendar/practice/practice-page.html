@@ -36,8 +36,9 @@
       @case ('return') {
         @if (returning(); as booking) {
           <app-stay-create-page
+            #returnBooking
             [practice]="booking"
-            (instruction)="card.set($event)"
+            (instruction)="returnInstruction($event)"
             (pending)="pending($event)"
             (practiceSaved)="returned($event)"
           />

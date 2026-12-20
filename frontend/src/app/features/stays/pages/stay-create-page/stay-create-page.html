@@ -84,7 +84,11 @@
         [attr.inert]="practiceCatsLocked() ? '' : null"
         [attr.aria-describedby]="attempted() === 'cats' && catsIssue() ? 'cats-error' : null"
       >
-        <h3 id="stay-cat-selection-title" class="cat-group-title">
+        <h3
+          id="stay-cat-selection-title"
+          class="cat-group-title"
+          data-practice="stay-cat-selection-family"
+        >
           {{ text().stays.create.catsForOwner }} {{ selectedOwner()?.fullName
           }}<app-deceased-marker [deceased]="selectedOwner()?.deceased" />
           @if (!practice()) {

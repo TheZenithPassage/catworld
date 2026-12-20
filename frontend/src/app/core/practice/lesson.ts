@@ -51,6 +51,8 @@ export interface Instruction {
   body: string;
   /** Semantic data-practice key, or a dynamic resolver for records/overlays. */
   target?: Target;
+  /** Facts to read alongside the target. Only extra grants additional interaction. */
+  context?: Target[];
   extra?: Target[];
   /** A missing optional explanation is omitted once the page is ready. */
   optional?: boolean;

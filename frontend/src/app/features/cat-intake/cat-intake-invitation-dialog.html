@@ -1,6 +1,6 @@
 <h2 mat-dialog-title>{{ copy().title }}</h2>
 <mat-dialog-content>
-  <p class="owner-name">{{ data.ownerName }}</p>
+  <p class="owner-name" data-practice="family-request-owner">{{ data.ownerName }}</p>
   @if (loading()) {
     <p role="status">{{ copy().loading }}</p>
   } @else if (feedback() === 'loadFailed') {
@@ -46,7 +46,9 @@
         @for (cat of cats(); track cat.catId) {
           <li>
             <fieldset [disabled]="busy()">
-              <legend>{{ cat.catName }}</legend>
+              <legend [attr.data-practice]="'family-request-cat:' + cat.catId">
+                {{ cat.catName }}
+              </legend>
               @if (active()) {
                 @if (outstandingLabels(cat); as outstanding) {
                   <p class="cat-status">

@@ -8,7 +8,7 @@
   }
 
   @if (stayLoaded()) {
-    <div class="stay-summary">
+    <div class="stay-summary" data-practice="stay-edit-identity">
       <p>
         <strong>{{ text().stays.edit.owner }}:</strong> {{ ownerName() }}
       </p>
@@ -123,7 +123,7 @@
             <app-context-help topic="extendStay" />
           </div>
           @if (entity().pricePending) {
-            <p>{{ text().stays.pricing.pricePending }}</p>
+            <p data-practice="stay-edit-price-pending">{{ text().stays.pricing.pricePending }}</p>
           } @else if (entity().agreedAmount !== null) {
             <p>
               {{ text().stays.pricing.currentAgreement }} {{ formatMoney(entity().agreedAmount!) }}
@@ -145,7 +145,7 @@
           } @else if (previewError(); as message) {
             <app-ui-state kind="error" [message]="message" />
           } @else if (pricingPreview(); as preview) {
-            <p data-practice="stay-revised-suggestion">
+            <p data-practice="stay-revised-suggestion" [attr.data-practice-amount]="preview.total">
               {{ text().stays.pricing.suggestion }}
               {{
                 preview.total !== null

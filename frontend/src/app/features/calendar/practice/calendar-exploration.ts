@@ -21,7 +21,7 @@ import {
 import type { PracticeIds } from './practice-records';
 
 type Anchor = () => HTMLElement | null;
-type Copy = string | Pick<PracticeCard, 'title' | 'body' | 'keepVisible'>;
+type Copy = string | Pick<PracticeCard, 'title' | 'body' | 'context' | 'keepVisible'>;
 
 export function explorationStart(run: CalendarPracticeRun, ids: PracticeIds) {
   const { pending, scenario } = run;
@@ -120,15 +120,26 @@ export class CalendarExploration {
     const { copy: t, page, ids, date } = this;
     const day = this.day(date);
     const shared = ids.supporting.sharedDeparture;
+    const month = () => this.monthHeading();
+    const criteria = this.onPage('#calendar-applied-filters');
+    const selectedView = () => this.viewControl(page.displayMode())();
+    const cancellationDay = this.day(this.run.scenario.visitToCancel.booking.startAt.slice(0, 10));
     switch (task) {
       case 'check-return-visit':
-        return this.openVisit(this.visit(ids.returnVisitId, date), t.check, ids.returnVisitId);
+        return this.openVisit(
+          this.visit(ids.returnVisitId, date),
+          { ...t.check, context: () => [month(), ...this.visitDays(ids.returnVisitId)] },
+          ids.returnVisitId,
+        );
       case 'read-return-visit':
-        await this.explain(this.detail('duration'), t.nights);
-        return this.closeVisit(t.closeVisit);
+        return this.closeVisit(`${t.nights} ${t.closeVisit}`, this.detail('duration'));
       case 'open-day':
         do {
-          await this.act(day, t.openDay, () => !!page.selectedDay() || !!page.practiceStay());
+          await this.act(
+            day,
+            { ...t.openDay, context: () => [month()] },
+            () => page.selectedDay() === date || !!page.practiceStay(),
+          );
           if (page.practiceStay()) await this.closeVisit(t.detour);
         } while (!page.selectedDay() && !this.stopped);
         return;
@@ -142,8 +153,8 @@ export class CalendarExploration {
           const kind = section.dataset['movement'] as CalendarDailyMovementKind;
           if (t.groups[kind] && section.isConnected)
             await this.instruct(
-              () => this.summary()?.querySelector(`[data-movement="${kind}"]`) ?? null,
-              t.groups[kind],
+              this.group(kind),
+              { body: t.groups[kind], context: () => this.summaryHeading() },
               undefined,
               true,
             );
@@ -153,18 +164,20 @@ export class CalendarExploration {
       case 'check-shared-visit':
         return this.openVisit(
           () => this.summary()?.querySelector(`[data-practice-open-stay="${shared}"]`) ?? null,
-          t.shared,
+          { body: t.shared, context: () => [...this.summaryHeading(), this.group('departure')()] },
           shared,
         );
       case 'read-shared-visit': {
         const stay = page.stays().find((item) => item.stayId === shared)!;
-        await this.explain(this.detail('duration'), t.sharedLength(stay.numberOfNights));
-        await this.closeVisit(t.backDay);
-        return this.closeDay();
+        await this.closeVisit(
+          `${t.sharedLength(stay.numberOfNights)} ${t.backDay}`,
+          this.detail('duration'),
+        );
+        return this.closeDay(t.closeDay, () => [this.group('departure')()]);
       }
       case 'compare-totals':
-        await this.explain(day, t.standard);
-        return this.view('daily-counts', t.chooseTotals);
+        await this.explain(day, { body: t.standard, context: () => [month(), selectedView()] });
+        return this.view('daily-counts', t.chooseTotals, day);
       case 'open-total': {
         const aggregate = page.dailyAggregates().find((item) => item.date === date)!;
         const groups = getCalendarDailyStays(page.filteredStays(), date);
@@ -176,33 +189,43 @@ export class CalendarExploration {
         const arrivals = aggregate.participants.filter((p) => p.hasEntry).length;
         const departures = aggregate.participants.filter((p) => p.hasExit).length;
         const total = this.onPage(`[data-practice-total="${date}"]`);
-        await this.explain(total, t.totals(bookings, aggregate.count, arrivals, departures));
-        await this.act(total, t.total, () => page.selectedDay() === date);
-        return this.closeDay();
+        const totals = t.totals(bookings, aggregate.count, arrivals, departures);
+        await this.act(
+          total,
+          {
+            ...totals,
+            body: `${totals.body}\n\n${t.total}`,
+            context: () => [month(), selectedView(), day()],
+          },
+          () => page.selectedDay() === date,
+        );
+        const kinds = (Object.keys(groups) as CalendarDailyMovementKind[]).filter(
+          (kind) => groups[kind].length,
+        );
+        return this.closeDay(t.readTotal, () => kinds.map((kind) => this.group(kind)()));
       }
       case 'compare-movements':
-        return this.view('entry-exit-markers', t.chooseMoves);
+        return this.view('entry-exit-markers', t.chooseMoves, day);
       case 'find-transfer':
         const label = this.visit(ids.supporting.sharedDeparture, date)();
-        await this.explain(
-          day,
-          t.moves(!!label?.querySelector('.stay-event__name-list--abbreviated')),
-        );
+        await this.explain(day, {
+          body: t.moves(!!label?.querySelector('.stay-event__name-list--abbreviated')),
+          context: () => [month(), selectedView()],
+        });
         return this.openVisit(
           this.visit(
             ids.supporting.withTransfer,
             this.run.scenario.supportingVisits.withTransfer.booking.endAt.slice(0, 10),
           ),
-          t.transfer,
+          { body: t.transfer, context: () => [month(), selectedView(), day()] },
           ids.supporting.withTransfer,
         );
       case 'read-transfer':
-        await this.explain(this.detail('departure-transfer'), t.leg);
-        return this.closeVisit(t.closeVisit);
+        return this.closeVisit(`${t.leg} ${t.closeVisit}`, this.detail('departure-transfer'));
       case 'restore-standard-view':
-        return this.view('daily-labels', t.standardAgain);
+        return this.view('daily-labels', t.standardAgain, day);
       case 'filter-cat': {
-        await this.openFilters(t.search);
+        await this.openFilters({ ...t.search, context: () => [month(), selectedView(), day()] });
         const selector = this.onPage('[data-stay-search="cat"]');
         do {
           await this.act(
@@ -215,37 +238,65 @@ export class CalendarExploration {
             await this.act(selector, t.wrong, () => page.draftSearchFilters().catId !== wrong);
           }
         } while (page.draftSearchFilters().catId !== ids.catId && !this.stopped);
-        return this.filter('filter', t.apply);
+        return this.filter('filter', { body: t.apply, context: () => [selector()] });
       }
       case 'find-first-visit':
-        await this.explain(this.visit(ids.returnVisitId, date), t.filtered);
-        return this.navigate('prev', t.previous);
+        await this.explain(this.visit(ids.returnVisitId, date), {
+          body: t.filtered,
+          context: () => [month(), criteria(), ...this.visitDays(ids.returnVisitId)],
+        });
+        return this.navigate('prev', {
+          body: t.previous,
+          context: () => [criteria(), ...this.visitDays(ids.returnVisitId)],
+        });
       case 'revisit-month':
-        await this.explain(this.visit(ids.firstVisitId), t.earlier);
-        return this.navigate('next', t.following);
+        await this.explain(this.visit(ids.firstVisitId), {
+          body: t.earlier,
+          context: () => [month(), criteria(), ...this.visitDays(ids.firstVisitId)],
+        });
+        return this.navigate('next', {
+          body: t.following,
+          context: () => [criteria(), ...this.visitDays(ids.firstVisitId)],
+        });
       case 'clear-search':
-        await this.explain(this.onPage('#calendar-applied-filters'), t.criteria);
-        await this.openFilters(t.open);
-        await this.filter('restore', t.clear);
+        await this.openFilters({
+          body: `${t.criteria} ${t.open}`,
+          context: () => [month(), criteria(), ...this.visitDays(ids.returnVisitId)],
+        });
+        await this.filter('restore', { body: t.clear, context: () => [criteria()] });
         return this.explain(() => this.overview, {
           body: t.all,
+          context: () => [month()],
           keepVisible: () => practiceVisits(this.grid),
         });
       case 'find-cancellation':
         await this.toggleCancelled(true, t.showCancelled, t.enable);
         return this.openVisit(
           this.visit(ids.supporting.cancellation),
-          t.cancelled,
+          { body: t.cancelled, context: () => [month(), cancellationDay()] },
           ids.supporting.cancellation,
         );
       case 'inspect-cancellation':
-        await this.explain(this.detail('cancelled'), t.cancelledStatus);
-        return this.closeVisit(t.closeVisit);
+        return this.closeVisit(
+          `${t.cancelledStatus} ${t.closeVisit}`,
+          this.detail('cancelled'),
+          this.detail('duration'),
+        );
       case 'hide-cancellation':
-        return this.toggleCancelled(false, t.open, t.hide);
+        return this.toggleCancelled(
+          false,
+          { body: t.open, context: () => [month(), cancellationDay()] },
+          { body: t.hide, context: () => [cancellationDay()] },
+        );
       case 'return-today':
-        await this.navigate('today', t.today);
-        return this.explain(this.day(this.run.scenario.referenceDate), t.here);
+        await this.navigate('today', {
+          body: `${t.hidden}\n\n${t.today}`,
+          context: () => [cancellationDay()],
+        });
+        return this.explain(this.day(this.run.scenario.referenceDate), {
+          body: t.here,
+          context: () => [month()],
+        });
       case 'finish':
         return this.ending();
     }
@@ -257,6 +308,12 @@ export class CalendarExploration {
   private day(date: string) {
     return this.onPage(`[data-practice-day="${date}"]`);
   }
+  private monthHeading() {
+    return this.onPage('.calendar-sticky-month--visible')() ?? this.onPage('.month-title')();
+  }
+  private visitDays(id: string | null | undefined) {
+    return practiceVisits(this.grid).filter((item) => item.dataset['practiceStay'] === id);
+  }
   private visit(id: string | null | undefined, date?: string): Anchor {
     if (!id) throw new Error('Missing practice stay');
     return () =>
@@ -267,6 +324,16 @@ export class CalendarExploration {
   private summary() {
     return this.document.querySelector<HTMLElement>(`[data-practice-day-dialog="${this.date}"]`);
   }
+  private summaryHeading() {
+    const summary = this.summary();
+    return [
+      summary?.querySelector<HTMLElement>('.daily-summary-date'),
+      summary?.querySelector<HTMLElement>('.daily-summary-total'),
+    ];
+  }
+  private group(kind: CalendarDailyMovementKind): Anchor {
+    return () => this.summary()?.querySelector<HTMLElement>(`[data-movement="${kind}"]`) ?? null;
+  }
   private detail(part: string): Anchor {
     return () =>
       this.document.querySelector<HTMLElement>(
@@ -276,28 +343,65 @@ export class CalendarExploration {
   private openVisit(anchor: Anchor, copy: Copy, id: string | null | undefined) {
     return this.act(anchor, copy, () => this.page.practiceStay() === id);
   }
-  private closeVisit(copy: string) {
-    return this.act(this.detail('close'), copy, () => !this.page.practiceStay());
-  }
-  private closeDay() {
+  private closeVisit(body: string, result?: Anchor, related?: Anchor) {
+    const close = this.detail('close');
     return this.act(
-      () => this.summary()?.querySelector<HTMLElement>('[data-practice-close]') ?? null,
-      this.copy.closeDay,
+      () => ((!result || result()) && (!related || related()) ? close() : null),
+      {
+        body,
+        context: result
+          ? () => [close()?.closest('.dialog-header')?.querySelector('h2'), result(), related?.()]
+          : undefined,
+      },
+      () => !this.page.practiceStay(),
+    );
+  }
+  private closeDay(body: string, results: () => (HTMLElement | null)[]) {
+    return this.act(
+      () => {
+        const evidence = results();
+        return evidence.length && evidence.every(Boolean)
+          ? (this.summary()?.querySelector<HTMLElement>('[data-practice-close]') ?? null)
+          : null;
+      },
+      { body, context: () => [...this.summaryHeading(), ...results()] },
       () => !this.page.selectedDay(),
     );
   }
-  private view(mode: CalendarDisplayMode, copy: string) {
-    return this.act(
-      this.onPage(`[data-calendar-view="${mode}"]`),
-      copy,
+  private viewControl(mode: CalendarDisplayMode) {
+    return this.onPage(`[data-calendar-view="${mode}"]`);
+  }
+  private async view(mode: CalendarDisplayMode, body: string, day: Anchor) {
+    await this.act(
+      this.viewControl(mode),
+      {
+        body,
+        context: () => [this.monthHeading(), this.viewControl(this.page.displayMode())(), day()],
+      },
       () => this.page.displayMode() === mode,
     );
+    if (this.stopped || !this.overview.isConnected) return;
+    // Let the new arrangement of the month register before following the
+    // same date. There is no reading or task completion on this handoff.
+    await new Promise<void>((resolve) =>
+      this.host.show({
+        body: '',
+        animation: 'panorama',
+        target: this.overview,
+        context: () => [this.monthHeading(), this.viewControl(mode)()],
+        onHighlighted: resolve,
+      }),
+    );
+    await new Promise<void>((resolve) => setTimeout(resolve, practiceMotion.resultPreview));
   }
-  private navigate(destination: 'prev' | 'next' | 'today', copy: string) {
+  private navigate(
+    destination: 'prev' | 'next' | 'today',
+    copy: Pick<PracticeCard, 'body' | 'context'>,
+  ) {
     const from = this.page.visibleMonth();
     return this.act(
       this.onPage(`[data-calendar-navigation="${destination}"]`),
-      copy,
+      { ...copy, context: () => [this.monthHeading(), ...(copy.context?.() ?? [])] },
       () => this.page.visibleMonth() !== from && !this.page.loading(),
     );
   }
@@ -306,7 +410,7 @@ export class CalendarExploration {
       this.page.filtersOpen(),
     );
   }
-  private async toggleCancelled(visible: boolean, instruction: Copy, copy: string) {
+  private async toggleCancelled(visible: boolean, instruction: Copy, copy: Copy) {
     await this.openFilters(instruction);
     await this.act(
       this.onPage('[data-stay-status="cancelled"]'),

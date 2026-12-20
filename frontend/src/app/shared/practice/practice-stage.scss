@@ -18,10 +18,23 @@
     pointer-events: none !important;
   }
 
+  .practice-reading-area {
+    pointer-events: auto;
+    scroll-padding-bottom: var(--practice-inset);
+
+    &::after {
+      content: '';
+      display: block;
+      height: var(--practice-inset);
+      flex-shrink: 0;
+    }
+  }
+
   // The cutout path also frames the viewport. Clip its separate stroke so only
   // the live target gets the warm outline.
   .practice-stage-outline {
     --practice-overlay-fill: none;
+    --practice-context-mask: none;
 
     pointer-events: none;
     clip-path: inset(1px) view-box;
@@ -42,6 +55,14 @@
 
 .practice-stage-raised .driver-overlay {
   visibility: hidden;
+}
+
+// Driver can still receive a scroll or resize notification for a closed dialog.
+// Never paint its last cutout over the underlying page.
+.practice-stage-between {
+  :is(.driver-overlay, .practice-stage-layer, .practice-stage-card) {
+    visibility: hidden;
+  }
 }
 
 .practice-stage-layer {
@@ -244,7 +265,7 @@
   }
 }
 
-@media (max-height: 500px) {
+@media (max-height: 36rem) {
   .driver-popover.practice-stage-card {
     --practice-gap: 0.65rem;
 
@@ -287,7 +308,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .driver-popover.practice-stage-card.practice-stage-success {
+  // Driver measures the wrapper to place it. Animate only the contents.
+  .practice-stage-success :is(.driver-popover-title, .driver-popover-description) {
     animation: practice-stage-confirmed var(--practice-acknowledgement) ease-out both;
   }
 
@@ -295,7 +317,7 @@
     animation: practice-stage-reveal var(--practice-acknowledgement) ease-out both;
   }
 
-  .driver-popover.practice-stage-card.practice-stage-finish {
+  .practice-stage-finish :is(.driver-popover-title, .driver-popover-description) {
     animation: practice-stage-farewell var(--practice-acknowledgement) ease-out both;
   }
 }

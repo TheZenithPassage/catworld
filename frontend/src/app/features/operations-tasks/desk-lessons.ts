@@ -5,6 +5,7 @@ import { NIGHTLY_RATES_TRANSLATIONS } from '../../core/i18n/translations/nightly
 import { OPERATIONS_TASKS_TRANSLATIONS } from '../../core/i18n/translations/operations-tasks.translations';
 import type { Exercise } from '../../core/practice/lesson';
 import { nightlyRatePeriodLabel } from '../nightly-rates/models/nightly-reference-rate.model';
+import { formatRecordedPesos } from '../stays/utils/stay-money.util';
 import type { OperationsTask } from './data-access/operations-task-api.service';
 
 const taskResolution = /^\/operations\/tasks\/[^/]+\/resolution$/;
@@ -37,7 +38,7 @@ export const taskLessons: Exercise[] = [
         },
         {
           target: 'task-save',
-          extra: ['task-fields'],
+          extra: ['task-description'],
           body: es
             ? `Elegí ${copy.create}. El equipo va a encontrarlo en la lista de pendientes abiertos.`
             : `Choose ${copy.create}. The team will find it in the open task list.`,
@@ -54,9 +55,10 @@ export const taskLessons: Exercise[] = [
         },
         {
           target: () => find('task-resolve-' + data['createdTaskId']),
+          context: [() => find('task-copy-' + data['createdTaskId'])],
           body: es
-            ? `La habitación ya está lista. Elegí ${copy.resolve} en el pendiente que acabás de crear.`
-            : `The room is ready. Choose ${copy.resolve} on the task you just created.`,
+            ? `Leé el pendiente que acabás de anotar. Cuando el trabajo esté listo, elegí «${copy.resolve}» en esa misma fila.`
+            : `Read the task you just added. Once the work is done, choose “${copy.resolve}” on the same row.`,
           saved: {
             method: 'PUT',
             path: taskResolution,
@@ -74,7 +76,8 @@ export const taskLessons: Exercise[] = [
           done: () => !!find('task-reopen-' + data['createdTaskId']),
         },
         {
-          target: () => find('task-row-' + data['createdTaskId']),
+          target: () => find('task-copy-' + data['createdTaskId']),
+          context: ['task-tab-RESOLVED'],
           body: es
             ? 'Acá queda registrado quién resolvió el pendiente y cuándo.'
             : 'Here you can see who resolved the task and when.',
@@ -104,6 +107,7 @@ export const taskLessons: Exercise[] = [
         },
         {
           target: () => find('task-reopen-' + taskId),
+          context: [() => find('task-copy-' + taskId), 'task-tab-RESOLVED'],
           body: es
             ? `Elegí ${copy.reopen} para que el equipo vuelva a tener este pendiente a la vista.`
             : `Choose ${copy.reopen} so the team can pick up the task again.`,
@@ -124,7 +128,8 @@ export const taskLessons: Exercise[] = [
           done: () => !!find('task-resolve-' + taskId),
         },
         {
-          target: () => find('task-row-' + taskId),
+          target: () => find('task-copy-' + taskId),
+          context: ['task-tab-ALL'],
           body: es
             ? 'La fila muestra quién reabrió el pendiente y cuándo.'
             : 'The task now shows who reopened it and when.',
@@ -145,37 +150,50 @@ export const settingsLessons: Exercise[] = [
     steps: ({ data, es, find }) => {
       const language = es ? 'es' : 'en';
       const copy = NIGHTLY_RATES_TRANSLATIONS[language];
+      const locale = APP_LANGUAGES[language].formattingLocale;
       const effectiveFrom = data['rateChangeDate'];
-      const futureDate = nightlyRatePeriodLabel(
-        effectiveFrom,
-        copy.periods.initial,
-        APP_LANGUAGES[language].formattingLocale,
-      );
+      const futureDate = nightlyRatePeriodLabel(effectiveFrom, copy.periods.initial, locale);
+      const currentRate = formatRecordedPesos(data['nightlyRate'], locale);
+      const category = 'rate-title-ONE_CAT';
+      const amount = 'rate-amount-ONE_CAT';
       return [
         {
-          target: 'rate-category-ONE_CAT',
+          target: amount,
+          context: [category, 'rate-period-label'],
           body: es
-            ? 'La pantalla abre con las tarifas vigentes hoy. Para una estadía corta de un solo gato, esta categoría muestra la tarifa por noche.'
-            : 'The page opens with today’s rates. For a short stay with one cat, this category shows the nightly rate.',
+            ? 'Para una estadía corta de un solo gato, fijate cuánto cuesta una noche con la tarifa vigente.'
+            : 'For a short stay with one cat, check how much one night costs at the current rate.',
         },
         {
           target: 'rate-period',
+          context: [category, amount],
           body: es
-            ? `Querés consultar las tarifas para una próxima visita. En ${copy.periods.label}, elegí el período que empieza el ${futureDate}.`
-            : `You’re checking the rates for a future visit. Under ${copy.periods.label}, choose the period that starts on ${futureDate}.`,
-          done: () => find('rate-period')?.dataset['practicePeriod'] === effectiveFrom,
+            ? `Para comparar con una visita futura, elegí en «${copy.periods.label}» el período que empieza el ${futureDate}.`
+            : `To compare with a future visit, choose the period starting on ${futureDate} under “${copy.periods.label}”.`,
+          done: () =>
+            find('rate-period')?.dataset['practicePeriod'] === effectiveFrom &&
+            find(amount)?.dataset['practiceRate'] === data['futureNightlyRate'],
         },
         {
-          target: 'rate-category-ONE_CAT',
+          target: amount,
+          context: [category, 'rate-period-label'],
           body: es
-            ? 'Este es el importe por noche en ese período. Si una estadía abarca varios períodos, la cotización sugiere el que cubre más noches. Los precios que ya acordaste se conservan.'
-            : 'This is the nightly amount for that period. If a stay spans several periods, the quote suggests the one covering the most nights. Prices you’ve already agreed stay in place.',
+            ? `Compará el importe de esta misma categoría desde el ${futureDate} con los ${currentRate} de hoy. Si la estadía abarca varios períodos, la cotización sugiere la tarifa que cubre más noches. Los precios ya acordados se conservan.`
+            : `Compare the amount for this same category from ${futureDate} with today’s ${currentRate}. If the stay spans several periods, the quote suggests the rate covering the most nights. Agreed prices stay in place.`,
         },
         {
-          target: 'rate-extras',
+          target: 'rate-transfer-amount',
+          context: ['rate-transfer-title', 'rate-litter-amount', 'rate-litter-title'],
           body: es
-            ? 'El traslado se calcula por trayecto y las piedritas por kilo. Consultá ambas tarifas por separado cuando armes una cotización con esos extras.'
-            : 'Transfers are priced per leg and litter per kilo. Check those rates separately when quoting those extras.',
+            ? 'El importe del traslado es por trayecto. Si nos encargamos de buscar y llevar al gato, son dos trayectos.'
+            : 'The transfer rate is per leg. If we pick up the cat and take them home again, that’s two legs.',
+        },
+        {
+          target: 'rate-litter-amount',
+          context: ['rate-litter-title', 'rate-transfer-amount', 'rate-transfer-title'],
+          body: es
+            ? 'Para incluir las piedritas en la cotización, consultá el importe por kilo.'
+            : 'To include litter in a quote, check the rate per kilo.',
         },
       ];
     },
@@ -191,6 +209,7 @@ export const settingsLessons: Exercise[] = [
     steps: ({ data, es, find }) => {
       const copy = CATALOGS_TRANSLATIONS[es ? 'es' : 'en'];
       const brand = data['foodBrandName'];
+      const brandLabel = 'catalog-option-label-' + data['foodBrandId'];
       const varieties = 'catalog-varieties-' + data['foodBrandId'];
       const variety = 'catalog-variety-' + data['foodVarietyId'];
       return [
@@ -203,13 +222,15 @@ export const settingsLessons: Exercise[] = [
         },
         {
           target: varieties,
+          context: [brandLabel],
           body: es
             ? `Abrí ${copy.varieties} en ${brand} para ver qué opciones ofrece esa marca.`
             : `Open ${copy.varieties} for ${brand} to see the options for that brand.`,
           done: () => !!find(variety),
         },
         {
-          target: variety,
+          target: 'catalog-option-label-' + data['foodVarietyId'],
+          context: [brandLabel],
           body: es
             ? `«${data['foodVarietyName']}» es una opción de ${brand}. Cuando una opción deja de ofrecerse, podés ocultarla para futuras fichas y conservarla en las que ya la usan.`
             : `“${data['foodVarietyName']}” is an option for ${brand}. When an option is discontinued, you can hide it from new profiles and keep it on profiles that already use it.`,
@@ -229,16 +250,17 @@ export const settingsLessons: Exercise[] = [
       const copy = ACCOUNTS_TRANSLATIONS[es ? 'es' : 'en'];
       return [
         {
-          target: 'accounts-list',
+          target: 'account-role-STAFF',
           body: es
-            ? 'La lista te muestra el nivel de acceso de cada cuenta y si está habilitada para iniciar sesión.'
-            : 'The list shows each account’s access level and whether it can sign in.',
+            ? `En esta cuenta de práctica podés ver su nivel de acceso y si está habilitada. El nivel ${copy.roles.staff} sirve para el trabajo diario de la guardería.`
+            : `This practice account shows its access level and whether it can sign in. The ${copy.roles.staff} role is for day-to-day boarding work.`,
         },
         {
-          target: 'accounts-role',
+          target: 'account-role-ADMIN',
+          context: ['account-role-STAFF'],
           body: es
-            ? `Al dar acceso a alguien del equipo, elegí ${copy.roles.staff} para el trabajo diario de la guardería. El nivel ${copy.roles.admin} también permite administrar cuentas.`
-            : `When giving someone access, choose ${copy.roles.staff} for day-to-day boarding work. The ${copy.roles.admin} role can also manage accounts.`,
+            ? `Esta otra cuenta tiene nivel ${copy.roles.admin}, que también permite administrar cuentas. La columna de estado te indica si puede iniciar sesión.`
+            : `This account has the ${copy.roles.admin} role, which can also manage accounts. The status shows whether the account can sign in.`,
         },
       ];
     },
