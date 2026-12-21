@@ -399,14 +399,17 @@ describe('CatCreatePage', () => {
 
     session.login({ username: credentials.username, role: 'ADMIN' }, credentials);
     fixture.detectChanges();
-    expect(breedApproval()?.textContent).toContain('Agregar «Mixed» a Razas');
+    const form = component.text().cats.form;
+    expect(breedApproval()?.textContent).toContain(
+      form.publishOption('Mixed', form.catalogNames.breed),
+    );
     expect(profileOptions.publish).not.toHaveBeenCalled();
     breedApproval()!.click();
     await fixture.whenStable();
     expect(profileOptions.publish).not.toHaveBeenCalled();
     const publication = document.querySelector('mat-dialog-container')!;
     expect(publication.textContent).toContain('Mixed');
-    expect(publication.textContent).toContain('Razas');
+    expect(publication.textContent).toContain(form.catalogNames.breed);
     publication.querySelector<HTMLButtonElement>('mat-dialog-actions button:last-child')!.click();
     await fixture.whenStable();
     expect(profileOptions.publish).toHaveBeenCalledWith('breed', 'Mixed', undefined);
