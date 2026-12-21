@@ -454,7 +454,7 @@ describe('CatEditor', () => {
     expect(catApiService.getCatById).not.toHaveBeenCalled();
     const reload = () =>
       fixture.nativeElement.querySelector('[role="alert"] button') as HTMLButtonElement;
-    expect(reload().textContent?.trim()).toBe('Recargar ficha');
+    expect(reload().textContent?.trim()).toBe(component.text().cats.edit.reload);
     expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
 
     reload().click();
@@ -465,7 +465,7 @@ describe('CatEditor', () => {
     expect(component.name()).toBe('Draft name');
     expect(photoInput.mutation().photo).toBe(draftPhoto);
     expect(ownerSelector().selectedId()).toBe('draft-owner');
-    expect(reload().textContent?.trim()).toBe('Recargar ficha');
+    expect(reload().textContent?.trim()).toBe(component.text().cats.edit.reload);
 
     reload().click();
     fixture.detectChanges();
