@@ -7,6 +7,7 @@ interface RuntimeConfig {
   businessTimeZone?: unknown;
   buildId?: unknown;
   demoMode?: unknown;
+  publicSiteEditing?: unknown;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -19,6 +20,7 @@ export class RuntimeConfigService {
 
   readonly businessTimeZone = signal(DEFAULT_BUSINESS_TIME_ZONE);
   readonly demoMode = signal(false);
+  readonly publicSiteEditing = signal(false);
 
   async load(): Promise<void> {
     const config = await this.fetchRuntimeConfig();
@@ -26,6 +28,7 @@ export class RuntimeConfigService {
 
     this.applyBusinessTimeZone(config.businessTimeZone);
     this.demoMode.set(config.demoMode === true);
+    this.publicSiteEditing.set(!this.demoMode() && config.publicSiteEditing === true);
 
     const buildId = this.readBuildId(config.buildId);
     if (!buildId || this.executingBuildId) return;

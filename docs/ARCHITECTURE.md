@@ -32,6 +32,12 @@ administration does not establish an application role. See
 [Operations](OPERATIONS.md#production-topology-and-boundaries) for the
 deployment boundary, release pair, demo reset and recovery procedures.
 
+The [public website](OPERATIONS.md#public-boarding-website) has its own static
+Nginx origin. The administration publishes a JSON document and normalized
+JPEGs to a configured directory. The public server can only read the published
+files and has no route to the API or MySQL. Cat World owns the page layout
+and contact links. Instagram supplies its profile embed independently.
+
 ## Persistence
 
 [Flyway migrations](../src/main/resources/db/migration/) own the MySQL schema.

@@ -19,8 +19,8 @@ A dedicated Cloudflare Tunnel sends `admin.catworld.com.ar` to
 operator identities; CatWorld's own HTTP Basic login and backend `ADMIN`/`STAFF`
 rules remain necessary after that gate. Verify the actual Access policy,
 unauthorized rejection and authorized login before use. Keep EC2 inbound
-application ports closed. `catworld.com.ar` is reserved for the future public
-website and is not an alias for the admin application.
+application ports closed. The apex `catworld.com.ar` is reserved for the
+[public boarding website](#public-boarding-website).
 
 The host's `.env.production` contains private database and first-admin
 bootstrap values and must remain outside Git with root-only access. The
@@ -30,10 +30,47 @@ The production app requires Java native access and libvips 8.18.5 with
 HEIF/HEVC and Little CMS support for photo normalization; these dependencies
 are built into the backend image, not installed by compiling on EC2.
 
+## Public boarding website
+
+Start the standalone site with `docker compose -f compose.public-site.yml up -d`
+and open `http://localhost:4173/`. Its [static files](../public-site/) include
+the introduction and the WhatsApp and Instagram links. The native Instagram
+profile loads directly in the visitor’s browser.
+
+To edit the page, start the regular local administration with its usual
+environment and `docker compose -f compose.yml -f compose.public-site-admin.yml up -d --build`.
+Sign in as an administrator and open **Web pública**. The first line of the
+introduction is the homepage headline. The first facility photo also appears in
+the introduction. Text and photo changes appear when the public page is
+reloaded. Both Compose projects use
+`CATWORLD_PUBLIC_SITE_DATA`, which defaults to `.local/public-site` under the
+checkout. The admin writes the manifest and normalized JPEGs. Public Nginx
+mounts only the `published/` directory, read-only. Back up this directory to
+preserve the presentation. The demo has its own configuration and no public-site editor.
+
+Release the site and editor together from the same 1.3 revision. For the
+first production start, use an empty, persistent content directory. The page
+already has editable starter text and works without any facility photos.
+Keep local preview data out of production. Reuse the production directory on
+subsequent releases so the operator's edits survive.
+
+For an authorized EC2 rollout, place `public-site/`, `public-site.nginx.conf`
+and [`compose.public-site.yml`](../compose.public-site.yml) from the reviewed
+revision in a dedicated directory. Set `CATWORLD_PUBLIC_SITE_DATA` to the same
+absolute persistent path in both projects (in the administration's
+`.env.production` and the public project's `.env`). Put `compose.public-site-admin.yml`
+from the selected revision beside `compose.prod.yml`. Pass
+`--enable-public-site-editor` on every administration deployment or restore
+that should offer the editor. Start the public project
+independently. Route only `catworld.com.ar` through the EC2 tunnel to
+`http://127.0.0.1:4173` (or the selected `CATWORLD_PUBLIC_PORT`). Verify a
+saved edit and check that `/api/admin/public-site`, `/api/cats` and `/login`
+return 404 on the public origin.
+
 ## Publish and select a release
 
 1. Merge the reviewed product changes, including this documentation, into the
-   exact source revision intended for release. In GitHub, create `v1.2.0` at
+   exact source revision intended for release. In GitHub, create the release tag at
    that full commit SHA and publish a non-prerelease GitHub Release for the tag.
    A bare tag or draft Release does not trigger image publication. Do not retarget
    the tag after publication.
@@ -81,7 +118,7 @@ the selected version (replace the tag only for a separately authorized release):
 set -euo pipefail
 cd /opt/catworld
 mkdir -p scripts
-RELEASE_TAG=v1.2.0
+RELEASE_TAG=v1.3.0
 TAG_SHA="$(git ls-remote --exit-code https://github.com/TheZenithPassage/catworld.git \
   "refs/tags/${RELEASE_TAG}" "refs/tags/${RELEASE_TAG}^{}" | \
   awk '$2 ~ /\^\{\}$/ {peeled=$1} $2 !~ /\^\{\}$/ {tag=$1} END {print peeled ? peeled : tag}')"

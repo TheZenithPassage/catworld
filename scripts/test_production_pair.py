@@ -91,6 +91,13 @@ class ReleasePairConsumptionTest(unittest.TestCase):
             "-f", str(Path("/opt/catworld/compose.public-gallery.yml")),
             "-f", str(Path("/opt/catworld/compose.cat-intake.yml")),
         ])
+        editor_prefix, _ = assert_compose(
+            "/opt/catworld/compose.prod.yml", ".env.production", "test", record,
+            public_site_editor=True, run_command=run_for([admin]),
+        )
+        self.assertEqual(editor_prefix[-2:], [
+            "-f", str(Path("/opt/catworld/compose.public-site-admin.yml")),
+        ])
         for enabled, ports in [
             ((), [admin, gallery]),
             (("gallery",), [admin, intake]),

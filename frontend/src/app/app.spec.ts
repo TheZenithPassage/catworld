@@ -7,6 +7,7 @@ import { of } from 'rxjs';
 
 import { App } from './app';
 import { AuthSessionService } from './core/auth/auth-session.service';
+import { RuntimeConfigService } from './core/config/runtime-config.service';
 import { I18nService } from './core/i18n/i18n.service';
 import { ThemeService } from './core/theme/theme.service';
 
@@ -38,6 +39,7 @@ describe('App', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     TestBed.resetTestingModule();
     vi.unstubAllGlobals();
     localStorage.removeItem('catworld.theme');
@@ -117,16 +119,36 @@ describe('App', () => {
       expect(router.url).toBe('/stays');
       expect(auth.authenticated()?.role).toBe(role);
       expect(service.theme()).toBe('light');
-      fixture.componentInstance.logout();
+      await fixture.componentInstance.logout();
       await fixture.whenStable();
       fixture.detectChanges();
       expect(
         fixture.nativeElement.querySelector('.public-language-action .theme-toggle'),
       ).not.toBeNull();
       expect(service.theme()).toBe('light');
+      expect(auth.authenticated()).toBeNull();
       expect(localStorage.getItem('catworld.theme')).toBe('light');
     },
   );
+
+  it('keeps the session when the operator chooses to keep editing during logout', async () => {
+    const auth = TestBed.inject(AuthSessionService);
+    const router = TestBed.inject(Router);
+    router.resetConfig([
+      { path: 'login', component: TestRouteComponent },
+      { path: 'web-publica', component: TestRouteComponent, canDeactivate: [() => false] },
+    ]);
+    const admin = { accountId: 'admin', username: 'admin', role: 'ADMIN' } as const;
+    auth.login(admin, { username: 'admin', password: 'secret' });
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    await router.navigateByUrl('/web-publica');
+
+    await fixture.componentInstance.logout();
+
+    expect(router.url).toBe('/web-publica');
+    expect(auth.hasRole('ADMIN')).toBe(true);
+  });
 
   it('shows account management navigation to ADMIN', () => {
     const authSessionService = TestBed.inject(AuthSessionService);
@@ -226,6 +248,31 @@ describe('App', () => {
     expect(linksIn(nav)).toEqual(['/calendar', '/stays', '/cats', '/owners']);
     expect(linksIn(menu)).toEqual(['/vets', '/nightly-rates', '/operations/tasks']);
   });
+
+  it.each([
+    ['ADMIN', true, true],
+    ['ADMIN', false, false],
+    ['STAFF', true, false],
+  ] as const)(
+    'shows public website navigation for %s with editing %s',
+    async (role, enabled, visible) => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response(JSON.stringify({ publicSiteEditing: enabled })),
+      );
+      await TestBed.inject(RuntimeConfigService).load();
+      const operator = { accountId: 'operator', username: 'operator', role };
+      TestBed.inject(AuthSessionService).login(operator, {
+        username: 'operator',
+        password: 'secret',
+      });
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      const editor = fixture.componentInstance
+        .navigationItems()
+        .find((item) => item.path === '/web-publica');
+      expect(editor?.label).toBe(visible ? 'Web pública' : undefined);
+    },
+  );
 
   it('keeps the public shell while an authenticated session remains on the login route', async () => {
     const authSessionService = TestBed.inject(AuthSessionService);

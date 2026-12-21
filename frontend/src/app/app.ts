@@ -11,6 +11,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs';
 
 import { AuthSessionService } from './core/auth/auth-session.service';
+import { RuntimeConfigService } from './core/config/runtime-config.service';
 import { I18nService } from './core/i18n/i18n.service';
 import { ThemeService } from './core/theme/theme.service';
 
@@ -45,6 +46,7 @@ export class App {
   private readonly router = inject(Router);
   private readonly i18nService = inject(I18nService);
   private readonly themeService = inject(ThemeService);
+  private readonly runtimeConfig = inject(RuntimeConfigService);
 
   readonly interfaceLocale = this.i18nService.interfaceLocale;
   readonly languageSwitchLabel = computed(() =>
@@ -122,6 +124,13 @@ export class App {
         label: nav.accounts,
         icon: 'M12 3 3 7v5q1 6 9 10 8-4 9-10V7ZM8 12l3 3 5-6',
       });
+      if (this.runtimeConfig.publicSiteEditing() && !this.access?.active()) {
+        items.push({
+          path: '/web-publica',
+          label: nav.publicSite,
+          icon: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20M2 12h20M12 2q-8 10 0 20 8-10 0-20',
+        });
+      }
     }
 
     items.push({
@@ -214,9 +223,14 @@ export class App {
       });
   }
 
-  logout(): void {
+  async logout(): Promise<void> {
+    // Let the editor confirm a pending draft while the administrator is still signed in.
+    if (this.router.url.split(/[?#]/, 1)[0] === '/web-publica') {
+      if (await this.router.navigate(['/login'])) this.authSessionService.logout();
+      return;
+    }
     this.authSessionService.logout();
-    this.router.navigate(['/login']);
+    await this.router.navigate(['/login']);
   }
 
   toggleLanguage(): void {

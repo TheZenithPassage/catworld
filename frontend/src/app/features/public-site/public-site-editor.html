@@ -1,0 +1,199 @@
+<div class="public-site">
+  <header>
+    <h2>{{ title() }}</h2>
+    <p class="feedback">{{ text().publishingHint }}</p>
+  </header>
+
+  @if (draft(); as site) {
+    <section class="site-section" aria-labelledby="public-site-text-title">
+      <h3 id="public-site-text-title">{{ text().texts }}</h3>
+      <form class="text-form" (ngSubmit)="saveText()">
+        @for (field of fields; track field.key) {
+          <mat-form-field
+            appearance="outline"
+            [subscriptSizing]="field.key === 'introduction' ? 'dynamic' : 'fixed'"
+          >
+            <mat-label>{{ text().fields[field.key] }}</mat-label>
+            @if (field.rows === 1) {
+              <input
+                matInput
+                required
+                [name]="field.key"
+                [maxlength]="field.max"
+                [readonly]="writing() !== null"
+                [ngModel]="site[field.key]"
+                (ngModelChange)="editText(field.key, $event)"
+              />
+            } @else {
+              <textarea
+                matInput
+                required
+                [name]="field.key"
+                [rows]="field.rows"
+                [maxlength]="field.max"
+                [readonly]="writing() !== null"
+                [ngModel]="site[field.key]"
+                (ngModelChange)="editText(field.key, $event)"
+              ></textarea>
+            }
+            @if (field.key === 'introduction') {
+              <mat-hint>{{ text().introductionHint }}</mat-hint>
+            }
+          </mat-form-field>
+        }
+        <div class="actions">
+          <button mat-flat-button type="submit" [disabled]="!canSaveText()">
+            {{ writing() === 'text' ? text().savingText : text().saveText }}
+          </button>
+          @if (textSaved()) {
+            <p class="feedback" role="status">{{ text().textSaved }}</p>
+          }
+        </div>
+        @if (textError(); as error) {
+          <p class="error" role="alert">{{ text().errors[error] }}</p>
+        }
+      </form>
+    </section>
+
+    <section class="site-section" aria-labelledby="public-site-photos-title">
+      <div class="section-header">
+        <h3 id="public-site-photos-title">{{ text().photos }}</h3>
+        <!-- Native file inputs open the system photo picker from Material buttons. -->
+        <input #newPhoto type="file" hidden [accept]="photoAccept" (change)="pickPhoto($event)" />
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="writing() !== null || confirmingRemoval() || !!photoDraft()?.id"
+          (click)="newPhoto.click()"
+        >
+          {{ text().addPhoto }}
+        </button>
+      </div>
+
+      @if (photoDraft(); as selected) {
+        @if (!selected.id) {
+          <ng-container
+            [ngTemplateOutlet]="photoForm"
+            [ngTemplateOutletContext]="{ $implicit: selected }"
+          />
+        }
+      }
+
+      <ng-container [ngTemplateOutlet]="photoErrorFor" />
+      @if (photoSaved(); as message) {
+        <p class="feedback" role="status">{{ text()[message] }}</p>
+      }
+      @if (writing() === 'remove') {
+        <p class="feedback" role="status">{{ text().removingPhoto }}</p>
+      }
+
+      @if (photos().length) {
+        <ul class="photos">
+          @for (photo of photos(); track photo.id; let position = $index) {
+            @let label = photo.alt || text().photoLabel(position + 1);
+            <li class="photo">
+              <app-public-site-photo-thumbnail [id]="photo.id" [alt]="label" />
+              @if (position === 0) {
+                <p class="photo-cover">{{ text().coverPhoto }}</p>
+              }
+              <div class="actions">
+                <input
+                  #replacement
+                  type="file"
+                  hidden
+                  [accept]="photoAccept"
+                  (change)="pickPhoto($event, photo)"
+                />
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [attr.aria-label]="text().replacePhoto + ' — ' + label"
+                  [disabled]="
+                    writing() !== null ||
+                    confirmingRemoval() ||
+                    (photoDraft() !== null && photoDraft()?.id !== photo.id)
+                  "
+                  (click)="replacement.click()"
+                >
+                  {{ text().replacePhoto }}
+                </button>
+                <button
+                  mat-button
+                  type="button"
+                  class="remove-photo"
+                  [attr.aria-label]="text().removePhoto + ' — ' + label"
+                  [disabled]="writing() !== null || confirmingRemoval() || photoDraft() !== null"
+                  (click)="confirmRemove(photo, position + 1)"
+                >
+                  {{ text().removePhoto }}
+                </button>
+              </div>
+              @if (photoDraft(); as selected) {
+                @if (selected.id === photo.id) {
+                  <ng-container
+                    [ngTemplateOutlet]="photoForm"
+                    [ngTemplateOutletContext]="{ $implicit: selected }"
+                  />
+                }
+              }
+              <ng-container
+                [ngTemplateOutlet]="photoErrorFor"
+                [ngTemplateOutletContext]="{ $implicit: photo.id }"
+              />
+            </li>
+          }
+        </ul>
+      } @else if (!photoDraft()) {
+        <p class="feedback">{{ text().emptyPhotos }}</p>
+      }
+    </section>
+  } @else if (loadError(); as error) {
+    <app-ui-state
+      kind="error"
+      [message]="text().errors[error]"
+      [actionLabel]="text().retry"
+      (actionTriggered)="load()"
+    />
+  } @else {
+    <app-ui-state kind="loading" [message]="text().load" />
+  }
+</div>
+
+<ng-template #photoForm let-selected>
+  <div class="photo-draft">
+    <p class="file-name" role="status">{{ selected.file.name }}</p>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ text().photoAlt }}</mat-label>
+      <input
+        matInput
+        name="alt"
+        [maxlength]="altMax"
+        [readonly]="writing() !== null"
+        [ngModel]="selected.alt"
+        (ngModelChange)="editAlt($event)"
+      />
+      <mat-hint>{{ text().photoAltHint }}</mat-hint>
+    </mat-form-field>
+    <div class="actions">
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="writing() !== null || selected.alt.length > altMax"
+        (click)="savePhoto()"
+      >
+        {{ writing() === 'photo' ? text().savingPhoto : text().savePhoto }}
+      </button>
+      <button mat-button type="button" [disabled]="writing() !== null" (click)="cancelPhoto()">
+        {{ text().cancel }}
+      </button>
+    </div>
+  </div>
+</ng-template>
+
+<ng-template #photoErrorFor let-id>
+  @if (photoError(); as error) {
+    @if (error.id === id) {
+      <p class="error" role="alert">{{ text().errors[error.key] }}</p>
+    }
+  }
+</ng-template>

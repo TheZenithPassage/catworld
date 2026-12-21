@@ -15,6 +15,7 @@ export interface AppShellTranslations {
     owners: string;
     vets: string;
     accounts: string;
+    publicSite: string;
     catalogs: string;
     nightlyRates: string;
     payments: string;
@@ -48,6 +49,7 @@ export const APP_SHELL_TRANSLATIONS = {
       owners: 'Dueños',
       vets: 'Veterinarios',
       accounts: 'Cuentas',
+      publicSite: 'Web pública',
       catalogs: 'Catálogos',
       nightlyRates: 'Tarifas por noche',
       payments: 'Pagos',
@@ -79,6 +81,7 @@ export const APP_SHELL_TRANSLATIONS = {
       owners: 'Owners',
       vets: 'Vets',
       accounts: 'Accounts',
+      publicSite: 'Public website',
       catalogs: 'Catalogs',
       nightlyRates: 'Nightly rates',
       payments: 'Payments',
