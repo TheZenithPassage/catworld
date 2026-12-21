@@ -1,0 +1,77 @@
+package com.allegaeon.catworld.controller;
+
+import com.allegaeon.catworld.dto.PublicSiteContent;
+import com.allegaeon.catworld.dto.PublicSiteContent.Text;
+import com.allegaeon.catworld.service.PublicSiteService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/admin/public-site")
+@ConditionalOnProperty(name = "catworld.public-site.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "catworld.demo.enabled", havingValue = "false", matchIfMissing = true)
+@Profile("!demo")
+@RequiredArgsConstructor
+@Slf4j
+public class PublicSiteAdminController {
+    private final PublicSiteService site;
+
+    @GetMapping
+    public PublicSiteContent current() throws IOException {
+        return site.current();
+    }
+
+    @PutMapping("/text")
+    public PublicSiteContent updateText(@Valid @RequestBody Text text) throws IOException {
+        return site.updateText(text);
+    }
+
+    @PostMapping(value = "/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public PublicSiteContent addPhoto(@RequestPart("file") MultipartFile file,
+                                      @RequestParam(required = false) String alt) throws IOException {
+        return site.addPhoto(file, alt);
+    }
+
+    @PutMapping(value = "/photos/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public PublicSiteContent replacePhoto(@PathVariable UUID id, @RequestPart("file") MultipartFile file,
+                                          @RequestParam(required = false) String alt) throws IOException {
+        return site.replacePhoto(id, file, alt);
+    }
+
+    @DeleteMapping("/photos/{id}")
+    public PublicSiteContent removePhoto(@PathVariable UUID id) throws IOException {
+        return site.removePhoto(id);
+    }
+
+    @GetMapping(value = "/photos/{id}", produces = MediaType.IMAGE_JPEG_VALUE)
+    public ResponseEntity<byte[]> publishedPhoto(@PathVariable UUID id) throws IOException {
+        return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).body(site.publishedPhoto(id));
+    }
+
+    @ExceptionHandler(IOException.class)
+    public ResponseEntity<Void> storageUnavailable(IOException exception) {
+        log.warn("Public site storage is unavailable", exception);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+    }
+}

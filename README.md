@@ -84,4 +84,5 @@ CatWorld remains a layered Spring Boot monolith (`controller -> service -> repos
 - [Architecture and domain contracts](docs/ARCHITECTURE.md)
 - [PlantUML diagrams](docs/uml)
 - [Production operations, release and recovery procedures](docs/OPERATIONS.md)
+- [Public boarding website and local preview](docs/OPERATIONS.md#public-boarding-website)
 - [Frontend development](frontend/README.md)

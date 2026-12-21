@@ -43,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "catworld.demo.enabled=true",
+        "catworld.public-site.enabled=true",
         "spring.datasource.url=jdbc:h2:mem:catworld_demo_test;DB_CLOSE_DELAY=-1;MODE=MySQL",
         "catworld.security.username=demo",
         "catworld.security.password=internal-demo-password"
@@ -86,6 +87,20 @@ class DemoSecurityTest {
                 """);
         jdbc.update("DELETE FROM demo_reset_ip_usage");
         jdbc.update("DELETE FROM user_accounts WHERE username IN ('demo-staff', 'another-admin')");
+    }
+
+    @Test
+    void demoAdminCannotAccessThePublicSiteEditorEvenWhenEnabled() throws Exception {
+        String generation = login();
+        mockMvc.perform(get("/api/admin/public-site").with(httpBasic("demo", "internal-demo-password")))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(put("/api/admin/public-site/text").with(httpBasic("demo", "internal-demo-password"))
+                        .header(GENERATION_HEADER, generation).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"descriptor":"Demo","introduction":"Demo",
+                                 "placeTitle":"Demo","placeDescription":"Demo"}
+                                """))
+                .andExpect(status().isNotFound());
     }
 
     @Test

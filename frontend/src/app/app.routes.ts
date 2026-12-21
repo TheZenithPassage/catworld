@@ -1,5 +1,5 @@
 import { inject, Injector } from '@angular/core';
-import { CanDeactivateFn, Route, Routes } from '@angular/router';
+import { CanDeactivateFn, Route, Router, Routes } from '@angular/router';
 import { from, of, switchMap } from 'rxjs';
 import { OwnerCreatePage } from './features/owners/pages/owner-create-page/owner-create-page';
 import { OwnerEditPage } from './features/owners/pages/owner-edit-page/owner-edit-page';
@@ -8,6 +8,8 @@ import { VetEditPage } from './features/vets/pages/vet-edit-page/vet-edit-page';
 import { LoginPage } from './features/auth/pages/login-page/login-page';
 import { authGuard } from './core/auth/auth.guard';
 import { adminGuard } from './core/auth/admin.guard';
+import { RuntimeConfigService } from './core/config/runtime-config.service';
+import type { PublicSiteEditor } from './features/public-site/public-site-editor';
 
 export const confirmCatDraftNavigation: CanDeactivateFn<unknown> = (
   _component,
@@ -181,6 +183,16 @@ export const routes: Routes = [
     canActivate: [adminGuard],
     loadComponent: () =>
       import('./features/cat-intake/cat-intake-review').then((m) => m.CatIntakeReview),
+  },
+  {
+    path: 'web-publica',
+    canActivate: [
+      adminGuard,
+      () => inject(RuntimeConfigService).publicSiteEditing() || inject(Router).createUrlTree(['/']),
+    ],
+    canDeactivate: [(component: PublicSiteEditor) => component.canLeave()],
+    loadComponent: () =>
+      import('./features/public-site/public-site-editor').then((m) => m.PublicSiteEditor),
   },
   {
     path: 'payments',
