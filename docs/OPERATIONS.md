@@ -108,7 +108,9 @@ and `CATWORLD_SECURITY_CORS_ALLOWED_ORIGINS=https://admin.catworld.com.ar` in
 both application services. Use the host's existing private file when
 updating; never replace it with the public template. Populate `BACKEND_IMAGE`
 and `FRONTEND_IMAGE` with the verified record's exact digest references for
-ordinary later Compose operations.
+ordinary later Compose operations. For the 1.3 website, set
+`CATWORLD_PUBLIC_SITE_DATA` to the [shared production path](#public-boarding-website)
+before deploying the administration.
 
 From the authorized release, download the delivery asset and the production
 Compose/template/preflight files from the record's full source SHA. Example for
@@ -127,6 +129,7 @@ curl -fL "https://github.com/TheZenithPassage/catworld/releases/download/${RELEA
 SOURCE_SHA="$(python3 -c 'import json; print(json.load(open("catworld-delivery.json"))["source_sha"])')"
 [[ "$SOURCE_SHA" == "$TAG_SHA" ]] || { echo 'Release asset and tag disagree' >&2; exit 1; }
 curl -fsSL "https://raw.githubusercontent.com/TheZenithPassage/catworld/${SOURCE_SHA}/compose.prod.yml" -o compose.prod.yml
+curl -fsSL "https://raw.githubusercontent.com/TheZenithPassage/catworld/${SOURCE_SHA}/compose.public-site-admin.yml" -o compose.public-site-admin.yml
 curl -fsSL "https://raw.githubusercontent.com/TheZenithPassage/catworld/${SOURCE_SHA}/scripts/production_pair.py" -o scripts/production_pair.py
 curl -fsSL "https://raw.githubusercontent.com/TheZenithPassage/catworld/${SOURCE_SHA}/.env.production.example" -o .env.production.example
 ```
@@ -155,7 +158,7 @@ running services untouched; no step builds application images on EC2.
 python3 scripts/production_pair.py --delivery catworld-delivery.json \
   --tag "$RELEASE_TAG" --source "$SOURCE_SHA"
 python3 scripts/production_pair.py --delivery catworld-delivery.json \
-  --tag "$RELEASE_TAG" --source "$SOURCE_SHA" --deploy
+  --tag "$RELEASE_TAG" --source "$SOURCE_SHA" --enable-public-site-editor --deploy
 ```
 
 The preflight downloads `mysql:8.0` only if absent and does not implicitly
@@ -218,8 +221,9 @@ python3 scripts/provision_practice.py --project-name catworld-prod --env-file .e
 ```
 
 Apply the app settings through the [authorized release command](#prepare-ec2-and-deploy-without-compiling).
-For local development, use your existing project name with `--env-file .env -f compose.yml`
-and apply the app settings with `docker compose up -d` for that same project.
+For local development, use the existing project name and `--env-file .env -f compose.yml`.
+When applying the new settings with `up -d`, keep the project's Compose files,
+including `-f compose.public-site-admin.yml` when the editor is enabled.
 
 Provisioning works on existing and new MySQL volumes. It updates only the dedicated
 account, whose grants cover the ten reserved databases `catworld_practice_01`
@@ -290,8 +294,11 @@ docker compose --project-name catworld-prod --env-file .env.production -f compos
   < backups/catworld_YYYYMMDD_HHMMSS.sql
 ```
 
-Run `production_pair.py --deploy` again with the selected compatible release
-record, tag and source SHA; never build on EC2. Verify representative owner,
+Repeat the [release command](#prepare-ec2-and-deploy-without-compiling) with the
+compatible release record, tag, source SHA and enabled options, including
+`--enable-public-site-editor` for the 1.3 website. The MySQL backup excludes
+the public files. Reuse or restore the [website directory](#public-boarding-website)
+and verify the published text and photos. Verify representative owner,
 cat, vet, stay and payment records, authentication and frontend/API health.
 For a cat with a photo, retrieve the authenticated
 `GET /api/cats/{id}/photo` JPEG before backup and after restore, then compare
