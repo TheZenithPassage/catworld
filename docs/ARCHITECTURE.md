@@ -258,9 +258,13 @@ binds host loopback only and proxies `/api` to the internal Spring service;
 Spring and MySQL publish no host ports. A dedicated Cloudflare Tunnel routes
 `admin.catworld.com.ar` to that loopback frontend behind Cloudflare Access.
 CatWorld's own HTTP Basic authentication and backend role checks remain a
-separate application boundary. The apex `catworld.com.ar` is reserved for a
-future public website. See [Operations](OPERATIONS.md) for the repeatable
-release, deployment, backup and restore procedures.
+separate application boundary. The public website at `catworld.com.ar` has its
+own static Nginx origin. Its administrative editor publishes a small JSON
+document and normalized JPEGs in a dedicated directory. Replacing the document
+atomically makes each saved edit visible on the next visit. The public server
+can only read the published directory and has no route to the API or MySQL.
+Instagram supplies its own profile embed independently. See
+[Operations](OPERATIONS.md#public-boarding-website) for setup and deployment.
 
 ## Domain Model
 

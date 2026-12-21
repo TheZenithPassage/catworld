@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      CATWORLD_PUBLIC_SITE_ENABLED: "true"
+      CATWORLD_PUBLIC_SITE_DIRECTORY: /var/lib/catworld/public-site
+    volumes:
+      - ${CATWORLD_PUBLIC_SITE_DATA:-./.local/public-site}:/var/lib/catworld/public-site
+  frontend:
+    environment:
+      CATWORLD_PUBLIC_SITE_ENABLED: "true"

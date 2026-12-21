@@ -68,6 +68,22 @@ describe('RuntimeConfigService', () => {
     vi.unstubAllGlobals();
   });
 
+  it.each([
+    [{}, false],
+    [{ publicSiteEditing: 'true' }, false],
+    [{ publicSiteEditing: true }, true],
+    [{ publicSiteEditing: true, demoMode: true }, false],
+  ])(
+    'enables editing only when explicitly configured outside demo mode (%j)',
+    async (config, enabled) => {
+      fetchMock.mockResolvedValue(configResponse(config));
+
+      await service.load();
+
+      expect(service.publicSiteEditing()).toBe(enabled);
+    },
+  );
+
   it('applies the business timezone and remembers the initial build identity', async () => {
     fetchMock
       .mockResolvedValueOnce(

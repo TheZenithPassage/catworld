@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#fff9f1" />
+    <meta name="description" content="Conocé a los gatos de Cat World y consultá por una estadía en nuestra guardería felina." />
+    <title>Cat World · Guardería felina</title>
+    <link rel="icon" href="catworld-mark.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="site.css?v=4" />
+    <link rel="preload" as="script" href="https://www.instagram.com/embed.js" id="instagram-script-source" />
+    <noscript><style>.profile-feed { display: none; }</style></noscript>
+    <script defer src="site.js?v=4"></script>
+  </head>
+  <body>
+    <header class="site-header" id="inicio">
+      <div class="page-width header-inner">
+        <div class="brand">
+          <a class="brand-link" href="#inicio">
+            <img src="catworld-logo.png" alt="Cat World" width="640" height="640" />
+          </a>
+          <p class="descriptor" data-site-text="descriptor">Guardería felina en Mar del Plata</p>
+        </div>
+        <nav class="section-nav" aria-label="Secciones de la página">
+          <a href="#instagram">Instagram</a>
+          <a href="#lugar" data-site-text="placeTitle">Conocé el lugar</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="page-width home">
+      <section class="intro" aria-labelledby="intro-title">
+        <div class="intro-copy">
+          <h1 id="intro-title">Un lugar para tu gato mientras vos viajás</h1>
+          <p class="welcome" id="intro-description">También te acompañamos si estás de mudanza o en obra.</p>
+          <a class="contact" href="https://wa.me/5492236063278?text=Hola%2C%20quisiera%20consultar%20por%20la%20guarder%C3%ADa.">
+            Consultar por WhatsApp <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+        <div class="hero-media" id="hero-media" hidden>
+          <div class="hero-frame"></div>
+          <svg class="hero-tail" viewBox="0 0 124 148" fill="none" aria-hidden="true">
+            <path d="M7 139c30-2 52-20 50-46-1-18-17-33-15-52 2-19 18-33 38-34 20-1 35 13 36 31 1 17-11 30-26 30-11 0-19-7-19-16 0-8 5-13 12-15" />
+          </svg>
+        </div>
+      </section>
+
+      <section class="profile" id="instagram" aria-labelledby="instagram-title">
+        <header class="profile-heading">
+          <h2 id="instagram-title">En Instagram</h2>
+          <a class="profile-link" href="https://www.instagram.com/guarderia_felina_cat_world_mdp/">
+            Ver perfil <span aria-hidden="true">↗</span>
+          </a>
+        </header>
+        <div class="profile-feed" id="instagram-feed">
+          <div class="profile-placeholder" aria-hidden="true">
+            <span></span><span></span><span></span>
+            <span></span><span></span><span></span>
+          </div>
+          <div class="profile-embed" inert>
+            <blockquote
+              class="instagram-media"
+              data-instgrm-permalink="https://www.instagram.com/guarderia_felina_cat_world_mdp/"
+              data-instgrm-version="14"
+            ></blockquote>
+          </div>
+        </div>
+      </section>
+
+      <section class="place" id="lugar" aria-labelledby="place-title">
+        <h2 id="place-title" data-site-text="placeTitle">Conocé el lugar</h2>
+        <p class="place-description" data-site-text="placeDescription">Soy Melina y estoy al frente de Cat World. La guardería tiene cinco habitaciones.</p>
+        <div class="place-photos" id="place-photos"></div>
+      </section>
+    </main>
+  </body>
+</html>

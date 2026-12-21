@@ -61,6 +61,12 @@ class SecurityConfigTest {
     }
 
     @Test
+    void publicSiteEditorIsDisabledByDefault() throws Exception {
+        mockMvc.perform(get("/api/admin/public-site").with(httpBasic("test-admin", "test-password")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void loginWithBootstrapCredentialsReturnsAuthenticatedUser() throws Exception {
         assertEquals(1, userAccountRepository.count());
         UserAccount administrator = userAccountRepository.findAll().get(0);

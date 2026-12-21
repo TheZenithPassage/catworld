@@ -1,4 +1,5 @@
 {
   "businessTimeZone": "America/Argentina/Buenos_Aires",
-  "demoMode": false
+  "demoMode": false,
+  "publicSiteEditing": false
 }
