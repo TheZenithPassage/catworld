@@ -9,6 +9,7 @@ import { routes } from './app.routes';
 import { AuthSessionService } from './core/auth/auth-session.service';
 import { RuntimeConfigService } from './core/config/runtime-config.service';
 import { I18nService } from './core/i18n/i18n.service';
+import { SiteGuide } from './features/public-site/public-site-guide';
 
 @Component({ template: '' })
 class TestPage {}
@@ -19,6 +20,14 @@ function signIn(role: 'ADMIN' | 'STAFF') {
 }
 
 const siteEndpoint = '/api/admin/public-site';
+const guide: SiteGuide = {
+  home: [
+    { kind: 'gallery' },
+    { kind: 'faq', items: [{ title: '¿Qué pasa cuando llega?', text: 'Puede explorar.' }] },
+  ],
+  packing: { title: 'Qué llevar', sections: [] },
+  arrival: { title: 'Llegada y retiro', text: null, sections: [] },
+};
 const siteContent = {
   descriptor: 'Guardería felina',
   introduction: 'Bienvenidos a CatWorld',
@@ -26,6 +35,12 @@ const siteContent = {
   placeDescription: 'Un espacio para gatos.',
   photos: [],
 };
+
+function buttonNamed(page: ParentNode, label: string) {
+  return Array.from(page.querySelectorAll('button')).find(
+    (button) => button.textContent?.trim() === label,
+  )!;
+}
 
 describe('public website editor', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -61,6 +76,7 @@ describe('public website editor', () => {
       const http = TestBed.inject(HttpTestingController);
       if (url === '/web-publica') {
         http.expectOne({ method: 'GET', url: siteEndpoint }).flush(siteContent);
+        http.expectOne({ method: 'GET', url: '/guide-preview/defaults.json' }).flush(guide);
       }
       http.verify();
     },
@@ -79,7 +95,7 @@ describe('public website editor', () => {
     const http = TestBed.inject(HttpTestingController);
     const harness = await RouterTestingHarness.create('/web-publica');
     const page = harness.routeNativeElement!;
-    http.expectOne({ method: 'GET', url: siteEndpoint }).flush(siteContent);
+    http.expectOne({ method: 'GET', url: siteEndpoint }).flush({ ...siteContent, guide });
     harness.detectChanges();
     await harness.fixture.whenStable();
 
@@ -93,23 +109,20 @@ describe('public website editor', () => {
     harness.detectChanges();
     http.expectNone({ method: 'POST', url: siteEndpoint + '/photos' });
 
-    const buttonNamed = (label: string) =>
-      Array.from(page.querySelectorAll('button')).find(
-        (button) => button.textContent?.trim() === label,
-      )!;
-    buttonNamed('Guardar foto').click();
+    buttonNamed(page, 'Guardar foto').click();
     const upload = http.expectOne({ method: 'POST', url: siteEndpoint + '/photos' });
     expect(upload.request.body.get('file')).toBe(image);
-    page.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-    http.expectNone({ method: 'PUT', url: siteEndpoint + '/text' });
+    buttonNamed(page, 'Publicar cambios').click();
+    http.expectNone({ method: 'PUT', url: siteEndpoint + '/guide' });
 
     upload.flush(null, { status: 413, statusText: 'Payload Too Large' });
     harness.detectChanges();
     expect(page.querySelector('[role="alert"]')?.textContent).toContain('32 MB');
     expect(page.textContent).toContain('lugar.jpg');
-    buttonNamed('Guardar foto').click();
+    buttonNamed(page, 'Guardar foto').click();
     http.expectOne({ method: 'POST', url: siteEndpoint + '/photos' }).flush({
       ...siteContent,
+      guide,
       photos: [{ id: 'uploaded', alt: 'El lugar' }],
     });
     harness.detectChanges();
@@ -119,22 +132,24 @@ describe('public website editor', () => {
     harness.detectChanges();
     expect(introduction.value).toBe('Tu gato tiene un lugar en CatWorld.');
 
-    expect(buttonNamed('Guardar textos').disabled).toBe(false);
-    page.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-    const save = http.expectOne({ method: 'PUT', url: siteEndpoint + '/text' });
-    expect(save.request.body).toEqual({
+    expect(buttonNamed(page, 'Publicar cambios').disabled).toBe(false);
+    buttonNamed(page, 'Publicar cambios').click();
+    const save = http.expectOne({ method: 'PUT', url: siteEndpoint + '/guide' });
+    const content = JSON.parse(save.request.body.get('content'));
+    expect(content).toEqual({
       descriptor: 'Guardería felina',
       introduction: 'Tu gato tiene un lugar en CatWorld.',
       placeTitle: 'El lugar',
       placeDescription: 'Un espacio para gatos.',
+      guide,
     });
     save.flush({
       ...siteContent,
-      ...save.request.body,
+      ...content,
       photos: [{ id: 'uploaded', alt: 'El lugar' }],
     });
     harness.detectChanges();
-    expect(buttonNamed('Guardar textos').disabled).toBe(true);
+    expect(buttonNamed(page, 'Publicar cambios').disabled).toBe(true);
     http.verify();
   });
 
@@ -161,6 +176,7 @@ describe('public website editor', () => {
     const photoEndpoint = siteEndpoint + '/photos/';
     http.expectOne({ method: 'GET', url: siteEndpoint }).flush({
       ...siteContent,
+      guide,
       photos: [garden, room],
     });
     harness.detectChanges();
@@ -191,7 +207,7 @@ describe('public website editor', () => {
     const saving = http.expectOne({ method: 'PUT', url: photoEndpoint + garden.id });
     expect(saving.request.body.get('file')).toBe(file);
     expect(saving.request.body.get('alt')).toBe('Patio iluminado');
-    saving.flush({ ...siteContent, photos: [replacement, room] });
+    saving.flush({ ...siteContent, guide, photos: [replacement, room] });
     harness.detectChanges();
     flushPreview(replacement.id);
     harness.detectChanges();
@@ -212,9 +228,98 @@ describe('public website editor', () => {
     harness.detectChanges();
     document.querySelector<HTMLButtonElement>('mat-dialog-actions button:last-child')!.click();
     await harness.fixture.whenStable();
-    http.expectOne(request).flush({ ...siteContent, photos: [room] });
+    http.expectOne(request).flush({ ...siteContent, guide, photos: [room] });
     harness.detectChanges();
     expect(photoLabels()).toEqual(['Habitación']);
+    http.verify();
+  });
+
+  it('moves a question section with its new GIF and removes an item only on publication', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter(routes),
+        provideNoopAnimations(),
+      ],
+    });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ publicSiteEditing: true })),
+    );
+    await TestBed.inject(RuntimeConfigService).load();
+    TestBed.inject(I18nService).language.set('es');
+    signIn('ADMIN');
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create('/web-publica');
+    const page = harness.routeNativeElement!;
+    const first = { title: '¿Cómo es la llegada?', text: 'En su transportadora.', art: 'over' };
+    const second = { title: '¿Puede explorar?', text: 'A su ritmo.' };
+    http.expectOne({ method: 'GET', url: siteEndpoint }).flush({
+      ...siteContent,
+      guide: {
+        ...guide,
+        home: [{ kind: 'gallery' }, { kind: 'faq', items: [first, second] }],
+      },
+    });
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const field = (label: string) =>
+      Array.from(page.querySelectorAll<HTMLButtonElement>('button')).find(
+        (button) => button.getAttribute('aria-label') === label,
+      )!;
+    field('Subir «Preguntas frecuentes»').click();
+    harness.detectChanges();
+
+    const image = new File(['gif'], 'gato.gif', { type: 'image/gif' });
+    const picker = page.querySelector<HTMLInputElement>('.guide-item input[type="file"]')!;
+    Object.defineProperty(picker, 'files', { value: [image] });
+    picker.dispatchEvent(new Event('change'));
+    harness.detectChanges();
+    expect(page.textContent).toContain('gato.gif');
+    field('Quitar «¿Puede explorar?»').click();
+    harness.detectChanges();
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      '«¿Puede explorar?» se va a quitar de la guía junto con su texto',
+    );
+    buttonNamed(document, 'Quitar').click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+
+    http.expectNone({ method: 'PUT', url: siteEndpoint + '/guide' });
+    buttonNamed(page, 'Publicar cambios').click();
+    const save = http.expectOne({ method: 'PUT', url: siteEndpoint + '/guide' });
+    const content = JSON.parse(save.request.body.get('content'));
+    expect(content.guide).toEqual({
+      ...guide,
+      home: [
+        {
+          kind: 'faq',
+          items: [
+            { title: first.title, text: first.text, image: { id: 'upload-0', format: 'gif' } },
+          ],
+        },
+        { kind: 'gallery' },
+      ],
+    });
+    expect(save.request.body.get('upload-0')).toBe(image);
+    save.flush({
+      ...siteContent,
+      ...content,
+      guide: {
+        ...content.guide,
+        home: [
+          {
+            kind: 'faq',
+            items: [
+              { title: first.title, text: first.text, image: { id: 'saved', format: 'gif' } },
+            ],
+          },
+          { kind: 'gallery' },
+        ],
+      },
+    });
+    harness.detectChanges();
+    expect(buttonNamed(page, 'Publicar cambios').disabled).toBe(true);
     http.verify();
   });
 });

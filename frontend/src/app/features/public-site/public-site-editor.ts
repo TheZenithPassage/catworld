@@ -1,13 +1,29 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+  TemplateRef,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { MatButton } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
+import { MatButton, MatIconButton } from '@angular/material/button';
+import {
+  MatDialog,
+  MatDialogActions,
+  MatDialogClose,
+  MatDialogContent,
+  MatDialogTitle,
+} from '@angular/material/dialog';
+import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
-import { finalize, map, Observable } from 'rxjs';
+import { MatTabsModule } from '@angular/material/tabs';
+import { finalize, map, Observable, of, switchMap } from 'rxjs';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { openDiscardChangesDialog } from '../../shared/discard-changes-dialog/discard-changes-dialog';
@@ -17,10 +33,26 @@ import { catPhotoErrorKey } from '../cats/utils/cat-photo-error';
 import { CAT_PHOTO_ACCEPT, catPhotoFileError } from '../cats/utils/cat-photo-file';
 import {
   PublicSiteApiService,
+  PublicSiteGuideDraft,
   PublicSiteManifest,
   PublicSitePhoto,
   PublicSiteText,
 } from './public-site-api.service';
+import {
+  GUIDE_ARTWORK,
+  GUIDE_TABS,
+  GUIDE_TEXT_MAX,
+  GUIDE_TITLE_MAX,
+  GuideArtwork,
+  GuideCopy,
+  guideImages,
+  GuidePresentation,
+  GuideSection,
+  guideSections,
+  GuideTab,
+  updatePublishedGuide,
+} from './public-site-guide';
+import { PublicSiteGuidePreview, PublicSiteGuidePreviewData } from './public-site-guide-preview';
 import { PublicSitePhotoThumbnail } from './public-site-photo-thumbnail';
 
 const TEXT_FIELDS = [
@@ -30,6 +62,8 @@ const TEXT_FIELDS = [
   { key: 'placeDescription', max: 3000, rows: 4 },
 ] as const satisfies readonly { key: keyof PublicSiteText; max: number; rows: number }[];
 const ALT_MAX_LENGTH = 240;
+const MAX_GIF_BYTES = 2 * 1024 * 1024;
+const GUIDE_SECTION_KINDS = ['feature', 'faq', 'things', 'gallery'] as const;
 
 interface PhotoDraft {
   id?: string;
@@ -37,18 +71,26 @@ interface PhotoDraft {
   alt: string;
 }
 
-type WriteAction = 'text' | 'photo' | 'remove';
+type WriteAction = 'guide' | 'photo' | 'remove';
 type ErrorKey = keyof ReturnType<I18nService['text']>['publicSite']['errors'];
+type GuideSubject = GuideSection | GuidePresentation;
 
 @Component({
   selector: 'app-public-site-editor',
   imports: [
     FormsModule,
     MatButton,
+    MatDialogActions,
+    MatDialogClose,
+    MatDialogContent,
+    MatDialogTitle,
+    MatExpansionModule,
     MatFormField,
     MatHint,
+    MatIconButton,
     MatInput,
     MatLabel,
+    MatTabsModule,
     NgTemplateOutlet,
     PublicSitePhotoThumbnail,
     UiStateComponent,
@@ -63,38 +105,45 @@ export class PublicSiteEditor {
   private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   private readonly i18n = inject(I18nService);
-  private readonly savedText = signal<PublicSiteText | null>(null);
+  private readonly savedGuide = signal('');
+  private readonly removalDialog =
+    viewChild.required<TemplateRef<{ $implicit: string }>>('removal');
+  private readonly uploads = new Map<string, File>();
+  private nextUpload = 0;
 
   protected readonly text = computed(() => this.i18n.text().publicSite);
   protected readonly title = computed(() => this.i18n.text().app.nav.publicSite);
   protected readonly fields = TEXT_FIELDS;
   protected readonly altMax = ALT_MAX_LENGTH;
   protected readonly photoAccept = CAT_PHOTO_ACCEPT;
-  protected readonly draft = signal<PublicSiteText | null>(null);
+  protected readonly illustrationAccept = `${CAT_PHOTO_ACCEPT},.gif,image/gif`;
+  protected readonly tabs = GUIDE_TABS;
+  protected readonly sectionKinds = GUIDE_SECTION_KINDS;
+  protected readonly artwork = GUIDE_ARTWORK;
+  protected readonly guideTitleMax = GUIDE_TITLE_MAX;
+  protected readonly guideTextMax = GUIDE_TEXT_MAX;
+  protected readonly welcomeFields = this.fields.slice(0, 2);
+  protected readonly galleryFields = this.fields.slice(2);
+  protected readonly draft = signal<PublicSiteGuideDraft | null>(null);
+  protected readonly currentTab = signal<GuideTab>('home');
+  protected readonly nextSectionKind = signal<GuideSection['kind']>('feature');
+  protected readonly expanded = new WeakSet<GuideSubject>();
+  protected readonly illustrationErrors = signal(new Map<GuidePresentation, ErrorKey>());
   protected readonly photos = signal<PublicSitePhoto[]>([]);
   protected readonly photoDraft = signal<PhotoDraft | null>(null);
   protected readonly loadError = signal<ErrorKey | null>(null);
-  protected readonly textError = signal<ErrorKey | null>(null);
-  protected readonly textSaved = signal(false);
+  protected readonly guideError = signal<ErrorKey | null>(null);
+  protected readonly guideSaved = signal(false);
+  protected readonly invalidTab = signal<GuideTab | null>(null);
   protected readonly photoError = signal<{ key: ErrorKey; id?: string } | null>(null);
   protected readonly photoSaved = signal<'photoSaved' | 'photoRemoved' | null>(null);
   protected readonly writing = signal<WriteAction | null>(null);
   protected readonly confirmingRemoval = signal(false);
-  protected readonly textChanged = computed(() => {
-    const saved = this.savedText();
+  protected readonly guideChanged = computed(() => {
     const draft = this.draft();
-    return !!saved && !!draft && this.fields.some(({ key }) => saved[key] !== draft[key]);
+    return !!draft && this.savedGuide() !== JSON.stringify(draft);
   });
-  protected readonly canSaveText = computed(() => {
-    const draft = this.draft();
-    return (
-      !this.writing() &&
-      !this.confirmingRemoval() &&
-      !!draft &&
-      this.textChanged() &&
-      this.fields.every(({ key, max }) => draft[key].trim().length > 0 && draft[key].length <= max)
-    );
-  });
+  protected readonly canEdit = computed(() => !this.writing() && !this.confirmingRemoval());
 
   constructor() {
     this.load();
@@ -103,24 +152,31 @@ export class PublicSiteEditor {
   canLeave(): boolean | Observable<boolean> {
     if (!this.auth.hasRole('ADMIN')) return true;
     if (this.writing() || this.confirmingRemoval()) return false;
-    if (!this.textChanged() && !this.photoDraft()) return true;
+    if (!this.guideChanged() && !this.photoDraft()) return true;
     return openDiscardChangesDialog(this.dialog)
       .afterClosed()
       .pipe(map((discard) => discard === true));
   }
 
   protected beforeUnload(event: BeforeUnloadEvent): void {
-    if (this.writing() || this.textChanged() || this.photoDraft()) event.preventDefault();
+    if (this.writing() || this.guideChanged() || this.photoDraft()) event.preventDefault();
   }
 
   protected load(): void {
     this.loadError.set(null);
     this.api
       .getManifest()
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        switchMap((manifest) =>
+          manifest.guide == null
+            ? this.api.getDefaultGuide().pipe(map((guide) => ({ ...manifest, guide })))
+            : of(manifest),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
         next: (manifest) => {
-          this.setText(manifest);
+          this.setDraft(manifest);
           this.photos.set(manifest.photos);
         },
         error: (error: unknown) =>
@@ -129,19 +185,172 @@ export class PublicSiteEditor {
   }
 
   protected editText(key: keyof PublicSiteText, value: string): void {
-    if (this.writing()) return;
-    this.draft.update((draft) => (draft ? { ...draft, [key]: value } : draft));
-    this.textSaved.set(false);
+    if (!this.canEdit()) return;
+    const draft = this.draft();
+    if (draft) draft[key] = value;
+    this.markEdited();
   }
 
-  protected saveText(): void {
+  protected saveGuide(): void {
     const draft = this.draft();
-    if (!draft || !this.canSaveText()) return;
-    this.textError.set(null);
-    this.runWrite('text', this.api.saveText(draft), (manifest) => {
-      this.setText(manifest);
-      this.textSaved.set(true);
+    if (!draft || !this.canEdit() || !this.guideChanged()) return;
+    const invalidTab = this.findInvalidTab(draft);
+    this.invalidTab.set(invalidTab);
+    if (invalidTab) {
+      this.selectTab(this.tabs.indexOf(invalidTab));
+      return;
+    }
+
+    this.guideError.set(null);
+    this.runWrite('guide', this.api.saveGuide(draft, this.uploads), (manifest) => {
+      this.setDraft(manifest);
+      this.guideSaved.set(true);
     });
+  }
+
+  protected preview(): void {
+    const draft = this.draft();
+    if (!draft || !this.canEdit()) return;
+    this.dialog.open<PublicSiteGuidePreview, PublicSiteGuidePreviewData>(PublicSiteGuidePreview, {
+      width: '70rem',
+      maxWidth: 'min(96vw, 70rem)',
+      data: {
+        content: structuredClone({ ...draft, photos: this.photos() }),
+        uploads: new Map(this.uploads),
+        tab: this.currentTab(),
+      },
+    });
+  }
+
+  protected selectTab(index: number): void {
+    this.currentTab.set(this.tabs[index]);
+    this.nextSectionKind.set('feature');
+  }
+
+  protected sectionsFor(tab: GuideTab): GuideSection[] {
+    return guideSections(this.draft()!.guide, tab);
+  }
+
+  protected canAddGallery(tab: GuideTab): boolean {
+    return tab === 'home' && !this.sectionsFor(tab).some((section) => section.kind === 'gallery');
+  }
+
+  protected addSection(tab: GuideTab): void {
+    if (!this.canEdit()) return;
+    const kind = this.nextSectionKind();
+    if (kind === 'gallery' && !this.canAddGallery(tab)) return;
+    const section: GuideSection =
+      kind === 'feature'
+        ? { kind, title: '', text: '' }
+        : kind === 'gallery'
+          ? { kind }
+          : { kind, items: [] };
+    this.sectionsFor(tab).push(section);
+    this.expanded.add(section);
+    this.nextSectionKind.set('feature');
+    this.markEdited();
+  }
+
+  protected addItem(items: GuidePresentation[]): void {
+    if (!this.canEdit()) return;
+    const item = { title: '', text: '' };
+    items.push(item);
+    this.expanded.add(item);
+    this.markEdited();
+  }
+
+  protected move<T extends GuideSubject>(items: T[], index: number, step: number): void {
+    const target = index + step;
+    if (!this.canEdit() || target < 0 || target >= items.length) return;
+    [items[index], items[target]] = [items[target], items[index]];
+    this.markEdited();
+  }
+
+  protected removeSection(tab: GuideTab, section: GuideSection): void {
+    const sectionTitle =
+      section.kind === 'feature' && section.title.trim()
+        ? section.title
+        : this.text().sectionKinds[section.kind];
+    this.removeFrom(
+      this.sectionsFor(tab),
+      section,
+      section.kind === 'gallery'
+        ? this.text().removeGalleryConfirmation
+        : this.text().removeSectionConfirmation(sectionTitle),
+    );
+  }
+
+  protected removeItem(
+    items: GuidePresentation[],
+    item: GuidePresentation,
+    kind: 'faq' | 'things',
+  ): void {
+    const subject = item.title.trim() || this.text().itemNames[kind];
+    this.removeFrom(items, item, this.text().removeItemConfirmation(subject));
+  }
+
+  protected editPresentation(entry: GuideCopy, key: 'title' | 'text', value: string): void {
+    if (!this.canEdit()) return;
+    entry[key] = value;
+    this.markEdited();
+  }
+
+  protected chooseArt(entry: GuidePresentation, art: GuideArtwork | ''): void {
+    if (!this.canEdit()) return;
+    if (art) entry.art = art;
+    else delete entry.art;
+    delete entry.image;
+    this.setIllustrationError(entry);
+    this.markEdited();
+  }
+
+  protected pickIllustration(event: Event, entry: GuidePresentation): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !this.canEdit()) return;
+
+    const gif = file.type === 'image/gif' || /\.gif$/i.test(file.name);
+    const photoError = gif ? null : catPhotoFileError(file);
+    if (gif && file.size > MAX_GIF_BYTES) {
+      return this.setIllustrationError(entry, 'gifSize');
+    }
+    if (photoError === 'localFileTooLarge') return this.setIllustrationError(entry, 'photoSize');
+    if (photoError) return this.setIllustrationError(entry, 'illustrationFormat');
+    if (!file.size) return this.setIllustrationError(entry, 'invalidIllustration');
+
+    const id = `upload-${this.nextUpload++}`;
+    this.uploads.set(id, file);
+    delete entry.art;
+    entry.image = { id, format: gif ? 'gif' : 'jpg' };
+    this.setIllustrationError(entry);
+    this.markEdited();
+  }
+
+  protected illustrationName(entry: GuidePresentation): string {
+    const image = entry.image;
+    if (!image) return '';
+    return (
+      this.uploads.get(image.id)?.name ??
+      (image.format === 'gif' ? this.text().uploadedGif : this.text().uploadedImage)
+    );
+  }
+
+  protected presentationValid(entry: GuideCopy, textRequired = true): boolean {
+    return (
+      this.validText(entry.title, GUIDE_TITLE_MAX) &&
+      this.validText(entry.text ?? '', GUIDE_TEXT_MAX, textRequired)
+    );
+  }
+
+  protected sectionValid(section: GuideSection): boolean {
+    if (section.kind === 'gallery') {
+      const draft = this.draft()!;
+      return this.fields.slice(2).every(({ key, max }) => this.validText(draft[key], max));
+    }
+    return section.kind === 'feature'
+      ? this.presentationValid(section)
+      : section.items.every((item) => this.presentationValid(item));
   }
 
   protected pickPhoto(event: Event, photo?: PublicSitePhoto): void {
@@ -196,11 +405,6 @@ export class PublicSiteEditor {
   protected confirmRemove(photo: PublicSitePhoto, position: number): void {
     if (this.writing() || this.confirmingRemoval() || this.photoDraft()) return;
     const text = this.text();
-    let extraDescription = text.removeConfirmation;
-    if (position === 1) {
-      extraDescription =
-        this.photos().length > 1 ? text.removeCoverConfirmation : text.removeOnlyPhotoConfirmation;
-    }
     this.confirmingRemoval.set(true);
     this.dialog
       .open<PermanentDeletionConfirmationDialog, unknown, boolean>(
@@ -209,7 +413,7 @@ export class PublicSiteEditor {
           width: '30rem',
           data: {
             subject: photo.alt || text.photoLabel(position),
-            extraDescription,
+            extraDescription: text.removeConfirmation,
           },
         },
       )
@@ -229,11 +433,77 @@ export class PublicSiteEditor {
       });
   }
 
-  private setText(manifest: PublicSiteManifest): void {
-    const { descriptor, introduction, placeTitle, placeDescription } = manifest;
-    const text = { descriptor, introduction, placeTitle, placeDescription };
-    this.savedText.set(text);
-    this.draft.set(text);
+  private setDraft(manifest: PublicSiteManifest): void {
+    const { descriptor, introduction, placeTitle, placeDescription, guide } = manifest;
+    if (!guide) {
+      this.loadError.set('load');
+      return;
+    }
+    const previousGuide = this.draft()?.guide;
+    const draft = {
+      descriptor,
+      introduction,
+      placeTitle,
+      placeDescription,
+      guide: previousGuide ? updatePublishedGuide(previousGuide, guide) : guide,
+    };
+    this.savedGuide.set(JSON.stringify(draft));
+    this.draft.set(draft);
+    this.uploads.clear();
+    this.illustrationErrors.set(new Map());
+  }
+
+  private markEdited(): void {
+    const draft = this.draft();
+    if (!draft) return;
+    this.draft.set({ ...draft });
+    if (this.invalidTab()) this.invalidTab.set(this.findInvalidTab(draft));
+    this.guideSaved.set(false);
+    this.guideError.set(null);
+    if (!this.uploads.size) return;
+    const referenced = new Set(guideImages(draft.guide).map(({ id }) => id));
+    for (const id of this.uploads.keys()) {
+      if (!referenced.has(id)) this.uploads.delete(id);
+    }
+  }
+
+  private findInvalidTab(draft: PublicSiteGuideDraft): GuideTab | null {
+    if (!this.fields.every(({ key, max }) => this.validText(draft[key], max))) return 'home';
+    return (
+      this.tabs.find(
+        (tab) =>
+          (tab !== 'home' && !this.presentationValid(draft.guide[tab], false)) ||
+          !this.sectionsFor(tab).every((section) => this.sectionValid(section)),
+      ) ?? null
+    );
+  }
+
+  private validText(value: string, max: number, required = true): boolean {
+    return value.length <= max && (!required || value.trim().length > 0);
+  }
+
+  private removeFrom<T extends GuideSubject>(items: T[], item: T, message: string): void {
+    if (!this.canEdit()) return;
+    this.confirmingRemoval.set(true);
+    this.dialog
+      .open(this.removalDialog(), { width: '30rem', data: message })
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        this.confirmingRemoval.set(false);
+        if (confirmed !== true) return;
+        items.splice(items.indexOf(item), 1);
+        this.markEdited();
+      });
+  }
+
+  private setIllustrationError(entry: GuidePresentation, error?: ErrorKey): void {
+    this.illustrationErrors.update((errors) => {
+      const updated = new Map(errors);
+      if (error) updated.set(entry, error);
+      else updated.delete(entry);
+      return updated;
+    });
   }
 
   private runWrite(
@@ -251,12 +521,11 @@ export class PublicSiteEditor {
       .subscribe({
         next: (manifest) => {
           this.photos.set(manifest.photos);
-          if (action !== 'text' && !this.textChanged()) this.setText(manifest);
           apply(manifest);
         },
         error: (error: unknown) => {
           const key = this.writeError(action, error);
-          if (action === 'text') this.textError.set(key);
+          if (action === 'guide') this.guideError.set(key);
           else this.photoError.set({ key, id: photoId });
         },
       });
@@ -269,14 +538,25 @@ export class PublicSiteEditor {
   private writeError(action: WriteAction, error: unknown): ErrorKey {
     const status = this.statusOf(error);
     if (status === 403) return 'forbidden';
-    if (action === 'text' && status === 400) return 'invalidText';
-    if (action !== 'text' && status === 404) return 'missingPhoto';
-    if (action === 'photo') {
+    if (action !== 'guide' && status === 404) return 'missingPhoto';
+    if (action === 'guide') {
+      const code: unknown = error instanceof HttpErrorResponse ? error.error?.code : undefined;
+      if (code === 'PUBLIC_SITE_GIF_FILE_TOO_LARGE') return 'gifSize';
+      if (code === 'PUBLIC_SITE_GIF_DIMENSIONS_TOO_LARGE') return 'gifDimensions';
+      if (code === 'PUBLIC_SITE_GIF_TOO_MANY_FRAMES') return 'gifFrames';
+    }
+    if (action === 'photo' || action === 'guide') {
       const photoError = catPhotoErrorKey(error);
-      if (photoError === 'fileTooLarge' || photoError === 'requestTooLarge') return 'photoSize';
-      if (photoError === 'unsupportedFormat' || status === 415) return 'photoFormat';
+      if (photoError === 'fileTooLarge' || photoError === 'requestTooLarge') {
+        return action === 'photo' ? 'photoSize' : 'guideMediaSize';
+      }
+      if (photoError === 'unsupportedFormat' || status === 415) {
+        return action === 'photo' ? 'photoFormat' : 'illustrationFormat';
+      }
       if (photoError === 'dimensionsTooLarge') return 'photoDimensions';
-      if (status === 400 || status === 422) return 'invalidPhoto';
+      if (action === 'photo' && (status === 400 || status === 422)) return 'invalidPhoto';
+      if (photoError === 'undecodable') return 'invalidIllustration';
+      if (status === 400 || status === 422) return 'invalidGuide';
     }
     return action;
   }

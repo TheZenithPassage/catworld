@@ -1,61 +1,235 @@
 <div class="public-site">
   <header>
     <h2>{{ title() }}</h2>
-    <p class="feedback">{{ text().publishingHint }}</p>
   </header>
 
   @if (draft(); as site) {
-    <section class="site-section" aria-labelledby="public-site-text-title">
-      <h3 id="public-site-text-title">{{ text().texts }}</h3>
-      <form class="text-form" (ngSubmit)="saveText()">
-        @for (field of fields; track field.key) {
-          <mat-form-field
-            appearance="outline"
-            [subscriptSizing]="field.key === 'introduction' ? 'dynamic' : 'fixed'"
-          >
-            <mat-label>{{ text().fields[field.key] }}</mat-label>
-            @if (field.rows === 1) {
-              <input
-                matInput
-                required
-                [name]="field.key"
-                [maxlength]="field.max"
-                [readonly]="writing() !== null"
-                [ngModel]="site[field.key]"
-                (ngModelChange)="editText(field.key, $event)"
-              />
-            } @else {
-              <textarea
-                matInput
-                required
-                [name]="field.key"
-                [rows]="field.rows"
-                [maxlength]="field.max"
-                [readonly]="writing() !== null"
-                [ngModel]="site[field.key]"
-                (ngModelChange)="editText(field.key, $event)"
-              ></textarea>
-            }
-            @if (field.key === 'introduction') {
-              <mat-hint>{{ text().introductionHint }}</mat-hint>
-            }
-          </mat-form-field>
+    <div class="editor-toolbar">
+      <div class="editor-status" aria-live="polite">
+        @if (invalidTab(); as tab) {
+          <p class="error">{{ text().invalidTab(text().tabs[tab]) }}</p>
+        } @else if (guideError(); as error) {
+          <p class="error">{{ text().errors[error] }}</p>
+        } @else if (guideChanged()) {
+          <p>{{ text().draftHint }}</p>
+        } @else if (guideSaved()) {
+          <p>{{ text().guideSaved }}</p>
+        } @else {
+          <p>{{ text().publishingHint }}</p>
         }
-        <div class="actions">
-          <button mat-flat-button type="submit" [disabled]="!canSaveText()">
-            {{ writing() === 'text' ? text().savingText : text().saveText }}
-          </button>
-          @if (textSaved()) {
-            <p class="feedback" role="status">{{ text().textSaved }}</p>
-          }
-        </div>
-        @if (textError(); as error) {
-          <p class="error" role="alert">{{ text().errors[error] }}</p>
-        }
-      </form>
-    </section>
+      </div>
+      <div class="actions">
+        <button mat-stroked-button type="button" [disabled]="!canEdit()" (click)="preview()">
+          {{ text().preview }}
+        </button>
+        <button
+          mat-flat-button
+          type="button"
+          [disabled]="!guideChanged() || !canEdit()"
+          (click)="saveGuide()"
+        >
+          {{ writing() === 'guide' ? text().savingGuide : text().saveGuide }}
+        </button>
+      </div>
+    </div>
 
-    <section class="site-section" aria-labelledby="public-site-photos-title">
+    <mat-tab-group
+      [selectedIndex]="tabs.indexOf(currentTab())"
+      (selectedIndexChange)="selectTab($event)"
+      [preserveContent]="true"
+      mat-stretch-tabs
+    >
+      @for (tab of tabs; track tab) {
+        <mat-tab [label]="text().tabs[tab]">
+          <ng-template matTabContent>
+            <section class="tab-editor" [attr.aria-label]="text().tabs[tab]">
+              <mat-expansion-panel [expanded]="true">
+                <mat-expansion-panel-header>
+                  <mat-panel-title>{{ text().opening }}</mat-panel-title>
+                </mat-expansion-panel-header>
+                @if (tab === 'home') {
+                  <ng-container [ngTemplateOutlet]="siteFields" />
+                } @else {
+                  <ng-container
+                    [ngTemplateOutlet]="presentationFields"
+                    [ngTemplateOutletContext]="{ $implicit: site.guide[tab], introduction: true }"
+                  />
+                }
+              </mat-expansion-panel>
+
+              <div class="section-header sections-heading">
+                <h3>{{ text().sections }}</h3>
+                <div class="add-section">
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>{{ text().sectionType }}</mat-label>
+                    <select
+                      matNativeControl
+                      [disabled]="!canEdit()"
+                      [ngModel]="nextSectionKind()"
+                      (ngModelChange)="nextSectionKind.set($event)"
+                    >
+                      @for (kind of sectionKinds; track kind) {
+                        @if (kind !== 'gallery' || canAddGallery(tab)) {
+                          <option [value]="kind">{{ text().sectionKinds[kind] }}</option>
+                        }
+                      }
+                    </select>
+                  </mat-form-field>
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="!canEdit()"
+                    (click)="addSection(tab)"
+                  >
+                    {{ text().addSection }}
+                  </button>
+                </div>
+              </div>
+
+              @let sections = sectionsFor(tab);
+              @for (section of sections; track section; let index = $index) {
+                @let label =
+                  section.kind === 'feature' && section.title.trim()
+                    ? section.title
+                    : text().sectionKinds[section.kind];
+                <article class="guide-section">
+                  <mat-expansion-panel
+                    [expanded]="expanded.has(section)"
+                    (opened)="expanded.add(section)"
+                    (closed)="expanded.delete(section)"
+                  >
+                    <mat-expansion-panel-header>
+                      <mat-panel-title>{{ label }}</mat-panel-title>
+                      @if (invalidTab() && !sectionValid(section)) {
+                        <mat-panel-description class="error">{{
+                          text().reviewFields
+                        }}</mat-panel-description>
+                      }
+                    </mat-expansion-panel-header>
+                    @switch (section.kind) {
+                      @case ('gallery') {
+                        <ng-container [ngTemplateOutlet]="album" />
+                      }
+                      @case ('feature') {
+                        <ng-container
+                          [ngTemplateOutlet]="presentationFields"
+                          [ngTemplateOutletContext]="{ $implicit: section }"
+                        />
+                      }
+                      @default {
+                        <div class="items">
+                          @for (item of section.items; track item; let itemIndex = $index) {
+                            @let itemLabel = item.title.trim() || text().itemNames[section.kind];
+                            <div class="guide-item">
+                              <mat-expansion-panel
+                                [expanded]="expanded.has(item)"
+                                (opened)="expanded.add(item)"
+                                (closed)="expanded.delete(item)"
+                              >
+                                <mat-expansion-panel-header>
+                                  <mat-panel-title>{{ itemLabel }}</mat-panel-title>
+                                  @if (invalidTab() && !presentationValid(item)) {
+                                    <mat-panel-description class="error">{{
+                                      text().reviewFields
+                                    }}</mat-panel-description>
+                                  }
+                                </mat-expansion-panel-header>
+                                <ng-container
+                                  [ngTemplateOutlet]="presentationFields"
+                                  [ngTemplateOutletContext]="{
+                                    $implicit: item,
+                                    question: section.kind === 'faq',
+                                  }"
+                                />
+                              </mat-expansion-panel>
+                              <ng-container
+                                [ngTemplateOutlet]="orderActions"
+                                [ngTemplateOutletContext]="{
+                                  entries: section.items,
+                                  index: itemIndex,
+                                  label: itemLabel,
+                                }"
+                              />
+                              <button
+                                mat-icon-button
+                                type="button"
+                                class="remove-photo"
+                                [attr.aria-label]="text().removeLabel(itemLabel)"
+                                [title]="text().removeLabel(itemLabel)"
+                                [disabled]="!canEdit()"
+                                (click)="removeItem(section.items, item, section.kind)"
+                              >
+                                <svg aria-hidden="true" viewBox="0 0 24 24">
+                                  <path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7" />
+                                </svg>
+                              </button>
+                            </div>
+                          }
+                          <button
+                            mat-stroked-button
+                            type="button"
+                            class="add-item"
+                            [disabled]="!canEdit()"
+                            (click)="addItem(section.items)"
+                          >
+                            {{ text().addItems[section.kind] }}
+                          </button>
+                        </div>
+                      }
+                    }
+                  </mat-expansion-panel>
+                  <ng-container
+                    [ngTemplateOutlet]="orderActions"
+                    [ngTemplateOutletContext]="{ entries: sections, index, label }"
+                  />
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="remove-photo"
+                    [attr.aria-label]="text().removeLabel(label)"
+                    [title]="text().removeLabel(label)"
+                    [disabled]="!canEdit()"
+                    (click)="removeSection(tab, section)"
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 24 24">
+                      <path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7" />
+                    </svg>
+                  </button>
+                </article>
+              } @empty {
+                <p class="feedback">{{ text().emptySections }}</p>
+              }
+
+              @if (canAddGallery(tab)) {
+                <mat-expansion-panel>
+                  <mat-expansion-panel-header>
+                    <mat-panel-title>{{ text().hiddenGallery }}</mat-panel-title>
+                  </mat-expansion-panel-header>
+                  <p class="feedback hidden-gallery-hint">{{ text().hiddenGalleryHint }}</p>
+                  <ng-container [ngTemplateOutlet]="album" />
+                </mat-expansion-panel>
+              }
+            </section>
+          </ng-template>
+        </mat-tab>
+      }
+    </mat-tab-group>
+  } @else if (loadError(); as error) {
+    <app-ui-state
+      kind="error"
+      [message]="text().errors[error]"
+      [actionLabel]="text().retry"
+      (actionTriggered)="load()"
+    />
+  } @else {
+    <app-ui-state kind="loading" [message]="text().load" />
+  }
+</div>
+
+<ng-template #album>
+  <div class="album">
+    <ng-container [ngTemplateOutlet]="siteFields" [ngTemplateOutletContext]="{ gallery: true }" />
+    <section class="site-section" [attr.aria-label]="text().photos">
       <div class="section-header">
         <h3 id="public-site-photos-title">{{ text().photos }}</h3>
         <!-- Native file inputs open the system photo picker from Material buttons. -->
@@ -63,12 +237,13 @@
         <button
           mat-stroked-button
           type="button"
-          [disabled]="writing() !== null || confirmingRemoval() || !!photoDraft()?.id"
+          [disabled]="!canEdit() || !!photoDraft()?.id"
           (click)="newPhoto.click()"
         >
           {{ text().addPhoto }}
         </button>
       </div>
+      <p class="feedback">{{ text().photoPublishingHint }}</p>
 
       @if (photoDraft(); as selected) {
         @if (!selected.id) {
@@ -93,9 +268,6 @@
             @let label = photo.alt || text().photoLabel(position + 1);
             <li class="photo">
               <app-public-site-photo-thumbnail [id]="photo.id" [alt]="label" />
-              @if (position === 0) {
-                <p class="photo-cover">{{ text().coverPhoto }}</p>
-              }
               <div class="actions">
                 <input
                   #replacement
@@ -147,17 +319,154 @@
         <p class="feedback">{{ text().emptyPhotos }}</p>
       }
     </section>
-  } @else if (loadError(); as error) {
-    <app-ui-state
-      kind="error"
-      [message]="text().errors[error]"
-      [actionLabel]="text().retry"
-      (actionTriggered)="load()"
-    />
-  } @else {
-    <app-ui-state kind="loading" [message]="text().load" />
+  </div>
+</ng-template>
+
+<ng-template #siteFields let-gallery="gallery">
+  @if (draft(); as site) {
+    <div class="text-form">
+      @for (field of gallery ? galleryFields : welcomeFields; track field.key) {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ text().fields[field.key] }}</mat-label>
+          @if (field.rows === 1) {
+            <input
+              matInput
+              required
+              [name]="field.key"
+              [maxlength]="field.max"
+              [readonly]="!canEdit()"
+              [ngModel]="site[field.key]"
+              (ngModelChange)="editText(field.key, $event)"
+            />
+          } @else {
+            <textarea
+              matInput
+              required
+              [name]="field.key"
+              [rows]="field.rows"
+              [maxlength]="field.max"
+              [readonly]="!canEdit()"
+              [ngModel]="site[field.key]"
+              (ngModelChange)="editText(field.key, $event)"
+            ></textarea>
+          }
+          @if (field.key === 'introduction') {
+            <mat-hint>{{ text().introductionHint }}</mat-hint>
+          }
+        </mat-form-field>
+      }
+    </div>
   }
-</div>
+</ng-template>
+
+<ng-template #presentationFields let-entry let-question="question" let-introduction="introduction">
+  <div class="text-form">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>{{ question ? text().question : text().title }}</mat-label>
+      <input
+        matInput
+        required
+        [maxlength]="guideTitleMax"
+        [readonly]="!canEdit()"
+        [ngModel]="entry.title"
+        (ngModelChange)="editPresentation(entry, 'title', $event)"
+      />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>{{ question ? text().answer : text().body }}</mat-label>
+      <textarea
+        matInput
+        rows="3"
+        [required]="!introduction"
+        [maxlength]="guideTextMax"
+        [readonly]="!canEdit()"
+        [ngModel]="entry.text"
+        (ngModelChange)="editPresentation(entry, 'text', $event)"
+      ></textarea>
+    </mat-form-field>
+    @if (!introduction) {
+      <div class="illustration">
+        @if (entry.image) {
+          <div class="image-selection">
+            <span class="file-name">{{ illustrationName(entry) }}</span>
+            <button mat-button type="button" [disabled]="!canEdit()" (click)="chooseArt(entry, '')">
+              {{ text().removeImage }}
+            </button>
+          </div>
+        } @else {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ text().illustration }}</mat-label>
+            <select
+              matNativeControl
+              [disabled]="!canEdit()"
+              [ngModel]="entry.art ?? ''"
+              (ngModelChange)="chooseArt(entry, $event)"
+            >
+              <option value="">{{ text().noIllustration }}</option>
+              @for (art of artwork; track art) {
+                <option [value]="art">{{ text().artwork[art] }}</option>
+              }
+            </select>
+          </mat-form-field>
+        }
+        <input
+          #illustrationFile
+          type="file"
+          hidden
+          [accept]="illustrationAccept"
+          (change)="pickIllustration($event, entry)"
+        />
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="!canEdit()"
+          (click)="illustrationFile.click()"
+        >
+          {{ entry.image ? text().replaceImage : text().addImage }}
+        </button>
+      </div>
+      @if (illustrationErrors().get(entry); as error) {
+        <p class="error" role="alert">{{ text().errors[error] }}</p>
+      } @else {
+        <small class="feedback">{{ text().gifHint }}</small>
+      }
+    }
+  </div>
+</ng-template>
+
+<ng-template #orderActions let-entries="entries" let-index="index" let-label="label">
+  <button
+    mat-icon-button
+    type="button"
+    [disabled]="!canEdit() || index === 0"
+    [attr.aria-label]="text().moveUp(label)"
+    [title]="text().moveUp(label)"
+    (click)="move(entries, index, -1)"
+  >
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7" /></svg>
+  </button>
+  <button
+    mat-icon-button
+    type="button"
+    [disabled]="!canEdit() || index === entries.length - 1"
+    [attr.aria-label]="text().moveDown(label)"
+    [title]="text().moveDown(label)"
+    (click)="move(entries, index, 1)"
+  >
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7" /></svg>
+  </button>
+</ng-template>
+
+<ng-template #removal let-message>
+  <h2 mat-dialog-title>{{ text().removeFromGuide }}</h2>
+  <mat-dialog-content>{{ message }}</mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" [mat-dialog-close]="false">{{ text().cancel }}</button>
+    <button mat-flat-button type="button" [mat-dialog-close]="true">
+      {{ text().removePhoto }}
+    </button>
+  </mat-dialog-actions>
+</ng-template>
 
 <ng-template #photoForm let-selected>
   <div class="photo-draft">

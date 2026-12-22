@@ -1,0 +1,71 @@
+{
+  "home": [
+    { "kind": "gallery" },
+    {
+      "kind": "faq",
+      "items": [
+        {
+          "title": "¿Va a estar con otros gatos?",
+          "text": "Nunca mezclo gatos de distintas familias. Si los tuyos ya conviven en casa, pueden compartir habitación."
+        },
+        {
+          "title": "¿Cómo voy a saber cómo está?",
+          "text": "Te voy mandando fotos y videos por WhatsApp para que veas cómo está tu gato.",
+          "art": "over"
+        },
+        {
+          "title": "¿Puedo conocer el lugar antes?",
+          "text": "Escribime por WhatsApp y coordinamos una visita a la guardería."
+        }
+      ]
+    }
+  ],
+  "packing": {
+    "title": "En su bolso",
+    "text": "Para esos días fuera de casa, traé un poquito de su rutina.",
+    "sections": [
+      {
+        "kind": "things",
+        "items": [
+          {
+            "title": "Su comida",
+            "text": "Traé el alimento que come en casa para los días que se queda.",
+            "art": "meal"
+          },
+          {
+            "title": "La libreta",
+            "text": "Traé su libreta sanitaria para que podamos revisar los requisitos de ingreso.",
+            "art": "book"
+          },
+          {
+            "title": "El viaje",
+            "text": "Para venir, usá su transportadora o su bolso de traslado.",
+            "art": "carrier"
+          }
+        ]
+      },
+      {
+        "kind": "feature",
+        "title": "¿Y las piedritas?",
+        "text": "Escribime antes de venir y vemos si las traés vos o las preparo acá."
+      }
+    ]
+  },
+  "arrival": {
+    "title": "La ida y la vuelta",
+    "text": "Coordinamos por WhatsApp a qué hora traerlo y cuándo lo pasás a buscar.",
+    "sections": [
+      {
+        "kind": "feature",
+        "title": "Para venir",
+        "text": "Avisame si necesitás ayuda para organizar el traslado.",
+        "art": "door"
+      },
+      {
+        "kind": "feature",
+        "title": "Para volver a casa",
+        "text": "Contame quién va a venir a buscarlo. Si se demora tu vuelta, escribime y arreglamos el horario."
+      }
+    ]
+  }
+}

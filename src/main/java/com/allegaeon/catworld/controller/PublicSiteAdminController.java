@@ -2,6 +2,8 @@ package com.allegaeon.catworld.controller;
 
 import com.allegaeon.catworld.dto.PublicSiteContent;
 import com.allegaeon.catworld.dto.PublicSiteContent.Text;
+import com.allegaeon.catworld.dto.PublicSiteGuide;
+import com.allegaeon.catworld.exception.BadRequestException;
 import com.allegaeon.catworld.service.PublicSiteService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.util.UUID;
@@ -36,6 +42,7 @@ import java.util.UUID;
 @Slf4j
 public class PublicSiteAdminController {
     private final PublicSiteService site;
+    private final ObjectMapper json;
 
     @GetMapping
     public PublicSiteContent current() throws IOException {
@@ -45,6 +52,30 @@ public class PublicSiteAdminController {
     @PutMapping("/text")
     public PublicSiteContent updateText(@Valid @RequestBody Text text) throws IOException {
         return site.updateText(text);
+    }
+
+    @PutMapping(value = "/guide", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public PublicSiteContent updateGuide(@RequestParam("content") String content,
+                                         MultipartHttpServletRequest request) throws IOException {
+        PublicSiteGuide.Edit edit;
+        try {
+            edit = json.readerFor(PublicSiteGuide.Edit.class)
+                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue(content);
+        } catch (JacksonException exception) {
+            throw new BadRequestException("Invalid public site guide content");
+        }
+        if (edit == null) {
+            throw new BadRequestException("Public site guide content is required");
+        }
+        return site.updateGuide(edit, request.getMultiFileMap());
+    }
+
+    @GetMapping("/illustrations/{id}")
+    public ResponseEntity<byte[]> publishedIllustration(@PathVariable UUID id,
+            @RequestParam(defaultValue = "false") boolean still) throws IOException {
+        var image = site.publishedIllustration(id, still);
+        return ResponseEntity.ok().contentType(image.gif() ? MediaType.IMAGE_GIF : MediaType.IMAGE_JPEG)
+                .body(image.bytes());
     }
 
     @PostMapping(value = "/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { API_BASE_URL } from '../../core/config/api.config';
+import { guideImages, SiteGuide } from './public-site-guide';
 
 export interface PublicSiteText {
   descriptor: string;
@@ -16,6 +17,11 @@ export interface PublicSitePhoto {
 
 export interface PublicSiteManifest extends PublicSiteText {
   photos: PublicSitePhoto[];
+  guide?: SiteGuide | null;
+}
+
+export interface PublicSiteGuideDraft extends PublicSiteText {
+  guide: SiteGuide;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -27,8 +33,25 @@ export class PublicSiteApiService {
     return this.http.get<PublicSiteManifest>(this.baseUrl);
   }
 
-  saveText(text: PublicSiteText) {
-    return this.http.put<PublicSiteManifest>(`${this.baseUrl}/text`, text);
+  getDefaultGuide() {
+    return this.http.get<SiteGuide>('/guide-preview/defaults.json');
+  }
+
+  saveGuide(content: PublicSiteGuideDraft, uploads: ReadonlyMap<string, File>) {
+    const body = new FormData();
+    body.set('content', JSON.stringify(content));
+    for (const { id } of guideImages(content.guide)) {
+      const file = uploads.get(id);
+      if (file) body.set(id, file);
+    }
+    return this.http.put<PublicSiteManifest>(`${this.baseUrl}/guide`, body);
+  }
+
+  getIllustration(id: string, still = false) {
+    return this.http.get(
+      `${this.baseUrl}/illustrations/${encodeURIComponent(id)}${still ? '?still=true' : ''}`,
+      { responseType: 'blob' },
+    );
   }
 
   savePhoto(file: File, alt: string, id?: string) {

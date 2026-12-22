@@ -33,10 +33,13 @@ administration does not establish an application role. See
 deployment boundary, release pair, demo reset and recovery procedures.
 
 The [public website](OPERATIONS.md#public-boarding-website) has its own static
-Nginx origin. The administration publishes a JSON document and normalized
-JPEGs to a configured directory. The public server can only read the published
-files and has no route to the API or MySQL. Cat World owns the page layout
-and contact links. Instagram supplies its profile embed independently.
+Nginx origin. The administration publishes ordered editorial content and
+media to one configured directory. The public server reads the published
+files and has no route to the API or MySQL. The [Cat World guide](../frontend/public/guide-preview/)
+owns the navigation, illustrations and responsive layout. Its renderer runs
+on the standalone site and in the editor's same-origin preview, which uses
+the draft and local image URLs without publishing them. Only the public
+entry point reads the published manifest and links to WhatsApp.
 
 ## Persistence
 

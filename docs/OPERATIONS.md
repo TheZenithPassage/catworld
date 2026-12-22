@@ -33,20 +33,24 @@ are built into the backend image, not installed by compiling on EC2.
 ## Public boarding website
 
 Start the standalone site with `docker compose -f compose.public-site.yml up -d`
-and open `http://localhost:4173/`. Its [static files](../public-site/) include
-the introduction and the WhatsApp and Instagram links. The native Instagram
-profile loads directly in the visitor’s browser.
+and open `http://localhost:4173/`. The [public entry point](../public-site/)
+and [illustrated guide](../frontend/public/guide-preview/) run without the
+administration. The three tabs have shareable links.
 
 To edit the page, start the regular local administration with its usual
 environment and `docker compose -f compose.yml -f compose.public-site-admin.yml up -d --build`.
 Sign in as an administrator and open **Web pública**. The first line of the
-introduction is the homepage headline. The first facility photo also appears in
-the introduction. Text and photo changes appear when the public page is
-reloaded. Both Compose projects use
+introduction is the homepage headline. Preview the draft, then publish the
+sections, questions and optional artwork together. Album changes publish
+separately. The first photo leads the album and the illustration stays in
+the welcome. Reload the website to see published changes. Both Compose projects use
 `CATWORLD_PUBLIC_SITE_DATA`, which defaults to `.local/public-site` under the
-checkout. The admin writes the manifest and normalized JPEGs. Public Nginx
+checkout. The admin writes the manifest, normalized JPEGs and optional GIFs
+with a still image for reduced motion. Public Nginx
 mounts only the `published/` directory, read-only. Back up this directory to
-preserve the presentation. The demo has its own configuration and no public-site editor.
+preserve the presentation. A manifest without a guide uses the shared starter
+sections alongside the saved text and photos. An explicitly empty list of
+sections stays empty. The demo has no public-site editor.
 
 Release the site and editor together from the same 1.3 revision. For the
 first production start, use an empty, persistent content directory. The page
@@ -54,7 +58,8 @@ already has editable starter text and works without any facility photos.
 Keep local preview data out of production. Reuse the production directory on
 subsequent releases so the operator's edits survive.
 
-For an authorized EC2 rollout, place `public-site/`, `public-site.nginx.conf`
+For an authorized EC2 rollout, place `public-site/`, `frontend/public/guide-preview/`,
+`public-site.nginx.conf`
 and [`compose.public-site.yml`](../compose.public-site.yml) from the reviewed
 revision in a dedicated directory. Set `CATWORLD_PUBLIC_SITE_DATA` to the same
 absolute persistent path in both projects (in the administration's

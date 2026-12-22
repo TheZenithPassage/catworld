@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 public record PublicSiteContent(String descriptor, String introduction, String placeTitle,
-                                String placeDescription, List<Photo> photos) {
+                                String placeDescription, List<Photo> photos, PublicSiteGuide guide) {
     public PublicSiteContent {
         photos = List.copyOf(photos);
     }
@@ -16,10 +16,10 @@ public record PublicSiteContent(String descriptor, String introduction, String p
     public static PublicSiteContent initial() {
         return new PublicSiteContent(
                 "Guardería felina en Mar del Plata",
-                "Un lugar para tu gato mientras vos viajás\nTambién te acompañamos si estás de mudanza o en obra.",
+                "Hola, soy Melina.\nCuido a tu gatito como si fuera mío. Te invito a conocer Cat World.",
                 "Conocé el lugar",
-                "Soy Melina y estoy al frente de Cat World. La guardería tiene cinco habitaciones.",
-                List.of());
+                "Cinco habitaciones con sol y espacio para jugar. Cada una es para una sola familia.",
+                List.of(), null);
     }
 
     public record Photo(UUID id, String alt) {}

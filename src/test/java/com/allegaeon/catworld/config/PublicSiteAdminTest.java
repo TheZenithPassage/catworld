@@ -17,7 +17,15 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
+import javax.imageio.IIOImage;
+import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -91,7 +99,7 @@ class PublicSiteAdminTest {
     void onlyAdminCanAccessAllEditorialRoutes() throws Exception {
         for (var request : List.of(get(API), put(API + "/text"), post(API + "/photos"),
                 get(API + "/photos/{id}", "photo"), put(API + "/photos/{id}", "photo"),
-                delete(API + "/photos/{id}", "photo"))) {
+                delete(API + "/photos/{id}", "photo"), put(API + "/guide"), get(API + "/illustrations/{id}", "image"))) {
             mvc.perform(request).andExpect(status().isUnauthorized());
             mvc.perform(request.with(user("staff").roles("STAFF"))).andExpect(status().isForbidden());
         }
@@ -180,6 +188,109 @@ class PublicSiteAdminTest {
     }
 
     @Test
+    void guideUpdatesPreserveOldManifestsAndMediaAndRespectDeliberatelyEmptyTabs() throws Exception {
+        String oldPhoto = "074a3b4e-7dc7-4ee7-860d-2f8d3b20c2ee";
+        Path manifest = directory.resolve("site/published/site.json");
+        Files.createDirectories(manifest.getParent());
+        Files.writeString(manifest, TEXT.strip().replaceFirst("}$", ",\"photos\":[{\"id\":\"" + oldPhoto
+                + "\",\"alt\":\"Patio\"}]}"));
+        mvc.perform(get(API).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.guide").doesNotExist())
+                .andExpect(jsonPath("$.photos[0].id").value(oldPhoto));
+
+        byte[] animation = gif(8, 8, 2);
+        String item = """
+                {"kind":"faq","items":[{"title":"¿Qué comen?","text":"Su alimento habitual.",
+                "image":{"id":"upload-0","format":"jpg"}}]}
+                """.strip();
+        String feature = """
+                {"kind":"feature","title":"Una habitación","text":"Su espacio para descansar.",
+                "image":{"id":"upload-1","format":"gif"}}
+                """.strip();
+        MockMultipartFile photo = illustration("upload-1", new byte[] {1});
+        byte[] jpeg = {(byte) 0xff, (byte) 0xd8, 1};
+        doReturn(new NormalizedCatPhoto(jpeg, 1, 1, "illustration")).when(normalizer).normalize(photo);
+        String saved = mvc.perform(guide(guideContent("{\"kind\":\"gallery\"}," + item + "," + feature))
+                        .file(illustration(animation)).file(photo))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.photos[0].id").value(oldPhoto))
+                .andExpect(jsonPath("$.guide.packing.text").value(""))
+                .andExpect(jsonPath("$.guide.packing.sections").isEmpty())
+                .andExpect(jsonPath("$.guide.home[1].items[0].image.format").value("gif"))
+                .andExpect(jsonPath("$.guide.home[2].image.format").value("jpg"))
+                .andReturn().getResponse().getContentAsString();
+        String id = JsonPath.read(saved, "$.guide.home[1].items[0].image.id");
+        String staticId = JsonPath.read(saved, "$.guide.home[2].image.id");
+        assertArrayEquals(jpeg, Files.readAllBytes(illustrationPath(staticId, "jpg")));
+        assertArrayEquals(animation, Files.readAllBytes(illustrationPath(id, "gif")));
+        byte[] still = Files.readAllBytes(illustrationPath(id, "jpg"));
+        BufferedImage thumbnail = ImageIO.read(new ByteArrayInputStream(still));
+        Color firstFrame = new Color(thumbnail.getRGB(4, 4));
+        assertTrue(firstFrame.getRed() > 200 && firstFrame.getGreen() < 40);
+        mvc.perform(get(API + "/illustrations/{id}", id).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_GIF))
+                .andExpect(content().bytes(animation));
+        mvc.perform(get(API + "/illustrations/{id}?still=true", id).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().contentType(MediaType.IMAGE_JPEG))
+                .andExpect(content().bytes(still));
+
+        mvc.perform(put(API + "/text").with(user("admin").roles("ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content(TEXT))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.guide.home[1].items[0].image.id").value(id));
+
+        String reordered = guideContent(item.replace("upload-0", id) + ",{\"kind\":\"gallery\"}");
+        mvc.perform(guide(reordered)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.guide.home[0].items[0].image.id").value(id))
+                .andExpect(jsonPath("$.guide.home[1].kind").value("gallery"));
+        assertEquals(id, JsonPath.read(publishedManifest(), "$.guide.home[0].items[0].image.id"));
+        assertFalse(Files.exists(illustrationPath(staticId, "jpg")));
+
+        mvc.perform(guide(guideContent(""))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.photos[0].id").value(oldPhoto))
+                .andExpect(jsonPath("$.guide.home").isEmpty());
+        assertFalse(Files.exists(illustrationPath(id, "gif")));
+        assertFalse(Files.exists(illustrationPath(id, "jpg")));
+        mvc.perform(get(API + "/illustrations/{id}", id).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isNotFound());
+        mvc.perform(guide(reordered)).andExpect(status().isBadRequest());
+        assertEquals(List.of(), JsonPath.read(publishedManifest(), "$.guide.home"));
+    }
+
+    @Test
+    void invalidGuideMediaDoesNotPublishAnyPartOfTheChange() throws Exception {
+        String first = """
+                {"kind":"feature","title":"Una habitación","text":"Su espacio para descansar.",
+                "image":{"id":"upload-0","format":"gif"}}
+                """.strip();
+        byte[] animated = gif(8, 8, 2);
+        mvc.perform(guide(guideContent(first)).file(illustration(animated))).andExpect(status().isOk());
+        String before = publishedManifest();
+        String id = JsonPath.read(before, "$.guide.home[0].image.id");
+        String two = guideContent(first + "," + first.replace("upload-0", "upload-1"));
+
+        byte[] large = java.util.Arrays.copyOf(animated, 2 * 1024 * 1024 + 1);
+        mvc.perform(guide(two).file(illustration(animated)).file(illustration("upload-1", large)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PUBLIC_SITE_GIF_FILE_TOO_LARGE"));
+        mvc.perform(guide(guideContent(first)).file(illustration(gif(641, 1, 1))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PUBLIC_SITE_GIF_DIMENSIONS_TOO_LARGE"));
+        mvc.perform(guide(guideContent(first)).file(illustration(gif(1, 1, 61))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PUBLIC_SITE_GIF_TOO_MANY_FRAMES"));
+        mvc.perform(guide(guideContent(first)).file(illustration("GIF89a".getBytes())))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("CAT_PHOTO_UNDECODABLE"));
+        mvc.perform(guide(guideContent(first)).file(illustration("<svg></svg>".getBytes())))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("CAT_PHOTO_UNSUPPORTED_FORMAT"));
+        mvc.perform(guide(guideContent(first.replace("\"image\":", "\"art\":\"door\",\"image\":")))
+                        .file(illustration(animated))).andExpect(status().isBadRequest());
+        assertEquals(before, publishedManifest());
+        try (var files = Files.list(illustrationPath(id, "gif").getParent())) {
+            assertEquals(2, files.count());
+        }
+        assertArrayEquals(animated, Files.readAllBytes(illustrationPath(id, "gif")));
+    }
+
+    @Test
     void unusableStorageRejectsPublicationWithoutDisablingTheApplication() throws Exception {
         Files.writeString(directory.resolve("site"), "A file occupies the configured directory");
         mvc.perform(put(API + "/text").with(user("admin").roles("ADMIN"))
@@ -191,6 +302,52 @@ class PublicSiteAdminTest {
 
     private static MockMultipartFile upload(byte[] bytes) {
         return new MockMultipartFile("file", "uploaded.jpg", "image/jpeg", bytes);
+    }
+
+    private static MockMultipartHttpServletRequestBuilder guide(String content) {
+        var request = multipart(HttpMethod.PUT, API + "/guide");
+        request.param("content", content).with(user("admin").roles("ADMIN"));
+        return request;
+    }
+
+    private static String guideContent(String home) {
+        return TEXT.strip().replaceFirst("}$", "") + """
+                ,"guide":{"home":[%s],"packing":{"title":"Qué llevar","sections":[]},
+                "arrival":{"title":"Llegada y retiro","text":"","sections":[]}}}
+                """.formatted(home);
+    }
+
+    private static MockMultipartFile illustration(byte[] bytes) {
+        return illustration("upload-0", bytes);
+    }
+
+    private static MockMultipartFile illustration(String name, byte[] bytes) {
+        return new MockMultipartFile(name, "illustration.jpg", "image/jpeg", bytes);
+    }
+
+    private static byte[] gif(int width, int height, int frames) throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        var writer = ImageIO.getImageWritersByFormatName("gif").next();
+        try (var output = new MemoryCacheImageOutputStream(bytes)) {
+            writer.setOutput(output);
+            writer.prepareWriteSequence(null);
+            for (int index = 0; index < frames; index++) {
+                var frame = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+                var graphics = frame.createGraphics();
+                graphics.setColor(index == 0 ? Color.RED : Color.GREEN);
+                graphics.fillRect(0, 0, width, height);
+                graphics.dispose();
+                writer.writeToSequence(new IIOImage(frame, null, null), null);
+            }
+            writer.endWriteSequence();
+        } finally {
+            writer.dispose();
+        }
+        return bytes.toByteArray();
+    }
+
+    private static Path illustrationPath(String id, String format) {
+        return directory.resolve("site/published/illustrations/" + id + "." + format);
     }
 
     private static Path photoPath(String id) {

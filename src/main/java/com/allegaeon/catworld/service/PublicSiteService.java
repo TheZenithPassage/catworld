@@ -3,12 +3,19 @@ package com.allegaeon.catworld.service;
 import com.allegaeon.catworld.dto.PublicSiteContent;
 import com.allegaeon.catworld.dto.PublicSiteContent.Photo;
 import com.allegaeon.catworld.dto.PublicSiteContent.Text;
+import com.allegaeon.catworld.dto.PublicSiteGuide;
+import com.allegaeon.catworld.dto.PublicSiteGuide.Illustration;
+import com.allegaeon.catworld.dto.PublicSiteGuide.Item;
+import com.allegaeon.catworld.dto.PublicSiteGuide.Section;
+import com.allegaeon.catworld.dto.PublicSiteGuide.Tab;
 import com.allegaeon.catworld.exception.BadRequestException;
 import com.allegaeon.catworld.exception.ResourceNotFoundException;
+import jakarta.validation.Validator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -19,8 +26,12 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
 import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
@@ -29,16 +40,19 @@ import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 public class PublicSiteService {
     private static final Logger log = LoggerFactory.getLogger(PublicSiteService.class);
     private static final String DEFAULT_ALT = "Foto de la guardería";
+    private static final Set<String> ART = Set.of("over", "together", "door", "meal", "book", "carrier", "peek");
 
     private final String directory;
     private final ObjectMapper json;
     private final LibVipsCatPhotoNormalizer normalizer;
+    private final Validator validator;
 
     public PublicSiteService(@Value("${catworld.public-site.directory:}") String directory,
-                             ObjectMapper json, LibVipsCatPhotoNormalizer normalizer) {
+                             ObjectMapper json, LibVipsCatPhotoNormalizer normalizer, Validator validator) {
         this.directory = directory;
         this.json = json;
         this.normalizer = normalizer;
+        this.validator = validator;
     }
 
     public synchronized PublicSiteContent current() throws IOException {
@@ -48,10 +62,70 @@ public class PublicSiteService {
     public synchronized PublicSiteContent updateText(Text text) throws IOException {
         Path root = storage();
         PublicSiteContent current = read(root);
-        var updated = new PublicSiteContent(text.descriptor().strip(), text.introduction().strip(),
-                text.placeTitle().strip(), text.placeDescription().strip(), current.photos());
-        return publish(root, updated, null, null);
+        return publish(root, withText(text, current.photos(), current.guide()), Map.of());
     }
+
+    public synchronized PublicSiteContent updateGuide(PublicSiteGuide.Edit edit,
+            MultiValueMap<String, MultipartFile> uploads) throws IOException {
+        validate(edit);
+        Text text = edit.text();
+        validate(text);
+        PublicSiteGuide guide = edit.guide();
+        validateGuide(guide);
+
+        Path root = storage();
+        PublicSiteContent current = read(root);
+        var existing = illustrations(current.guide());
+        var requested = illustrations(guide);
+        if (uploads.keySet().stream().anyMatch(id -> !id.startsWith("upload-") || !requested.containsKey(id))) {
+            throw new BadRequestException("An upload was not referenced in the guide");
+        }
+        var resolved = new LinkedHashMap<String, Illustration>();
+        var media = new LinkedHashMap<Path, byte[]>();
+        for (String id : requested.keySet()) {
+            if (id.startsWith("upload-")) {
+                List<MultipartFile> files = uploads.get(id);
+                if (files == null || files.size() != 1) {
+                    throw new BadRequestException("An illustration upload must have exactly one file");
+                }
+                resolved.put(id, prepareIllustration(root, files.getFirst(), media));
+            } else {
+                Illustration image = existing.get(id);
+                if (image == null) {
+                    throw new BadRequestException("The illustration is not in the current guide");
+                }
+                resolved.put(id, image);
+            }
+        }
+        PublicSiteGuide publishedGuide = replaceIllustrations(guide, resolved);
+        PublicSiteContent updated = publish(root, withText(text, current.photos(), publishedGuide), media);
+
+        var retained = illustrations(publishedGuide);
+        existing.values().stream().filter(image -> !retained.containsKey(image.id())).forEach(image -> {
+            deleteBestEffort(illustrationPath(root, image.id(), image.format()));
+            if (image.format().equals("gif")) {
+                deleteBestEffort(illustrationPath(root, image.id(), "jpg"));
+            }
+        });
+        return updated;
+    }
+
+    public synchronized IllustrationFile publishedIllustration(UUID id, boolean still) throws IOException {
+        Path root = storage();
+        Illustration image = illustrations(read(root).guide()).get(id.toString());
+        if (image == null) {
+            throw new ResourceNotFoundException("Published illustration", id);
+        }
+        String format = still ? "jpg" : image.format();
+        try {
+            return new IllustrationFile(Files.readAllBytes(illustrationPath(root, image.id(), format)),
+                    format.equals("gif"));
+        } catch (NoSuchFileException exception) {
+            throw new ResourceNotFoundException("Published illustration", id);
+        }
+    }
+
+    public record IllustrationFile(byte[] bytes, boolean gif) {}
 
     public synchronized PublicSiteContent addPhoto(MultipartFile file, String alt) throws IOException {
         Path root = storage();
@@ -68,7 +142,7 @@ public class PublicSiteService {
         PublicSiteContent current = read(root);
         var photos = new ArrayList<>(current.photos());
         photos.remove(photoIndex(photos, id));
-        PublicSiteContent updated = publish(root, withPhotos(current, photos), null, null);
+        PublicSiteContent updated = publish(root, withPhotos(current, photos), Map.of());
         deleteBestEffort(photoPath(root, id));
         return updated;
     }
@@ -100,7 +174,7 @@ public class PublicSiteService {
         }
 
         byte[] jpeg = normalizer.normalize(file).bytes();
-        PublicSiteContent updated = publish(root, withPhotos(current, photos), id, jpeg);
+        PublicSiteContent updated = publish(root, withPhotos(current, photos), Map.of(photoPath(root, id), jpeg));
         if (previousId != null) {
             deleteBestEffort(photoPath(root, previousId));
         }
@@ -122,33 +196,31 @@ public class PublicSiteService {
         }
     }
 
-    private PublicSiteContent publish(Path root, PublicSiteContent updated, UUID newPhotoId, byte[] jpeg)
+    private PublicSiteContent publish(Path root, PublicSiteContent updated, Map<Path, byte[]> media)
             throws IOException {
         byte[] manifest = json.writeValueAsBytes(updated);
         Files.createDirectories(manifestPath(root).getParent());
         Path staging = Files.createTempDirectory(root, ".publish-");
         Path stagedManifest = staging.resolve("site.json");
-        Path stagedPhoto = staging.resolve("photo.jpg");
-        Path newPhoto = null;
+        var newFiles = new ArrayList<Path>();
         try {
             Files.write(stagedManifest, manifest);
-            if (newPhotoId != null) {
-                Path target = photoPath(root, newPhotoId);
+            for (var entry : media.entrySet()) {
+                Path target = entry.getKey();
+                Path stagedFile = staging.resolve(target.getFileName());
                 Files.createDirectories(target.getParent());
-                Files.write(stagedPhoto, jpeg);
-                Files.move(stagedPhoto, target, ATOMIC_MOVE);
-                newPhoto = target;
+                Files.write(stagedFile, entry.getValue());
+                Files.move(stagedFile, target, ATOMIC_MOVE);
+                newFiles.add(target);
             }
-            // Nginx can read the prior manifest during a write. Switch it only when the new photo exists.
+            // Nginx can read the prior manifest during a write. Switch it only when the new media exists.
             Files.move(stagedManifest, manifestPath(root), ATOMIC_MOVE, REPLACE_EXISTING);
             return updated;
         } catch (IOException exception) {
-            if (newPhoto != null) {
-                deleteBestEffort(newPhoto);
-            }
+            newFiles.forEach(PublicSiteService::deleteBestEffort);
             throw exception;
         } finally {
-            deleteBestEffort(stagedPhoto);
+            media.keySet().forEach(path -> deleteBestEffort(staging.resolve(path.getFileName())));
             deleteBestEffort(stagedManifest);
             deleteBestEffort(staging);
         }
@@ -173,6 +245,10 @@ public class PublicSiteService {
         return root.resolve("published/photos").resolve(id + ".jpg");
     }
 
+    private static Path illustrationPath(Path root, String id, String format) {
+        return root.resolve("published/illustrations").resolve(id + "." + format);
+    }
+
     private static int photoIndex(List<Photo> photos, UUID id) {
         for (int index = 0; index < photos.size(); index++) {
             if (id.equals(photos.get(index).id())) {
@@ -184,7 +260,124 @@ public class PublicSiteService {
 
     private static PublicSiteContent withPhotos(PublicSiteContent current, List<Photo> photos) {
         return new PublicSiteContent(current.descriptor(), current.introduction(), current.placeTitle(),
-                current.placeDescription(), photos);
+                current.placeDescription(), photos, current.guide());
+    }
+
+    private static PublicSiteContent withText(Text text, List<Photo> photos, PublicSiteGuide guide) {
+        return new PublicSiteContent(text.descriptor().strip(), text.introduction().strip(),
+                text.placeTitle().strip(), text.placeDescription().strip(), photos, guide);
+    }
+
+    private void validate(Object content) {
+        var violations = validator.validate(content);
+        if (!violations.isEmpty()) {
+            throw new BadRequestException("Invalid public site guide content");
+        }
+    }
+
+    private static void validateGuide(PublicSiteGuide guide) {
+        if (guide == null) {
+            return;
+        }
+        validateSections(guide.home(), true);
+        validateSections(guide.packing().sections(), false);
+        validateSections(guide.arrival().sections(), false);
+    }
+
+    private static void validateSections(List<Section> sections, boolean galleryAllowed) {
+        boolean hasGallery = false;
+        for (Section section : sections) {
+            switch (section.kind()) {
+                case "gallery" -> {
+                    if (!galleryAllowed || hasGallery) {
+                        throw new BadRequestException("Only one gallery is allowed, in the home tab");
+                    }
+                    hasGallery = true;
+                    validateSectionFields(section, false, false);
+                }
+                case "faq", "things" -> {
+                    validateSectionFields(section, false, true);
+                    if (section.items() == null) {
+                        throw new BadRequestException("A list of guide items is required");
+                    }
+                    section.items().forEach(item -> validateArt(item.art(), item.image()));
+                }
+                case "feature" -> {
+                    validateSectionFields(section, true, false);
+                    if (section.title() == null || section.title().isBlank()
+                            || section.text() == null || section.text().isBlank()) {
+                        throw new BadRequestException("Guide sections require a title and text");
+                    }
+                    validateArt(section.art(), section.image());
+                }
+            }
+        }
+    }
+
+    private static void validateSectionFields(Section section, boolean presentationAllowed, boolean itemsAllowed) {
+        if ((!presentationAllowed && (section.title() != null || section.text() != null
+                || section.art() != null || section.image() != null)) || (!itemsAllowed && section.items() != null)) {
+            throw new BadRequestException("Guide fields do not match the section type");
+        }
+    }
+
+    private static void validateArt(String art, Illustration image) {
+        if (art != null && !art.isEmpty() && (image != null || !ART.contains(art))) {
+            throw new BadRequestException("Choose a guide illustration or a built-in illustration");
+        }
+    }
+
+    private static Map<String, Illustration> illustrations(PublicSiteGuide guide) {
+        var images = new LinkedHashMap<String, Illustration>();
+        if (guide != null) {
+            Stream.of(guide.home(), guide.packing().sections(), guide.arrival().sections()).flatMap(List::stream)
+                    .flatMap(section -> switch (section.kind()) {
+                        case "feature" -> Stream.ofNullable(section.image());
+                        case "faq", "things" -> section.items().stream().map(Item::image);
+                        default -> Stream.empty();
+                    })
+                    .filter(image -> image != null).forEach(image -> images.put(image.id(), image));
+        }
+        return images;
+    }
+
+    private Illustration prepareIllustration(Path root, MultipartFile file, Map<Path, byte[]> media)
+            throws IOException {
+        String id = UUID.randomUUID().toString();
+        if (PublicSiteGif.isGif(file)) {
+            byte[] animation = PublicSiteGif.read(file);
+            media.put(illustrationPath(root, id, "jpg"), PublicSiteGif.still(animation));
+            media.put(illustrationPath(root, id, "gif"), animation);
+            return new Illustration(id, "gif");
+        }
+        media.put(illustrationPath(root, id, "jpg"), normalizer.normalize(file).bytes());
+        return new Illustration(id, "jpg");
+    }
+
+    private static PublicSiteGuide replaceIllustrations(PublicSiteGuide guide, Map<String, Illustration> images) {
+        return guide == null ? null : new PublicSiteGuide(replaceSections(guide.home(), images),
+                replaceTab(guide.packing(), images), replaceTab(guide.arrival(), images));
+    }
+
+    private static Tab replaceTab(Tab tab, Map<String, Illustration> images) {
+        return new Tab(tab.title().strip(), tab.text() == null ? "" : tab.text().strip(),
+                replaceSections(tab.sections(), images));
+    }
+
+    private static List<Section> replaceSections(List<Section> sections, Map<String, Illustration> images) {
+        return sections.stream().map(section -> switch (section.kind()) {
+            case "gallery" -> new Section(section.kind(), null, null, null, null, null);
+            case "feature" -> new Section(section.kind(), section.title().strip(), section.text().strip(),
+                    section.art(), replaceImage(section.image(), images), null);
+            case "faq", "things" -> new Section(section.kind(), null, null, null, null,
+                    section.items().stream().map(item -> new Item(item.title().strip(), item.text().strip(),
+                            item.art(), replaceImage(item.image(), images))).toList());
+            default -> throw new IllegalStateException("Unsupported guide section");
+        }).toList();
+    }
+
+    private static Illustration replaceImage(Illustration image, Map<String, Illustration> images) {
+        return image == null ? null : images.get(image.id());
     }
 
     private static void deleteBestEffort(Path path) {

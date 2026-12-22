@@ -1,5 +1,11 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
 .public-site {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   max-width: 62rem;
   margin-inline: auto;
@@ -9,6 +15,105 @@
   p {
     margin: 0;
   }
+}
+
+.editor-toolbar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.8rem;
+  background: var(--color-surface);
+}
+
+.editor-status {
+  color: var(--color-text-muted);
+}
+
+.tab-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.7rem;
+  padding: 0.85rem 0.2rem 1.5rem;
+  min-width: 0;
+}
+
+.sections-heading {
+  margin-block-start: 0.6rem;
+}
+
+.add-section,
+.illustration,
+.image-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+.guide-section,
+.guide-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+  align-items: start;
+  gap: 0.2rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.8rem;
+  padding: 0.3rem;
+  min-width: 0;
+  background: var(--color-surface-alt);
+
+  > mat-expansion-panel {
+    min-width: 0;
+    box-shadow: none;
+  }
+
+  button[mat-icon-button] svg {
+    display: block;
+    width: 1.3rem;
+    height: 1.3rem;
+    margin: auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  mat-panel-title {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+}
+
+.items,
+.album {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.add-item {
+  justify-self: start;
+}
+
+.image-selection {
+  min-height: 3rem;
+}
+
+.hidden-gallery-hint {
+  margin-block-end: 0.75rem;
 }
 
 .site-section {
@@ -24,7 +129,8 @@
 .text-form,
 .photo-draft {
   display: grid;
-  gap: 0.15rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.7rem;
   min-width: 0;
 }
 
@@ -73,12 +179,6 @@
   gap: 0.5rem;
 }
 
-.photo-cover {
-  color: var(--color-text-heading);
-  font-size: 0.875rem;
-  font-weight: 650;
-}
-
 .file-name {
   overflow-wrap: anywhere;
 }
@@ -93,4 +193,52 @@
 
 .remove-photo:not(:disabled) {
   color: var(--color-danger);
+}
+
+@media (max-width: 42rem) {
+  mat-expansion-panel-header {
+    padding-inline: 0.7rem 1rem;
+  }
+
+  .items,
+  .album {
+    margin-inline: -1rem;
+  }
+
+  .site-section {
+    padding: 0.5rem;
+  }
+
+  .guide-section,
+  .guide-item {
+    > mat-expansion-panel {
+      grid-column: 1 / -1;
+    }
+
+    > button:first-of-type {
+      grid-column: 2;
+    }
+  }
+}
+
+@media (max-width: 30rem) {
+  .editor-toolbar {
+    padding: 0.5rem;
+    font-size: 0.9rem;
+  }
+
+  .editor-toolbar button {
+    padding-inline: 0.55rem;
+    flex: auto;
+  }
+
+  .editor-toolbar .actions,
+  .add-section {
+    width: 100%;
+  }
+
+  .add-section mat-form-field,
+  .illustration mat-form-field {
+    width: 100%;
+  }
 }
