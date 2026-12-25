@@ -40,6 +40,7 @@ import {
   CalendarPracticeProgress,
   CalendarPracticeRun,
   CalendarTask,
+  calendarObjective,
   isExplorationTask,
   ExplorationTask,
 } from './calendar-practice-progress';
@@ -48,6 +49,7 @@ import {
   framePracticeVisits,
   playPracticeVisits,
   practiceVisits,
+  reservePracticeRows,
 } from './calendar-practice-motion';
 import { FirstPracticeBooking } from './first-practice-booking';
 import { practiceCopy } from './practice-page.translations';
@@ -97,7 +99,7 @@ import { PracticeIds, PracticeRecords } from './practice-records';
 })
 export class PracticePage {
   private readonly access = inject(PracticeAccess);
-  private readonly username = inject(AuthSessionService).getUsername()!;
+  private readonly accountId = inject(AuthSessionService).getAccountId()!;
   private readonly history = inject(CalendarPracticeProgress);
   private readonly records = inject(PracticeRecords);
   private readonly owners = inject(OwnerApiService);
@@ -109,8 +111,8 @@ export class PracticePage {
   private readonly calendar = inject(CALENDAR_PRACTICE);
   protected readonly storage = inject(PracticeHistory);
   private readonly saved = this.access.replay
-    ? this.storage.saved(this.username, this.access.replay)
-    : this.storage.read(this.username);
+    ? this.storage.saved(this.accountId, this.access.replay)
+    : this.storage.read(this.accountId);
   protected readonly quoteTitle = computed(() => this.i18n.text().calendar.actions.quote);
   private readonly interrupted = typeof this.saved === 'object' ? this.saved : null;
   protected readonly scope = this.access.replay ?? this.interrupted?.scope ?? 'full';
@@ -171,16 +173,19 @@ export class PracticePage {
   begin() {
     if ((this.scope !== 'calendar' && this.scope !== 'full') || this.access.afterCalendar)
       return this.prepareJourney(false);
-    return this.prepare(this.history.begin(this.username, this.scope));
+    return this.prepare(this.history.begin(this.accountId, this.scope));
   }
 
   resume() {
-    const saved = this.history.entry(this.username, this.scope);
+    const saved = this.history.entry(this.accountId, this.scope);
     return typeof saved === 'object' ? this.prepare(saved) : this.prepareJourney(true);
   }
 
   retry() {
-    return this.retryRun ? this.prepare(this.retryRun) : this.prepareJourney(this.restoreLater);
+    // Provisioning holds its own attempt. Once the calendar is running,
+    // recover its current task before considering the later sections.
+    const calendar = this.retryRun ?? this.run();
+    return calendar ? this.prepare(calendar) : this.prepareJourney(this.restoreLater);
   }
 
   restart() {
@@ -202,7 +207,7 @@ export class PracticePage {
     this.restoreLater = restore;
     this.mode.set('preparing');
     try {
-      await this.access.allocate(this.username);
+      await this.access.allocate(this.accountId);
       if (this.exiting || this.lifecycle.destroyed) return;
       if (this.confirming()) {
         this.waitingForDecision = true;
@@ -226,10 +231,10 @@ export class PracticePage {
     this.stopExploration();
     this.card.set(null);
     this.mode.set(null);
-    const saved = restore ? this.storage.saved(this.username, this.scope) : null;
+    const saved = restore ? this.storage.saved(this.accountId, this.scope) : null;
     const date =
       this.run()?.scenario.referenceDate ??
-      this.history.begin(this.username, this.scope).scenario.referenceDate;
+      this.history.begin(this.accountId, this.scope).scenario.referenceDate;
     this.access.journey.set({
       scope: this.scope,
       saved,
@@ -257,7 +262,7 @@ export class PracticePage {
     try {
       // The first task presents an empty month. Let the operator read the story
       // and enter a name while Flyway runs. Every data operation awaits the handle.
-      this.allocation = this.access.allocate(this.username).then(
+      this.allocation = this.access.allocate(this.accountId).then(
         () => true,
         (error) => {
           if (!this.lifecycle.destroyed && !this.exiting)
@@ -327,11 +332,7 @@ export class PracticePage {
       firstVisitId: ids.firstVisitId,
       returnVisitId: ids.returnVisitId,
     } satisfies CalendarPracticeOptions);
-    this.card.set(
-      reveal === 'support' && this.targets
-        ? { body: '', target: this.targets.overview, animation: 'panorama' }
-        : null,
-    );
+    if (reveal !== 'support') this.card.set(null);
     this.targets = null;
     if (this.screen() === 'calendar') this.calendarPage()?.loadStays();
     else this.screen.set('calendar');
@@ -348,12 +349,16 @@ export class PracticePage {
       return;
     this.mode.set(null);
     this.targets = targets;
+    if (this.calendar.firstVisitId && !this.calendar.exploration) {
+      reservePracticeRows(targets.grid, this.run()!.scenario);
+    }
     // The entrance belongs to this batch. Switching views mounts new labels
     // for the same stay without a new batch to play their paused animations.
+    const reveal = this.calendar.reveal;
     this.calendar.reveal = null;
     for (const [visitId, effects] of targets.reveals) {
       framePracticeVisits(targets.grid, visitId);
-      await playPracticeVisits(targets.overview, effects, (card) => this.card.set(card));
+      await playPracticeVisits(targets.overview, effects, (card) => this.instruct(card));
       if (this.lifecycle.destroyed || this.exiting || this.targets !== targets || this.mode())
         return;
     }
@@ -363,7 +368,7 @@ export class PracticePage {
     }
     const task = this.run()!.pending;
     if (isExplorationTask(task)) this.explore(task);
-    else this.describeCalendar();
+    else this.describeCalendar(reveal);
   }
 
   private explore(from: ExplorationTask) {
@@ -375,7 +380,7 @@ export class PracticePage {
       this.ids()!,
       this.i18n,
       {
-        show: (card) => this.card.set(card),
+        show: (card) => this.instruct(card),
         checkpoint: (task) => this.pending(task),
         finish: () => this.calendarComplete(),
         failed: () => this.failed(),
@@ -389,7 +394,13 @@ export class PracticePage {
     this.exploration = undefined;
   }
 
-  private describeCalendar() {
+  protected instruct(card: PracticeCard) {
+    // Sample the objective with the instruction, not when a checkpoint is
+    // saved. A lookup or a dialog can still be resolving at that point.
+    this.card.set({ ...card, objective: calendarObjective(this.run()!.pending) });
+  }
+
+  private describeCalendar(reveal: CalendarPracticeOptions['reveal'] = null) {
     const run = this.run()!;
     const text = practiceCopy(
       this.i18n.language(),
@@ -414,18 +425,19 @@ export class PracticePage {
     ];
     switch (run.pending) {
       case 'introduce-calendar':
-        this.card.set({
+        this.instruct({
           ...text.intro,
           action: text.next,
           target: overview,
+          centerOnArea: true,
           context: () => [month()],
-          animation: 'intro',
+          presentation: 'intro',
         });
         break;
       case 'highlight-today': {
         const today = this.calendarPage()?.practiceToday();
         if (today) {
-          this.card.set({
+          this.instruct({
             ...text.today,
             target: today,
             action: text.next,
@@ -435,7 +447,7 @@ export class PracticePage {
         break;
       }
       case 'open-booking':
-        this.card.set({
+        this.instruct({
           ...text.start,
           target: create,
           interactive: true,
@@ -443,17 +455,18 @@ export class PracticePage {
         });
         break;
       case 'show-first-visit':
-        this.card.set({
+        this.instruct({
           ...text.first,
+          gesture: reveal === 'first' && visit ? { kind: 'rest' } : undefined,
           action: text.next,
           target: visit ?? overview,
           context: bookingContext,
-          animation: 'success',
+          presentation: 'success',
         });
         break;
       case 'introduce-families':
       case 'review-month':
-        this.card.set({
+        this.instruct({
           ...(run.pending === 'review-month' ? text.month : text.more),
           action: text.next,
           target: overview,
@@ -462,7 +475,7 @@ export class PracticePage {
         });
         break;
       case 'find-returning-family':
-        this.card.set({
+        this.instruct({
           ...text.again,
           target: create,
           interactive: true,
@@ -470,12 +483,13 @@ export class PracticePage {
         });
         break;
       case 'show-return-visit':
-        this.card.set({
+        this.instruct({
           ...text.booked,
+          gesture: reveal === 'return' && visit ? { kind: 'recognize' } : undefined,
           target: visit ?? overview,
           context: bookingContext,
           action: text.next,
-          animation: 'success',
+          presentation: 'success',
         });
         break;
     }
@@ -521,6 +535,9 @@ export class PracticePage {
 
   private async addFamilies() {
     this.busy.set(true);
+    if (this.targets) {
+      this.instruct({ body: '', target: this.targets.overview, presentation: 'panorama' });
+    }
     const run = { ...this.run()!, pending: 'review-month' } as const;
     try {
       const ids = await this.records.prepare(run, this.ids()!);
@@ -546,10 +563,10 @@ export class PracticePage {
 
   protected returnInstruction(card: PracticeCard) {
     if (!card.target) {
-      this.card.set(card);
+      this.instruct(card);
       return;
     }
-    this.card.set({
+    this.instruct({
       ...card,
       context: () => {
         const form = this.returnBooking()?.nativeElement;
@@ -659,8 +676,8 @@ export class PracticePage {
     if (this.exiting) return;
     this.exiting = true;
     this.stopExploration();
-    if (outcome) this.history.end(this.username, outcome);
-    await this.access.release(this.username);
+    if (outcome) this.history.end(this.accountId, outcome);
+    await this.access.release(this.accountId);
     if (!this.lifecycle.destroyed) this.access.finish(!!outcome && !this.access.replay);
   }
 }

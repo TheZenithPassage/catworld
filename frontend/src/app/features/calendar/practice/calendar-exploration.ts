@@ -21,7 +21,7 @@ import {
 import type { PracticeIds } from './practice-records';
 
 type Anchor = () => HTMLElement | null;
-type Copy = string | Pick<PracticeCard, 'title' | 'body' | 'context' | 'keepVisible'>;
+type Copy = string | Pick<PracticeCard, 'title' | 'body' | 'context' | 'keepVisible' | 'gesture'>;
 
 export function explorationStart(run: CalendarPracticeRun, ids: PracticeIds) {
   const { pending, scenario } = run;
@@ -133,16 +133,31 @@ export class CalendarExploration {
         );
       case 'read-return-visit':
         return this.closeVisit(`${t.nights} ${t.closeVisit}`, this.detail('duration'));
-      case 'open-day':
+      case 'open-day': {
+        let detours = 0;
         do {
           await this.act(
             day,
-            { ...t.openDay, context: () => [month()] },
+            {
+              ...t.openDay,
+              context: () => [month()],
+              gesture:
+                detours === 1
+                  ? {
+                      kind: 'point',
+                      reference: (cell) => cell.querySelector('.fc-daygrid-day-number'),
+                    }
+                  : undefined,
+            },
             () => page.selectedDay() === date || !!page.practiceStay(),
           );
-          if (page.practiceStay()) await this.closeVisit(t.detour);
+          if (page.practiceStay()) {
+            await this.closeVisit(t.detour);
+            detours++;
+          }
         } while (!page.selectedDay() && !this.stopped);
         return;
+      }
       case 'explore-day': {
         // Derive the order from the daily summary, which already omits empty groups.
         // On recovery, Material attaches the dialog after its opening request.
@@ -386,7 +401,7 @@ export class CalendarExploration {
     await new Promise<void>((resolve) =>
       this.host.show({
         body: '',
-        animation: 'panorama',
+        presentation: 'panorama',
         target: this.overview,
         context: () => [this.monthHeading(), this.viewControl(mode)()],
         onHighlighted: resolve,

@@ -23,7 +23,10 @@ describe('CreationFlowService', () => {
       ],
     });
     auth = TestBed.inject(AuthSessionService);
-    auth.login({ username: 'admin', role: 'ADMIN' }, { username: 'admin', password: 'password' });
+    auth.login(
+      { accountId: 'admin', username: 'admin', role: 'ADMIN' },
+      { username: 'admin', password: 'password' },
+    );
     service = TestBed.inject(CreationFlowService);
   });
 

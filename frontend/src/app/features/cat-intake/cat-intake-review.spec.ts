@@ -579,6 +579,53 @@ describe('CatIntakeReview', () => {
     expect(api.approve.mock.lastCall?.[1]).not.toHaveProperty('catalogOptionIds');
   });
 
+  it('edits a historical review date by segments and protects an incomplete adjustment', async () => {
+    api.getReview.mockReturnValue(
+      of({
+        ...conflicting,
+        proposed: { lastRabiesDate: '2021-10-12' },
+        conflictFields: [],
+        photos: [],
+      }),
+    );
+    api.approve.mockReturnValue(of(undefined));
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('[data-review-item]')!.click();
+    fixture.detectChanges();
+    adjust();
+
+    const dateEditor = root
+      .querySelector('[name="lastRabiesDate"]')!
+      .closest('app-temporal-picker')!;
+    const day = dateEditor.querySelector<HTMLInputElement>('[data-part="day"]')!;
+    const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const enterDay = (value: string) => {
+      day.value = value;
+      day.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+    };
+    expect(dateEditor.querySelector('button[aria-haspopup="dialog"]')).not.toBeNull();
+    expect(day.value).toBe('12');
+    expect(approve.disabled).toBe(false);
+    enterDay('');
+    expect(approve.disabled).toBe(true);
+    const hint = document.getElementById(day.getAttribute('aria-describedby')!);
+    expect(hint?.textContent?.trim()).toBe(
+      TestBed.inject(I18nService).text().validation.invalidDate,
+    );
+
+    root.querySelector<HTMLButtonElement>('[data-cancel-adjustments]')!.click();
+    await chooseDiscardAction('Seguir editando');
+    expect(day.value).toBe('');
+    enterDay('11');
+    expect(approve.disabled).toBe(false);
+    approve.click();
+    expect(api.approve).toHaveBeenCalledWith(
+      item.id,
+      expect.objectContaining({ fields: { lastRabiesDate: '2021-10-11' } }),
+    );
+  });
+
   it('returns to the summary without confirmation after the changes are reverted', () => {
     const photo = new Subject<Blob>();
     api.getReviewPhoto.mockReturnValue(photo);

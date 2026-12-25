@@ -35,7 +35,7 @@
         {{ text().calendar.navigation.today }}
       </button>
       <span class="calendar-loading-indicator">
-        @if (loading()) {
+        @if (loading() && practice?.reveal !== 'support') {
           <mat-progress-spinner
             mode="indeterminate"
             [diameter]="16"
@@ -207,6 +207,7 @@
   }
   <div
     #calendarGrid
+    [attr.aria-busy]="loading() ? 'true' : null"
     [class]="'calendar-wrapper calendar-wrapper--' + displayMode()"
     [class.practice-grid]="practice && !practice.exploration"
   >

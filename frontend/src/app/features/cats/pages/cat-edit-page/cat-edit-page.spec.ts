@@ -112,6 +112,7 @@ describe('CatEditor', () => {
 
   beforeEach(async () => {
     vi.resetAllMocks();
+    localStorage.removeItem('catworld.language');
     router.navigate.mockResolvedValue(true);
     routeParams = { id: 'cat-1' };
     catApiService.getCatById.mockReturnValue(of(cat));
@@ -266,7 +267,10 @@ describe('CatEditor', () => {
 
   it('opens an enlarged attachment without replacing the editor and releases images on session loss', async () => {
     const auth = TestBed.inject(AuthSessionService);
-    auth.login({ username: 'operator', role: 'STAFF' }, { username: 'operator', password: 'pass' });
+    auth.login(
+      { accountId: 'operator', username: 'operator', role: 'STAFF' },
+      { username: 'operator', password: 'pass' },
+    );
     createComponent();
     fixture.componentRef.setInput('routed', false);
     component.name.set('Milo draft');

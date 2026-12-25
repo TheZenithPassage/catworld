@@ -39,11 +39,6 @@ export function canStudy(scope: PracticeScope, admin: boolean) {
 }
 
 type Name = { es: string; en: string };
-// Keep a session's loaded catalog lightweight on ordinary visits.
-const titles = new Map<string, Name>();
-export function registerLessonTitles(exercises: readonly { id: string; title: Name }[]) {
-  for (const exercise of exercises) titles.set(exercise.id, exercise.title);
-}
 
 const calendar: Record<string, Name> = {
   calendar: { es: 'Conocer el calendario', en: 'Explore the calendar' },
@@ -56,10 +51,8 @@ const calendar: Record<string, Name> = {
   'search-and-return': { es: 'Buscar en el calendario', en: 'Search the calendar' },
 };
 
-export function taskTitle(saved: PracticeCheckpoint, language: 'es' | 'en'): string {
-  return (titles.get(saved.pending) ??
-    calendar[saved.episode] ??
-    (saved.scope === 'full'
-      ? { es: 'Tutorial completo', en: 'Full tutorial' }
-      : { es: 'Práctica de esta sección', en: 'Section practice' }))[language];
+export function calendarPracticeTitle(saved: PracticeCheckpoint, language: 'es' | 'en') {
+  return saved.scope === 'full' || saved.scope === 'calendar'
+    ? calendar[saved.episode]?.[language]
+    : undefined;
 }

@@ -8,6 +8,7 @@ import com.allegaeon.catworld.model.CatIntakePhoto;
 import com.allegaeon.catworld.model.CatIntakeReview;
 import com.allegaeon.catworld.model.CatPhoto;
 import com.allegaeon.catworld.model.CatPhotoFrame;
+import com.allegaeon.catworld.model.LitterPreference;
 import com.allegaeon.catworld.model.Owner;
 import com.allegaeon.catworld.model.Sex;
 import com.allegaeon.catworld.model.UserAccount;
@@ -661,6 +662,7 @@ class CatIntakeControllerTest {
         existing.setLastRabiesDate(LocalDate.parse("2024-10-20"));
         existing.setLastTripleFelineDate(null);
         existing.setLitterBrand("Paper pellets");
+        existing.setLitterPreference(LitterPreference.OWN);
         existing.setLitterDetail("Paper pellets");
         existing.setLitterDetailOptionId(litter);
         cats.saveAndFlush(existing);

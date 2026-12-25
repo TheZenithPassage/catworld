@@ -79,6 +79,7 @@ export class StaysOverviewPage {
   private emptyStateRequest?: Subscription;
   private selectedRequest?: Subscription;
   private scrollTimer?: ReturnType<typeof setTimeout>;
+  private statusRefreshTimer?: ReturnType<typeof setTimeout>;
   private requestId = 0;
   private destroyed = false;
   readonly text = this.i18n.text;
@@ -116,6 +117,7 @@ export class StaysOverviewPage {
       this.emptyStateRequest?.unsubscribe();
       this.selectedRequest?.unsubscribe();
       clearTimeout(this.scrollTimer);
+      clearTimeout(this.statusRefreshTimer);
     });
     effect(() => this.preferences.store(this.statusVisibility()));
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((p) => {
@@ -148,6 +150,7 @@ export class StaysOverviewPage {
   }
   loadStays(page = this.page()): void {
     if (this.destroyed) return;
+    clearTimeout(this.statusRefreshTimer);
     this.selectedStay.set(null);
     this.selectedRequest?.unsubscribe();
     const id = ++this.requestId;
@@ -177,13 +180,17 @@ export class StaysOverviewPage {
         this.stays.set(r.items);
         this.page.set(r.page);
         this.totalElements.set(r.totalElements);
+        if (r.statusRefreshDelay !== undefined) {
+          this.statusRefreshTimer = setTimeout(() => this.loadStays(), r.statusRefreshDelay);
+        }
         if (r.totalElements === 0) {
           this.resolveGlobalEmptyState(id);
           return;
         }
         this.globallyEmpty.set(false);
         this.loading.set(false);
-        this.syncPage();
+        // A late list response must not supersede a navigation the user started.
+        if (!this.router.currentNavigation()) this.syncPage();
         this.resolveSelectedStay(r.items);
       },
       error: () => {
@@ -207,7 +214,7 @@ export class StaysOverviewPage {
           if (this.destroyed || id !== this.requestId) return;
           this.globallyEmpty.set(r.totalElements === 0);
           this.loading.set(false);
-          this.syncPage();
+          if (!this.router.currentNavigation()) this.syncPage();
           this.resolveSelectedStay([]);
         },
         error: () => {

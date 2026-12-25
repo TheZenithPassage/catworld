@@ -449,7 +449,7 @@ function dateFieldLabel(title, input, required) {
   field.append(label, control);
   control.append(input);
   // Keep the native trigger when the browser doesn't let us replace its icon.
-  if (!CSS.supports('selector(::-webkit-calendar-picker-indicator)')) return field;
+  if (!globalThis.CSS?.supports?.('selector(::-webkit-calendar-picker-indicator)')) return field;
 
   const icon = element('span', 'date-picker-icon');
   icon.setAttribute('aria-hidden', 'true');

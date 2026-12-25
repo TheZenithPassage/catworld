@@ -35,7 +35,9 @@ final class StayQuoteEconomics {
                 .map(option -> new RateOption(option.effectiveFrom(), option.nights(), configuredRate(option.nightlyRate())))
                 .toList();
         Accommodation accommodation = accommodation(request, options, nights);
-        Transfer transfer = transfer(request, transferRate);
+        Transfer transfer = transfer(request.arrivalTransferRequired(), request.departureTransferRequired(),
+                request.transferWaived(), transferRate);
+        wholePesos(transfer.amount(), "Transfer amount", false);
         Litter litter = litter(request, litterRate, nights);
         BigDecimal adjustment = request.adjustmentAmount() == null ? ZERO
                 : wholePesos(request.adjustmentAmount(), "Adjustment", true);
@@ -66,40 +68,44 @@ final class StayQuoteEconomics {
     }
 
     private static Accommodation accommodation(StayQuoteRequestDTO request, List<RateOption> options, long nights) {
-        boolean tie = options.size() > 1 && options.getFirst().nights() == options.get(1).nights();
         if (request.specialNightlyAmount() != null) {
             BigDecimal special = wholePesos(request.specialNightlyAmount(), "Special nightly amount", false);
-            return new Accommodation(tie, null, special, accommodationAmount(special, nights));
+            return new Accommodation(selectRate(null, options).tie(), null, special, accommodationAmount(special, nights));
         }
+        var selection = selectRate(request.selectedRateEffectiveFrom(), options);
+        BigDecimal nightlyRate = selection.nightlyRate();
+        return new Accommodation(selection.tie(), selection.effectiveFrom(), nightlyRate,
+                nightlyRate == null ? null : accommodationAmount(nightlyRate, nights));
+    }
+
+    static RateSelection selectRate(LocalDate selectedRateEffectiveFrom, List<RateOption> options) {
+        boolean tie = options.size() > 1 && options.getFirst().nights() == options.get(1).nights();
         RateOption selected = null;
-        if (request.selectedRateEffectiveFrom() != null) {
+        if (selectedRateEffectiveFrom != null) {
             selected = options.stream()
-                    .filter(option -> option.effectiveFrom().equals(request.selectedRateEffectiveFrom()))
+                    .filter(option -> option.effectiveFrom().equals(selectedRateEffectiveFrom))
                     .findFirst().orElseThrow(StalePricingConfirmationException::new);
         } else if (!options.isEmpty() && !tie) {
             selected = options.getFirst();
         }
-        BigDecimal nightlyRate = selected == null ? null : selected.nightlyRate();
-        return new Accommodation(tie, selected == null ? null : selected.effectiveFrom(), nightlyRate,
-                nightlyRate == null ? null : accommodationAmount(nightlyRate, nights));
+        return new RateSelection(tie, selected);
     }
 
     private static BigDecimal accommodationAmount(BigDecimal nightlyRate, long nights) {
         return wholePesos(nightlyRate.multiply(BigDecimal.valueOf(nights)), "Accommodation amount", false);
     }
 
-    private static Transfer transfer(StayQuoteRequestDTO request, BigDecimal rate) {
-        int legs = (request.arrivalTransferRequired() ? 1 : 0) + (request.departureTransferRequired() ? 1 : 0);
+    static Transfer transfer(boolean arrival, boolean departure, boolean waived, BigDecimal rate) {
+        int legs = (arrival ? 1 : 0) + (departure ? 1 : 0);
         if (legs == 0) {
             return new Transfer(null, ZERO, false);
         }
         BigDecimal configured = configuredRate(rate);
-        if (request.transferWaived()) {
+        if (waived) {
             return new Transfer(configured, ZERO, false);
         }
         return configured == null ? new Transfer(null, ZERO, true)
-                : new Transfer(configured,
-                        wholePesos(configured.multiply(BigDecimal.valueOf(legs)), "Transfer amount", false), false);
+                : new Transfer(configured, configured.multiply(BigDecimal.valueOf(legs)), false);
     }
 
     private static Litter litter(StayQuoteRequestDTO request, BigDecimal rate, long nights) {
@@ -173,9 +179,19 @@ final class StayQuoteEconomics {
         }
     }
 
+    record RateSelection(boolean tie, RateOption option) {
+        LocalDate effectiveFrom() {
+            return option == null ? null : option.effectiveFrom();
+        }
+
+        BigDecimal nightlyRate() {
+            return option == null ? null : option.nightlyRate();
+        }
+    }
+
     private record Accommodation(boolean tie, LocalDate effectiveFrom, BigDecimal nightlyAmount, BigDecimal amount) {}
 
-    private record Transfer(BigDecimal rate, BigDecimal amount, boolean unavailable) {}
+    record Transfer(BigDecimal rate, BigDecimal amount, boolean unavailable) {}
 
     private record Litter(LitterMode mode, BigDecimal amount, LitterEstimate estimate) {}
 }

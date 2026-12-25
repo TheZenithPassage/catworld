@@ -33,15 +33,12 @@ import com.allegaeon.catworld.exception.VaccineConflictException;
 import com.allegaeon.catworld.mapper.StayMapper;
 import com.allegaeon.catworld.model.Cat;
 import com.allegaeon.catworld.model.Owner;
-import com.allegaeon.catworld.model.NightlyReferenceRate;
-import com.allegaeon.catworld.model.NightlyReferenceRateKey;
 import com.allegaeon.catworld.model.Stay;
 import com.allegaeon.catworld.model.StayStatus;
 import com.allegaeon.catworld.model.StaySchedule;
 import com.allegaeon.catworld.model.StayAgreedAmountCorrection;
 import com.allegaeon.catworld.model.StayCat;
 import com.allegaeon.catworld.model.LitterChoice;
-import com.allegaeon.catworld.model.LitterPreference;
 import com.allegaeon.catworld.model.StayPayment;
 import com.allegaeon.catworld.model.StayPaymentAnnulment;
 import com.allegaeon.catworld.model.StayPaymentEdit;
@@ -51,7 +48,6 @@ import com.allegaeon.catworld.model.StayQuotePricing;
 import com.allegaeon.catworld.model.UserAccount;
 import com.allegaeon.catworld.model.UserRole;
 import com.allegaeon.catworld.repository.CatRepository;
-import com.allegaeon.catworld.repository.NightlyReferenceRateRepository;
 import com.allegaeon.catworld.repository.TransferRateRepository;
 import com.allegaeon.catworld.model.TransferRate;
 import com.allegaeon.catworld.repository.StayAgreedAmountCorrectionRepository;
@@ -115,8 +111,7 @@ public class StayService implements IStayService {
     private final CatRepository catRepository;
     private final StayCatRepository stayCatRepository;
     private final StayOverviewReadRepository stayOverviewReadRepository;
-    private final NightlyReferenceRateRepository nightlyReferenceRateRepository;
-    private final NightlyReferenceRateResolver nightlyReferenceRateResolver;
+    private final NightlyReferenceRatePeriodResolver nightlyRates;
     private final TransferRateRepository transferRateRepository;
     private final LitterRateService litterRates;
     private final StayPricingDecisionRepository stayPricingDecisionRepository;
@@ -292,6 +287,14 @@ public class StayService implements IStayService {
         };
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public OptionalLong nextScheduledOverviewRefreshDelayMillis(Set<StayStatus> statuses, UUID ownerId,
+            UUID catId, StayDateFilter dates) {
+        return millisecondsUntilFirstBoundary(stayOverviewReadRepository.nextOverviewBoundaries(
+                statuses, ownerId, catId, dates, StaySchedule.at(clock)));
+    }
+
     private OptionalLong millisecondsUntilFirstBoundary(Stream<LocalDateTime> boundaries) {
         Instant now = clock.instant();
         var zone = clock.getZone();
@@ -341,13 +344,12 @@ public class StayService implements IStayService {
         UserAccount currentUser = currentUserAccountService.getCurrentUserAccount();
         stayPricingAuthorizationPolicy.authorizeCreation(currentUser);
         List<Cat> cats = resolvePricingPreviewCats(request.getCatIds());
-        CreationPricingBasis basis = creationPricingBasis(
-                request.getStartAt(), request.getEndAt(), cats.size(),
-                nightlyReferenceRateRepository::findById);
+        long nights = stayMapper.calculateNumberOfNights(request.getStartAt(), request.getEndAt());
+        BigDecimal nightlyRate = currentNightlyRate(request.getStartAt(), request.getEndAt(), cats.size(), false).nightlyRate();
         TransferBasis transfer = transferBasis(Boolean.TRUE.equals(request.getArrivalTransferRequired()), Boolean.TRUE.equals(request.getDepartureTransferRequired()), Boolean.TRUE.equals(request.getTransferWaived()), () -> transferRateRepository.findById(1L));
-        var litter = StayLitterPricing.forCreation(cats, request.getLitterChoices(), basis.numberOfNights(),
+        var litter = StayLitterPricing.forCreation(cats, request.getLitterChoices(), nights,
                 litterRates::currentRate);
-        return creationPreview(basis, transfer, litter);
+        return creationPreview(nights, nightlyRate, transfer, litter);
     }
 
     @Override
@@ -468,17 +470,18 @@ public class StayService implements IStayService {
         long numberOfNights = stayMapper.calculateNumberOfNights(request.getStartAt(), request.getEndAt());
         var litter = StayLitterPricing.forCreation(cats, request.getLitterChoices(), numberOfNights,
                 litterRates::currentRateForUpdate);
-        CreationPricingBasis basis = creationPricingBasis(
-                request.getStartAt(), request.getEndAt(), cats.size(),
-                nightlyReferenceRateRepository::findByKeyForUpdate);
-        BigDecimal retainedNightlyRate = basis.retainedNightlyRate();
-        stay.setRetainedTransferRate(transfer.retainedRate());
-        BigDecimal suggestedAmount = StayLitterPricing.combine(basis.suggestedAmount(), transfer.suggestion(), litter.subtotal());
+        var rate = currentNightlyRate(request.getStartAt(), request.getEndAt(), cats.size(), true);
+        BigDecimal retainedNightlyRate = rate.nightlyRate();
+        BigDecimal accommodation = stayMapper.calculateSuggestedAmount(retainedNightlyRate, numberOfNights);
+        BigDecimal suggestedAmount = StayLitterPricing.combine(accommodation, transfer.suggestion(), litter.subtotal());
         PricingDecisionRequestDTO pricingDecision = request.getPricingDecision();
         validateCreationConfirmation(
                 request.getConfirmation(), numberOfNights,
                 retainedNightlyRate, suggestedAmount, transfer, litter);
         boolean pricePending = pricingDecision != null && pricingDecision.isPricePending();
+        if (!pricePending && rate.tie()) {
+            throw new BadRequestException("Use a quote to select a nightly rate when eligible periods tie");
+        }
         BigDecimal agreedAmount = pricePending
                 ? validatePendingPrice(pricingDecision)
                 : validatePricingDecision(pricingDecision, suggestedAmount);
@@ -489,6 +492,7 @@ public class StayService implements IStayService {
             StayLitterPricing.retain(stay, litter);
         }
         stay.setRetainedNightlyRate(retainedNightlyRate);
+        stay.setRetainedTransferRate(transfer.retainedRate());
         stay.setAgreedAmount(agreedAmount);
         stay.setPricePending(pricePending);
 
@@ -619,7 +623,7 @@ public class StayService implements IStayService {
             }
             selectedRetainedNightlyRate = validateDateChangeConfirmation(
                     stayUpdateDTO.getConfirmation(), previousNumberOfNights,
-                    newNumberOfNights, stay);
+                    newNumberOfNights, stay, stayUpdateDTO.getStartAt(), stayUpdateDTO.getEndAt());
             if (!StayLitterPricing.confirmationMatches(submittedConfirmation.getPreviousLitter(), previousLitter)
                     || !StayLitterPricing.confirmationMatches(submittedConfirmation.getLitter(), litter)) {
                 throw new StalePricingConfirmationException();
@@ -663,6 +667,8 @@ public class StayService implements IStayService {
                 if (stayUpdateDTO.getPricingDecision() != null) {
                     throw new BadRequestException("Confirm a pending price separately");
                 }
+            } else if (previousAgreedAmount == null) {
+                throw new ConflictException("The stay agreement must exist before it can be revised");
             } else {
                 newAgreedAmount = validatePricingDecision(
                         stayUpdateDTO.getPricingDecision(), selectedSuggestion);
@@ -853,7 +859,7 @@ public class StayService implements IStayService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public StayResponseDTO correctAgreedAmount(
             UUID stayId,
             PricingDecisionRequestDTO pricingDecision) {
@@ -871,8 +877,15 @@ public class StayService implements IStayService {
         if (requestsLitterChanges && (!stay.isPricePending() || pricePending || expectedVersion == null)) {
             throw new StalePricingConfirmationException();
         }
+        boolean firstAgreement = !pricePending && isFirstPricePending(stay);
+        if (firstAgreement) {
+            stayPricingAuthorizationPolicy.authorizeFirstAgreement(currentUser);
+            if (expectedVersion == null) {
+                throw new StalePricingConfirmationException();
+            }
+        }
         PendingPricePreviewDTO pendingPreview = stay.isPricePending()
-                && (expectedVersion != null || requestedReason == null || requestedReason.isBlank())
+                && !pricePending && (expectedVersion != null || requestedReason == null || requestedReason.isBlank())
                 ? pendingPricePreview(stay, request, true)
                 : null;
         if (expectedVersion != null && (pendingPreview == null || pricePending
@@ -902,13 +915,26 @@ public class StayService implements IStayService {
 
         stay.setAgreedAmount(newAgreedAmount);
         stay.setPricePending(pricePending);
-        if (pendingPreview != null && !pendingPreview.previouslyAgreed() && !pricePending) {
+        BigDecimal previousNightlyReference = stay.getRetainedNightlyRate();
+        BigDecimal previousTransferReference = stay.getRetainedTransferRate();
+        if (firstAgreement) {
             StayLitterPricing.retain(stay, pendingPreview.litter());
+            stay.setRetainedNightlyRate(pendingPreview.retainedNightlyRate());
+            stay.setRetainedTransferRate(pendingPreview.retainedTransferRate());
+            stay.setRetainedPricingNights(null);
+            stay.setRetainedTransferContribution(null);
         }
         long nights = stay.getRetainedPricingNights() == null
                 ? stayMapper.calculateNumberOfNights(stay.getStartAt(), stay.getEndAt()) : stay.getRetainedPricingNights();
         var litter = StayLitterPricing.retained(stay, nights);
         Stay savedStay = stayRepository.save(stay);
+        if (firstAgreement) {
+            stayPricingDecisionRepository.saveAndFlush(pricingDecisionBuilder(
+                    savedStay, null, nights, null, newAgreedAmount, reason, currentUser)
+                    .previousNightlyReference(previousNightlyReference)
+                    .previousTransferReference(previousTransferReference)
+                    .build());
+        }
         stayAgreedAmountCorrectionRepository.saveAndFlush(
                 StayAgreedAmountCorrection.builder()
                         .stayId(savedStay.getId())
@@ -942,7 +968,7 @@ public class StayService implements IStayService {
     }
 
     private PendingPricePreviewDTO pendingPricePreview(Stay stay, PendingPricePreviewRequestDTO request, boolean forUpdate) {
-        boolean previouslyAgreed = stayAgreedAmountCorrectionRepository
+        boolean previouslyAgreed = stay.isQuotePriceCaptured() || stayAgreedAmountCorrectionRepository
                 .existsByStayIdAndPreviousAgreedAmountIsNotNull(stay.getId());
         if (previouslyAgreed) {
             if (request.litterChoices() != null && !request.litterChoices().isEmpty()) {
@@ -955,18 +981,41 @@ public class StayService implements IStayService {
         }
         long nights = previouslyAgreed && stay.getRetainedPricingNights() != null ? stay.getRetainedPricingNights()
                 : stayMapper.calculateNumberOfNights(stay.getStartAt(), stay.getEndAt());
-        BigDecimal accommodation = stayMapper.calculateSuggestedAmount(stay.getRetainedNightlyRate(), nights);
-        boolean transferRateMissing = !stay.isTransferWaived() && stay.getRetainedTransferRate() == null
-                && (stay.isArrivalTransferRequired() || stay.isDepartureTransferRequired());
-        BigDecimal transfer = previouslyAgreed && stay.getRetainedTransferContribution() != null
-                ? stay.getRetainedTransferContribution()
-                : (transferRateMissing ? null : stayMapper.calculateTransferSuggestedAmount(stay));
+        BigDecimal nightlyRate = stay.getRetainedNightlyRate();
+        BigDecimal transferRate = stay.getRetainedTransferRate();
+        BigDecimal transfer = stay.getRetainedTransferContribution();
+        boolean transferRateUnavailable;
+        LocalDate effectiveFrom = null;
         var previousLitter = StayLitterPricing.retained(stay, nights);
-        // Read inherited choices under the cat locks before acquiring the litter rate lock.
-        var litter = previouslyAgreed ? previousLitter : StayLitterPricing.forPendingConfirmation(
-                stay, request.litterChoices(), nights,
-                forUpdate ? this::litterPreferenceForUpdate : Cat::getLitterPreference,
-                forUpdate ? litterRates::currentRateForUpdate : litterRates::currentRate);
+        var litter = previousLitter;
+        if (previouslyAgreed) {
+            transferRateUnavailable = StayQuoteEconomics.transfer(stay.isArrivalTransferRequired(),
+                    stay.isDepartureTransferRequired(), stay.isTransferWaived(), transferRate).unavailable();
+            if (transfer == null && !transferRateUnavailable) {
+                transfer = stayMapper.calculateTransferSuggestedAmount(stay);
+            }
+        } else {
+            if (forUpdate) {
+                // Inherited choices are read only after locking cats, ahead of the configuration locks.
+                stay.getStayCats().stream().map(StayCat::getCat).map(Cat::getId).sorted()
+                        .forEach(catRepository::findByIdForUpdate);
+            }
+            TransferBasis currentTransfer = transferBasis(stay.isArrivalTransferRequired(),
+                    stay.isDepartureTransferRequired(), stay.isTransferWaived(), forUpdate
+                            ? transferRateRepository::findCurrentForUpdate : () -> transferRateRepository.findById(1L));
+            transferRate = currentTransfer.retainedRate();
+            transfer = currentTransfer.suggestion();
+            transferRateUnavailable = currentTransfer.unavailable();
+            litter = StayLitterPricing.forPendingConfirmation(stay, request.litterChoices(), nights,
+                    Cat::getLitterPreference, forUpdate ? litterRates::currentRateForUpdate : litterRates::currentRate);
+            var current = currentNightlyRate(stay.getStartAt(), stay.getEndAt(), stay.getStayCats().size(), forUpdate);
+            if (forUpdate && current.tie()) {
+                throw new BadRequestException("Use the first-price action to select a nightly rate when eligible periods tie");
+            }
+            nightlyRate = current.nightlyRate();
+            effectiveFrom = current.effectiveFrom();
+        }
+        BigDecimal accommodation = stayMapper.calculateSuggestedAmount(nightlyRate, nights);
         BigDecimal total = StayLitterPricing.combine(accommodation, transfer, litter.subtotal());
         // Include the price inputs in case two edits share a persisted audit timestamp.
         String version = "%s|%s|%s|%s|%s|%s|%b|%b|%b|%b|%s|%s|%s|%s".formatted(
@@ -975,17 +1024,21 @@ public class StayService implements IStayService {
                 stay.isDepartureTransferRequired(), stay.isTransferWaived(), previouslyAgreed,
                 previousLitter.ratePerKg(), StayLitterPricing.auditChoices(previousLitter),
                 litter.ratePerKg(), StayLitterPricing.auditChoices(litter));
+        if (!previouslyAgreed) {
+            version += "|%s|%s|%s".formatted(effectiveFrom, nightlyRate, transferRate);
+        }
         return new PendingPricePreviewDTO(
                 version,
                 previouslyAgreed,
                 nights,
-                stay.getRetainedNightlyRate(),
+                nightlyRate,
                 accommodation,
                 stay.isArrivalTransferRequired(),
                 stay.isDepartureTransferRequired(),
                 stay.isTransferWaived(),
-                stay.getRetainedTransferRate(),
+                transferRate,
                 transfer,
+                transferRateUnavailable,
                 total,
                 litter,
                 null
@@ -998,28 +1051,25 @@ public class StayService implements IStayService {
                 stay.getId(), stay.getUpdatedAt(), stay.getStartAt(), stay.getEndAt(), decision.getId());
         long legacyLitterNights = stay.getRetainedPricingNights() == null
                 ? quote.numberOfNights() : stay.getRetainedPricingNights();
+        boolean arrival = Boolean.TRUE.equals(quote.arrivalTransferRequired());
+        boolean departure = Boolean.TRUE.equals(quote.departureTransferRequired());
+        boolean waived = Boolean.TRUE.equals(quote.transferWaived());
         return new PendingPricePreviewDTO(
                 version,
                 true,
                 quote.numberOfNights(),
                 quote.nightlyAmount(),
                 quote.accommodationAmount(),
-                Boolean.TRUE.equals(quote.arrivalTransferRequired()),
-                Boolean.TRUE.equals(quote.departureTransferRequired()),
-                Boolean.TRUE.equals(quote.transferWaived()),
+                arrival,
+                departure,
+                waived,
                 quote.transferRate(),
                 quote.transferAmount(),
+                StayQuoteEconomics.transfer(arrival, departure, waived, quote.transferRate()).unavailable(),
                 decision.getNewAgreedAmount(),
                 StayLitterPricing.retained(stay, legacyLitterNights),
                 quote
         );
-    }
-
-    private LitterPreference litterPreferenceForUpdate(Cat cat) {
-        UUID catId = cat.getId();
-        return catRepository.findByIdForUpdate(catId)
-                .orElseThrow(() -> new ResourceNotFoundException("Cat", catId))
-                .getLitterPreference();
     }
 
     @Override
@@ -1322,36 +1372,32 @@ public class StayService implements IStayService {
         return cats;
     }
 
-    private CreationPricingBasis creationPricingBasis(
-            LocalDateTime startAt,
-            LocalDateTime endAt,
-            int catCount,
-            Function<NightlyReferenceRateKey,
-                    Optional<NightlyReferenceRate>> rateLookup) {
-        long nights = stayMapper.calculateNumberOfNights(startAt, endAt);
-        BigDecimal retainedRate = validateRetainedNightlyRate(
-                nightlyReferenceRateResolver.resolve(
-                        catCount, nights, rateLookup));
-        BigDecimal suggestion = stayMapper.calculateSuggestedAmount(
-                retainedRate, nights);
-        return new CreationPricingBasis(
-                nights, retainedRate, suggestion);
+    private StayQuoteEconomics.RateSelection currentNightlyRate(
+            LocalDateTime startAt, LocalDateTime endAt, int catCount, boolean forUpdate) {
+        var periods = forUpdate ? nightlyRates.resolveForUpdate(catCount, startAt.toLocalDate(), endAt.toLocalDate())
+                : nightlyRates.resolve(catCount, startAt.toLocalDate(), endAt.toLocalDate());
+        var rates = periods.stream()
+                .map(period -> new StayQuoteResponseDTO.RateOption(
+                        period.effectiveFrom(), period.nights(), validateRetainedNightlyRate(period.nightlyRate())))
+                .toList();
+        return StayQuoteEconomics.selectRate(null, rates);
     }
 
     private StayPricingPreviewResponseDTO creationPreview(
-            CreationPricingBasis basis, TransferBasis transfer, StayLitterBreakdown litter) {
-        BigDecimal suggestion = StayLitterPricing.combine(basis.suggestedAmount(), transfer.suggestion(), litter.subtotal());
+            long nights, BigDecimal nightlyRate, TransferBasis transfer, StayLitterBreakdown litter) {
+        BigDecimal accommodation = stayMapper.calculateSuggestedAmount(nightlyRate, nights);
+        BigDecimal suggestion = StayLitterPricing.combine(accommodation, transfer.suggestion(), litter.subtotal());
         return StayPricingPreviewResponseDTO.builder()
-                .numberOfNights(basis.numberOfNights())
-                .retainedNightlyRate(basis.retainedNightlyRate())
-                .accommodationSuggestedAmount(basis.suggestedAmount())
+                .numberOfNights(nights)
+                .retainedNightlyRate(nightlyRate)
+                .accommodationSuggestedAmount(accommodation)
                 .suggestedAmount(suggestion)
                 .litter(litter)
                 .arrivalTransferRequired(transfer.arrivalRequired()).departureTransferRequired(transfer.departureRequired())
                 .transferWaived(transfer.waived()).retainedTransferRate(transfer.retainedRate()).transferSuggestedAmount(transfer.suggestion()).transferRateUnavailable(transfer.unavailable())
                 .confirmation(CreationPricingConfirmationDTO.builder()
-                        .numberOfNights(basis.numberOfNights())
-                        .retainedNightlyRate(basis.retainedNightlyRate())
+                        .numberOfNights(nights)
+                        .retainedNightlyRate(nightlyRate)
                         .suggestedAmount(suggestion)
                         .litter(litter)
                         .arrivalTransferRequired(transfer.arrivalRequired()).departureTransferRequired(transfer.departureRequired()).transferWaived(transfer.waived()).retainedTransferRate(transfer.retainedRate()).transferSuggestedAmount(transfer.suggestion())
@@ -1359,17 +1405,10 @@ public class StayService implements IStayService {
                 .build();
     }
 
-    private record CreationPricingBasis(
-            long numberOfNights,
-            BigDecimal retainedNightlyRate,
-            BigDecimal suggestedAmount) {
-    }
-
     private TransferBasis transferBasis(boolean arrival, boolean departure, boolean waived, java.util.function.Supplier<Optional<TransferRate>> lookup) {
-        if (!arrival && !departure) return new TransferBasis(false, false, waived, null, BigDecimal.ZERO, false);
-        BigDecimal rate = lookup.get().map(TransferRate::getTransferRate).filter(value -> value.signum() > 0).filter(WholeMonetaryAmount::isSupported).map(WholeMonetaryAmount::canonicalize).orElse(null);
-        long legs = (arrival ? 1 : 0) + (departure ? 1 : 0);
-        return new TransferBasis(arrival, departure, waived, rate, waived || rate == null ? BigDecimal.ZERO : WholeMonetaryAmount.canonicalize(rate.multiply(BigDecimal.valueOf(legs))), !waived && rate == null);
+        BigDecimal rate = arrival || departure ? lookup.get().map(TransferRate::getTransferRate).orElse(null) : null;
+        var transfer = StayQuoteEconomics.transfer(arrival, departure, waived, rate);
+        return new TransferBasis(arrival, departure, waived, transfer.rate(), transfer.amount(), transfer.unavailable());
     }
     private BigDecimal currentTransferRateForUpdate() {
         return transferRateRepository.findCurrentForUpdate().map(TransferRate::getTransferRate)
@@ -1386,11 +1425,8 @@ public class StayService implements IStayService {
         long nights = stayMapper.calculateNumberOfNights(startAt, endAt);
         var previousLitter = StayLitterPricing.retained(stay, previousNights);
         var litter = StayLitterPricing.forEdit(stay, litterChoices, nights, litterRates::currentRate);
-        BigDecimal currentApplicableNightlyRate = validateRetainedNightlyRate(
-                nightlyReferenceRateResolver.resolve(
-                        stay.getStayCats().size(),
-                        nights,
-                        nightlyReferenceRateRepository::findById));
+        BigDecimal currentApplicableNightlyRate = currentNightlyRate(
+                startAt, endAt, stay.getStayCats().size(), false).nightlyRate();
         BigDecimal previousTransfer = stayMapper.calculateTransferSuggestedAmount(stay);
         int oldTransferLegs = (stay.isArrivalTransferRequired() ? 1 : 0)
                 + (stay.isDepartureTransferRequired() ? 1 : 0);
@@ -1493,7 +1529,7 @@ public class StayService implements IStayService {
 
     private BigDecimal validateDateChangeConfirmation(
             ExistingStayPricingConfirmationDTO confirmation,
-            long previousNights, long proposedNights, Stay stay) {
+            long previousNights, long proposedNights, Stay stay, LocalDateTime startAt, LocalDateTime endAt) {
         if (confirmation == null
                 || confirmation.getPreviousNumberOfNights() == null
                 || confirmation.getNumberOfNights() == null) {
@@ -1523,11 +1559,8 @@ public class StayService implements IStayService {
         if (stay.getStayCats().isEmpty()) {
             throw new StalePricingConfirmationException();
         }
-        BigDecimal currentRate = validateRetainedNightlyRate(
-                nightlyReferenceRateResolver.resolve(
-                        stay.getStayCats().size(),
-                        proposedNights,
-                        nightlyReferenceRateRepository::findByKeyForUpdate));
+        BigDecimal currentRate = currentNightlyRate(
+                startAt, endAt, stay.getStayCats().size(), true).nightlyRate();
         if (currentRate == null || !sameMoney(selectedRate, currentRate)) {
             throw new StalePricingConfirmationException();
         }

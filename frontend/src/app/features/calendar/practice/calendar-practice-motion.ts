@@ -1,4 +1,23 @@
 import type { PracticeCard } from '../../../shared/practice/practice-stage';
+import type { CalendarPracticeScenario } from './calendar-practice-scenario';
+
+// Reserve the upcoming rows before the first booking is drawn. FullCalendar
+// sizes a week from its busiest day, including labels that are still invisible.
+export function reservePracticeRows(grid: HTMLElement, scenario: CalendarPracticeScenario) {
+  const visits = [scenario.firstVisit, ...Object.values(scenario.supportingVisits)];
+  for (const cell of grid.querySelectorAll<HTMLElement>(
+    '.fc-daygrid-day[data-date]:not(.fc-day-other)',
+  )) {
+    const date = cell.dataset['date']!;
+    const occupants = visits.filter(
+      ({ booking }) => booking.startAt.slice(0, 10) <= date && date <= booking.endAt.slice(0, 10),
+    );
+    if (!occupants.length) continue;
+    const groups = occupants.filter(({ family }) => scenario.families[family].cats.length > 1);
+    cell.style.setProperty('--practice-visits', String(occupants.length));
+    cell.style.setProperty('--practice-groups', String(groups.length));
+  }
+}
 
 function practiceViewport() {
   const viewport = window.visualViewport;
@@ -69,7 +88,7 @@ export async function playPracticeVisits(
 ) {
   if (!effects.length) return;
   await new Promise<void>((resolve) => {
-    show({ body: '', target: overview, animation: 'panorama', onHighlighted: resolve });
+    show({ body: '', target: overview, presentation: 'panorama', onHighlighted: resolve });
   });
   // The target or the run can disappear while the spotlight is moving.
   const ready = effects.filter((effect) => effect.playState === 'paused');

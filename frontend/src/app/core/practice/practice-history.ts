@@ -72,27 +72,27 @@ export class PracticeHistory {
   private readonly storageAvailable = signal(true);
   readonly persistent = this.storageAvailable.asReadonly();
 
-  read(username: string): 'invite' | 'ordinary' | PracticeCheckpoint {
-    const record = this.load(this.key(username));
+  read(accountId: string): 'invite' | 'ordinary' | PracticeCheckpoint {
+    const record = this.load(this.key(accountId));
     return record ? (record.active ?? 'ordinary') : 'invite';
   }
 
-  saved(username: string, scope: PracticeScope): PracticeCheckpoint | null {
-    const record = this.load(this.key(username));
+  saved(accountId: string, scope: PracticeScope): PracticeCheckpoint | null {
+    const record = this.load(this.key(accountId));
     if (record?.active?.scope === scope) return record.active;
     return record?.paused.find((saved) => saved.scope === scope) ?? null;
   }
 
-  hasPaused(username: string) {
-    return !!this.load(this.key(username))?.paused.length;
+  hasPaused(accountId: string) {
+    return !!this.load(this.key(accountId))?.paused.length;
   }
 
-  paused(username: string): PracticeCheckpoint[] {
-    return (this.load(this.key(username))?.paused ?? []).reverse();
+  paused(accountId: string): PracticeCheckpoint[] {
+    return (this.load(this.key(accountId))?.paused ?? []).reverse();
   }
 
-  forget(username: string, scope: PracticeScope) {
-    const key = this.key(username);
+  forget(accountId: string, scope: PracticeScope) {
+    const key = this.key(accountId);
     const record = this.load(key);
     if (!record) return;
     record.paused = record.paused.filter((task) => task.scope !== scope);
@@ -103,20 +103,20 @@ export class PracticeHistory {
     this.store(key, record);
   }
 
-  completed(username: string, scope: PracticeScope): boolean {
-    const record = this.load(this.key(username));
+  completed(accountId: string, scope: PracticeScope): boolean {
+    const record = this.load(this.key(accountId));
     return (
       (!!record?.legacyCalendarFinished && scope === 'calendar') ||
       (record?.completed.includes(scope) ?? false)
     );
   }
 
-  legacyCalendarFinished(username: string): boolean {
-    return this.load(this.key(username))?.legacyCalendarFinished ?? false;
+  legacyCalendarFinished(accountId: string): boolean {
+    return this.load(this.key(accountId))?.legacyCalendarFinished ?? false;
   }
 
-  save(username: string, outcome: PracticeEnd | PracticeCheckpoint): void {
-    const key = this.key(username);
+  save(accountId: string, outcome: PracticeEnd | PracticeCheckpoint): void {
+    const key = this.key(accountId);
     const record = this.load(key) ?? this.emptyRecord();
     if (typeof outcome === 'string') {
       if (outcome === 'completed' && record.active) {
@@ -135,11 +135,11 @@ export class PracticeHistory {
     this.store(key, record);
   }
 
-  pause(username: string): void {
-    const key = this.key(username);
+  pause(accountId: string): void {
+    const key = this.key(accountId);
     const record = this.load(key);
     if (!record?.active) {
-      if (!record) this.save(username, 'exited');
+      if (!record) this.save(accountId, 'exited');
       return;
     }
     record.paused.push(record.active);
@@ -148,8 +148,8 @@ export class PracticeHistory {
     this.store(key, record);
   }
 
-  complete(username: string, scope: PracticeScope): void {
-    const key = this.key(username);
+  complete(accountId: string, scope: PracticeScope): void {
+    const key = this.key(accountId);
     const record = this.load(key) ?? this.emptyRecord();
     this.markCompleted(record, scope);
     if (record.active?.scope === scope) record.active = null;
@@ -226,8 +226,9 @@ export class PracticeHistory {
     }
   }
 
-  private key(username: string): string {
-    if (!username.trim()) throw new Error('Practice requires an authenticated account');
-    return 'catworld.practice.' + encodeURIComponent(username);
+  private key(accountId: string): string {
+    if (!accountId.trim()) throw new Error('Practice requires an authenticated account');
+    // A previous record keyed by username cannot prove who owned it before a name was reused.
+    return 'catworld.practice.account.' + encodeURIComponent(accountId);
   }
 }

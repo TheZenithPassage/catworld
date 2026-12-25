@@ -167,7 +167,11 @@ describe('StayCreatePage', () => {
     router.navigate.mockResolvedValue(true);
     router.navigateByUrl.mockResolvedValue(true);
     authSessionService.hasRole.mockReturnValue(true);
-    authSessionService.authenticated.mockReturnValue({ username: 'admin', role: 'ADMIN' });
+    authSessionService.authenticated.mockReturnValue({
+      accountId: 'admin',
+      username: 'admin',
+      role: 'ADMIN',
+    });
     dialogClosed = new Subject<boolean | undefined>();
     matDialog.open.mockReturnValue({
       afterClosed: () => dialogClosed.asObservable(),
@@ -1139,50 +1143,89 @@ describe('StayCreatePage', () => {
     expect(component.guide.step()).toBe('deposit');
   });
 
-  it('keeps the quoted amount if the explicitly chosen rate expires before saving', () => {
-    const period = '2098-12-01';
-    const expired = new HttpErrorResponse({
-      status: 409,
-      error: { code: 'STALE_PRICING_CONFIRMATION' },
-    });
-    const selected = {
-      ...originalQuote.preview,
-      selectedRateEffectiveFrom: period,
-      rateOptions: [{ effectiveFrom: period, nightlyRate: '21286', nights: 7 }],
-    };
-    stayApiService.previewQuote.mockReturnValue(of(selected));
-    arriveFromQuote({
-      request: { ...originalQuote.request, selectedRateEffectiveFrom: period },
-      preview: selected,
-    });
-    selectOwner();
-    component.onCatToggle('cat-1', true);
-    component.onCatToggle('cat-2', true);
-    fixture.detectChanges();
+  it.each([false, true])(
+    'keeps the quoted amount when the selected rate expires before saving (new tie: %s)',
+    (tie) => {
+      const period = '2098-12-01';
+      const expired = new HttpErrorResponse({
+        status: 409,
+        error: { code: 'STALE_PRICING_CONFIRMATION' },
+      });
+      const selected = {
+        ...originalQuote.preview,
+        selectedRateEffectiveFrom: period,
+        rateOptions: [{ effectiveFrom: period, nightlyRate: '21286', nights: 7 }],
+      };
+      stayApiService.previewQuote.mockReturnValue(of(selected));
+      arriveFromQuote({
+        request: { ...originalQuote.request, selectedRateEffectiveFrom: period },
+        preview: selected,
+      });
+      selectOwner();
+      component.onCatToggle('cat-1', true);
+      component.onCatToggle('cat-2', true);
+      fixture.detectChanges();
 
-    stayApiService.createStay
-      .mockReturnValueOnce(throwError(() => expired))
-      .mockReturnValue(of(createdStay));
-    stayApiService.previewQuote
-      .mockReturnValueOnce(throwError(() => expired))
-      .mockReturnValue(of(refreshedQuote));
-    component.submit();
-    fixture.detectChanges();
-    expect(stayApiService.createStay).toHaveBeenCalledTimes(1);
-    expect(component.price.suggestion()).toBe('180000');
-    expect(component.price.quote()?.request.selectedRateEffectiveFrom).toBeUndefined();
-    expect(component.price.request()).toEqual({
-      agreedAmount: '170000',
-      reasonCode: 'QUOTE_CARRIED',
-    });
-    component.submit();
-    expect(stayApiService.createStay).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        quoteVersion: 'new-version',
-        pricingDecision: component.price.request(),
-      }),
-    );
-  });
+      stayApiService.createStay
+        .mockReturnValueOnce(throwError(() => expired))
+        .mockReturnValue(of(createdStay));
+      const options = [
+        { effectiveFrom: '2099-01-03', nightlyRate: '21000', nights: 3 },
+        { effectiveFrom: '2099-01-06', nightlyRate: '24000', nights: 3 },
+      ];
+      stayApiService.previewQuote.mockReturnValueOnce(throwError(() => expired));
+      if (tie) {
+        stayApiService.previewQuote.mockReturnValueOnce(
+          of({
+            ...refreshedQuote,
+            rateTie: true,
+            rateOptions: options,
+            accommodationAmount: null,
+            subtotal: null,
+            total: null,
+          }),
+        );
+      }
+      stayApiService.previewQuote.mockReturnValue(
+        of(
+          tie
+            ? {
+                ...refreshedQuote,
+                rateTie: true,
+                rateOptions: options,
+                selectedRateEffectiveFrom: options[0].effectiveFrom,
+              }
+            : refreshedQuote,
+        ),
+      );
+      component.submit();
+      fixture.detectChanges();
+      expect(stayApiService.createStay).toHaveBeenCalledTimes(1);
+      if (tie) {
+        const pricing = fixture.debugElement.query(By.directive(StayQuotePricing))
+          .componentInstance as StayQuotePricing;
+        expect(pricing.rateChoiceRequired()).toBe(true);
+        expect(component.price.request()).toBeNull();
+        pricing.selectRate(options[0].effectiveFrom);
+        fixture.detectChanges();
+      }
+      expect(component.price.suggestion()).toBe('180000');
+      expect(component.price.quote()?.request.selectedRateEffectiveFrom).toBe(
+        tie ? options[0].effectiveFrom : undefined,
+      );
+      expect(component.price.request()).toEqual({
+        agreedAmount: '170000',
+        reasonCode: 'QUOTE_CARRIED',
+      });
+      component.submit();
+      expect(stayApiService.createStay).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          quoteVersion: 'new-version',
+          pricingDecision: component.price.request(),
+        }),
+      );
+    },
+  );
 
   it('restores a special price when an extra is re-added after a temporary negative total', () => {
     arriveFromQuote(originalQuote);
@@ -1337,7 +1380,7 @@ describe('StayCreatePage', () => {
       createComponent({
         ownerId: ana.id,
         catId: 'ana-luna',
-        run: { username: 'admin', scope: 'calendar', pending, scenario },
+        run: { accountId: 'admin', scope: 'calendar', pending, scenario },
       });
     }
 

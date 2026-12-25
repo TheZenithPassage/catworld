@@ -140,7 +140,7 @@ describe('LoginPage', () => {
   });
 
   it('opens the same workspace from the demo button without credential fields', async () => {
-    const user = { username: 'demo', role: 'ADMIN' as const };
+    const user = { accountId: 'demo', username: 'demo', role: 'ADMIN' as const };
     authApiService.loginDemo.mockReturnValue(of({ user, generation: 'generation-1' }));
     TestBed.inject(RuntimeConfigService).demoMode.set(true);
     fixture.detectChanges();
@@ -160,7 +160,7 @@ describe('LoginPage', () => {
   });
 
   it('offers credential login alongside quick access when other demo accounts exist', async () => {
-    const user = { username: 'visitor', role: 'STAFF' as const };
+    const user = { accountId: 'visitor', username: 'visitor', role: 'STAFF' as const };
     demoApiService.getStatus.mockReturnValue(of({ ...demoStatus, hasAdditionalAccounts: true }));
     authApiService.loginDemo.mockReturnValue(of({ user, generation: 'generation-2' }));
     TestBed.inject(RuntimeConfigService).demoMode.set(true);
@@ -219,7 +219,7 @@ describe('LoginPage', () => {
   });
 
   it('stores the session and remains pending while redirecting to the return URL', async () => {
-    const user = { username: 'admin', role: 'ADMIN' as const };
+    const user = { accountId: 'admin', username: 'admin', role: 'ADMIN' as const };
     authApiService.login.mockReturnValue(of(user));
 
     component.username.set('  admin  ');
@@ -244,7 +244,9 @@ describe('LoginPage', () => {
   });
 
   it('shows shared loading and prevents duplicate authentication while navigation is pending', () => {
-    authApiService.login.mockReturnValue(of({ username: 'admin', role: 'ADMIN' as const }));
+    authApiService.login.mockReturnValue(
+      of({ accountId: 'admin', username: 'admin', role: 'ADMIN' as const }),
+    );
     router.navigateByUrl.mockReturnValue(new Promise<boolean>(() => undefined));
     component.username.set('admin');
     component.password.set('secret');
@@ -263,7 +265,9 @@ describe('LoginPage', () => {
   });
 
   it('clears the session and restores login when navigation is cancelled', async () => {
-    authApiService.login.mockReturnValue(of({ username: 'admin', role: 'ADMIN' as const }));
+    authApiService.login.mockReturnValue(
+      of({ accountId: 'admin', username: 'admin', role: 'ADMIN' as const }),
+    );
     router.navigateByUrl.mockResolvedValue(false);
     component.username.set('admin');
     component.password.set('secret');
@@ -282,7 +286,9 @@ describe('LoginPage', () => {
   });
 
   it('clears the session and restores login when navigation rejects', async () => {
-    authApiService.login.mockReturnValue(of({ username: 'admin', role: 'ADMIN' as const }));
+    authApiService.login.mockReturnValue(
+      of({ accountId: 'admin', username: 'admin', role: 'ADMIN' as const }),
+    );
     router.navigateByUrl.mockRejectedValue(new Error('router detail'));
     component.username.set('admin');
     component.password.set('secret');
@@ -301,7 +307,9 @@ describe('LoginPage', () => {
   });
 
   it('recovers when navigation reports success but the active route remains login', async () => {
-    authApiService.login.mockReturnValue(of({ username: 'admin', role: 'ADMIN' as const }));
+    authApiService.login.mockReturnValue(
+      of({ accountId: 'admin', username: 'admin', role: 'ADMIN' as const }),
+    );
     router.navigateByUrl.mockResolvedValue(true);
     component.username.set('admin');
     component.password.set('secret');

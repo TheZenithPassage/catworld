@@ -8,7 +8,7 @@ import { FirstPracticeBooking } from './first-practice-booking';
 describe('FirstPracticeBooking', () => {
   const scenario = calendarPracticeScenario('2026-12-27');
   const run: CalendarPracticeRun = {
-    username: 'operator',
+    accountId: 'operator',
     scope: 'calendar',
     scenario,
     pending: 'choose-dates',

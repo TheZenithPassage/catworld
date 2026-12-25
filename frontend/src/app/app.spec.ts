@@ -107,7 +107,10 @@ describe('App', () => {
       const fixture = TestBed.createComponent(App);
       service.setTheme('dark');
       await router.navigateByUrl('/login');
-      auth.login({ username: 'user', role }, { username: 'user', password: 'secret' });
+      auth.login(
+        { accountId: 'user', username: 'user', role },
+        { username: 'user', password: 'secret' },
+      );
       await router.navigateByUrl('/stays');
       fixture.detectChanges();
       const button = fixture.nativeElement.querySelector(
@@ -153,7 +156,7 @@ describe('App', () => {
   it('shows account management navigation to ADMIN', () => {
     const authSessionService = TestBed.inject(AuthSessionService);
     authSessionService.login(
-      { username: 'admin', role: 'ADMIN' },
+      { accountId: 'admin', username: 'admin', role: 'ADMIN' },
       { username: 'admin', password: 'secret' },
     );
     const fixture = TestBed.createComponent(App);
@@ -175,7 +178,7 @@ describe('App', () => {
   it('hides account management navigation from STAFF', () => {
     const authSessionService = TestBed.inject(AuthSessionService);
     authSessionService.login(
-      { username: 'staff', role: 'STAFF' },
+      { accountId: 'staff', username: 'staff', role: 'STAFF' },
       { username: 'staff', password: 'secret' },
     );
     const fixture = TestBed.createComponent(App);
@@ -208,7 +211,7 @@ describe('App', () => {
       },
     );
     TestBed.inject(AuthSessionService).login(
-      { username: 'staff', role: 'STAFF' },
+      { accountId: 'staff', username: 'staff', role: 'STAFF' },
       { username: 'staff', password: 'secret' },
     );
     const fixture = TestBed.createComponent(App);
@@ -281,7 +284,7 @@ describe('App', () => {
 
     await router.navigateByUrl('/login?returnUrl=%2Fstays');
     authSessionService.login(
-      { username: 'staff', role: 'STAFF' },
+      { accountId: 'staff', username: 'staff', role: 'STAFF' },
       { username: 'staff', password: 'secret' },
     );
     fixture.detectChanges();
@@ -299,7 +302,10 @@ describe('App', () => {
   it('remembers the desktop sidebar preference without changing the route or availability of links', async () => {
     const auth = TestBed.inject(AuthSessionService);
     const router = TestBed.inject(Router);
-    auth.login({ username: 'staff', role: 'STAFF' }, { username: 'staff', password: 'secret' });
+    auth.login(
+      { accountId: 'staff', username: 'staff', role: 'STAFF' },
+      { username: 'staff', password: 'secret' },
+    );
     await router.navigateByUrl('/calendar?month=2099-01');
     localStorage.setItem('catworld.navigation.collapsed', 'false');
     const fixture = TestBed.createComponent(App);

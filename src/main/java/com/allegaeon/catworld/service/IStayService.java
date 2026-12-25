@@ -41,6 +41,8 @@ public interface IStayService {
     List<StayResponseDTO> getAllStays(StayDateFilter dates);
     OptionalLong nextScheduledRefreshDelayMillis(List<StayResponseDTO> stays);
     OptionalLong nextScheduledRefreshDelayMillis(StayDetailResponse stay);
+    OptionalLong nextScheduledOverviewRefreshDelayMillis(Set<StayStatus> statuses, UUID ownerId,
+            UUID catId, StayDateFilter dates);
     OverviewPage<StayOverviewItem> getStayOverview(int page, Set<StayStatus> statuses,
             UUID ownerId, UUID catId, StayDateFilter dates);
 

@@ -84,8 +84,10 @@ public class StayController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
             @RequestParam(required = false) StayDateMatchMode dateMatchMode) {
-        return ResponseEntity.ok(stayService.getStayOverview(page, statuses, ownerId, catId,
-                new StayDateFilter(dateFrom, dateTo, dateMatchMode)));
+        StayDateFilter dates = new StayDateFilter(dateFrom, dateTo, dateMatchMode);
+        // Calculate before reading the page so a boundary crossed during the read cannot be missed.
+        OptionalLong refreshDelay = stayService.nextScheduledOverviewRefreshDelayMillis(statuses, ownerId, catId, dates);
+        return withScheduledRefresh(stayService.getStayOverview(page, statuses, ownerId, catId, dates), refreshDelay);
     }
 
     @GetMapping("/{id}")

@@ -366,7 +366,7 @@ describe('returning to the original stay quote', () => {
       const http = TestBed.inject(HttpTestingController);
       const auth = TestBed.inject(AuthSessionService);
       TestBed.inject(I18nService).language.set('es');
-      auth.loginDemo({ username: 'operator-a', role: 'ADMIN' }, 'first');
+      auth.loginDemo({ accountId: 'operator-a', username: 'operator-a', role: 'ADMIN' }, 'first');
       const origin = '/stays/quote?startAt=2026-12-15&endAt=2026-12-18';
       const harness = await RouterTestingHarness.create();
       const quote = await harness.navigateByUrl(origin, StayQuotePage);
@@ -476,7 +476,10 @@ describe('returning to the original stay quote', () => {
           .click();
       } else {
         if (action === 'browser Back after account change') {
-          auth.loginDemo({ username: 'operator-b', role: 'STAFF' }, 'second');
+          auth.loginDemo(
+            { accountId: 'operator-b', username: 'operator-b', role: 'STAFF' },
+            'second',
+          );
         }
         TestBed.inject(Location).back();
       }

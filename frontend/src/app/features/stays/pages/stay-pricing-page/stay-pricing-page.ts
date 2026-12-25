@@ -7,6 +7,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { filter, fromEvent, merge, type Subscription } from 'rxjs';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { PracticeReturn } from '../../../../core/practice/practice-return';
 import { Guidance } from '../../../../shared/guidance/guidance';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
@@ -49,6 +50,8 @@ export class StayPricingPage {
   private readonly document = inject(DOCUMENT);
   private readonly stayId = this.route.snapshot.paramMap.get('id');
   private readonly origin = this.captureOrigin();
+  private parked = false;
+  private initialLoad?: Subscription;
   private statusRefreshTimer?: ReturnType<typeof setTimeout>;
   private statusRefresh?: Subscription;
   readonly guidance = inject(Guidance);
@@ -63,6 +66,18 @@ export class StayPricingPage {
 
   constructor() {
     this.destroyRef.onDestroy(() => clearTimeout(this.statusRefreshTimer));
+    inject(PracticeReturn)
+      .parkingChanges(this.route)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((parked) => {
+        this.parked = parked;
+        if (parked) {
+          this.initialLoad?.unsubscribe();
+          this.statusRefresh?.unsubscribe();
+          clearTimeout(this.statusRefreshTimer);
+        } else if (this.loading()) this.load();
+        else this.refreshStatus();
+      });
     const window = this.document.defaultView;
     if (window && this.authSession.hasRole('STAFF')) {
       merge(
@@ -78,6 +93,7 @@ export class StayPricingPage {
   }
 
   load(): void {
+    if (this.parked) return;
     if (!this.stayId) {
       this.loadFailed.set(true);
       this.loading.set(false);
@@ -87,7 +103,8 @@ export class StayPricingPage {
     this.statusRefresh?.unsubscribe();
     this.loading.set(true);
     this.loadFailed.set(false);
-    this.api
+    this.initialLoad?.unsubscribe();
+    this.initialLoad = this.api
       .getStayById(this.stayId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -111,7 +128,7 @@ export class StayPricingPage {
 
   private scheduleStatusRefresh(delay?: number): void {
     clearTimeout(this.statusRefreshTimer);
-    if (delay !== undefined && this.authSession.hasRole('STAFF')) {
+    if (!this.parked && delay !== undefined && this.authSession.hasRole('STAFF')) {
       this.statusRefreshTimer = setTimeout(() => this.refreshStatus(), delay);
     }
   }
@@ -119,6 +136,7 @@ export class StayPricingPage {
   private refreshStatus(): void {
     const status = this.stay()?.status;
     if (
+      this.parked ||
       !this.stayId ||
       this.loading() ||
       this.statusRefresh?.closed === false ||

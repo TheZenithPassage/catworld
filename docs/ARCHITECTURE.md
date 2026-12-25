@@ -113,6 +113,8 @@ change a booking day or the reporting period.
   remains final. A repeated local hour cannot reopen a stay. The
   [overview predicates](../src/main/java/com/allegaeon/catworld/repository/StayOverviewReadRepository.java)
   must agree with the single-record decision before counting and paging.
+  The list refreshes at the next relevant schedule boundary. This includes
+  stays outside the current page or about to enter the selected statuses.
   Only a reservation can be cancelled. The ordinary editor requires an
   open stay. Payment eligibility has its own policy even after closure.
 - **Occupancy.** Crossing a scheduled boundary creates no evidence of a
@@ -380,7 +382,9 @@ catalog.
 authentication, before a business route loads. The welcome can display
 an inert calendar without fetching operational records or allocating a run.
 [PracticeStage](../frontend/src/app/shared/practice/practice-stage.ts) anchors
-Driver.js to rendered controls. Practice exercises use ordinary services.
+Driver.js to rendered controls. Introductions center on the area being
+presented or the visible workspace. Task guidance keeps the action usable
+and its result readable. Practice exercises use ordinary services.
 The lesson and the user's role determine the available actions.
 A simulated family response stays inside the exercise. A successful action
 on the expected record advances an interactive task. The highlight alone
@@ -396,6 +400,12 @@ and the handoff between layers. Making a result readable must never grant
 an action or advance an exercise. When changing a dialog or replacing a
 record in place, check the return path as well as the initial highlight.
 
+An instruction can attach an optional [visual cue](../frontend/src/app/shared/practice/practice-gesture.ts)
+to a result. The stage owns its placement and lifetime. Keep it independent
+of the advance condition, the animation of the underlying records and the
+saved checkpoint. Rebuilding the screen must preserve the evidence without
+replaying the reaction.
+
 Changing context cancels outstanding reads. Exercise requests carry both
 a practice marker and a run handle. After staff authentication,
 [PracticeRequestFilter](../src/main/java/com/allegaeon/catworld/practice/PracticeRequestFilter.java) checks
@@ -407,7 +417,9 @@ separates the MySQL credentials and reserved databases.
 Recovery depends on three distinct lifetimes.
 
 - **Learning progress.** [PracticeHistory](../frontend/src/app/core/practice/practice-history.ts)
-  keeps checkpoints per account, browser origin and scope. Saving and exiting
+  keeps checkpoints per account ID, browser origin and scope. A reused login
+  name does not identify the same account. Earlier name-only checkpoints
+  cannot be attributed safely and may lead to a fresh invitation. Saving and exiting
   pauses for manual resumption. An interruption leaves an active checkpoint
   for a recovery offer after authentication. If local storage fails, progress
   can be limited to the running page.
@@ -421,5 +433,6 @@ Recovery depends on three distinct lifetimes.
   its dates across midnight.
 - **Unsubmitted work.** [PracticeReturn](../frontend/src/app/core/practice/practice-return.ts)
   can park the originating editor while the creation flow suspends parent
-  drafts. Both can return in the same authenticated session. Reloading or
+  drafts. Parked views suspend operational refreshes until they return to the
+  original session. Discarding an exercise must not discard that work. Reloading or
   closing the page loses these in-memory drafts even if a checkpoint survives.

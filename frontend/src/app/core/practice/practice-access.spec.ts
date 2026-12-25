@@ -1,15 +1,18 @@
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthSessionService } from '../auth/auth-session.service';
 import { API_BASE_URL } from '../config/api.config';
+import { I18nService } from '../i18n/i18n.service';
 import { PracticeAccess, practiceInterceptor, RECORDS_URL } from './practice-access';
 import { PracticeHistory } from './practice-history';
 
 describe('Administration practice boundary', () => {
   const name = 'practice-operator';
+  const accountId = 'c638274b-b9f5-4db4-bf32-41aab5e71068';
+  const replacementId = '9db28567-d65a-4015-9d26-eef8ce580703';
   const base = API_BASE_URL + '/practice';
   const bookings = API_BASE_URL + '/stays';
   const header = 'X-CatWorld-Practice';
@@ -28,20 +31,21 @@ describe('Administration practice boundary', () => {
       ],
     });
     auth = TestBed.inject(AuthSessionService);
-    auth.loginDemo({ username: name, role: 'STAFF' }, 'generation');
+    auth.loginDemo({ accountId, username: name, role: 'STAFF' }, 'generation');
     http = TestBed.inject(HttpClient);
     backend = TestBed.inject(HttpTestingController);
     access = TestBed.inject(PracticeAccess);
   });
 
   afterEach(() => {
-    sessionStorage.removeItem('catworld.practice.run.' + name);
+    sessionStorage.removeItem('catworld.practice.run.account.' + accountId);
+    localStorage.removeItem('catworld.practice.account.' + accountId);
     localStorage.removeItem('catworld.practice.' + name);
     backend.verify();
   });
 
   it('resolves an interrupted deep link before activating a real page, without allocating on offer', async () => {
-    TestBed.inject(PracticeHistory).save(name, {
+    TestBed.inject(PracticeHistory).save(accountId, {
       scope: 'full',
       episode: 'first-reservation',
       pending: 'create-cat',
@@ -56,18 +60,57 @@ describe('Administration practice boundary', () => {
     await expect(firstValueFrom(http.post(bookings, {}))).rejects.toMatchObject({ status: 410 });
   });
 
+  it('keeps Help progress for the same account and offers a fresh invitation after name reuse', async () => {
+    TestBed.inject(I18nService).language.set('es');
+    const history = TestBed.inject(PracticeHistory);
+    history.save(accountId, {
+      scope: 'full',
+      episode: 'first-price-agreement',
+      pending: 'confirm-first-agreement',
+      referenceDate: '2026-12-18',
+    });
+    history.pause(accountId);
+    history.save(accountId, {
+      scope: 'accounts',
+      episode: 'access-levels',
+      pending: 'inspect-account-access',
+      referenceDate: '2026-12-18',
+    });
+    history.pause(accountId);
+
+    const returning = access.resolve('/calendar');
+    backend.expectOne(base + '/status').flush({ enabled: true });
+    expect(await returning).toBe(true);
+    await vi.waitFor(() => {
+      expect(access.tasks()).toEqual([
+        { scope: 'full', title: 'Consultá la tarifa que corresponde' },
+      ]);
+    });
+
+    localStorage.setItem(
+      'catworld.practice.' + name,
+      JSON.stringify({ version: 1, status: 'declined' }),
+    );
+    auth.loginDemo({ accountId: replacementId, username: name, role: 'STAFF' }, 'generation');
+    const replacement = access.resolve('/calendar');
+    backend.expectOne(base + '/status').flush({ enabled: true });
+    expect((await replacement).toString()).toBe('/practice');
+    expect(access.tasks()).toEqual([]);
+    expect(history.read(accountId)).toBe('ordinary');
+  });
+
   it('cancels stale work in both directions and requires both markers for the active account', async () => {
     http.get(bookings).subscribe();
     const ordinary = backend.expectOne(bookings);
     access.enter();
     expect(ordinary.cancelled).toBe(true);
-    const opening = access.allocate(name);
+    const opening = access.allocate(accountId);
     backend.expectOne(base + '/runs').flush({ handle: 'one' });
     await opening;
     http.get(bookings).subscribe();
     const reading = backend.expectOne(bookings + '?practice=true');
     expect(reading.request.headers.get(header)).toBe('one');
-    const release = access.release(name);
+    const release = access.release(accountId);
     expect(reading.cancelled).toBe(true);
     const deletion = backend.expectOne(base + '/runs/current');
     expect(deletion.request.method).toBe('DELETE');
@@ -82,9 +125,31 @@ describe('Administration practice boundary', () => {
     back.flush([]);
   });
 
+  it.each(['cancelled', 'failed', 'redirected'])(
+    'keeps the active run when the exit navigation is %s',
+    async (result) => {
+      const router = TestBed.inject(Router);
+      vi.spyOn(router, 'url', 'get').mockReturnValue('/cats');
+      const navigation = vi.spyOn(router, 'navigateByUrl');
+      if (result === 'failed') navigation.mockRejectedValue(new Error('Navigation failed'));
+      else navigation.mockResolvedValue(result === 'redirected');
+
+      access.enter();
+      const opening = access.allocate(accountId);
+      backend.expectOne(base + '/runs').flush({ handle: 'one' });
+      await opening;
+
+      expect(await access.returnToLanding()).toBe(false);
+      expect(access.returning()).toBe(false);
+      expect(access.active()).toBe(true);
+      expect(access.current).toMatchObject({ handle: 'one' });
+      backend.expectNone(base + '/runs/current');
+    },
+  );
+
   it('blocks subsequent saves after an expired run instead of retrying against the ordinary database', async () => {
     access.enter();
-    const opening = access.allocate(name);
+    const opening = access.allocate(accountId);
     backend.expectOne(base + '/runs').flush({ handle: 'one' });
     await opening;
     const save = firstValueFrom(http.post(bookings, {}));
@@ -98,12 +163,12 @@ describe('Administration practice boundary', () => {
 
   it('discards a late allocation when leaving during preparation even if another run has begun', async () => {
     access.enter();
-    const late = access.allocate(name);
+    const late = access.allocate(accountId);
     const first = backend.expectOne(base + '/runs');
-    await access.release(name);
+    await access.release(accountId);
     access.reset();
     access.enter();
-    const fresh = access.allocate(name);
+    const fresh = access.allocate(accountId);
     backend.expectOne(base + '/runs').flush({ handle: 'two' });
     await fresh;
     first.flush({ handle: 'one' });

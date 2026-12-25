@@ -36,7 +36,7 @@ describe('authGuard', () => {
 
   it('allows navigation when the user is authenticated', () => {
     authSessionService.login(
-      { username: 'admin', role: 'ADMIN' },
+      { accountId: 'admin', username: 'admin', role: 'ADMIN' },
       { username: 'admin', password: 'secret' },
     );
 

@@ -82,8 +82,21 @@ export function isExplorationTask(id: CalendarTask): id is ExplorationTask {
 const episodes = Object.entries(CALENDAR_EPISODES);
 const tasks = Object.values(CALENDAR_EPISODES).flat();
 export type CalendarTask = (typeof tasks)[number]['id'];
+
+function episodeFor(pending: CalendarTask) {
+  const episode = episodes.find(([, group]) => group.some((task) => task.id === pending));
+  if (!episode) throw new RangeError('Unknown practice task');
+  return episode[0];
+}
+
+export function calendarObjective(task: CalendarTask): string {
+  // The checkpoint prepares the rejected request. The operator is still
+  // making a booking until the server actually reports the conflict.
+  return episodeFor(task === 'try-overlapping-dates' ? 'find-returning-family' : task);
+}
+
 export interface CalendarPracticeRun {
-  readonly username: string;
+  readonly accountId: string;
   readonly scope: PracticeScope;
   readonly pending: CalendarTask;
   readonly scenario: CalendarPracticeScenario;
@@ -122,10 +135,10 @@ export class CalendarPracticeProgress {
   private readonly time = inject(BusinessTimeService);
   private readonly history = inject(PracticeHistory);
 
-  entry(username: string, scope?: PracticeScope): 'invite' | 'ordinary' | CalendarPracticeRun {
+  entry(accountId: string, scope?: PracticeScope): 'invite' | 'ordinary' | CalendarPracticeRun {
     const saved = scope
-      ? (this.history.saved(username, scope) ?? 'ordinary')
-      : this.history.read(username);
+      ? (this.history.saved(accountId, scope) ?? 'ordinary')
+      : this.history.read(accountId);
     if (typeof saved === 'string') return saved;
     const episode = episodes.find(([id]) => id === saved.episode)?.[1];
     // The former second introduction is now part of the opening card.
@@ -134,7 +147,7 @@ export class CalendarPracticeProgress {
     if (!episode || !task) return 'invite';
     const today = this.today();
     return {
-      username,
+      accountId,
       scope: saved.scope,
       pending: saved.referenceDate === today ? task.id : episode[0].id,
       scenario: calendarPracticeScenario(today),
@@ -142,9 +155,9 @@ export class CalendarPracticeProgress {
   }
 
   // Constructing the offer does not consume it when provisioning or recovery fails.
-  begin(username: string, scope: PracticeScope): CalendarPracticeRun {
+  begin(accountId: string, scope: PracticeScope): CalendarPracticeRun {
     return {
-      username,
+      accountId,
       scope,
       pending: episodes[0][1][0].id,
       scenario: calendarPracticeScenario(this.today()),
@@ -152,21 +165,19 @@ export class CalendarPracticeProgress {
   }
 
   checkpoint(run: CalendarPracticeRun): CalendarPracticeRun {
-    const { username, scope, pending, scenario } = run;
-    const episode = episodes.find(([, group]) => group.some((task) => task.id === pending));
-    if (!episode) throw new RangeError('Unknown practice task');
-    this.history.save(username, {
+    const { accountId, scope, pending, scenario } = run;
+    this.history.save(accountId, {
       scope,
-      episode: episode[0],
+      episode: episodeFor(pending),
       pending,
       referenceDate: scenario.referenceDate,
     });
     return run;
   }
 
-  end(username: string, status: PracticeEnd) {
-    if (status === 'exited') this.history.pause(username);
-    else this.history.save(username, status);
+  end(accountId: string, status: PracticeEnd) {
+    if (status === 'exited') this.history.pause(accountId);
+    else this.history.save(accountId, status);
   }
 
   private today() {

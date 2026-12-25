@@ -109,9 +109,13 @@ button.mat-mdc-button {
   .editor:not(.short) button.mat-mdc-button {
     margin: 0;
     width: 100%;
+    padding-inline: 0.25rem;
   }
-  .trigger span {
-    display: inline;
+  @container (width >= 7.5rem) {
+    .editor:not(.short) .trigger span {
+      display: inline;
+      white-space: nowrap;
+    }
   }
   .part-group {
     font-size: 0.875rem;

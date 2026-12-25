@@ -99,6 +99,21 @@ describe('StaysOverviewPage server paging', () => {
     expect(f.componentInstance.page()).toBe(1);
     expect(f.componentInstance.isSelectedStay(f.componentInstance.stays()[0])).toBe(true);
   });
+  it('does not replace a pending navigation when the last list response arrives', async () => {
+    queryParams.next(convertToParamMap({}));
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: 'practice', component: StaysOverviewPage }]);
+    const sync = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const response = new Subject();
+    api.getStayOverview.mockReturnValueOnce(response);
+    const fixture = TestBed.createComponent(StaysOverviewPage);
+    fixture.detectChanges();
+
+    const leaving = router.navigateByUrl('/practice');
+    response.next({ items: [], page: 0, pageSize: 10, totalElements: 0 });
+    expect(sync).not.toHaveBeenCalled();
+    expect(await leaving).toBe(true);
+  });
   it('clamps an empty matching population to page zero and clears the synchronized page', () => {
     api.getStayOverview
       .mockReturnValueOnce(of({ items: [], page: 2, pageSize: 10, totalElements: 0 }))
@@ -149,6 +164,47 @@ describe('StaysOverviewPage server paging', () => {
       f.componentInstance.text().stays.overview.empty,
     );
   });
+  it('refreshes an empty filtered list at its server-provided transition and stops on destroy', () => {
+    vi.useFakeTimers();
+    try {
+      queryParams.next(convertToParamMap({ statusFilter: 'CHECKED_IN', catId: 'c' }));
+      const empty = { items: [], page: 0, pageSize: 10, totalElements: 0 };
+      const item = {
+        id: 's',
+        startAt: '2099-01-01T10:00:00',
+        endAt: '2099-01-02T10:00:00',
+        status: 'CHECKED_IN',
+        ownerId: 'o',
+        ownerName: 'Ada',
+        cats: [{ id: 'c', name: 'Milo' }],
+      };
+      api.getStayOverview
+        .mockReturnValueOnce(of({ ...empty, statusRefreshDelay: 1000 }))
+        .mockReturnValueOnce(of({ ...empty, totalElements: 1 }))
+        .mockReturnValueOnce(
+          of({ ...empty, items: [item], totalElements: 1, statusRefreshDelay: 1000 }),
+        );
+      const fixture = TestBed.createComponent(StaysOverviewPage);
+      fixture.detectChanges();
+
+      vi.advanceTimersByTime(999);
+      expect(api.getStayOverview).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(1);
+      expect(api.getStayOverview).toHaveBeenCalledTimes(3);
+      expect(api.getStayOverview).toHaveBeenLastCalledWith(
+        0,
+        expect.objectContaining({ statuses: ['CHECKED_IN'], catId: 'c' }),
+      );
+      expect(fixture.componentInstance.stays()).toEqual([item]);
+
+      fixture.destroy();
+      vi.advanceTimersByTime(1000);
+      expect(api.getStayOverview).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('renders approved compact summary with direct paginator and opens via keyboard', () => {
     api.getStayOverview.mockReturnValue(
       of({

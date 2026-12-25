@@ -122,6 +122,42 @@ class StayScheduledLifecycleIntegrationTest {
     }
 
     @Test
+    void overviewSchedulesArrivalsAndDeparturesEvenWhenFilteredOut() throws Exception {
+        overview("CHECKED_IN")
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(header().string(StayController.STAYS_REFRESH_HEADER, "1000"));
+        overview("RESERVED")
+                .andExpect(jsonPath("$.items[0].id").value(stayId.toString()))
+                .andExpect(header().string(StayController.STAYS_REFRESH_HEADER, "1000"));
+        overview("CHECKED_OUT")
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(header().string(StayController.STAYS_REFRESH_HEADER, "9901000"));
+        mvc.perform(get("/api/stays/overview").with(user(staff.getUsername()).roles("STAFF"))
+                        .param("status", "CHECKED_IN").param("catId", UUID.randomUUID().toString()))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist(StayController.STAYS_REFRESH_HEADER));
+
+        clock.current = Instant.parse("2030-06-01T23:00:00Z");
+        overview("RESERVED")
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(header().doesNotExist(StayController.STAYS_REFRESH_HEADER));
+        overview("CHECKED_IN")
+                .andExpect(jsonPath("$.items[0].id").value(stayId.toString()))
+                .andExpect(header().string(StayController.STAYS_REFRESH_HEADER, "9900000"));
+
+        clock.current = Instant.parse("2030-06-02T01:45:00Z");
+        overview("CHECKED_OUT")
+                .andExpect(jsonPath("$.items[0].id").value(stayId.toString()))
+                .andExpect(header().doesNotExist(StayController.STAYS_REFRESH_HEADER));
+    }
+
+    private ResultActions overview(String stayStatus) throws Exception {
+        return mvc.perform(get("/api/stays/overview").with(user(staff.getUsername()).roles("STAFF"))
+                        .param("status", stayStatus).param("catId", cat.getId().toString()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void repeatedBusinessHourDoesNotRestoreEditOrStaffPaymentPermissions() throws Exception {
         Stay stay = entityManager.find(Stay.class, stayId);
         stay.setStartAt(LocalDateTime.parse("2026-10-24T11:00"));

@@ -4,6 +4,7 @@ export const DEMO_AUTHORIZATION = 'Demo';
 export const DEMO_GENERATION_HEADER = 'X-CatWorld-Demo-Generation';
 
 export interface AuthUser {
+  accountId: string;
   username: string;
   role: UserRole;
 }

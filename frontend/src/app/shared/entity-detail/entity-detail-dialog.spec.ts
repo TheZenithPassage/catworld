@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, DebugElement, getDebugNode } from '@angular/core';
+import { Component, DebugElement, getDebugNode, signal } from '@angular/core';
 import { Location } from '@angular/common';
 import { provideLocationMocks, SpyLocation } from '@angular/common/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
@@ -37,6 +37,9 @@ import { NavigationEnd, provideRouter, Router, withRouterConfig } from '@angular
 import { RouterTestingHarness } from '@angular/router/testing';
 import { confirmCatDraftNavigation } from '../../app.routes';
 import { appPaginatorIntl } from '../pagination/app-paginator-intl';
+import { PracticeAccess } from '../../core/practice/practice-access';
+import { PracticeHistory } from '../../core/practice/practice-history';
+import { PracticeJourney } from '../practice/practice-journey';
 
 @Component({ template: '' })
 class CatDraftTestRoute {}
@@ -288,11 +291,11 @@ describe('EntityDetailDialog', () => {
           fixture.componentInstance.text().owners.detail.requestIntake,
       );
 
-    auth.login({ username: 'operator', role: 'STAFF' }, credentials);
+    auth.login({ accountId: 'operator', username: 'operator', role: 'STAFF' }, credentials);
     fixture.detectChanges();
     expect(buttons()).toHaveLength(0);
 
-    auth.login({ username: 'operator', role: 'ADMIN' }, credentials);
+    auth.login({ accountId: 'operator', username: 'operator', role: 'ADMIN' }, credentials);
     fixture.detectChanges();
     expect(buttons()).toHaveLength(2);
     root.querySelector<HTMLButtonElement>('.header-intake-button')!.click();
@@ -1137,6 +1140,75 @@ describe('EntityDetailDialog', () => {
     expect(dialogs.openDialogs).toEqual([liveRef]);
   });
 
+  it('closes a modified sample cat before leaving practice and keeps ordinary drafts protected', async () => {
+    const active = signal(false);
+    const returnToLanding = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const release = vi.fn().mockResolvedValue(undefined);
+    const finish = vi.fn();
+    const history = { pause: vi.fn() };
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideNoopAnimations(),
+        provideRouter([]),
+        { provide: CatApiService, useValue: catApi },
+        { provide: OwnerApiService, useValue: api },
+        { provide: VetApiService, useValue: vetApi },
+        { provide: StayApiService, useValue: stayApi },
+        { provide: PracticeHistory, useValue: history },
+        {
+          provide: PracticeAccess,
+          useValue: {
+            active,
+            allow: vi.fn(),
+            interrupted: () => false,
+            mutations: EMPTY,
+            returnToLanding,
+            release,
+            finish,
+          },
+        },
+      ],
+    }).overrideComponent(PracticeJourney, { set: { template: '' } });
+    TestBed.inject(AuthSessionService).loginDemo(
+      { accountId: 'practice-account', username: 'operator', role: 'STAFF' },
+      'generation',
+    );
+    const service = TestBed.inject(EntityDetailDialogService);
+    const dialogs = TestBed.inject(MatDialog);
+    const openDraft = (name: string) => {
+      service.open({ entityType: 'cat', entityId: cat.id });
+      TestBed.tick();
+      const ref = dialogs.openDialogs.at(-1)!;
+      const shell = ref.componentInstance as EntityDetailDialog;
+      shell.enterEdit();
+      TestBed.tick();
+      const editorNode = document.getElementById(ref.id)!.querySelector('app-cat-editor')!;
+      (getDebugNode(editorNode) as DebugElement).componentInstance.name.set(name);
+      expect(shell.hasCatDraft()).toBe(true);
+      return ref;
+    };
+    const ordinary = openDraft('Ordinary draft');
+    active.set(true);
+    openDraft('Sample draft');
+    const fixture = TestBed.createComponent(PracticeJourney);
+    fixture.componentRef.setInput('start', { scope: 'cats', date: '2026-12-20' });
+    release.mockImplementation(async () => expect(dialogs.openDialogs).toEqual([ordinary]));
+
+    await fixture.componentInstance.leave('exit');
+    expect(dialogs.openDialogs).toEqual([ordinary]);
+    expect(document.querySelector('app-discard-changes-dialog')).toBeNull();
+    expect(release).not.toHaveBeenCalled();
+    expect(history.pause).not.toHaveBeenCalled();
+
+    await fixture.componentInstance.leave('exit');
+    expect(release).toHaveBeenCalledOnce();
+    expect(finish).toHaveBeenCalledOnce();
+    ordinary.close();
+    TestBed.tick();
+    expect(document.querySelector('app-discard-changes-dialog')).not.toBeNull();
+  });
+
   it('closes the detail dialog and releases an enlarged informational photo on session loss', async () => {
     const getInformationalPhoto = vi.fn(() => of(new Blob(['jpeg'], { type: 'image/jpeg' })));
     TestBed.configureTestingModule({
@@ -1155,7 +1227,10 @@ describe('EntityDetailDialog', () => {
     const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
     try {
       const auth = TestBed.inject(AuthSessionService);
-      auth.login({ username: 'admin', role: 'ADMIN' }, { username: 'admin', password: 'password' });
+      auth.login(
+        { accountId: 'admin', username: 'admin', role: 'ADMIN' },
+        { username: 'admin', password: 'password' },
+      );
       TestBed.inject(EntityDetailDialogService).open({ entityType: 'cat', entityId: cat.id });
       const dialog = TestBed.inject(MatDialog);
       const ref = dialog.openDialogs[0];
@@ -1329,6 +1404,57 @@ describe('EntityDetailDialog', () => {
     expect(indicator()).toBeNull();
   });
 
+  it('protects a partial rabies date from Escape until the segments are cleared', async () => {
+    catApi.getCatDetail.mockReturnValueOnce(of({ cat, stays: { totalElements: 0, items: [] } }));
+    TestBed.configureTestingModule({
+      providers: [provideNoopAnimations(), { provide: CatApiService, useValue: catApi }],
+    });
+    const auth = TestBed.inject(AuthSessionService);
+    auth.login(
+      { accountId: 'admin', username: 'admin', role: 'ADMIN' },
+      { username: 'admin', password: 'password' },
+    );
+    TestBed.inject(EntityDetailDialogService).open({ entityType: 'cat', entityId: cat.id });
+    const dialog = TestBed.inject(MatDialog);
+    const ref = dialog.openDialogs[0];
+    TestBed.tick();
+    document.querySelector<HTMLButtonElement>('.header-edit-button')!.click();
+    TestBed.tick();
+    const day = document.querySelector<HTMLInputElement>(
+      '[data-practice="cat-rabies-date"] [data-part="day"]',
+    )!;
+    const indicator = () => document.querySelector('.cat-draft-indicator');
+    const enterDay = (value: string) => {
+      day.value = value;
+      day.dispatchEvent(new Event('input', { bubbles: true }));
+      TestBed.tick();
+    };
+    const escape = () => {
+      day.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
+      );
+      TestBed.tick();
+    };
+
+    expect(indicator()).toBeNull();
+    day.focus();
+    enterDay('12');
+    expect(indicator()).not.toBeNull();
+    escape();
+    expect(dialog.openDialogs).toHaveLength(2);
+    const kept = firstValueFrom(dialog.openDialogs[1].afterClosed());
+    document.querySelector<HTMLButtonElement>('.keep-editing')!.click();
+    await kept;
+    expect(day.value).toBe('12');
+
+    enterDay('');
+    expect(indicator()).toBeNull();
+    const closed = firstValueFrom(ref.afterClosed());
+    escape();
+    await closed;
+    expect(dialog.openDialogs).toHaveLength(0);
+  });
+
   it('protects dirty cat edits across Material dismissal and preserves the internal Back destination', async () => {
     catApi.getCatDetail.mockReturnValueOnce(of({ cat, stays: { totalElements: 0, items: [] } }));
     TestBed.configureTestingModule({
@@ -1341,7 +1467,10 @@ describe('EntityDetailDialog', () => {
       ],
     });
     const auth = TestBed.inject(AuthSessionService);
-    auth.login({ username: 'admin', role: 'ADMIN' }, { username: 'admin', password: 'password' });
+    auth.login(
+      { accountId: 'admin', username: 'admin', role: 'ADMIN' },
+      { username: 'admin', password: 'password' },
+    );
     TestBed.inject(EntityDetailDialogService).open({ entityType: 'owner', entityId: owner.id });
     const dialog = TestBed.inject(MatDialog);
     const ref = dialog.openDialogs[0];
@@ -1446,7 +1575,10 @@ describe('EntityDetailDialog', () => {
       await harness.navigateByUrl(previous);
       await harness.navigateByUrl('/cats');
       const auth = TestBed.inject(AuthSessionService);
-      auth.login({ username: 'admin', role: 'ADMIN' }, { username: 'admin', password: 'password' });
+      auth.login(
+        { accountId: 'admin', username: 'admin', role: 'ADMIN' },
+        { username: 'admin', password: 'password' },
+      );
       const dialog = TestBed.inject(MatDialog);
       TestBed.inject(EntityDetailDialogService).open({ entityType: 'cat', entityId: cat.id });
       TestBed.tick();

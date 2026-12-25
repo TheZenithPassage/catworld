@@ -783,13 +783,16 @@ describe('CalendarPage', () => {
         scrollWidth: { get: () => 110 },
       });
 
-      const resize = observed.get(event)!;
-      resize();
+      const resize = () => {
+        observed.get(event)!();
+        return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      };
+      await resize();
       expect(label.classList).not.toContain('stay-event__name-list--abbreviated');
       expect(full.textContent).toBe('Félix, Nube, Zoe');
 
       availableWidth = 60;
-      resize();
+      await resize();
       expect(label.classList).toContain('stay-event__name-list--abbreviated');
       expect(abbreviated.textContent).toBe('Félix +2');
       expect(event.title).toBe(event.getAttribute('aria-label'));
@@ -800,7 +803,7 @@ describe('CalendarPage', () => {
       expect(materialDialog.open).not.toHaveBeenCalled();
 
       availableWidth = 120;
-      resize();
+      await resize();
       expect(label.classList).not.toContain('stay-event__name-list--abbreviated');
     },
   );
@@ -1227,6 +1230,38 @@ describe('CalendarPage', () => {
     );
   });
 
+  it('passes the filtered month or the actual daily summary as the pricing return origin', async () => {
+    const harness = await RouterTestingHarness.create();
+    component = await harness.navigateByUrl('/calendar?month=2099-01&catId=cat-1', CalendarPage);
+    await harness.fixture.whenStable();
+
+    component.calendarOptions().eventClick!({
+      event: { id: 'stay-1', startStr: '2099-01-02', extendedProps: {} },
+    } as never);
+    expect(materialDialog.open).not.toHaveBeenCalled();
+    const monthOrigin = component.returnUrl();
+    expect(monthOrigin).toContain('month=2099-01');
+    expect(monthOrigin).toContain('catId=cat-1');
+    expect(monthOrigin).not.toContain('day=');
+    expect(entityDetailDialog.open).toHaveBeenNthCalledWith(1, {
+      entityType: 'stay',
+      entityId: 'stay-1',
+      returnUrl: monthOrigin,
+    });
+
+    component.openDay('2099-01-02');
+    materialDialog.open.mock.calls[0][1].data.openStay('stay-1');
+    const dailyOrigin = component.returnUrl();
+    expect(dailyOrigin).toContain('month=2099-01');
+    expect(dailyOrigin).toContain('day=2099-01-02');
+    expect(dailyOrigin).toContain('catId=cat-1');
+    expect(entityDetailDialog.open).toHaveBeenNthCalledWith(2, {
+      entityType: 'stay',
+      entityId: 'stay-1',
+      returnUrl: dailyOrigin,
+    });
+  });
+
   it.each(['daily-labels', 'daily-counts', 'entry-exit-markers'] as const)(
     'opens the same day from the day number and cell background in %s',
     async (displayMode) => {
@@ -1261,7 +1296,7 @@ describe('CalendarPage', () => {
         expect(entityDetailDialog.open).toHaveBeenCalledWith({
           entityType: 'stay',
           entityId: 'stay-1',
-          returnUrl: expect.stringContaining('day=2099-01-02'),
+          returnUrl: expect.not.stringContaining('day='),
         });
       }
     },

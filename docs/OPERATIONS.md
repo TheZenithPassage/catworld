@@ -194,7 +194,7 @@ docker compose --project-name catworld-prod --env-file .env.production -f compos
 application pair only after checking its compatibility with the **current**
 Flyway schema and data; changing image digests does not downgrade MySQL.
 
-During the confirmed stay lifecycle upgrade, Flyway validates the original
+For the earlier confirmed stay lifecycle upgrade, Flyway validates the original
 V21 movement schema when it is installed and applies that migration on known
 compatible histories where it was omitted. It can also fill the V14–V17 gap
 from the original movement-only history. V29 adds the lifecycle schema. V30
@@ -202,8 +202,19 @@ classifies existing stays once using the backend's configured
 `BUSINESS_TIME_ZONE` at migration time. It keeps existing actual movements and
 leaves unknown times and authors empty. Stop the old application before
 starting the new pair so that only one lifecycle policy writes to MySQL.
-An older pair uses scheduled dates for operational permissions, so treat it as
-incompatible with changes made after this upgrade.
+
+For 1.3, the active lifecycle follows scheduled dates again. Recorded movements
+remain historical facts. Check the [current rules](ARCHITECTURE.md#scheduled-stay-lifecycle)
+before interpreting an older stay. V35 changes the nightly reference key to
+`(effective_from, category)`. V36 retains the basis of quoted agreements and V37
+distinguishes explicit family requests. Treat an older application pair as
+incompatible once these migrations run, even before anyone edits a rate.
+
+Keep a verified pre-upgrade backup and the matching image references. Do not
+run old and new writers together. Prefer a forward fix. If a rollback requires
+the old schema, stop writes, preserve the current database, and reconcile
+post-upgrade changes before switching to a verified restore with the matching
+application pair.
 
 ## Enable administration practice
 

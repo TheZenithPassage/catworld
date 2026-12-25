@@ -2,7 +2,14 @@ import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
 import { By } from '@angular/platform-browser';
-import { ActivatedRoute, convertToParamMap, DefaultUrlSerializer, Router } from '@angular/router';
+import {
+  ActivatedRoute,
+  ActivatedRouteSnapshot,
+  convertToParamMap,
+  DefaultUrlSerializer,
+  Router,
+  UrlSegment,
+} from '@angular/router';
 import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import { Stay } from '../../models/stay.model';
@@ -11,6 +18,7 @@ import { StayPricingPage } from './stay-pricing-page';
 import { StayPayments } from '../../components/stay-payments/stay-payments';
 import { CapturedQuoteBreakdown } from '../../components/captured-quote-breakdown/captured-quote-breakdown';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { PracticeReturn } from '../../../../core/practice/practice-return';
 
 describe('StayPricingPage', () => {
   const stay: Stay = {
@@ -39,6 +47,13 @@ describe('StayPricingPage', () => {
   let dialogResult: Subject<Stay | undefined>;
   const dialog = { open: vi.fn() };
   const serializer = new DefaultUrlSerializer();
+  const route = {
+    snapshot: {
+      component: StayPricingPage,
+      paramMap: convertToParamMap({ id: 'stay-1' }),
+      url: ['stays', 'stay-1', 'pricing'].map((path) => new UrlSegment(path, {})),
+    } as ActivatedRouteSnapshot,
+  };
   const router = {
     getCurrentNavigation: vi.fn(),
     navigateByUrl: vi.fn(),
@@ -61,10 +76,13 @@ describe('StayPricingPage', () => {
         { provide: StayApiService, useValue: api },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: convertToParamMap({ id: 'stay-1' }) } },
+          useValue: route,
         },
         { provide: Router, useValue: router },
-        { provide: AuthSessionService, useValue: { hasRole: (value: string) => value === role } },
+        {
+          provide: AuthSessionService,
+          useValue: { authenticated: () => ({}), hasRole: (value: string) => value === role },
+        },
         { provide: MatDialog, useValue: dialog },
       ],
     }).compileComponents();
@@ -138,6 +156,44 @@ describe('StayPricingPage', () => {
       expect(register()).toBeNull();
       fixture.destroy();
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('suspends staff refresh while parked and checks the stay when the editor returns', () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    try {
+      const current = { ...stay, agreedAmount: '20', status: 'CHECKED_IN' as const };
+      const inFlight = new Subject<Stay>();
+      api.getStayById
+        .mockReturnValueOnce(of({ ...current, statusRefreshDelay: 40 }))
+        .mockReturnValueOnce(inFlight)
+        .mockReturnValueOnce(of({ ...current, status: 'CHECKED_OUT' }));
+      const fixture = TestBed.createComponent(StayPricingPage);
+      fixture.detectChanges();
+      window.dispatchEvent(new Event('focus'));
+      expect(inFlight.observed).toBe(true);
+
+      const practiceReturn = TestBed.inject(PracticeReturn);
+      practiceReturn.park();
+      expect(practiceReturn.shouldDetach(route.snapshot)).toBe(true);
+      practiceReturn.store(route.snapshot, {});
+      expect(inFlight.observed).toBe(false);
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(40);
+      expect(api.getStayById).toHaveBeenCalledTimes(2);
+
+      practiceReturn.restore();
+      expect(practiceReturn.shouldAttach(route.snapshot)).toBe(true);
+      practiceReturn.store(route.snapshot, null);
+      expect(api.getStayById).toHaveBeenCalledTimes(3);
+      expect(api.getStayById).toHaveBeenLastCalledWith('stay-1');
+      expect(fixture.componentInstance.stay()?.status).toBe('CHECKED_OUT');
+      fixture.destroy();
+    } finally {
+      visibility.mockRestore();
       vi.useRealTimers();
     }
   });

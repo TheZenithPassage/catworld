@@ -265,6 +265,10 @@ export class VetDetail {
     });
   }
   saved(v: Vet): void {
+    // The edit closes before related records finish reloading.
+    this.detail.update((detail) =>
+      detail?.vet.id === v.id ? { ...detail, vet: { ...detail.vet, ...v } } : detail,
+    );
     this.saveCompleted.emit();
     this.load();
   }

@@ -16,8 +16,10 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 @Repository
 @RequiredArgsConstructor
@@ -65,6 +67,36 @@ public class StayOverviewReadRepository {
         query.select(stay).where(StayDatePredicates.matching(cb, stay, dates).toArray(Predicate[]::new))
                 .orderBy(cb.asc(stay.get("startAt")), cb.asc(stay.get("id")));
         return entityManager.createQuery(query).getResultList();
+    }
+
+    public Stream<LocalDateTime> nextOverviewBoundaries(Set<StayStatus> statuses, UUID ownerId,
+            UUID catId, StayDateFilter dates, StaySchedule schedule) {
+        boolean all = statuses == null || statuses.isEmpty();
+        boolean active = all || statuses.contains(StayStatus.CHECKED_IN);
+        LocalDateTime arrival = active || statuses.contains(StayStatus.RESERVED)
+                ? nextBoundary("startAt", Set.of(StayStatus.RESERVED), ownerId, catId, dates, schedule)
+                : null;
+        // A departure can enter the filter even while the stay is still reserved.
+        Set<StayStatus> beforeDeparture = all || statuses.contains(StayStatus.CHECKED_OUT)
+                ? Set.of(StayStatus.RESERVED, StayStatus.CHECKED_IN)
+                : Set.of(StayStatus.CHECKED_IN);
+        LocalDateTime departure = active || statuses.contains(StayStatus.CHECKED_OUT)
+                ? nextBoundary("endAt", beforeDeparture, ownerId, catId, dates, schedule)
+                : null;
+        return Stream.of(arrival, departure).filter(Objects::nonNull);
+    }
+
+    private LocalDateTime nextBoundary(String attribute, Set<StayStatus> currentStatuses,
+            UUID ownerId, UUID catId, StayDateFilter dates, StaySchedule schedule) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<LocalDateTime> query = cb.createQuery(LocalDateTime.class);
+        Root<Stay> stay = query.from(Stay.class);
+        Path<LocalDateTime> boundary = stay.get(attribute);
+        query.select(boundary).where(
+                predicates(cb, query, stay, currentStatuses, ownerId, catId, dates, schedule)
+                        .toArray(Predicate[]::new))
+                .orderBy(cb.asc(boundary));
+        return entityManager.createQuery(query).setMaxResults(1).getSingleResultOrNull();
     }
 
     private List<Predicate> predicates(CriteriaBuilder cb, CriteriaQuery<?> query, Root<Stay> stay,

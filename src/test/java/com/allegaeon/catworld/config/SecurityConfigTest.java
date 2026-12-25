@@ -78,7 +78,8 @@ class SecurityConfigTest {
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist("X-CatWorld-Demo-Generation"))
                 .andExpect(jsonPath("$.username", is("test-admin")))
-                .andExpect(jsonPath("$.role", is("ADMIN")));
+                .andExpect(jsonPath("$.role", is("ADMIN")))
+                .andExpect(jsonPath("$.accountId", is(administrator.getId().toString())));
     }
 
     @Test

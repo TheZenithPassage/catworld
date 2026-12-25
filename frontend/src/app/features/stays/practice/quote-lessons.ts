@@ -464,7 +464,8 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
       context: [bookedDay],
       routes: [bookingPath, '/calendar'],
       setup: () => onRoute(ctx, '/calendar'),
-      animation: 'success',
+      presentation: 'success',
+      gesture: { kind: 'together' },
     },
   ];
 }

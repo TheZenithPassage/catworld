@@ -26,15 +26,14 @@ class PracticeDialogExample {}
 describe(PracticeStage.name, () => {
   let fixture: ComponentFixture<PracticeStage>;
   let page: HTMLElement;
+  let motion: { matches: boolean };
 
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [provideNoopAnimations(), provideLocationMocks()],
     });
-    vi.stubGlobal('matchMedia', () => ({
-      matches: true,
-      addEventListener: () => undefined,
-    }));
+    motion = { matches: true };
+    vi.stubGlobal('matchMedia', () => Object.assign(motion, { addEventListener: () => undefined }));
     // jsdom does not lay out even visible elements.
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement,
@@ -269,6 +268,105 @@ describe(PracticeStage.name, () => {
     expect(document.body.classList.contains('practice-stage-between')).toBe(true);
   });
 
+  it('keeps the overlay on the same area as its explanation gives way to the result', async () => {
+    const target = document.createElement('section');
+    page.append(target);
+    const first = show({ title: 'The month', body: 'Watch', target, action: 'Continue' });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const overlay = document.querySelector('.driver-overlay');
+    expect(overlay).not.toBeNull();
+    const ready = vi.fn();
+    expect(show({ target, body: '', presentation: 'panorama', onHighlighted: ready })).toBe(first);
+    expect(document.body.classList.contains('practice-stage-between')).toBe(false);
+    expect(first.querySelector<HTMLElement>('.driver-popover-title')?.style.display).toBe('none');
+    await vi.waitFor(() => expect(ready).toHaveBeenCalledOnce());
+    const summary = show({ target, body: 'Read', action: 'Continue', keepVisible: () => [] });
+    expect(summary).toBe(first);
+    expect(summary.querySelector('.practice-stage-message')?.textContent).toContain('Read');
+    expect(document.querySelector('.driver-overlay')).toBe(overlay);
+    expect(document.body.classList.contains('practice-stage-between')).toBe(false);
+    show({ target, title: 'The month', body: 'Revisit', action: 'Continue' });
+    expect(first.querySelector('.practice-stage-message')).toBeNull();
+    expect(first.querySelector('.driver-popover-title')?.textContent).toBe('The month');
+  });
+
+  it('retires the complete explanation once before revealing the same area', async () => {
+    motion.matches = false;
+    const target = document.createElement('section');
+    page.append(target);
+    const wrapper = show({ body: 'Watch', target, action: 'Continue' });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const transition = { cancel: vi.fn(), onfinish: vi.fn() };
+    const animate = vi.fn().mockReturnValue(transition);
+    Object.defineProperty(wrapper, 'animate', { value: animate });
+    const ready = vi.fn();
+    const leave = vi.fn();
+    fixture.componentInstance.leave.subscribe(leave);
+    show({ body: '', target, presentation: 'panorama', onHighlighted: ready });
+    expect(animate).toHaveBeenCalledWith(
+      { opacity: [expect.any(String), '0'] },
+      expect.objectContaining({ duration: expect.any(Number) }),
+    );
+    expect(ready).not.toHaveBeenCalled();
+    expect(wrapper.querySelector<HTMLButtonElement>('.driver-popover-next-btn')?.disabled).toBe(
+      true,
+    );
+    wrapper.querySelector<HTMLButtonElement>('.driver-popover-close-btn')!.click();
+    expect(leave).toHaveBeenCalledOnce();
+    transition.onfinish();
+    await vi.waitFor(() => expect(ready).toHaveBeenCalledOnce());
+    const summary = show({ target, body: 'Compare', action: 'Next' });
+    expect(summary.querySelector<HTMLButtonElement>('.driver-popover-next-btn')?.disabled).toBe(
+      false,
+    );
+  });
+
+  it('changes what can be used without dropping the highlight on a shared target', async () => {
+    const target = document.createElement('button');
+    const activate = vi.fn();
+    target.addEventListener('click', activate);
+    page.append(target);
+    show({ target, body: 'Read' });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    target.click();
+    expect(activate).not.toHaveBeenCalled();
+    show({ target, body: 'Use', interactive: true });
+    expect(document.body.classList.contains('practice-stage-between')).toBe(false);
+    expect(target.classList.contains('driver-no-interaction')).toBe(false);
+    target.click();
+    expect(activate).toHaveBeenCalledOnce();
+    show({ target, body: 'Read again' });
+    expect(document.body.classList.contains('practice-stage-between')).toBe(false);
+    target.click();
+    expect(activate).toHaveBeenCalledOnce();
+  });
+
+  it('keeps exit available but holds Continue until a distant result scrolls into view', async () => {
+    const target = document.createElement('span');
+    let top = window.innerHeight + 40;
+    target.scrollIntoView = vi.fn();
+    target.getBoundingClientRect = () => new DOMRect(80, top, 132, 32);
+    page.append(target);
+    const advance = vi.fn();
+    const leave = vi.fn();
+    fixture.componentInstance.advance.subscribe(advance);
+    fixture.componentInstance.leave.subscribe(leave);
+    const card = show({ body: 'Review the amount', target, context: () => [], action: 'Continue' });
+    const next = card.querySelector<HTMLButtonElement>('.driver-popover-next-btn')!;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    next.click();
+    expect(advance).not.toHaveBeenCalled();
+    card.querySelector<HTMLButtonElement>('.driver-popover-close-btn')!.click();
+    expect(leave).toHaveBeenCalledOnce();
+    top = 120;
+    document.dispatchEvent(new Event('transitionend'));
+    await vi.waitFor(() =>
+      expect(document.body.classList.contains('practice-stage-between')).toBe(false),
+    );
+    next.click();
+    expect(advance).toHaveBeenCalledOnce();
+  });
+
   it('centers the closing card and leaves the calendar inactive', () => {
     const button = document.createElement('button');
     const activate = vi.fn();
@@ -279,11 +377,33 @@ describe(PracticeStage.name, () => {
       body: 'You know your calendar!',
       target: page,
       action: 'Finish',
-      animation: 'finish',
+      presentation: 'finish',
+      gesture: { kind: 'wave' },
     });
     expect(farewell.querySelector('.practice-stage-mark')).not.toBeNull();
+    expect(farewell.querySelector('.practice-gesture')).toBeNull();
     expect(page.classList.contains('driver-active-element')).toBe(false);
     button.click();
     expect(activate).not.toHaveBeenCalled();
+  });
+
+  it('plays a gesture once per result even when cancelling exit recreates the stage', async () => {
+    motion.matches = false;
+    const finish: PracticeCard = {
+      body: 'Finished',
+      action: 'Done',
+      presentation: 'finish',
+      gesture: { kind: 'wave' },
+    };
+    const first = show(finish);
+    await vi.waitFor(() => expect(first.querySelector('.practice-gesture')).not.toBeNull());
+    expect(first.querySelector('.practice-gesture')?.getAttribute('aria-hidden')).toBe('true');
+    fixture.destroy();
+    fixture = TestBed.createComponent(PracticeStage);
+    const returned = show(finish);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(returned.querySelector('.practice-gesture')).toBeNull();
+    const fresh = show({ ...finish, gesture: { kind: 'wave' } });
+    await vi.waitFor(() => expect(fresh.querySelector('.practice-gesture')).not.toBeNull());
   });
 });

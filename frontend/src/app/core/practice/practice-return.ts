@@ -1,10 +1,12 @@
 import { Injectable, effect, inject } from '@angular/core';
 import {
+  ActivatedRoute,
   ActivatedRouteSnapshot,
   BaseRouteReuseStrategy,
   DetachedRouteHandle,
   destroyDetachedRouteHandle,
 } from '@angular/router';
+import { filter, map, Subject } from 'rxjs';
 import { AuthSessionService } from '../auth/auth-session.service';
 
 // Keep only the form that opened Help. Its component instance and unsaved controls
@@ -12,7 +14,8 @@ import { AuthSessionService } from '../auth/auth-session.service';
 @Injectable({ providedIn: 'root' })
 export class PracticeReturn extends BaseRouteReuseStrategy {
   private readonly auth = inject(AuthSessionService);
-  private parked?: { path: string; handle: DetachedRouteHandle };
+  private parked?: { route: ActivatedRouteSnapshot; handle: DetachedRouteHandle };
+  private readonly parking = new Subject<{ route: ActivatedRouteSnapshot; parked: boolean }>();
   private leaving = false;
   private returning = false;
 
@@ -39,6 +42,13 @@ export class PracticeReturn extends BaseRouteReuseStrategy {
     this.parked = undefined;
   }
 
+  parkingChanges(route: ActivatedRoute) {
+    return this.parking.pipe(
+      filter((change) => change.route === route.snapshot),
+      map((change) => change.parked),
+    );
+  }
+
   override shouldDetach(route: ActivatedRouteSnapshot) {
     return (
       this.leaving && !!route.component && /\/(new|edit|quote|pricing)$/.test(this.path(route))
@@ -47,11 +57,14 @@ export class PracticeReturn extends BaseRouteReuseStrategy {
 
   override store(route: ActivatedRouteSnapshot, handle: DetachedRouteHandle | null) {
     this.leaving = false;
-    this.parked = handle ? { path: this.path(route), handle } : undefined;
+    const previous = this.parked;
+    this.parked = handle ? { route, handle } : undefined;
+    if (handle) this.parking.next({ route, parked: true });
+    else if (previous) this.parking.next({ route: previous.route, parked: false });
   }
 
   override shouldAttach(route: ActivatedRouteSnapshot) {
-    return this.returning && this.parked?.path === this.path(route);
+    return this.returning && !!this.parked && this.path(this.parked.route) === this.path(route);
   }
 
   override retrieve(route: ActivatedRouteSnapshot) {

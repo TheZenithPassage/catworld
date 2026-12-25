@@ -1,4 +1,6 @@
 .practice-stage-active {
+  --practice-backdrop: rgb(25 13 24 / 68%);
+
   // A linked picker carries this instruction and has its own backdrop and focus trap.
   &:has([data-practice-instruction]:not(:empty)) {
     .driver-overlay,
@@ -10,7 +12,8 @@
 
   // Keep the task's scroll containers available beneath the cutout. The component
   // filters pointer events, including blank regions within the cutout.
-  :where(:has(.driver-active-element)) {
+  // Keep the CDK's full-screen positioning layers transparent to input.
+  :where(:has(.driver-active-element):not(.cdk-overlay-popover, .cdk-overlay-container)) {
     pointer-events: auto;
   }
 
@@ -51,6 +54,12 @@
   .cdk-overlay-container:has(.driver-allowed-element) {
     z-index: 10001;
   }
+
+  // The guide already guards outside clicks. Material's transparent menu
+  // backdrop would otherwise intercept the guide's exit in the top layer.
+  .cdk-overlay-backdrop.cdk-overlay-transparent-backdrop {
+    pointer-events: none;
+  }
 }
 
 .practice-stage-raised .driver-overlay {
@@ -58,11 +67,54 @@
 }
 
 // Driver can still receive a scroll or resize notification for a closed dialog.
-// Never paint its last cutout over the underlying page.
+// Retire the obsolete cutout, keeping a continuous backdrop while the new
+// dialog settles. Only the active layer paints it, including in the top layer.
 .practice-stage-between {
-  :is(.driver-overlay, .practice-stage-layer, .practice-stage-card) {
+  :is(.driver-overlay, .practice-stage-layer) {
+    background: var(--practice-backdrop);
+  }
+  :is(.driver-overlay > *, .practice-stage-layer > *) {
     visibility: hidden;
   }
+
+  .practice-stage-card {
+    // A new dialog can take several frames to obtain its real position.
+    // Keep exit in reach while it settles. A quick switch should not flash a
+    // fragment of the old card over the new surface.
+    // Keep the full card measurable. Driver computes clearance before it
+    // tells us that the new target can be revealed.
+    inset: var(--practice-hold-top, 8px) auto auto var(--practice-hold-left, 12px) !important;
+    visibility: hidden;
+    .driver-popover-close-btn {
+      visibility: visible;
+      background: var(--color-nav);
+      border-radius: var(--radius-sm);
+      box-shadow: 0 0 0 0.5rem var(--color-nav);
+      @media (prefers-reduced-motion: no-preference) {
+        &:not(:focus-visible, :hover) {
+          animation: practice-waiting-exit 180ms ease-out 320ms backwards;
+        }
+      }
+    }
+  }
+}
+
+@keyframes practice-waiting-exit {
+  from {
+    opacity: 0;
+  }
+}
+
+.practice-stage-linked-exit {
+  margin-inline-end: auto;
+  padding: 0.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-heading);
+  font: 500 0.8rem / 1.35 var(--font-body);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
 }
 
 .practice-stage-layer {
@@ -104,11 +156,11 @@
   padding: var(--practice-gap);
   overflow: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--color-floating-edge);
+  border: 1px solid var(--color-nav-accent);
   border-radius: var(--radius-lg);
-  border-block-start: 4px solid var(--color-primary);
-  background: var(--color-surface-alt);
-  color: var(--color-text);
+  border-block-start-width: 4px;
+  background: var(--color-nav);
+  color: var(--color-nav-text);
   box-shadow: var(--floating-shadow);
   font-family: var(--font-body);
   color-scheme: inherit;
@@ -131,7 +183,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    color: var(--color-text-heading);
+    color: inherit;
     font-size: 0.78rem;
     font-weight: 700;
     line-height: 1.5;
@@ -141,7 +193,7 @@
       width: 0.45rem;
       height: 0.45rem;
       border-radius: 50%;
-      background: var(--color-primary);
+      background: var(--color-nav-accent);
     }
   }
 
@@ -149,24 +201,24 @@
     position: static;
     width: auto;
     min-height: 2rem;
-    color: var(--color-text-muted);
+    color: inherit;
     font: 500 0.8rem / 1.35 var(--font-body);
     text-align: start;
     text-decoration: underline;
     text-underline-offset: 0.2em;
 
     &:hover {
-      color: var(--color-text-heading);
+      color: var(--color-nav-accent);
     }
   }
 
   .driver-popover-title {
     font: 600 clamp(1.2rem, 4vw, 1.6rem) / 1.15 var(--font-display);
-    color: var(--color-text-heading);
+    color: inherit;
   }
 
   .driver-popover-description {
-    color: var(--color-text);
+    color: inherit;
     font-size: 0.94rem;
     line-height: 1.55;
     white-space: pre-line;
@@ -202,7 +254,7 @@
   }
 
   button:focus-visible {
-    outline: 2px solid var(--color-primary-hover);
+    outline: 2px solid var(--color-nav-accent);
     outline-offset: 3px;
   }
 
@@ -212,13 +264,13 @@
     height: 3.75rem;
     margin-block-end: 0.85rem;
     border-radius: var(--radius-md);
-    box-shadow: 0 0 0 4px var(--color-primary-soft);
+    box-shadow: 0 0 1.4rem color-mix(in srgb, var(--color-nav-accent) 46%, transparent);
   }
 }
 
 // A short reading pause should leave the results and their headings in view.
 @media (min-width: 32rem) {
-  .driver-popover.practice-stage-card.practice-stage-summary {
+  .practice-stage-card.practice-stage-summary {
     width: min(34rem, calc(var(--practice-viewport-width, 100vw) - 24px));
     padding-block: 0.75rem;
 
@@ -235,8 +287,10 @@
   }
 }
 
-.driver-popover.practice-stage-card.practice-stage-panorama {
+.practice-stage-card.practice-stage-panorama {
   width: min(17rem, calc(var(--practice-viewport-width, 100vw) - 24px));
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  border-radius: var(--radius-md);
   padding-block: 0.25rem;
   .practice-stage-bar {
     margin-block-end: 0;
@@ -246,22 +300,29 @@
   }
 }
 
-.driver-popover.practice-stage-card:is(.practice-stage-intro, .practice-stage-finish) {
-  background: var(--color-nav);
-  border-color: var(--color-nav-accent);
-  color: var(--color-nav-text);
+.practice-stage-card.practice-stage-passing {
+  // Keep the outgoing card intact during the fade. Driver hides it inline.
+  display: block !important;
+}
 
-  :is(
-    .practice-stage-label,
-    .driver-popover-close-btn,
-    .driver-popover-title,
-    .driver-popover-description
-  ) {
-    color: var(--color-nav-text);
-  }
+@media (17rem < width <= 30rem) and (height > 36rem) {
+  .practice-stage-card.practice-stage-intro {
+    .practice-stage-mark {
+      float: inline-start;
+      width: 2.75rem;
+      height: 2.75rem;
+      margin: 0 0.75rem 0.65rem 0;
+    }
 
-  .practice-stage-mark {
-    box-shadow: 0 0 1.4rem rgb(255 183 125 / 0.46);
+    .driver-popover-title {
+      display: flex;
+      align-items: center;
+      min-height: 2.75rem;
+    }
+
+    .driver-popover-description {
+      clear: both;
+    }
   }
 }
 
@@ -297,6 +358,14 @@
   .driver-popover.practice-stage-card {
     --practice-gap: 0.55rem;
 
+    &.practice-stage-intro {
+      max-height: var(--practice-viewport-height);
+
+      .practice-stage-mark {
+        display: none;
+      }
+    }
+
     .practice-stage-bar {
       column-gap: 0.4rem;
     }
@@ -307,44 +376,8 @@
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  // Driver measures the wrapper to place it. Animate only the contents.
-  .practice-stage-success :is(.driver-popover-title, .driver-popover-description) {
-    animation: practice-stage-confirmed var(--practice-acknowledgement) ease-out both;
-  }
-
-  .practice-stage-card:is(.practice-stage-intro, .practice-stage-finish) .practice-stage-mark {
-    animation: practice-stage-reveal var(--practice-acknowledgement) ease-out both;
-  }
-
-  .practice-stage-finish :is(.driver-popover-title, .driver-popover-description) {
-    animation: practice-stage-farewell var(--practice-acknowledgement) ease-out both;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .practice-stage-active :is(.driver-overlay, .driver-popover) {
     animation: none;
-  }
-}
-
-@keyframes practice-stage-confirmed {
-  from {
-    opacity: 0.7;
-    scale: 0.985;
-  }
-}
-
-@keyframes practice-stage-reveal {
-  from {
-    opacity: 0.55;
-    scale: 0.86;
-  }
-}
-
-@keyframes practice-stage-farewell {
-  from {
-    opacity: 0;
-    translate: 0 0.6rem;
   }
 }

@@ -14,6 +14,12 @@ async function openForm(t, invitation, previewOptions = {}) {
   });
   t.after(() => dom.window.close());
   const { window } = dom;
+  if (previewOptions.datePicker) {
+    window.CSS = {
+      supports: (condition) => condition === 'selector(::-webkit-calendar-picker-indicator)',
+    };
+    window.HTMLInputElement.prototype.showPicker = previewOptions.datePicker;
+  }
   if (previewOptions.demo) window.document.querySelector('#demo-data-notice').hidden = false;
   for (const [key, value] of previewOptions.storage ?? []) window.localStorage.setItem(key, value);
   const requests = [];
@@ -101,6 +107,29 @@ const existing = {
   fields: { name: 'Mora' },
   requestedFields: ['foodBrand', 'foodDetail'],
 };
+
+test('keeps the native date input with or without a separate picker button', async (t) => {
+  const invitation = { cats: [{ ...existing, requestedFields: ['lastRabiesDate'] }] };
+  const nativeOnly = await openForm(t, invitation);
+  const [nativeCard] = nativeOnly.entries();
+  const nativeDate = enter(nativeOnly.window, nativeCard, 'lastRabiesDate', '2026-01-15');
+  assert.equal(nativeDate.type, 'date');
+  assert.equal(nativeDate.value, '2026-01-15');
+  assert.equal(nativeDate.parentElement.querySelector('button'), null);
+
+  let opened;
+  const withButton = await openForm(t, invitation, {
+    datePicker() {
+      opened = this;
+    },
+  });
+  const [card] = withButton.entries();
+  const date = card.querySelector('[name="lastRabiesDate"]');
+  const picker = date.parentElement.querySelector('button');
+  assert.match(picker.getAttribute('aria-label'), /Abrir calendario/);
+  picker.click();
+  assert.equal(opened, date);
+});
 
 test('a collapsed blank new cat blocks a valid existing cat update until removed', async (t) => {
   const portal = await openForm(t, { allowNewCats: true, cats: [existing] });

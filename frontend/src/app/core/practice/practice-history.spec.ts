@@ -1,8 +1,8 @@
 import { PracticeCheckpoint, PracticeHistory } from './practice-history';
 
 describe('PracticeHistory', () => {
-  const account = 'practice history operator';
-  const key = 'catworld.practice.practice%20history%20operator';
+  const account = 'b7b0b500-6df3-4f41-89d9-4cec26c4f877';
+  const key = 'catworld.practice.account.' + account;
   const calendar: PracticeCheckpoint = {
     scope: 'calendar',
     episode: 'returning-family',

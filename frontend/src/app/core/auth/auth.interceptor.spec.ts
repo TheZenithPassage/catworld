@@ -12,7 +12,7 @@ import { authInterceptor } from './auth.interceptor';
 import { AuthSessionService } from './auth-session.service';
 
 describe('authInterceptor', () => {
-  const adminUser = { username: 'admin', role: 'ADMIN' as const };
+  const adminUser = { accountId: 'admin', username: 'admin', role: 'ADMIN' as const };
   const adminCredentials = { username: 'admin', password: 'secret' };
 
   let authSessionService: AuthSessionService;
@@ -140,7 +140,10 @@ describe('authInterceptor', () => {
 
   it('sends the demo marker and generation when editing data and prompts on a reset', () => {
     const confirmReload = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    authSessionService.loginDemo({ username: 'demo', role: 'ADMIN' }, 'generation-1');
+    authSessionService.loginDemo(
+      { accountId: 'demo', username: 'demo', role: 'ADMIN' },
+      'generation-1',
+    );
 
     httpClient.post(`${API_BASE_URL}/owners`, {}).subscribe({ error: () => undefined });
 
@@ -162,7 +165,7 @@ describe('authInterceptor', () => {
     const login = httpTestingController.expectOne(`${API_BASE_URL}/auth/login`);
     expect(login.request.headers.get('Authorization')).toBe(authorization);
     login.flush(
-      { username: 'visitante', role: 'STAFF' },
+      { accountId: 'visitante', username: 'visitante', role: 'STAFF' },
       { headers: { 'X-CatWorld-Demo-Generation': 'generation-2' } },
     );
 

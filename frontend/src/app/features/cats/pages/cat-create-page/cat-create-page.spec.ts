@@ -377,7 +377,10 @@ describe('CatCreatePage', () => {
   it('publishes only an explicitly selected catalog field as an administrator', async () => {
     const session = TestBed.inject(AuthSessionService);
     const credentials = { username: 'operator', password: 'password' };
-    session.login({ username: credentials.username, role: 'STAFF' }, credentials);
+    session.login(
+      { accountId: credentials.username, username: credentials.username, role: 'STAFF' },
+      credentials,
+    );
     createComponent();
     fixture.detectChanges();
     catApiService.createCat.mockReturnValue(of(createdCat));
@@ -397,7 +400,10 @@ describe('CatCreatePage', () => {
       );
     expect(breedApproval()).toBeNull();
 
-    session.login({ username: credentials.username, role: 'ADMIN' }, credentials);
+    session.login(
+      { accountId: credentials.username, username: credentials.username, role: 'ADMIN' },
+      credentials,
+    );
     fixture.detectChanges();
     const form = component.text().cats.form;
     expect(breedApproval()?.textContent).toContain(

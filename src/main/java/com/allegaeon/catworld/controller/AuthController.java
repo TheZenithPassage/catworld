@@ -2,6 +2,7 @@ package com.allegaeon.catworld.controller;
 
 import com.allegaeon.catworld.dto.AuthUserResponseDTO;
 import com.allegaeon.catworld.model.UserRole;
+import com.allegaeon.catworld.security.DatabaseUserDetailsService;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -19,6 +20,7 @@ public class AuthController {
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Authenticated user has no supported role"));
 
-        return new AuthUserResponseDTO(authentication.getName(), role);
+        return new AuthUserResponseDTO(
+                authentication.getName(), role, DatabaseUserDetailsService.authenticatedAccountId(authentication));
     }
 }

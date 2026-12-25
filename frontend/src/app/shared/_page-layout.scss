@@ -10,6 +10,11 @@
 .heading-with-help--start {
   justify-content: flex-start;
   gap: 0.35rem;
+
+  &:has(> app-context-help:not([hidden])) {
+    flex-wrap: nowrap;
+    overflow-wrap: anywhere;
+  }
 }
 
 // Center in the space left by navigation. The room a task can use varies
@@ -226,8 +231,9 @@
   min-inline-size: 0;
   max-inline-size: 100%;
 }
-@container (max-width:16rem) {
-  .cw-control-help:has(app-context-help:not([hidden])) {
+@container (max-width: 16rem) {
+  .cw-control-help:has(app-context-help:not([hidden])),
+  .heading-with-help--start:has(> app-context-help:not([hidden])) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     --cw-topic-label: inline;

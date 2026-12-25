@@ -1,5 +1,5 @@
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
-import { Component, inject, input, model } from '@angular/core';
+import { Component, inject, input, model, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { ErrorStateMatcher } from '@angular/material/core';
@@ -39,6 +39,7 @@ export function parseBirthYear(value: string): number | null {
   ],
 })
 export class CatBirthField {
+  private readonly dateEditor = viewChild(TemporalPicker);
   readonly text = inject(I18nService).text;
   readonly birthDate = model.required<string>();
   readonly birthYear = model.required<string>();
@@ -48,6 +49,10 @@ export class CatBirthField {
   readonly errorStateMatcher: ErrorStateMatcher = {
     isErrorState: () => this.error() !== null,
   };
+
+  get badInput(): boolean {
+    return this.dateEditor()?.badInput ?? false;
+  }
 
   changePrecision(yearOnly: boolean): void {
     if (yearOnly && !this.birthYear() && this.birthDate()) {

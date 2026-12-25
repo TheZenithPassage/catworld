@@ -7,8 +7,11 @@ import com.allegaeon.catworld.dto.PricingDecisionRequestDTO;
 import com.allegaeon.catworld.exception.BadRequestException;
 import com.allegaeon.catworld.exception.ConflictException;
 import com.allegaeon.catworld.exception.StalePricingConfirmationException;
+import com.allegaeon.catworld.model.Cat;
 import com.allegaeon.catworld.model.Owner;
+import com.allegaeon.catworld.model.Sex;
 import com.allegaeon.catworld.model.Stay;
+import com.allegaeon.catworld.model.StayCat;
 import com.allegaeon.catworld.model.StayPayment;
 import com.allegaeon.catworld.model.StayPaymentAnnulment;
 import com.allegaeon.catworld.model.StayPaymentEdit;
@@ -73,6 +76,9 @@ class StayPaymentPersistenceTest {
     private OwnerRepository ownerRepository;
 
     @Autowired
+    private CatRepository catRepository;
+
+    @Autowired
     private StayRepository stayRepository;
 
     @Autowired
@@ -114,6 +120,7 @@ class StayPaymentPersistenceTest {
         jdbcTemplate.update("delete from vets");
         jdbcTemplate.update("delete from owners");
         jdbcTemplate.update("update nightly_reference_rates set nightly_rate = null");
+        jdbcTemplate.update("update transfer_rates set transfer_rate = null");
         jdbcTemplate.update("delete from user_accounts");
         when(clock.instant()).thenReturn(MUTATED_AT);
     }
@@ -152,6 +159,7 @@ class StayPaymentPersistenceTest {
 
     @Test
     void firstPendingPriceCanAcceptTheSuggestionWithoutATypedReason() {
+        jdbcTemplate.update("update transfer_rates set transfer_rate = 20 where id = 1");
         Fixture fixture = createFixture(null);
         Stay stay = fixture.stay();
         stay.setPricePending(true);
@@ -168,8 +176,11 @@ class StayPaymentPersistenceTest {
         assertEquals(new BigDecimal("20"), preview.transferSuggestedAmount());
         assertEquals(new BigDecimal("120"), preview.suggestedAmount());
         assertFalse(preview.previouslyAgreed());
-        assertThrows(BadRequestException.class, () -> stayService.correctAgreedAmount(stayId,
+        assertThrows(StalePricingConfirmationException.class, () -> stayService.correctAgreedAmount(stayId,
                 PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("119")).build()));
+        assertThrows(BadRequestException.class, () -> stayService.correctAgreedAmount(stayId,
+                PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("119"))
+                        .expectedPendingPriceVersion(preview.version()).build()));
         var confirmed = stayService.correctAgreedAmount(stayId, PricingDecisionRequestDTO.builder()
                 .agreedAmount(new BigDecimal("120")).expectedPendingPriceVersion(preview.version()).build());
         assertEquals(new BigDecimal("80"), confirmed.getRemainingAmount());
@@ -200,18 +211,20 @@ class StayPaymentPersistenceTest {
         when(currentUserAccountService.getCurrentUserAccount()).thenReturn(fixture.actor());
 
         var preview = stayService.previewPendingPrice(stayId);
-        assertNull(preview.transferSuggestedAmount());
-        assertNull(preview.suggestedAmount());
+        assertTrue(preview.transferRateUnavailable());
+        assertEquals(BigDecimal.ZERO, preview.transferSuggestedAmount());
+        assertEquals(new BigDecimal("100"), preview.suggestedAmount());
         Stay currentStay = stayRepository.findById(stayId).orElseThrow();
         currentStay.setEndAt(currentStay.getEndAt().plusDays(1));
         stayRepository.saveAndFlush(currentStay);
         var newPreview = stayService.previewPendingPrice(stayId);
         assertEquals(3, newPreview.numberOfNights());
+        assertEquals(new BigDecimal("150"), newPreview.suggestedAmount());
         assertThrows(StalePricingConfirmationException.class, () -> stayService.correctAgreedAmount(stayId,
                 PricingDecisionRequestDTO.builder()
-                        .agreedAmount(BigDecimal.ZERO).expectedPendingPriceVersion(preview.version()).build()));
+                        .agreedAmount(BigDecimal.ZERO).reason("Fee waived").expectedPendingPriceVersion(preview.version()).build()));
         var confirmed = stayService.correctAgreedAmount(stayId, PricingDecisionRequestDTO.builder()
-                .agreedAmount(BigDecimal.ZERO).expectedPendingPriceVersion(newPreview.version()).build());
+                .agreedAmount(BigDecimal.ZERO).reason("Fee waived").expectedPendingPriceVersion(newPreview.version()).build());
         assertFalse(confirmed.isPricePending());
         assertEquals(BigDecimal.ZERO, confirmed.getAgreedAmount());
 
@@ -380,17 +393,19 @@ class StayPaymentPersistenceTest {
                         .build()
         );
         LocalDateTime startAt = LocalDateTime.of(2026, 8, 1, 12, 0);
-        Stay stay = stayRepository.saveAndFlush(
-                Stay.builder()
-                        .startAt(startAt)
-                        .endAt(startAt.plusDays(2))
-                        .retainedNightlyRate(new BigDecimal("50"))
-                        .agreedAmount(agreedAmount)
-                        .owner(owner)
-                        .createdBy(actor)
-                        .build()
-        );
-        return new Fixture(actor, stay);
+        Cat cat = catRepository.saveAndFlush(Cat.builder().name("Milo").sex(Sex.MALE)
+                .birthDate(startAt.minusYears(3).toLocalDate()).owner(owner).createdBy(actor).build());
+        jdbcTemplate.update("update nightly_reference_rates set nightly_rate = 50 where category = 'ONE_CAT'");
+        Stay stay = Stay.builder()
+                .startAt(startAt)
+                .endAt(startAt.plusDays(2))
+                .retainedNightlyRate(new BigDecimal("50"))
+                .agreedAmount(agreedAmount)
+                .owner(owner)
+                .createdBy(actor)
+                .build();
+        stay.getStayCats().add(StayCat.builder().stay(stay).cat(cat).build());
+        return new Fixture(actor, stayRepository.saveAndFlush(stay));
     }
 
     private PaymentRegistrationRequestDTO registration(

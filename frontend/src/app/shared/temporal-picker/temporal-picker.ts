@@ -137,7 +137,7 @@ export class TemporalPicker
     return !Object.values(this.parts()).some(Boolean);
   }
   get badInput() {
-    return (!this.iso && !this.empty) || !!this.native?.nativeElement.validity.badInput;
+    return (!this.empty && !this.iso) || !!this.native?.nativeElement.validity.badInput;
   }
   protected get labels() {
     return TEMPORAL_TRANSLATIONS[this.i18n.language()];

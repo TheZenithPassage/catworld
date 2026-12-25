@@ -8,9 +8,7 @@ import {
   UserRole,
 } from './auth.model';
 
-interface AuthSession {
-  username: string;
-  role: UserRole;
+interface AuthSession extends AuthUser {
   authorizationHeader: string;
   demoGeneration?: string;
 }
@@ -25,6 +23,7 @@ export class AuthSessionService {
 
   login(user: AuthUser, credentials: LoginRequest, demoGeneration?: string): void {
     this.session.set({
+      accountId: user.accountId,
       username: user.username,
       role: user.role,
       authorizationHeader: basicAuthorization(credentials),
@@ -50,6 +49,10 @@ export class AuthSessionService {
 
   getUsername(): string | null {
     return this.session()?.username ?? null;
+  }
+
+  getAccountId(): string | null {
+    return this.session()?.accountId ?? null;
   }
 
   getRole(): UserRole | null {

@@ -26,7 +26,7 @@ describe('AuthApiService', () => {
 
   it('sends basic credentials when logging in', () => {
     service.login({ username: 'admin', password: 'secret' }).subscribe((user) => {
-      expect(user).toEqual({ username: 'admin', role: 'ADMIN' });
+      expect(user).toEqual({ accountId: 'admin', username: 'admin', role: 'ADMIN' });
     });
 
     const request = httpTestingController.expectOne(`${API_BASE_URL}/auth/login`);
@@ -35,11 +35,11 @@ describe('AuthApiService', () => {
     expect(request.request.headers.get('Authorization')).toBe(`Basic ${btoa('admin:secret')}`);
     expect(request.request.body).toBeNull();
 
-    request.flush({ username: 'admin', role: 'ADMIN' });
+    request.flush({ accountId: 'admin', username: 'admin', role: 'ADMIN' });
   });
 
   it('exchanges the public demo marker for a generation tied to the demo session', () => {
-    const user = { username: 'demo', role: 'ADMIN' };
+    const user = { accountId: 'demo', username: 'demo', role: 'ADMIN' };
     let result: unknown;
     service.loginDemo().subscribe((session) => (result = session));
 

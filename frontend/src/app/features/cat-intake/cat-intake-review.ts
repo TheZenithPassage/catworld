@@ -2,7 +2,15 @@ import { SectionHelp } from '../../shared/guidance/section-help';
 import { HelpTarget } from '../../shared/guidance/guidance';
 import type { CatPhotoFrame } from '../cats/models/cat.model';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, TemplateRef, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  TemplateRef,
+  computed,
+  inject,
+  signal,
+  viewChildren,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
@@ -32,6 +40,7 @@ import {
 import { formatLocalDate } from '../../shared/date/local-date-format';
 import { openDiscardChangesDialog } from '../../shared/discard-changes-dialog/discard-changes-dialog';
 import { EntityDetailDialogService } from '../../shared/entity-detail/entity-detail-dialog.service';
+import { TemporalPicker } from '../../shared/temporal-picker/temporal-picker';
 import {
   CAT_COAT_LENGTHS,
   CATWORLD_LITTER,
@@ -100,6 +109,7 @@ import { ContextHelp } from '../../shared/guidance/context-help';
     SectionHelp,
     HelpTarget,
     CatProfileOptionField,
+    TemporalPicker,
     MatButton,
     MatFormField,
     MatLabel,
@@ -125,6 +135,7 @@ export class CatIntakeReview {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly dateEditors = viewChildren(TemporalPicker);
   private readonly queryParams = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
@@ -262,6 +273,7 @@ export class CatIntakeReview {
         const { field, decision, value } = row;
         if (decision === 'unresolved') return false;
         if (decision === 'keep') return true;
+        if (field.kind === 'date' && this.invalidDate(field.key)) return false;
         if (this.missingAppliedValue(row, detail.catId !== null)) return false;
         if (field.key === 'birthDate' && this.birthKey() === 'birthYear')
           return this.validBirthYear(value);
@@ -442,6 +454,7 @@ export class CatIntakeReview {
     const selection = this.catalogSelection();
     return (
       snapshot.birthKey !== this.birthKey() ||
+      this.dateEditors().some((date) => date.badInput) ||
       (snapshot.litterDetail?.trim() ?? '') !== (this.litterDetail()?.trim() ?? '') ||
       Object.keys({ ...snapshot.catalogSelection, ...selection }).some((key) => {
         const field = key as CatCatalogSelectionField;
@@ -618,6 +631,12 @@ export class CatIntakeReview {
       row.decision === 'apply' &&
       !row.value.trim() &&
       (existing || this.requiredForCreation(row.field))
+    );
+  }
+
+  invalidDate(key: CatIntakeFieldKey): boolean {
+    return (
+      this.adjusting() && this.dateEditors().some((date) => date.name === key && date.badInput)
     );
   }
 

@@ -14,7 +14,8 @@ import { PracticeCheckpoint, PracticeHistory, PracticeScope } from './practice-h
 import { PracticeReturn } from './practice-return';
 import { CreationFlowService } from '../creation-flow/creation-flow.service';
 import { I18nService } from '../i18n/i18n.service';
-import { scopeForRoute, taskTitle, canStudy } from './practice-sections';
+import { scopeForRoute, canStudy } from './practice-sections';
+import { BusinessTimeService } from '../time/business-time.service';
 
 const API = API_BASE_URL + '/practice';
 const HANDLE = 'X-CatWorld-Practice';
@@ -49,16 +50,20 @@ export class PracticeAccess {
   private readonly creation = inject(CreationFlowService);
   private restoreFlow?: () => void;
   private readonly i18n = inject(I18nService);
+  private readonly time = inject(BusinessTimeService);
   readonly journey = signal<JourneyStart | null>(null);
   readonly mutations = new Subject<{ method: string; path: string; body: unknown }>();
   private routes: string[] = [];
   private readonly menuVersion = signal(0);
+  private readonly catalog = signal<typeof import('../../shared/practice/practice-catalog') | null>(
+    null,
+  );
   restarting = false;
   afterCalendar = false;
   readonly returning = signal(false);
   private checked: unknown;
   private destination = '/calendar';
-  private context: 'ordinary' | 'waiting' | { handle: string; username: string } = 'ordinary';
+  private context: 'ordinary' | 'waiting' | { handle: string; accountId: string } = 'ordinary';
   readonly enabled = signal(false);
   readonly interrupted = signal(false);
   readonly locationChanged = new Subject<void>();
@@ -80,9 +85,10 @@ export class PracticeAccess {
   }
 
   async resolve(url: string) {
+    const onPractice = url.split(/[?#]/)[0] === '/practice';
     const session = this.auth.authenticated();
     if (!session) return true;
-    const onPractice = url.split(/[?#]/)[0] === '/practice';
+    if (!session.accountId) return onPractice ? this.router.parseUrl('/calendar') : true;
     if (this.active()) {
       if (this.returning()) return onPractice;
       if (!this.journey()) return onPractice;
@@ -99,24 +105,24 @@ export class PracticeAccess {
         this.http.get<{ enabled: boolean }>(API + '/status').pipe(catchError(() => of(null))),
       );
       if (this.auth.authenticated() !== session) return this.router.parseUrl('/login');
+      const saved = this.history.read(session.accountId);
       if (!status) {
         // A temporary outage must not reveal ordinary records behind an unfinished exercise.
-        if (typeof this.history.read(session.username) !== 'string') {
+        if (typeof saved !== 'string') {
           this.enabled.set(true);
         } else return onPractice ? this.router.parseUrl('/calendar') : true;
       } else this.enabled.set(status.enabled);
       this.checked = session;
-      if (this.enabled() && this.history.hasPaused(session.username)) {
-        void import('../../shared/practice/practice-catalog').then(() =>
-          this.menuVersion.update((n) => n + 1),
-        );
-      }
-      if (this.enabled() && this.history.read(session.username) !== 'ordinary') {
+      if (this.enabled() && saved !== 'ordinary') {
         this.invited = true;
-        this.destination =
-          onPractice || typeof this.history.read(session.username) === 'object' ? '/calendar' : url;
+        this.destination = onPractice || typeof saved === 'object' ? '/calendar' : url;
         return onPractice ? true : this.router.parseUrl('/practice');
       }
+    }
+    if (this.enabled() && !this.catalog() && this.history.hasPaused(session.accountId)) {
+      void import('../../shared/practice/practice-catalog').then((catalog) =>
+        this.catalog.set(catalog),
+      );
     }
     if (onPractice && (!this.enabled() || (!this.replay && !this.invited)))
       return this.router.parseUrl('/calendar');
@@ -133,35 +139,36 @@ export class PracticeAccess {
 
   hasProgress(scope: PracticeScope) {
     this.menuVersion();
-    const username = this.auth.getUsername();
-    return !!username && !!this.history.saved(username, scope);
+    const accountId = this.auth.getAccountId();
+    return !!accountId && !!this.history.saved(accountId, scope);
   }
 
   legacyCalendarFinished() {
-    const username = this.auth.getUsername();
+    const accountId = this.auth.getAccountId();
     return (
-      !!username &&
-      this.history.legacyCalendarFinished(username) &&
+      !!accountId &&
+      this.history.legacyCalendarFinished(accountId) &&
       !this.hasProgress('full') &&
-      !this.history.completed(username, 'full')
+      !this.history.completed(accountId, 'full')
     );
   }
 
   tasks() {
     this.menuVersion();
-    const username = this.auth.getUsername();
-    if (!username || this.active()) return [];
-    return this.history
-      .paused(username)
-      .filter((saved) => this.canPractice(saved.scope))
-      .map((saved) => ({
-        scope: saved.scope,
-        title: taskTitle(saved, this.i18n.language()),
-      }));
+    const accountId = this.auth.getAccountId();
+    const catalog = this.catalog();
+    if (!accountId || !catalog || !this.enabled() || this.active()) return [];
+    const admin = this.auth.hasRole('ADMIN');
+    const date = this.time.currentLocalDateTime().slice(0, 10);
+    const language = this.i18n.language();
+    return this.history.paused(accountId).flatMap((saved) => {
+      const title = catalog.resumeTitle(admin, date, saved, language);
+      return title ? [{ scope: saved.scope, title }] : [];
+    });
   }
 
   resume(scope: PracticeScope) {
-    this.open(scope);
+    this.open(scope, 'resume');
   }
   restart(scope: PracticeScope) {
     this.open(scope, 'restart');
@@ -170,8 +177,13 @@ export class PracticeAccess {
     this.open('full', 'after-calendar');
   }
 
-  open(scope: PracticeScope, intent: 'open' | 'restart' | 'after-calendar' = 'open') {
-    if (!this.canPractice(scope)) return;
+  open(scope: PracticeScope, intent: 'open' | 'resume' | 'restart' | 'after-calendar' = 'open') {
+    if (
+      intent === 'resume'
+        ? !this.tasks().some((saved) => saved.scope === scope)
+        : !this.canPractice(scope)
+    )
+      return;
     this.destination = this.router.url;
     this.replay = scope;
     this.restarting = intent === 'restart';
@@ -192,10 +204,18 @@ export class PracticeAccess {
     this.routes = routes;
   }
 
-  async returnToLanding() {
+  async returnToLanding(): Promise<boolean> {
     this.returning.set(true);
-    if (this.router.url !== '/practice')
-      await this.router.navigateByUrl('/practice', { replaceUrl: true });
+    const onLanding = () => this.router.url.split(/[?#]/)[0] === '/practice';
+    try {
+      if (onLanding()) return true;
+      const navigated = await this.router.navigateByUrl('/practice', { replaceUrl: true });
+      if (navigated && onLanding()) return true;
+    } catch {
+      // Keep the run available when the router cannot leave the sample page.
+    }
+    this.returning.set(false);
+    return false;
   }
 
   retryPractice(scope: PracticeScope, restart: boolean) {
@@ -203,7 +223,7 @@ export class PracticeAccess {
     this.replay = scope;
     this.restarting = false;
     this.afterCalendar = false;
-    if (restart) this.history.forget(this.auth.getUsername()!, scope);
+    if (restart) this.history.forget(this.auth.getAccountId()!, scope);
     this.journey.set(null);
     this.interrupted.set(false);
     this.returning.set(false);
@@ -224,11 +244,12 @@ export class PracticeAccess {
     return this.context;
   }
 
-  async allocate(username: string) {
+  async allocate(accountId: string) {
+    if (this.auth.getAccountId() !== accountId) throw new Error('Practice unavailable');
     this.block();
     const request = this.allocation;
     this.interrupted.set(false);
-    const previous = this.previous(username);
+    const previous = this.previous(accountId);
     const { handle } = await firstValueFrom(
       this.http.post<{ handle: string }>(
         RUNS,
@@ -241,14 +262,14 @@ export class PracticeAccess {
     if (
       !handle ||
       !this.active() ||
-      this.auth.getUsername() !== username ||
+      this.auth.getAccountId() !== accountId ||
       request !== this.allocation
     ) {
-      if (handle && this.auth.getUsername() === username) void this.discard(handle);
+      if (handle && this.auth.getAccountId() === accountId) void this.discard(handle);
       throw new Error('Practice unavailable');
     }
-    this.context = { handle, username };
-    this.remember(username, handle);
+    this.context = { handle, accountId };
+    this.remember(accountId, handle);
   }
 
   expire() {
@@ -258,11 +279,13 @@ export class PracticeAccess {
     }
   }
 
-  async release(username: string) {
-    const handle = typeof this.context === 'object' ? this.context.handle : this.previous(username);
+  async release(accountId: string) {
+    if (this.auth.getAccountId() !== accountId) return;
+    const handle =
+      typeof this.context === 'object' ? this.context.handle : this.previous(accountId);
     this.block();
     if (handle) await this.discard(handle);
-    this.remember(username, null);
+    this.remember(accountId, null);
   }
 
   private async discard(handle: string) {
@@ -311,16 +334,18 @@ export class PracticeAccess {
 
   // A tab can replace its own interrupted allocation without owning a second database.
   // This opaque locator is useless without authentication and is separate from study progress.
-  private previous(username: string) {
+  private previous(accountId: string) {
     try {
-      return sessionStorage.getItem('catworld.practice.run.' + encodeURIComponent(username));
+      return sessionStorage.getItem(
+        'catworld.practice.run.account.' + encodeURIComponent(accountId),
+      );
     } catch {
       return null;
     }
   }
 
-  private remember(username: string, handle: string | null) {
-    const key = 'catworld.practice.run.' + encodeURIComponent(username);
+  private remember(accountId: string, handle: string | null) {
+    const key = 'catworld.practice.run.account.' + encodeURIComponent(accountId);
     try {
       if (handle) sessionStorage.setItem(key, handle);
       else sessionStorage.removeItem(key);
@@ -347,7 +372,7 @@ export const practiceInterceptor: HttpInterceptorFn = (request, next) => {
   if (
     context === 'waiting' ||
     (context === 'ordinary' && [RECORDS_URL, SCENARIO_URL].includes(request.url)) ||
-    (typeof context === 'object' && inject(AuthSessionService).getUsername() !== context.username)
+    (typeof context === 'object' && inject(AuthSessionService).getAccountId() !== context.accountId)
   ) {
     return throwError(
       () => new HttpErrorResponse({ status: 410, error: { code: 'PRACTICE_EXPIRED' } }),

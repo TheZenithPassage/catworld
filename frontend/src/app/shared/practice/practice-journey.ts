@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogState } from '@angular/material/dialog';
 import { NavigationError, Router, Scroll } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
@@ -17,6 +17,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import type { Exercise, Instruction, LessonContext, Target } from '../../core/practice/lesson';
 import { PracticeAccess, JourneyStart, SCENARIO_URL } from '../../core/practice/practice-access';
 import { PracticeHistory, PracticeScope } from '../../core/practice/practice-history';
+import { EntityDetailDialog } from '../entity-detail/entity-detail-dialog';
 import { recoveryIndex, studyPath } from './practice-catalog';
 import { PracticeCard, PracticeStage } from './practice-stage';
 import { PracticeWelcome, WelcomeMode } from './practice-welcome';
@@ -96,7 +97,7 @@ export class PracticeJourney {
   private readonly dialogs = inject(MatDialog);
   private readonly http = inject(HttpClient);
   private readonly locale = inject(I18nService);
-  private readonly user = this.auth.getUsername()!;
+  private readonly accountId = this.auth.getAccountId()!;
   private readonly admin = this.auth.hasRole('ADMIN');
   private readonly language = this.locale.language();
   private readonly text = messages[this.language];
@@ -182,7 +183,8 @@ export class PracticeJourney {
         this.continuing = !!start.continuing;
         this.list = studyPath(this.admin, start.scope, this.continuing);
         this.index = recoveryIndex(this.list, start.date, start.saved);
-        void this.walk();
+        if (this.list.length && this.index === this.list.length) void this.exit(true);
+        else void this.walk();
       }
     });
   }
@@ -207,7 +209,7 @@ export class PracticeJourney {
         if (version !== this.version) return;
         const task = this.list[this.index];
         const start = this.start();
-        this.history.save(this.user, {
+        this.history.save(this.accountId, {
           scope: start.scope,
           episode: task.episode,
           pending: task.id,
@@ -227,7 +229,7 @@ export class PracticeJourney {
           this.explain({
             title: task.title[this.language],
             body: this.text.first,
-            animation: 'intro',
+            presentation: 'intro',
           });
         this.desk ??= await this.scenario('desk');
         if (version !== this.version) return;
@@ -261,7 +263,8 @@ export class PracticeJourney {
           title: this.text.title,
           body: (this.continuing ? this.text.partial : this.text.summary) + ' ' + this.text.help,
           action: this.text.finish,
-          animation: 'finish',
+          presentation: 'finish',
+          gesture: { kind: 'wave' },
         });
         if (version === this.version) await this.exit(true);
       } else {
@@ -335,7 +338,7 @@ export class PracticeJourney {
         this.stopStep();
         resolve();
       };
-      if (step.animation === 'intro' && !step.target && !this.cover()) this.render(step);
+      if (step.presentation === 'intro' && !step.target && !this.cover()) this.render(step);
       else this.refresh();
     });
   }
@@ -408,7 +411,11 @@ export class PracticeJourney {
       context: context && (() => context.map(resolveTarget)),
       extraTargets,
       interactive,
-      animation: step.animation,
+      // Only a displayed instruction establishes a new objective. A skipped
+      // action or a route change inside this lesson never introduces one.
+      objective: this.list[this.index]?.episode ?? 'finish',
+      presentation: step.presentation,
+      gesture: step.gesture,
       action: interactive ? undefined : (step.action ?? this.text.next),
     };
     this.card.set(this.displayed);
@@ -454,13 +461,39 @@ export class PracticeJourney {
     this.exiting = true;
     this.version++;
     this.stopStep();
-    if (completed) this.history.complete(this.user, this.scope());
-    else this.history.pause(this.user);
-    this.dialogs.closeAll();
-    await this.access.returnToLanding();
-    await this.access.release(this.user);
-    if (this.lifetime.destroyed || this.auth.getUsername() !== this.user) return;
+    await this.closePracticeDialogs();
+    if (this.lifetime.destroyed || this.auth.getAccountId() !== this.accountId) return;
+    if (!(await this.access.returnToLanding())) {
+      this.exiting = false;
+      this.fail('error');
+      return;
+    }
+    if (this.lifetime.destroyed || this.auth.getAccountId() !== this.accountId) return;
+    if (completed) this.history.complete(this.accountId, this.scope());
+    else this.history.pause(this.accountId);
+    await this.access.release(this.accountId);
+    if (this.lifetime.destroyed || this.auth.getAccountId() !== this.accountId) return;
     if (restart !== undefined) this.access.retryPractice(this.scope(), restart);
     else this.access.finish(completed && !this.access.replay);
+  }
+
+  private async closePracticeDialogs(): Promise<void> {
+    await Promise.all(
+      this.dialogs.openDialogs
+        .filter(
+          ({ componentInstance }) =>
+            !(componentInstance instanceof EntityDetailDialog) ||
+            componentInstance.openedInPractice,
+        )
+        .map((ref) => {
+          const closed = firstValueFrom(ref.afterClosed(), { defaultValue: undefined });
+          if (ref.getState() === MatDialogState.OPEN) {
+            if (ref.componentInstance instanceof EntityDetailDialog)
+              ref.componentInstance.closeImmediately();
+            else ref.close();
+          }
+          return closed;
+        }),
+    );
   }
 }

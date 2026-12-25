@@ -130,11 +130,11 @@ export class FirstPriceEditor {
     const after = draft.request;
     const was = previous.preview;
     const now = draft.preview;
-    // The preview drops an expired selection automatically. Switching back to the
-    // default is an operator edit only if the previous option is still available.
+    // Replacing an expired period only refreshes the reference, even if a tie
+    // requires the operator to identify the new period before saving.
     const changedRate =
       before.selectedRateEffectiveFrom !== after.selectedRateEffectiveFrom &&
-      (after.selectedRateEffectiveFrom !== undefined ||
+      (!before.selectedRateEffectiveFrom ||
         now.rateOptions.some(
           (option) => option.effectiveFrom === before.selectedRateEffectiveFrom,
         ));

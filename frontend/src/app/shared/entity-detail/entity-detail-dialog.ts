@@ -31,6 +31,7 @@ import { StayDetail } from '../../features/stays/components/stay-detail/stay-det
 import { EntityDetailUpdate, EntityReference } from './entity-reference';
 import { DeceasedMarker } from '../deceased-marker/deceased-marker';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { PracticeAccess } from '../../core/practice/practice-access';
 import { UiStateComponent } from '../ui-state/ui-state';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { PaginatorLayout } from '../pagination/paginator-layout';
@@ -123,6 +124,8 @@ export class EntityDetailDialog {
   );
   private readonly data = inject<EntityReference & { practice?: boolean }>(MAT_DIALOG_DATA);
   readonly practice = this.data.practice === true;
+  readonly openedInPractice =
+    this.practice || inject(PracticeAccess, { optional: true })?.active() === true;
   readonly reference = signal<EntityReference>(this.data);
   private readonly returnUrl = this.reference().returnUrl;
   readonly history = signal<HistoryEntry[]>([{ kind: 'detail', reference: this.reference() }]);

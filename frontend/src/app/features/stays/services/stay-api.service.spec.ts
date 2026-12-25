@@ -31,21 +31,22 @@ describe('StayApiService', () => {
     request.flush(null);
   });
 
-  it('encodes complete-population overview filters', () => {
+  it('encodes overview filters and reads the next status refresh from the response', () => {
+    const result = { items: [], page: 2, pageSize: 10, totalElements: 21 };
     service
       .getStayOverview(2, {
         statuses: ['RESERVED', 'CHECKED_IN'],
         ownerId: 'owner-1',
         catId: null,
       })
-      .subscribe((page) => expect(page.pageSize).toBe(10));
+      .subscribe((page) => expect(page).toEqual({ ...result, statusRefreshDelay: 1000 }));
     const request = httpTestingController.expectOne(
       (candidate) =>
         candidate.url === `${API_BASE_URL}/stays/overview` && candidate.params.get('page') === '2',
     );
     expect(request.request.params.getAll('status')).toEqual(['RESERVED', 'CHECKED_IN']);
     expect(request.request.params.get('ownerId')).toBe('owner-1');
-    request.flush({ items: [], page: 2, pageSize: 10, totalElements: 21 });
+    request.flush(result, { headers: { 'X-Stays-Refresh-After-Ms': '1000' } });
   });
 
   it('exposes the backend refresh delay on a full stay without changing the payload', () => {

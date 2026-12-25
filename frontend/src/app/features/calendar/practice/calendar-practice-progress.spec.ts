@@ -1,11 +1,24 @@
 import { TestBed } from '@angular/core/testing';
 import { BusinessTimeService } from '../../../core/time/business-time.service';
-import { CalendarPracticeProgress, recordsForPractice } from './calendar-practice-progress';
+import {
+  CalendarPracticeProgress,
+  calendarObjective,
+  recordsForPractice,
+} from './calendar-practice-progress';
 import { explorationStart } from './calendar-exploration';
 
 describe('CalendarPracticeProgress', () => {
-  const account = 'practice tester';
-  const key = 'catworld.practice.practice%20tester';
+  it('changes the lesson only once the date conflict is visible', () => {
+    expect(calendarObjective('try-overlapping-dates')).toBe(
+      calendarObjective('find-returning-family'),
+    );
+    expect(calendarObjective('correct-dates')).not.toBe(calendarObjective('try-overlapping-dates'));
+    expect(calendarObjective('correct-dates')).toBe(calendarObjective('show-return-visit'));
+    expect(calendarObjective('compare-totals')).toBe(calendarObjective('compare-movements'));
+  });
+
+  const account = 'd2878169-61ed-43b0-9303-bab08ec1aac2';
+  const key = 'catworld.practice.account.' + account;
   let progress: CalendarPracticeProgress;
   let now: string;
 

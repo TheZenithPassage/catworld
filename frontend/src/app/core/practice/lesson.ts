@@ -46,6 +46,14 @@ export interface LessonContext {
 
 export type Target = string | (() => HTMLElement | null | undefined);
 
+/** What the guide presents, independent of how it enters or leaves the screen. */
+export type PracticePresentation = 'intro' | 'success' | 'panorama' | 'finish';
+
+/** A fresh cue belongs to an observed result, never to its saved checkpoint. */
+export type PracticeGesture =
+  | { kind: 'rest' | 'recognize' | 'together' | 'wave' }
+  | { kind: 'point'; reference: (target: HTMLElement) => HTMLElement | null };
+
 export interface Instruction {
   title?: string;
   body: string;
@@ -65,7 +73,8 @@ export interface Instruction {
   routes?: string[];
   /** For synthetic secondary fields only; return false until ready. */
   setup?: () => boolean | void;
-  animation?: 'intro' | 'success' | 'panorama' | 'finish';
+  presentation?: PracticePresentation;
+  gesture?: PracticeGesture;
   /** Custom explanatory action caption. */
   action?: string;
 }

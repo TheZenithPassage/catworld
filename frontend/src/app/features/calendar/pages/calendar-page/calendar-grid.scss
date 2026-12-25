@@ -62,7 +62,18 @@
 }
 
 :host ::ng-deep .fc .fc-daygrid-day-frame {
-  min-height: clamp(4.5rem, 11cqi, 6.35rem);
+  --day-height: clamp(4.5rem, 11cqi, 6.35rem);
+  min-height: var(--day-height);
+}
+
+// In the first demonstration the existing booking stays put while the
+// remaining visits appear. Leave room for the day heading and event lines.
+:host ::ng-deep .practice-grid .fc .fc-daygrid-day-frame {
+  min-height: max(
+    var(--day-height),
+    3.1rem + var(--practice-visits, 0) * 1.75rem + var(--practice-groups, 0) *
+      var(--extra-line, 0rem)
+  );
 }
 
 :host ::ng-deep .calendar-wrapper--daily-counts .fc .fc-daygrid-day-frame {
@@ -285,6 +296,10 @@
 }
 
 @container (max-width: 28rem) {
+  .practice-grid {
+    --extra-line: 1rem;
+  }
+
   :host ::ng-deep .daily-count-event__full {
     display: none;
   }
@@ -300,8 +315,28 @@
 }
 
 @container (max-width: 15rem) {
+  // Give the seven columns part of the page gutter, keeping room for the practice outline.
+  .calendar-wrapper {
+    margin-inline: -0.5rem;
+  }
+
   :host ::ng-deep .fc .fc-daygrid-day-number {
     inline-size: min(1.35rem, calc(100% - 0.4rem));
+  }
+
+  :host ::ng-deep .fc .fc-daygrid-block-event:not(.daily-count-event) {
+    margin-inline-end: 0;
+    border-inline-start-width: 1px;
+    padding-inline: 0;
+
+    &:not(.stay-event--compact-end) {
+      margin-inline-start: 0;
+    }
+
+    .fc-event-title {
+      padding-inline: 0;
+      letter-spacing: -0.035em;
+    }
   }
 
   :host ::ng-deep .fc .daily-count-event {

@@ -362,6 +362,21 @@
                                 catCopy().form.birthYearInvalid
                               }}</mat-hint>
                             }
+                          } @else if (row.field.kind === 'date') {
+                            <app-temporal-picker
+                              #dateEditor
+                              type="date"
+                              [name]="row.field.key"
+                              [value]="row.value"
+                              [required]="!!detail.catId || requiredForCreation(row.field)"
+                              [disabled]="!!saving()"
+                              (valueChange)="setValue(row.field.key, $event)"
+                            />
+                            @if (dateEditor.badInput) {
+                              <mat-hint class="conflict-note">{{
+                                text().validation.invalidDate
+                              }}</mat-hint>
+                            }
                           } @else {
                             <input
                               matInput
@@ -376,7 +391,9 @@
                         </mat-form-field>
                       }
                     }
-                    @if (missingAppliedValue(row, detail.catId !== null)) {
+                    @if (
+                      !invalidDate(row.field.key) && missingAppliedValue(row, detail.catId !== null)
+                    ) {
                       <p class="conflict-note" role="status">
                         {{
                           canChoose

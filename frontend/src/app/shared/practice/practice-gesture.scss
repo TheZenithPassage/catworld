@@ -1,0 +1,158 @@
+.practice-gesture,
+.practice-gesture * {
+  pointer-events: none !important;
+}
+
+.practice-stage-card .driver-popover-footer,
+.practice-stage-mark {
+  position: relative;
+}
+
+// Keep the paw behind the brand as it emerges and retreats.
+.practice-stage-mark img {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.practice-gesture {
+  position: absolute;
+  user-select: none;
+  overflow: hidden;
+}
+
+.driver-popover-footer .practice-gesture {
+  inset: auto auto 0 0;
+  height: min(120%, 3.2rem);
+  width: auto;
+  aspect-ratio: 154 / 84;
+}
+
+.practice-gesture-rest {
+  g {
+    animation: practice-rest 1.15s ease-in-out 360ms both;
+  }
+  .gesture-eye {
+    transform-origin: 50% 50%;
+    transform-box: fill-box;
+    animation: practice-blink 1.1s ease-in-out 340ms both;
+  }
+}
+
+.practice-gesture-recognize {
+  .gesture-ear {
+    transform-origin: 64px 26px;
+    animation: practice-listen 760ms ease-out 420ms backwards;
+  }
+  .gesture-eye {
+    transform-origin: 64px 39px;
+    animation: practice-open-eye 460ms ease-out 650ms backwards;
+  }
+}
+
+.practice-gesture-together use {
+  animation: practice-peek 700ms cubic-bezier(0.25, 0.8, 0.32, 1) 240ms backwards;
+  &.gesture-tuxedo {
+    animation-delay: 510ms;
+  }
+}
+
+.practice-gesture-wave {
+  left: 90%;
+  bottom: 0;
+  height: 85%;
+  transform-origin: 20% 100%;
+  animation: practice-wave 1.8s ease-in-out 520ms both;
+}
+
+.practice-gesture-point {
+  right: 110%;
+  top: 5%;
+  height: 90%;
+  width: auto;
+  aspect-ratio: 72 / 42;
+  animation: practice-point 1.85s ease-in-out 320ms both;
+}
+
+@keyframes practice-rest {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(5px);
+  }
+}
+
+@keyframes practice-blink {
+  0%,
+  42% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  25%,
+  85%,
+  100% {
+    transform: scaleY(0.08);
+    opacity: 0;
+  }
+}
+
+@keyframes practice-listen {
+  from {
+    transform: rotate(28deg);
+  }
+  65% {
+    transform: rotate(-6deg);
+  }
+}
+
+@keyframes practice-open-eye {
+  from {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+}
+
+@keyframes practice-peek {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes practice-point {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateX(-15%);
+  }
+  32%,
+  72% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes practice-wave {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateX(-55%) rotate(16deg);
+  }
+  26%,
+  73% {
+    opacity: 1;
+    transform: rotate(18deg);
+  }
+  49% {
+    opacity: 1;
+    transform: rotate(-8deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce), (width <= 17rem), (height <= 24rem) {
+  .practice-gesture {
+    display: none;
+  }
+}

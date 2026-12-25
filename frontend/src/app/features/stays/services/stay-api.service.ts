@@ -72,16 +72,19 @@ export class StayApiService {
   getStayOverview(
     page: number,
     filters: StayOverviewFilters,
-  ): Observable<OverviewPage<StayOverviewItem>> {
-    return this.http.get<OverviewPage<StayOverviewItem>>(`${this.baseUrl}/overview`, {
-      params: {
-        page,
-        ...dateParams(filters),
-        status: filters.statuses,
-        ...(filters.ownerId ? { ownerId: filters.ownerId } : {}),
-        ...(filters.catId ? { catId: filters.catId } : {}),
-      },
-    });
+  ): Observable<ScheduledResponse<OverviewPage<StayOverviewItem>>> {
+    return this.http
+      .get<OverviewPage<StayOverviewItem>>(`${this.baseUrl}/overview`, {
+        observe: 'response',
+        params: {
+          page,
+          ...dateParams(filters),
+          status: filters.statuses,
+          ...(filters.ownerId ? { ownerId: filters.ownerId } : {}),
+          ...(filters.catId ? { catId: filters.catId } : {}),
+        },
+      })
+      .pipe(map(withStayStatusRefresh));
   }
 
   getStayById(id: string): Observable<ScheduledResponse<Stay>> {

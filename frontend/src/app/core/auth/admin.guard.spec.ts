@@ -36,7 +36,7 @@ describe('adminGuard', () => {
 
   it('allows an authenticated ADMIN', () => {
     authSessionService.login(
-      { username: 'admin', role: 'ADMIN' },
+      { accountId: 'admin', username: 'admin', role: 'ADMIN' },
       { username: 'admin', password: 'secret' },
     );
 
@@ -45,7 +45,7 @@ describe('adminGuard', () => {
 
   it('redirects an authenticated STAFF user to the dashboard', () => {
     authSessionService.login(
-      { username: 'staff', role: 'STAFF' },
+      { accountId: 'staff', username: 'staff', role: 'STAFF' },
       { username: 'staff', password: 'secret' },
     );
 

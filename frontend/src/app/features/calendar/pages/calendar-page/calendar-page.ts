@@ -208,7 +208,13 @@ export class CalendarPage implements OnDestroy {
     typeof ResizeObserver === 'undefined'
       ? undefined
       : new ResizeObserver((entries) => {
-          for (const { target } of entries) this.fitStayLabel(target);
+          // A shortened label can wrap onto two lines and resize the same
+          // event and its grid. Apply it after this set of measurements.
+          requestAnimationFrame(() => {
+            for (const { target } of entries) {
+              if (target.isConnected) this.fitStayLabel(target);
+            }
+          });
         });
 
   readonly text = this.i18nService.text;
@@ -447,7 +453,7 @@ export class CalendarPage implements OnDestroy {
     dayCellWillUnmount: ({ el }) => {
       if (this.helpDays.delete(el)) this.guide.remove(el);
     },
-    eventClick: ({ event, jsEvent }) => {
+    eventClick: ({ event }) => {
       if (this.practice && !this.practice.exploration) return;
       if (event.extendedProps['eventKind'] === 'daily-count') {
         const aggregate = event.extendedProps['dailyAggregate'];
@@ -460,11 +466,7 @@ export class CalendarPage implements OnDestroy {
       }
 
       const stayId = event.extendedProps['stayId'] ?? event.id;
-      const cell =
-        jsEvent?.target instanceof Element
-          ? jsEvent.target.closest<HTMLElement>('.fc-daygrid-day')
-          : null;
-      this.openStay(stayId, cell?.dataset['date'] ?? (event.startStr || undefined));
+      this.openStay(stayId);
     },
     eventDidMount: ({ el, event }) => {
       if (this.practice) {

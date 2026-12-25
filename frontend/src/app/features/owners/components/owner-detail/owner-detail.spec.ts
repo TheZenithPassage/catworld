@@ -104,11 +104,11 @@ describe('OwnerDetail permanent deletion', () => {
         (button) => button.textContent?.trim() === component.text().owners.detail.requestIntake,
       );
     const credentials = { username: 'operator', password: 'test' };
-    auth.login({ username: 'operator', role: 'STAFF' }, credentials);
+    auth.login({ accountId: 'operator', username: 'operator', role: 'STAFF' }, credentials);
     fixture.detectChanges();
     expect(intakeAction()).toBeUndefined();
 
-    auth.login({ username: 'operator', role: 'ADMIN' }, credentials);
+    auth.login({ accountId: 'operator', username: 'operator', role: 'ADMIN' }, credentials);
     fixture.detectChanges();
     intakeAction()?.click();
     await vi.waitFor(() =>

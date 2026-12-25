@@ -96,6 +96,8 @@ export class CatEditor {
   private readonly feedback = new FormFeedback();
   private readonly photoInput = viewChild(CatPhotoInput);
   private readonly gallery = viewChild(CatInformationalPhotoGallery);
+  private readonly birthField = viewChild(CatBirthField);
+  private readonly healthDates = viewChildren(TemporalPicker);
   private readonly initialDraft = signal<string | null>(null);
   private ownerSelector?: RemoteEntitySelector<OwnerLookup>;
   private vetSelector?: RemoteEntitySelector<VetLookup>;
@@ -170,6 +172,8 @@ export class CatEditor {
     return (
       initial !== null &&
       (this.draftValues() !== initial ||
+        this.birthField()?.badInput ||
+        this.healthDates().some((control) => control.badInput) ||
         !!photo?.photo ||
         !!photo?.removePhoto ||
         !!photo?.frame ||
@@ -271,7 +275,6 @@ export class CatEditor {
         },
       });
   }
-  private readonly healthDates = viewChildren(TemporalPicker);
   submit(): void {
     if (this.submitting() || this.staleEdit() || this.loadingData()) return;
     this.error.set(null);
