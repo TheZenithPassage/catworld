@@ -49,6 +49,13 @@ export const appConfig: ApplicationConfig = {
       useValue: {
         ...new MatDialogConfig(),
         backdropClass: ['cdk-overlay-dark-backdrop', 'catworld-dialog-backdrop'],
+        // Material copies these defaults on open. Respect a change made during the session.
+        get enterAnimationDuration() {
+          return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : undefined;
+        },
+        get exitAnimationDuration() {
+          return this.enterAnimationDuration;
+        },
       },
     },
     { provide: MAT_FORM_FIELD_DEFAULT_OPTIONS, useValue: { subscriptSizing: 'dynamic' } },

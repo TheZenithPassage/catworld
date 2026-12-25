@@ -215,6 +215,7 @@ describe('public website editor', () => {
 
     const remove = page.querySelector<HTMLButtonElement>('.remove-photo')!;
     const request = { method: 'DELETE', url: photoEndpoint + replacement.id };
+    remove.focus();
     remove.click();
     harness.detectChanges();
     http.expectNone(request);
@@ -223,6 +224,7 @@ describe('public website editor', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     http.expectNone(request);
+    expect(document.activeElement).toBe(remove);
 
     remove.click();
     harness.detectChanges();
@@ -320,6 +322,92 @@ describe('public website editor', () => {
     });
     harness.detectChanges();
     expect(buttonNamed(page, 'Publicar cambios').disabled).toBe(true);
+    http.verify();
+  });
+
+  it('reveals a blank answer inside a closed group and keeps its identity through correction', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter(routes),
+        provideNoopAnimations(),
+      ],
+    });
+    TestBed.inject(RuntimeConfigService).publicSiteEditing.set(true);
+    TestBed.inject(I18nService).language.set('es');
+    signIn('ADMIN');
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create('/web-publica');
+    const page = harness.routeNativeElement!;
+    const original = { title: '¿Puedo visitar?', text: 'Con reserva.', art: 'door' };
+    const other = { title: original.title, text: 'Vení por la mañana.' };
+    http.expectOne({ method: 'GET', url: siteEndpoint }).flush({
+      ...siteContent,
+      guide: {
+        ...guide,
+        home: [
+          { kind: 'faq', items: [other] },
+          { kind: 'faq', items: [original] },
+        ],
+      },
+    });
+    const settle = async () => {
+      harness.detectChanges();
+      await harness.fixture.whenStable();
+    };
+    await settle();
+    const groups = page.querySelectorAll('article');
+    const group = groups[1];
+    const header = group.querySelector<HTMLElement>('mat-expansion-panel-header')!;
+    const question = group.querySelector<HTMLElement>('.guide-item mat-expansion-panel-header')!;
+    const answer = group.querySelector<HTMLTextAreaElement>('.guide-item textarea')!;
+    const edit = (value: string) => {
+      answer.value = value;
+      answer.dispatchEvent(new Event('input'));
+    };
+    header.click();
+    question.click();
+    await settle();
+    edit('   ');
+    await settle();
+    question.click();
+    header.click();
+    await settle();
+    const publish = buttonNamed(page, 'Publicar cambios');
+    publish.focus();
+    publish.click();
+    await settle();
+    const request = { method: 'PUT', url: siteEndpoint + '/guide' };
+    http.expectNone(request);
+    expect(document.activeElement).toBe(answer);
+    expect(answer.closest('mat-form-field')?.querySelector('mat-error')).toBeTruthy();
+    edit('Coordinemos una visita.');
+    await settle();
+    const up = group.querySelector<HTMLButtonElement>(':scope > button')!;
+    expect(up.getAttribute('aria-label')).toContain('Coordinemos una visita.');
+    up.focus();
+    up.click();
+    await settle();
+    expect(document.activeElement).toBe(header);
+    group.querySelector<HTMLButtonElement>(':scope > button.remove-photo')!.click();
+    await settle();
+    const prompt = document.querySelector('mat-dialog-content')!;
+    expect(prompt.textContent).toContain('Coordinemos una visita.');
+    expect(prompt.textContent).not.toContain(other.text);
+    buttonNamed(document, 'Cancelar').click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(publish.disabled).toBe(false);
+    http.expectNone(request);
+    publish.click();
+    const save = http.expectOne(request);
+    const content = JSON.parse(save.request.body.get('content'));
+    expect(content.guide.home).toEqual([
+      { kind: 'faq', items: [{ ...original, text: 'Coordinemos una visita.' }] },
+      { kind: 'faq', items: [other] },
+    ]);
+    save.flush({ ...content, photos: [] });
     http.verify();
   });
 });

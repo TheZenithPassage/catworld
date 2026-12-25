@@ -1,3 +1,12 @@
+@mixin actions {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  > button + button {
+    margin-inline-start: 0;
+  }
+}
+
 @mixin scrollable($shell, $form: false) {
   #{$shell} {
     display: flex;
@@ -28,12 +37,7 @@
 
   mat-dialog-actions {
     flex-shrink: 0;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-
-    > button + button {
-      margin-inline-start: 0;
-    }
+    @include actions;
   }
 
   @media (max-width: 767px) {

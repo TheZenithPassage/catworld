@@ -1,10 +1,13 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
+  ElementRef,
   inject,
+  Injector,
   signal,
   TemplateRef,
   viewChild,
@@ -19,14 +22,16 @@ import {
   MatDialogContent,
   MatDialogTitle,
 } from '@angular/material/dialog';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { MatExpansionModule } from '@angular/material/expansion';
-import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatTabsModule } from '@angular/material/tabs';
 import { finalize, map, Observable, of, switchMap } from 'rxjs';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { openDiscardChangesDialog } from '../../shared/discard-changes-dialog/discard-changes-dialog';
+import { FormFeedback } from '../../shared/forms/form-field-error';
 import { PermanentDeletionConfirmationDialog } from '../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
 import { UiStateComponent } from '../../shared/ui-state/ui-state';
 import { catPhotoErrorKey } from '../cats/utils/cat-photo-error';
@@ -85,6 +90,7 @@ type GuideSubject = GuideSection | GuidePresentation;
     MatDialogContent,
     MatDialogTitle,
     MatExpansionModule,
+    MatError,
     MatFormField,
     MatHint,
     MatIconButton,
@@ -105,6 +111,10 @@ export class PublicSiteEditor {
   private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   private readonly i18n = inject(I18nService);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly feedback = new FormFeedback();
+  private correctionOrigin: Element | null = null;
   private readonly savedGuide = signal('');
   private readonly removalDialog =
     viewChild.required<TemplateRef<{ $implicit: string }>>('removal');
@@ -128,6 +138,12 @@ export class PublicSiteEditor {
   protected readonly currentTab = signal<GuideTab>('home');
   protected readonly nextSectionKind = signal<GuideSection['kind']>('feature');
   protected readonly expanded = new WeakSet<GuideSubject>();
+  protected readonly closedOpenings = new Set<GuideTab>();
+  protected hiddenGalleryOpen = false;
+  protected readonly optionalText = inject(ErrorStateMatcher);
+  protected readonly requiredText: ErrorStateMatcher = {
+    isErrorState: (control) => !!this.invalidTab() && (!control?.value?.trim() || control.invalid),
+  };
   protected readonly illustrationErrors = signal(new Map<GuidePresentation, ErrorKey>());
   protected readonly photos = signal<PublicSitePhoto[]>([]);
   protected readonly photoDraft = signal<PhotoDraft | null>(null);
@@ -197,7 +213,7 @@ export class PublicSiteEditor {
     const invalidTab = this.findInvalidTab(draft);
     this.invalidTab.set(invalidTab);
     if (invalidTab) {
-      this.selectTab(this.tabs.indexOf(invalidTab));
+      this.showCorrection(invalidTab, draft);
       return;
     }
 
@@ -223,12 +239,40 @@ export class PublicSiteEditor {
   }
 
   protected selectTab(index: number): void {
+    if (this.tabs[index] !== this.invalidTab()) this.correctionOrigin = null;
     this.currentTab.set(this.tabs[index]);
     this.nextSectionKind.set('feature');
   }
 
   protected sectionsFor(tab: GuideTab): GuideSection[] {
     return guideSections(this.draft()!.guide, tab);
+  }
+
+  protected sectionLabel(sections: GuideSection[], section: GuideSection, index: number): string {
+    const name = (entry: GuideSection) =>
+      (entry.kind === 'feature' && entry.title.trim()) || this.text().sectionKinds[entry.kind];
+    const label = name(section);
+    const peers = sections.filter((other) => other !== section && name(other) === label);
+    if (!peers.length) return label;
+
+    // Prefer a question that identifies this group even if its first question is shared.
+    const details = (entry: GuideSection) => {
+      if (entry.kind === 'gallery') return [];
+      const copy =
+        entry.kind === 'feature'
+          ? [entry.text]
+          : [...entry.items.map((item) => item.title), ...entry.items.map((item) => item.text)];
+      return copy
+        .map((value) => {
+          const words = value.trim().replace(/\s+/g, ' ');
+          return words.length > 64 ? words.slice(0, 63).trimEnd() + '…' : words;
+        })
+        .filter(Boolean);
+    };
+    const shared = new Set(peers.flatMap(details));
+    const choices = details(section);
+    const hint = choices.find((value) => !shared.has(value)) ?? choices[0] ?? '';
+    return this.text().repeatedSection(index + 1, label, hint);
   }
 
   protected canAddGallery(tab: GuideTab): boolean {
@@ -249,34 +293,55 @@ export class PublicSiteEditor {
     this.expanded.add(section);
     this.nextSectionKind.set('feature');
     this.markEdited();
+    this.focusAfterEdit(() =>
+      this.host.querySelector<HTMLElement>(
+        `[data-guide-tab="${tab}"] .guide-section:last-of-type :is(.text-form input, .add-item)`,
+      ),
+    );
   }
 
-  protected addItem(items: GuidePresentation[]): void {
+  protected addItem(items: GuidePresentation[], group: HTMLElement): void {
     if (!this.canEdit()) return;
     const item = { title: '', text: '' };
     items.push(item);
     this.expanded.add(item);
     this.markEdited();
+    this.focusAfterEdit(() =>
+      group.querySelector<HTMLElement>('.guide-item:last-of-type .text-form input'),
+    );
   }
 
-  protected move<T extends GuideSubject>(items: T[], index: number, step: number): void {
+  protected move<T extends GuideSubject>(
+    items: T[],
+    index: number,
+    step: number,
+    event: MouseEvent,
+  ): void {
+    const trigger = event.currentTarget as HTMLButtonElement;
     const target = index + step;
     if (!this.canEdit() || target < 0 || target >= items.length) return;
     [items[index], items[target]] = [items[target], items[index]];
     this.markEdited();
+    this.focusAfterEdit(() =>
+      trigger.disabled
+        ? trigger.parentElement?.querySelector<HTMLElement>('mat-expansion-panel-header')
+        : trigger,
+    );
   }
 
-  protected removeSection(tab: GuideTab, section: GuideSection): void {
-    const sectionTitle =
-      section.kind === 'feature' && section.title.trim()
-        ? section.title
-        : this.text().sectionKinds[section.kind];
+  protected removeSection(
+    tab: GuideTab,
+    section: GuideSection,
+    sectionTitle: string,
+    event: MouseEvent,
+  ): void {
     this.removeFrom(
       this.sectionsFor(tab),
       section,
       section.kind === 'gallery'
         ? this.text().removeGalleryConfirmation
         : this.text().removeSectionConfirmation(sectionTitle),
+      event,
     );
   }
 
@@ -284,9 +349,10 @@ export class PublicSiteEditor {
     items: GuidePresentation[],
     item: GuidePresentation,
     kind: 'faq' | 'things',
+    event: MouseEvent,
   ): void {
     const subject = item.title.trim() || this.text().itemNames[kind];
-    this.removeFrom(items, item, this.text().removeItemConfirmation(subject));
+    this.removeFrom(items, item, this.text().removeItemConfirmation(subject), event);
   }
 
   protected editPresentation(entry: GuideCopy, key: 'title' | 'text', value: string): void {
@@ -402,9 +468,10 @@ export class PublicSiteEditor {
     );
   }
 
-  protected confirmRemove(photo: PublicSitePhoto, position: number): void {
+  protected confirmRemove(photo: PublicSitePhoto, position: number, event: MouseEvent): void {
     if (this.writing() || this.confirmingRemoval() || this.photoDraft()) return;
     const text = this.text();
+    const trigger = event.currentTarget as HTMLButtonElement;
     this.confirmingRemoval.set(true);
     this.dialog
       .open<PermanentDeletionConfirmationDialog, unknown, boolean>(
@@ -421,7 +488,10 @@ export class PublicSiteEditor {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((confirmed) => {
         this.confirmingRemoval.set(false);
-        if (confirmed !== true) return;
+        if (confirmed !== true) {
+          this.focusAfterEdit(() => trigger);
+          return;
+        }
         this.photoError.set(null);
         this.photoSaved.set(null);
         this.runWrite(
@@ -454,6 +524,7 @@ export class PublicSiteEditor {
   }
 
   private markEdited(): void {
+    this.correctionOrigin = null;
     const draft = this.draft();
     if (!draft) return;
     this.draft.set({ ...draft });
@@ -465,6 +536,60 @@ export class PublicSiteEditor {
     for (const id of this.uploads.keys()) {
       if (!referenced.has(id)) this.uploads.delete(id);
     }
+  }
+
+  private showCorrection(tab: GuideTab, draft: PublicSiteGuideDraft): void {
+    this.correctionOrigin = this.host.ownerDocument.activeElement;
+    this.selectTab(this.tabs.indexOf(tab));
+    const openingInvalid =
+      tab === 'home'
+        ? this.welcomeFields.some(({ key, max }) => !this.validText(draft[key], max))
+        : !this.presentationValid(draft.guide[tab], false);
+    if (openingInvalid) {
+      this.closedOpenings.delete(tab);
+    } else {
+      const section = this.sectionsFor(tab).find((entry) => !this.sectionValid(entry));
+      if (section) {
+        this.expanded.add(section);
+        if ('items' in section) {
+          const item = section.items.find((entry) => !this.presentationValid(entry));
+          if (item) this.expanded.add(item);
+        }
+      } else {
+        this.hiddenGalleryOpen = true;
+      }
+    }
+    this.focusCorrection();
+  }
+
+  // A tab or panel may finish opening after the first render. Never take focus back from a user.
+  protected focusCorrection(): void {
+    const tab = this.invalidTab();
+    if (!tab || !this.correctionOrigin || this.currentTab() !== tab) return;
+    const selector = `[data-guide-tab="${tab}"] .text-form mat-form-field:has(mat-error) :is(input,textarea)`;
+    this.feedback.report(selector, () => {
+      const active = this.host.ownerDocument.activeElement;
+      return (
+        this.invalidTab() === tab &&
+        this.currentTab() === tab &&
+        (active === this.correctionOrigin || active === this.host.querySelector(selector))
+      );
+    });
+  }
+
+  private focusAfterEdit(target: () => HTMLElement | null | undefined): void {
+    afterNextRender(
+      () => {
+        const control = target();
+        if (!control?.isConnected) return;
+        control.focus({ preventScroll: true });
+        (control.closest('mat-form-field') ?? control).scrollIntoView?.({
+          block: 'center',
+          inline: 'nearest',
+        });
+      },
+      { injector: this.injector },
+    );
   }
 
   private findInvalidTab(draft: PublicSiteGuideDraft): GuideTab | null {
@@ -482,8 +607,14 @@ export class PublicSiteEditor {
     return value.length <= max && (!required || value.trim().length > 0);
   }
 
-  private removeFrom<T extends GuideSubject>(items: T[], item: T, message: string): void {
+  private removeFrom<T extends GuideSubject>(
+    items: T[],
+    item: T,
+    message: string,
+    event: MouseEvent,
+  ): void {
     if (!this.canEdit()) return;
+    const trigger = event.currentTarget as HTMLButtonElement;
     this.confirmingRemoval.set(true);
     this.dialog
       .open(this.removalDialog(), { width: '30rem', data: message })
@@ -491,9 +622,20 @@ export class PublicSiteEditor {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((confirmed) => {
         this.confirmingRemoval.set(false);
-        if (confirmed !== true) return;
+        if (confirmed !== true) {
+          this.focusAfterEdit(() => trigger);
+          return;
+        }
+        const row = trigger.parentElement!;
+        const neighbor = [row.nextElementSibling, row.previousElementSibling].find((element) =>
+          element?.matches('.guide-item, .guide-section'),
+        );
+        const next =
+          neighbor?.querySelector<HTMLElement>('mat-expansion-panel-header') ??
+          row.parentElement?.querySelector<HTMLElement>('.add-item, .add-section button');
         items.splice(items.indexOf(item), 1);
         this.markEdited();
+        this.focusAfterEdit(() => next);
       });
   }
 

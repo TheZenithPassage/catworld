@@ -61,6 +61,9 @@ export const PUBLIC_SITE_TRANSLATIONS = {
       'Para mostrar estas fotos en la web, agregá el apartado Fotos del lugar y publicá los cambios.',
     invalidTab: (tab: string) => `Revisá los campos obligatorios en «${tab}» antes de publicar.`,
     reviewFields: 'Revisá los campos',
+    requiredField: 'Completá este campo para publicar.',
+    repeatedSection: (position: number, label: string, hint: string) =>
+      `${position}. ${label}${hint ? ' · ' + hint : ''}`,
     fields: {
       descriptor: 'Descripción corta de la guardería',
       introduction: 'Bienvenida',
@@ -174,6 +177,9 @@ export const PUBLIC_SITE_TRANSLATIONS = {
       'Add the Facility photos section and publish your changes to show these photos on the website.',
     invalidTab: (tab: string) => `Check the required fields in “${tab}” before publishing.`,
     reviewFields: 'Check the fields',
+    requiredField: 'Complete this field to publish.',
+    repeatedSection: (position: number, label: string, hint: string) =>
+      `${position}. ${label}${hint ? ' · ' + hint : ''}`,
     fields: {
       descriptor: 'Short boarding description',
       introduction: 'Welcome message',

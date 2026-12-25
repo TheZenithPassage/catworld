@@ -37,13 +37,23 @@
       [selectedIndex]="tabs.indexOf(currentTab())"
       (selectedIndexChange)="selectTab($event)"
       [preserveContent]="true"
+      (animationDone)="focusCorrection()"
       mat-stretch-tabs
     >
       @for (tab of tabs; track tab) {
         <mat-tab [label]="text().tabs[tab]">
           <ng-template matTabContent>
-            <section class="tab-editor" [attr.aria-label]="text().tabs[tab]">
-              <mat-expansion-panel [expanded]="true">
+            <section
+              class="tab-editor"
+              [attr.data-guide-tab]="tab"
+              [attr.aria-label]="text().tabs[tab]"
+            >
+              <mat-expansion-panel
+                [expanded]="!closedOpenings.has(tab)"
+                (closed)="closedOpenings.add(tab)"
+                (opened)="closedOpenings.delete(tab)"
+                (afterExpand)="focusCorrection()"
+              >
                 <mat-expansion-panel-header>
                   <mat-panel-title>{{ text().opening }}</mat-panel-title>
                 </mat-expansion-panel-header>
@@ -88,23 +98,21 @@
 
               @let sections = sectionsFor(tab);
               @for (section of sections; track section; let index = $index) {
-                @let label =
-                  section.kind === 'feature' && section.title.trim()
-                    ? section.title
-                    : text().sectionKinds[section.kind];
+                @let label = sectionLabel(sections, section, index);
                 <article class="guide-section">
                   <mat-expansion-panel
                     [expanded]="expanded.has(section)"
                     (opened)="expanded.add(section)"
                     (closed)="expanded.delete(section)"
+                    (afterExpand)="focusCorrection()"
                   >
                     <mat-expansion-panel-header>
-                      <mat-panel-title>{{ label }}</mat-panel-title>
-                      @if (invalidTab() && !sectionValid(section)) {
-                        <mat-panel-description class="error">{{
-                          text().reviewFields
-                        }}</mat-panel-description>
-                      }
+                      <mat-panel-title>
+                        {{ label }}
+                        @if (invalidTab() && !expanded.has(section) && !sectionValid(section)) {
+                          <span class="error">{{ text().reviewFields }}</span>
+                        }
+                      </mat-panel-title>
                     </mat-expansion-panel-header>
                     @switch (section.kind) {
                       @case ('gallery') {
@@ -117,7 +125,7 @@
                         />
                       }
                       @default {
-                        <div class="items">
+                        <div #group class="items">
                           @for (item of section.items; track item; let itemIndex = $index) {
                             @let itemLabel = item.title.trim() || text().itemNames[section.kind];
                             <div class="guide-item">
@@ -125,14 +133,19 @@
                                 [expanded]="expanded.has(item)"
                                 (opened)="expanded.add(item)"
                                 (closed)="expanded.delete(item)"
+                                (afterExpand)="focusCorrection()"
                               >
                                 <mat-expansion-panel-header>
-                                  <mat-panel-title>{{ itemLabel }}</mat-panel-title>
-                                  @if (invalidTab() && !presentationValid(item)) {
-                                    <mat-panel-description class="error">{{
-                                      text().reviewFields
-                                    }}</mat-panel-description>
-                                  }
+                                  <mat-panel-title>
+                                    {{ itemLabel }}
+                                    @if (
+                                      invalidTab() &&
+                                      !expanded.has(item) &&
+                                      !presentationValid(item)
+                                    ) {
+                                      <span class="error">{{ text().reviewFields }}</span>
+                                    }
+                                  </mat-panel-title>
                                 </mat-expansion-panel-header>
                                 <ng-container
                                   [ngTemplateOutlet]="presentationFields"
@@ -157,7 +170,7 @@
                                 [attr.aria-label]="text().removeLabel(itemLabel)"
                                 [title]="text().removeLabel(itemLabel)"
                                 [disabled]="!canEdit()"
-                                (click)="removeItem(section.items, item, section.kind)"
+                                (click)="removeItem(section.items, item, section.kind, $event)"
                               >
                                 <svg aria-hidden="true" viewBox="0 0 24 24">
                                   <path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7" />
@@ -170,7 +183,7 @@
                             type="button"
                             class="add-item"
                             [disabled]="!canEdit()"
-                            (click)="addItem(section.items)"
+                            (click)="addItem(section.items, group)"
                           >
                             {{ text().addItems[section.kind] }}
                           </button>
@@ -189,7 +202,7 @@
                     [attr.aria-label]="text().removeLabel(label)"
                     [title]="text().removeLabel(label)"
                     [disabled]="!canEdit()"
-                    (click)="removeSection(tab, section)"
+                    (click)="removeSection(tab, section, label, $event)"
                   >
                     <svg aria-hidden="true" viewBox="0 0 24 24">
                       <path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7" />
@@ -201,7 +214,10 @@
               }
 
               @if (canAddGallery(tab)) {
-                <mat-expansion-panel>
+                <mat-expansion-panel
+                  [(expanded)]="hiddenGalleryOpen"
+                  (afterExpand)="focusCorrection()"
+                >
                   <mat-expansion-panel-header>
                     <mat-panel-title>{{ text().hiddenGallery }}</mat-panel-title>
                   </mat-expansion-panel-header>
@@ -295,7 +311,7 @@
                   class="remove-photo"
                   [attr.aria-label]="text().removePhoto + ' — ' + label"
                   [disabled]="writing() !== null || confirmingRemoval() || photoDraft() !== null"
-                  (click)="confirmRemove(photo, position + 1)"
+                  (click)="confirmRemove(photo, position + 1, $event)"
                 >
                   {{ text().removePhoto }}
                 </button>
@@ -332,6 +348,7 @@
             <input
               matInput
               required
+              [errorStateMatcher]="requiredText"
               [name]="field.key"
               [maxlength]="field.max"
               [readonly]="!canEdit()"
@@ -342,6 +359,7 @@
             <textarea
               matInput
               required
+              [errorStateMatcher]="requiredText"
               [name]="field.key"
               [rows]="field.rows"
               [maxlength]="field.max"
@@ -350,6 +368,7 @@
               (ngModelChange)="editText(field.key, $event)"
             ></textarea>
           }
+          <mat-error>{{ text().requiredField }}</mat-error>
           @if (field.key === 'introduction') {
             <mat-hint>{{ text().introductionHint }}</mat-hint>
           }
@@ -366,11 +385,13 @@
       <input
         matInput
         required
+        [errorStateMatcher]="requiredText"
         [maxlength]="guideTitleMax"
         [readonly]="!canEdit()"
         [ngModel]="entry.title"
         (ngModelChange)="editPresentation(entry, 'title', $event)"
       />
+      <mat-error>{{ text().requiredField }}</mat-error>
     </mat-form-field>
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ question ? text().answer : text().body }}</mat-label>
@@ -378,11 +399,13 @@
         matInput
         rows="3"
         [required]="!introduction"
+        [errorStateMatcher]="introduction ? optionalText : requiredText"
         [maxlength]="guideTextMax"
         [readonly]="!canEdit()"
         [ngModel]="entry.text"
         (ngModelChange)="editPresentation(entry, 'text', $event)"
       ></textarea>
+      <mat-error>{{ text().requiredField }}</mat-error>
     </mat-form-field>
     @if (!introduction) {
       <div class="illustration">
@@ -441,7 +464,7 @@
     [disabled]="!canEdit() || index === 0"
     [attr.aria-label]="text().moveUp(label)"
     [title]="text().moveUp(label)"
-    (click)="move(entries, index, -1)"
+    (click)="move(entries, index, -1, $event)"
   >
     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7" /></svg>
   </button>
@@ -451,7 +474,7 @@
     [disabled]="!canEdit() || index === entries.length - 1"
     [attr.aria-label]="text().moveDown(label)"
     [title]="text().moveDown(label)"
-    (click)="move(entries, index, 1)"
+    (click)="move(entries, index, 1, $event)"
   >
     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7" /></svg>
   </button>

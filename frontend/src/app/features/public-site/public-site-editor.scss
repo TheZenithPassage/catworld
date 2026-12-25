@@ -1,3 +1,9 @@
+@use '../../shared/dialog-layout';
+
+mat-dialog-actions {
+  @include dialog-layout.actions;
+}
+
 :host {
   display: block;
   min-width: 0;
@@ -70,11 +76,6 @@
   min-width: 0;
   background: var(--color-surface-alt);
 
-  > mat-expansion-panel {
-    min-width: 0;
-    box-shadow: none;
-  }
-
   button[mat-icon-button] svg {
     display: block;
     width: 1.3rem;
@@ -87,12 +88,59 @@
     stroke-linecap: round;
   }
 
+  > mat-expansion-panel {
+    min-width: 0;
+    box-shadow: none;
+  }
+
+  > mat-expansion-panel > mat-expansion-panel-header {
+    height: auto;
+    min-height: var(--mat-expansion-header-collapsed-state-height, 48px);
+    padding-block: 0.4rem;
+    column-gap: 0.5rem;
+
+    &.mat-expanded {
+      min-height: var(--mat-expansion-header-expanded-state-height, 64px);
+    }
+  }
+
   mat-panel-title {
     display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+
+    .error {
+      display: block;
+    }
+  }
+}
+
+.guide-section {
+  container: guide-section / inline-size;
+}
+
+.guide-item {
+  container: guide-item / inline-size;
+}
+
+@container guide-section (max-width: 32rem) {
+  .guide-section > mat-expansion-panel {
+    grid-column: 1 / -1;
+  }
+
+  .guide-section > button:first-of-type {
+    grid-column: 2;
+  }
+}
+
+@container guide-item (max-width: 23rem) {
+  .guide-item > mat-expansion-panel {
+    grid-column: 1 / -1;
+  }
+
+  .guide-item > button:first-of-type {
+    grid-column: 2;
   }
 }
 
@@ -208,17 +256,6 @@
   .site-section {
     padding: 0.5rem;
   }
-
-  .guide-section,
-  .guide-item {
-    > mat-expansion-panel {
-      grid-column: 1 / -1;
-    }
-
-    > button:first-of-type {
-      grid-column: 2;
-    }
-  }
 }
 
 @media (max-width: 30rem) {
@@ -240,5 +277,12 @@
   .add-section mat-form-field,
   .illustration mat-form-field {
     width: 100%;
+  }
+}
+
+// At high zoom a stacked toolbar can cover the question being corrected.
+@media (max-width: 18rem) {
+  .editor-toolbar {
+    position: static;
   }
 }
