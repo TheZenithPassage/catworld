@@ -214,6 +214,12 @@ const PRACTICE_MENU = {
     :host([hidden]) {
       display: none;
     }
+    :host(:has(.practice-hint)) {
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+      min-inline-size: 0;
+    }
     app-help-symbol {
       margin-inline-end: 0.4rem;
     }
@@ -230,12 +236,8 @@ const PRACTICE_MENU = {
       justify-content: center;
       gap: 0.5rem;
       flex-wrap: wrap;
-      position: fixed;
-      z-index: 20;
-      inset: auto 1rem 1.5rem;
-      width: fit-content;
-      max-width: calc(100vw - 2rem);
-      margin-inline: auto;
+      box-sizing: border-box;
+      max-inline-size: min(22rem, 100%);
       background: var(--color-surface-alt);
       color: var(--color-text);
       box-shadow: var(--floating-shadow);
@@ -262,11 +264,6 @@ const PRACTICE_MENU = {
       }
       .practice-hint-actions button {
         inline-size: 100%;
-      }
-    }
-    @media (max-width: 767px) {
-      .practice-hint {
-        bottom: calc(5.5rem + env(safe-area-inset-bottom));
       }
     }
   `,
