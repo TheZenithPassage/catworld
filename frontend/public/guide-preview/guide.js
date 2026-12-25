@@ -22,6 +22,20 @@ const tabs = [
   },
 ];
 
+// Match the bundled view boxes so late artwork can fill the reserved space.
+const drawingSizes = new Map([
+  ['rambla', '440 264'],
+  ['harbor', '440 264'],
+  ['seaside', '380 256'],
+  ['peek', '140 118'],
+  ['door', '154 136'],
+  ['together', '170 112'],
+  ['meal', '152 119'],
+  ['book', '152 119'],
+  ['carrier', '152 119'],
+  ['over', '160 126'],
+]);
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -39,7 +53,7 @@ function button(label, className, action) {
 
 // Only the bundled drawings are part of the DOM. Operator artwork is always an image.
 const artwork = fetch(new URL('./illustrations.svg', import.meta.url))
-  .then((response) => response.text())
+  .then((response) => (response.ok ? response.text() : ''))
   .then((source) => {
     const svg = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
     if (svg.localName === 'svg') document.body.append(svg);
@@ -49,21 +63,30 @@ const artwork = fetch(new URL('./illustrations.svg', import.meta.url))
   });
 
 function drawing(key, description) {
-  const symbol = document.getElementById('cw-' + key);
-  if (!symbol) return;
+  const size = drawingSizes.get(key);
+  if (!size) return;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', symbol.getAttribute('viewBox'));
-  if (description) {
-    svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', description);
-  } else {
-    svg.setAttribute('aria-hidden', 'true');
-  }
-  for (const part of symbol.children) {
-    const copy = part.cloneNode(true);
-    copy.removeAttribute('id');
-    svg.append(copy);
-  }
+  svg.setAttribute('viewBox', '0 0 ' + size);
+  svg.setAttribute('aria-hidden', 'true');
+  artwork.then(() => {
+    if (!svg.isConnected) return;
+    const symbol = document.getElementById('cw-' + key);
+    if (!symbol) {
+      svg.remove();
+      return;
+    }
+    svg.setAttribute('viewBox', symbol.getAttribute('viewBox'));
+    if (description) {
+      svg.removeAttribute('aria-hidden');
+      svg.setAttribute('role', 'img');
+      svg.setAttribute('aria-label', description);
+    }
+    for (const part of symbol.children) {
+      const copy = part.cloneNode(true);
+      copy.removeAttribute('id');
+      svg.append(copy);
+    }
+  });
   return svg;
 }
 
@@ -252,8 +275,7 @@ function welcome(tab, title, text) {
   return lead;
 }
 
-export async function showGuide(content, mediaUrl, previewTab) {
-  await artwork;
+export function showGuide(content, mediaUrl, previewTab) {
   const header = document.querySelector('header');
   const main = document.querySelector('main');
   const nav = element('nav');

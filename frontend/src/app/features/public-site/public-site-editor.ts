@@ -227,17 +227,23 @@ export class PublicSiteEditor {
   protected preview(): void {
     const draft = this.draft();
     if (!draft || !this.canEdit()) return;
-    this.dialog.open<PublicSiteGuidePreview, PublicSiteGuidePreviewData>(PublicSiteGuidePreview, {
-      width: '70rem',
-      // A photo can open inside the frame before the preview entrance finishes.
-      delayFocusTrap: false,
-      maxWidth: 'min(96vw, 70rem)',
-      data: {
-        content: structuredClone({ ...draft, photos: this.photos() }),
-        uploads: new Map(this.uploads),
-        tab: this.currentTab(),
+    const preview = this.dialog.open<PublicSiteGuidePreview, PublicSiteGuidePreviewData>(
+      PublicSiteGuidePreview,
+      {
+        width: '70rem',
+        // A photo can open inside the frame before the preview entrance finishes.
+        delayFocusTrap: false,
+        maxWidth: 'min(96vw, 70rem)',
+        data: {
+          content: structuredClone({ ...draft, photos: this.photos() }),
+          uploads: new Map(this.uploads),
+          tab: this.currentTab(),
+        },
       },
-    });
+    );
+    // A media request can end the session while the dialog still holds the draft.
+    const unregister = this.destroyRef.onDestroy(() => preview.close());
+    preview.afterClosed().subscribe(unregister);
   }
 
   protected selectTab(index: number): void {
