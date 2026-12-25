@@ -2,6 +2,7 @@ package com.allegaeon.catworld.service;
 
 import com.allegaeon.catworld.dto.MonthlyCollections;
 import com.allegaeon.catworld.dto.MonthlyReceipts;
+import com.allegaeon.catworld.dto.lookup.CurrentCatLookupItem;
 import com.allegaeon.catworld.dto.overview.OverviewPage;
 import com.allegaeon.catworld.exception.BadRequestException;
 import com.allegaeon.catworld.model.Stay;
@@ -45,7 +46,7 @@ public class MonthlyPaymentsService {
         int actualPage = existingPage(page, totals.count());
         var payments = monthlyPaymentsRepository.findReceipts(month, ownerId, catId, actualPage * OverviewPage.PAGE_SIZE,
                 OverviewPage.PAGE_SIZE);
-        var cats = catNamesByStay(payments.stream().map(payment -> payment.getStay().getId()).distinct().toList());
+        var cats = catsByStay(payments.stream().map(payment -> payment.getStay().getId()).distinct().toList());
         var items = payments.stream().map(payment -> receipt(payment, cats)).toList();
         return new MonthlyReceipts(new OverviewPage<>(items, actualPage, totals.count()), totals.amount().toPlainString());
     }
@@ -69,7 +70,7 @@ public class MonthlyPaymentsService {
         var pageBalances = filteredBalances.stream().skip((long) actualPage * OverviewPage.PAGE_SIZE)
                 .limit(OverviewPage.PAGE_SIZE).toList();
         var ids = pageBalances.stream().map(CollectionBalance::stayId).toList();
-        var cats = catNamesByStay(ids);
+        var cats = catsByStay(ids);
         var stays = ids.isEmpty() ? Map.<UUID, Stay>of() : monthlyPaymentsRepository.findCollectionStays(ids).stream()
                 .collect(Collectors.toMap(Stay::getId, Function.identity()));
         StaySchedule schedule = StaySchedule.at(clock);
@@ -80,9 +81,10 @@ public class MonthlyPaymentsService {
     }
 
     private MonthlyCollections.StayBalance collectionRow(CollectionBalance balance, Stay stay,
-                                                          Map<UUID, List<String>> cats, StaySchedule schedule) {
+                                                          Map<UUID, List<CurrentCatLookupItem>> cats, StaySchedule schedule) {
         StayStatus status = stay.statusAt(schedule);
-        return new MonthlyCollections.StayBalance(stay.getId(), stay.getStartAt(), stay.getOwner().getFullName(),
+        var owner = stay.getOwner();
+        return new MonthlyCollections.StayBalance(stay.getId(), stay.getStartAt(), owner.getFullName(), owner.isDeceased(),
                 cats.getOrDefault(stay.getId(), List.of()), decimalOrNull(balance.agreed()),
                 balance.paid().toPlainString(), decimalOrNull(balance.remaining()), stay.getNotes(),
                 status == StayStatus.CHECKED_IN || status == StayStatus.CHECKED_OUT, status);
@@ -92,20 +94,24 @@ public class MonthlyPaymentsService {
         return amount == null ? null : amount.toPlainString();
     }
 
-    private MonthlyReceipts.Receipt receipt(StayPayment payment, Map<UUID, List<String>> cats) {
+    private MonthlyReceipts.Receipt receipt(StayPayment payment, Map<UUID, List<CurrentCatLookupItem>> cats) {
         var stay = payment.getStay();
+        var owner = stay.getOwner();
         return new MonthlyReceipts.Receipt(payment.getId(), payment.getPaymentDate(), payment.getAmount().toPlainString(),
-                stay.getId(), stay.getOwner().getFullName(), cats.getOrDefault(stay.getId(), List.of()), payment.getNote());
+                stay.getId(), owner.getFullName(), owner.isDeceased(), cats.getOrDefault(stay.getId(), List.of()),
+                payment.getNote());
     }
 
-    private Map<UUID, List<String>> catNamesByStay(List<UUID> stayIds) {
-        Map<UUID, List<String>> names = new HashMap<>();
+    private Map<UUID, List<CurrentCatLookupItem>> catsByStay(List<UUID> stayIds) {
+        Map<UUID, List<CurrentCatLookupItem>> cats = new HashMap<>();
         if (!stayIds.isEmpty()) {
-            stayCatRepository.findOverviewCatsByStayIds(stayIds).forEach(relation ->
-                    names.computeIfAbsent(relation.getStay().getId(), ignored -> new ArrayList<>())
-                            .add(relation.getCat().getName()));
+            stayCatRepository.findOverviewCatsByStayIds(stayIds).forEach(relation -> {
+                var cat = relation.getCat();
+                cats.computeIfAbsent(relation.getStay().getId(), ignored -> new ArrayList<>())
+                        .add(new CurrentCatLookupItem(cat.getId(), cat.getName(), cat.isDeceased()));
+            });
         }
-        return names;
+        return cats;
     }
 
     private YearMonth scopeMonth(String month, String scope) {

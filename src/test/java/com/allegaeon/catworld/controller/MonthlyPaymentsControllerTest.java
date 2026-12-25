@@ -47,7 +47,8 @@ class MonthlyPaymentsControllerTest {
         UserAccount actor = UserAccount.builder().username("monthly-test").passwordHash("unused")
                 .role(UserRole.ADMIN).enabled(true).build();
         entities.persist(actor);
-        Owner owner = Owner.builder().fullName("Example Owner").primaryPhone("555-0100").createdBy(actor).build();
+        Owner owner = Owner.builder().fullName("Example Owner").primaryPhone("555-0100").createdBy(actor)
+                .deceased(true).build();
         entities.persist(owner);
         Stay stay = Stay.builder().owner(owner).createdBy(actor).agreedAmount(new BigDecimal("500"))
                 .startAt(paidOn.plusMonths(2).atTime(10, 0)).endAt(paidOn.plusMonths(2).plusDays(2).atTime(10, 0))
@@ -55,7 +56,7 @@ class MonthlyPaymentsControllerTest {
         entities.persist(stay);
         for (String name : new String[]{"Mora", "Luna"}) {
             Cat cat = Cat.builder().name(name).birthDate(paidOn.minusYears(4)).sex(Sex.FEMALE)
-                    .owner(owner).createdBy(actor).build();
+                    .owner(owner).createdBy(actor).deceased("Mora".equals(name)).build();
             entities.persist(cat);
             entities.persist(StayCat.builder().stay(stay).cat(cat).build());
         }
@@ -78,6 +79,11 @@ class MonthlyPaymentsControllerTest {
                 .andExpect(jsonPath("$.payments.items[0].ownerName").value("Example Owner"))
                 .andExpect(jsonPath("$.payments.items[0].cats[0]").value("Luna"))
                 .andExpect(jsonPath("$.payments.items[0].cats[1]").value("Mora"))
+                .andExpect(jsonPath("$.payments.items[0].ownerDeceased").value(true))
+                .andExpect(jsonPath("$.payments.items[0].catDetails[0].name").value("Luna"))
+                .andExpect(jsonPath("$.payments.items[0].catDetails[0].deceased").value(false))
+                .andExpect(jsonPath("$.payments.items[0].catDetails[1].name").value("Mora"))
+                .andExpect(jsonPath("$.payments.items[0].catDetails[1].deceased").value(true))
                 .andExpect(jsonPath("$.payments.items[0].stayId").value(stay.getId().toString()));
 
         mvc.perform(get("/api/payments/received").param("month", "2026-10").param("page", "1")
@@ -116,6 +122,10 @@ class MonthlyPaymentsControllerTest {
         entities.persist(owner);
 
         Stay withBalance = collectionStay(owner, actor, november, "100", false, false);
+        Cat markedCat = cat(owner, actor, "Mora");
+        markedCat.setDeceased(true);
+        entities.persist(StayCat.builder().stay(withBalance).cat(markedCat).build());
+        entities.persist(StayCat.builder().stay(withBalance).cat(cat(owner, actor, "Luna")).build());
         payment(withBalance, actor, november.minusDays(3), "30", false);
         payment(withBalance, actor, november.minusDays(2), "15", true);
         Stay pending = collectionStay(owner, actor, november.plusDays(1), null, true, false);
@@ -136,6 +146,11 @@ class MonthlyPaymentsControllerTest {
                 .andExpect(jsonPath("$.stays.items[0].stayId").value(withBalance.getId().toString()))
                 .andExpect(jsonPath("$.stays.items[0].paidAmount").value("30"))
                 .andExpect(jsonPath("$.stays.items[0].remainingAmount").value("70"))
+                .andExpect(jsonPath("$.stays.items[0].ownerDeceased").value(false))
+                .andExpect(jsonPath("$.stays.items[0].catDetails[0].name").value("Luna"))
+                .andExpect(jsonPath("$.stays.items[0].catDetails[0].deceased").value(false))
+                .andExpect(jsonPath("$.stays.items[0].catDetails[1].name").value("Mora"))
+                .andExpect(jsonPath("$.stays.items[0].catDetails[1].deceased").value(true))
                 .andExpect(jsonPath("$.stays.items[1].stayId").value(pending.getId().toString()))
                 .andExpect(jsonPath("$.stays.items[1].paidAmount").value("20"))
                 .andExpect(jsonPath("$.stays.items[1].remainingAmount").value(org.hamcrest.Matchers.nullValue()))

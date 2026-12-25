@@ -127,11 +127,12 @@
                   </td>
                   <td class="owner">
                     <span class="cell-label" aria-hidden="true">{{ text().owner }}</span>
-                    {{ payment.ownerName }}
+                    {{ payment.ownerName
+                    }}<app-deceased-marker [deceased]="payment.ownerDeceased" />
                   </td>
                   <td class="cats">
                     <span class="cell-label" aria-hidden="true">{{ text().cats }}</span>
-                    {{ payment.cats.join(', ') || '—' }}
+                    <ng-container *ngTemplateOutlet="catNames; context: { $implicit: payment }" />
                   </td>
                   <td class="money row-total">
                     <span class="cell-label" aria-hidden="true">{{ text().amount }}</span>
@@ -243,11 +244,11 @@
                   </td>
                   <td class="owner">
                     <span class="cell-label" aria-hidden="true">{{ text().owner }}</span>
-                    {{ stay.ownerName }}
+                    {{ stay.ownerName }}<app-deceased-marker [deceased]="stay.ownerDeceased" />
                   </td>
                   <td class="cats">
                     <span class="cell-label" aria-hidden="true">{{ text().cats }}</span>
-                    {{ stay.cats.join(', ') || '—' }}
+                    <ng-container *ngTemplateOutlet="catNames; context: { $implicit: stay }" />
                   </td>
                   <td class="money" [class.pending-price]="stay.agreedAmount === null">
                     <span class="cell-label" aria-hidden="true">{{ text().agreedAmount }}</span>
@@ -297,3 +298,11 @@
     }
   </div>
 </section>
+
+<ng-template #catNames let-row>
+  @for (cat of row.catDetails; track cat.id) {
+    {{ cat.name }}<app-deceased-marker [deceased]="cat.deceased" />{{ $last ? '' : ', ' }}
+  } @empty {
+    {{ row.cats.join(', ') || '—' }}
+  }
+</ng-template>

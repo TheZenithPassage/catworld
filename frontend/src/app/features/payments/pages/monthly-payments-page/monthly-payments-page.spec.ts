@@ -165,6 +165,52 @@ describe('MonthlyPaymentsPage', () => {
     });
   }
 
+  it.each(['received', 'outstanding'] as const)(
+    'marks the deceased owner and only the deceased cat in %s rows',
+    async (tab) => {
+      const harness = await RouterTestingHarness.create('/payments?month=2020-10&tab=' + tab);
+      const identity = {
+        ownerDeceased: true,
+        catDetails: [
+          { id: 'mora', name: 'Mora', deceased: true },
+          { id: 'luna', name: 'Luna', deceased: false },
+        ],
+      };
+      expectPayments(tab, '2020-10', 0).flush(
+        tab === 'received'
+          ? {
+              payments: {
+                items: [{ ...receipt, ...identity }],
+                page: 0,
+                pageSize: 10,
+                totalElements: 1,
+              },
+              totalAmount: '30',
+            }
+          : {
+              stays: {
+                items: [{ ...pendingStay, ...identity }],
+                page: 0,
+                pageSize: 10,
+                totalElements: 1,
+              },
+              knownTotal: '0',
+              pendingPriceCount: 1,
+            },
+      );
+      harness.detectChanges();
+      const row = harness.routeNativeElement!.querySelector('tbody tr')!;
+      const owner = row.querySelector('td.owner')!;
+      const cats = row.querySelector('td.cats')!;
+      const deceasedLabel = TestBed.inject(I18nService).text().entityDetail.deceased;
+      expect(owner.textContent).toContain('Example Owner');
+      expect(owner.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(deceasedLabel);
+      expect(cats.querySelectorAll('[role="img"]')).toHaveLength(1);
+      expect(cats.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(deceasedLabel);
+      expect(cats.textContent?.replace(/\s+/g, ' ')).toContain('Mora ♥, Luna');
+    },
+  );
+
   it.each(['month', 'all'])(
     'opens pending prices across the %s scope and keeps the filter usable after the last confirmation',
     async (scope) => {

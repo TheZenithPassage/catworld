@@ -1,6 +1,7 @@
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import {
   afterRenderEffect,
@@ -24,6 +25,7 @@ import { catchError, EMPTY, map, of, startWith, switchMap } from 'rxjs';
 import { API_BASE_URL } from '../../../../core/config/api.config';
 import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { DeceasedMarker } from '../../../../shared/deceased-marker/deceased-marker';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import {
   CatLookupAdapter,
@@ -35,7 +37,7 @@ import { OverviewPage } from '../../../../shared/pagination/overview-page';
 import { RecordList } from '../../../../shared/record-list';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { CatLookup } from '../../../cats/models/cat.model';
-import { OwnerLookup } from '../../../owners/models/owner.model';
+import { OwnerLookup, OwnerLookupCat } from '../../../owners/models/owner.model';
 import type { StayOverviewStatus } from '../../../stays/models/stay.model';
 import { formatPesos } from '../../../stays/utils/stay-money.util';
 import { BACKEND_STAY_STATUS } from '../../../stays/utils/stay-status.util';
@@ -44,13 +46,18 @@ const MONTH_FORMAT = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/;
 // The API uses a signed 32-bit offset and ten records per page.
 const MAX_PAGE = Math.floor(2_147_483_647 / 10);
 
-interface Receipt {
+interface PaymentStayIdentity {
+  stayId: string;
+  ownerName: string;
+  ownerDeceased?: boolean;
+  cats: string[];
+  catDetails?: OwnerLookupCat[];
+}
+
+interface Receipt extends PaymentStayIdentity {
   id: string;
   paymentDate: string;
   amount: string;
-  stayId: string;
-  ownerName: string;
-  cats: string[];
   note: string | null;
 }
 
@@ -59,11 +66,8 @@ interface MonthlyReceipts {
   totalAmount: string;
 }
 
-interface OutstandingStay {
-  stayId: string;
+interface OutstandingStay extends PaymentStayIdentity {
   arrival: string;
-  ownerName: string;
-  cats: string[];
   agreedAmount: string | null;
   paidAmount: string;
   remainingAmount: string | null;
@@ -126,6 +130,8 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
     ContextHelp,
     SectionHelp,
     HelpTarget,
+    DeceasedMarker,
+    NgTemplateOutlet,
     MatButton,
     MatButtonToggle,
     MatButtonToggleGroup,
