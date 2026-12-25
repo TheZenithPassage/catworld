@@ -1,6 +1,10 @@
 import { afterNextRender, ElementRef, inject, Injector, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import type { ErrorStateMatcher } from '@angular/material/core';
 import type { AppTranslations } from '../../core/i18n/app-translations';
+
+const INVALID_MATERIAL_FIELD =
+  'mat-form-field:has(mat-error) :is(input, select, textarea, mat-select)';
 
 /** Resolve the control inside its own form after Angular renders the explanation. */
 export class FormFeedback {
@@ -8,11 +12,19 @@ export class FormFeedback {
   private readonly injector = inject(Injector);
   readonly attempted = signal(false);
 
+  validate(...errors: (() => string | null)[]): boolean {
+    this.attempted.set(true);
+    if (errors.some((error) => error() !== null)) {
+      this.report(INVALID_MATERIAL_FIELD);
+      return false;
+    }
+    this.attempted.set(false);
+    return true;
+  }
+
   // A submit action can sit far from the field, including outside a scrollable dialog.
   revealFirstError(): void {
-    this.report(
-      'mat-form-field:has(mat-error) :is(input, select, textarea, mat-select), app-ui-state[kind="error"], [role="alert"]',
-    );
+    this.report(`${INVALID_MATERIAL_FIELD}, app-ui-state[kind="error"], [role="alert"]`);
   }
 
   report(selector: string | null, current = () => true): void {
@@ -35,6 +47,10 @@ export class FormFeedback {
       { injector: this.injector },
     );
   }
+}
+
+export function fieldErrorMatcher(error: () => string | null): ErrorStateMatcher {
+  return { isErrorState: () => error() !== null };
 }
 
 export function formFieldError(

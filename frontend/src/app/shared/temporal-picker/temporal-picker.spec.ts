@@ -4,22 +4,27 @@ import { FormsModule } from '@angular/forms';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { TemporalPicker } from './temporal-picker';
-import { Part } from './temporal-segments';
+import { Part, TemporalType } from './temporal-segments';
 
 @Component({
   imports: [TemporalPicker, MatFormField, MatLabel, FormsModule],
   template:
-    '<mat-form-field><mat-label>Ingreso</mat-label><app-temporal-picker type="datetime-local" name="startAt" [(ngModel)]="value" [target]="target" [guidance]="guidance" /></mat-form-field>',
+    '<mat-form-field><mat-label>Ingreso</mat-label><app-temporal-picker [type]="type" name="startAt" [(ngModel)]="value" [target]="target" [guidance]="guidance" /></mat-form-field>',
 })
 class BookingDate {
   readonly picker = viewChild.required(TemporalPicker);
+  type: TemporalType = 'datetime-local';
   value = '';
   target = '2028-02-29T11:00';
   guidance: 'target' | 'navigate' = 'target';
 }
 
 describe('TemporalPicker', () => {
-  async function setup(initial = '', guidance: 'target' | 'navigate' = 'target') {
+  async function setup(
+    initial = '',
+    guidance: 'target' | 'navigate' = 'target',
+    type: TemporalType = 'datetime-local',
+  ) {
     TestBed.configureTestingModule({
       imports: [BookingDate],
       providers: [provideNoopAnimations()],
@@ -27,6 +32,7 @@ describe('TemporalPicker', () => {
     const fixture = TestBed.createComponent(BookingDate);
     const host = fixture.componentInstance;
     host.value = initial;
+    host.type = type;
     host.guidance = guidance;
     fixture.detectChanges();
     await fixture.whenStable();
@@ -34,13 +40,11 @@ describe('TemporalPicker', () => {
     const root: HTMLElement = fixture.nativeElement;
     const segment = (part: Part) =>
       root.querySelector<HTMLInputElement>('[data-part="' + part + '"]')!;
-    const edit = (part: Part, digits: string, inputType = 'insertText') => {
+    const edit = (part: Part, digits: string, inputType = 'insertText', data = digits.at(-1)) => {
       const input = segment(part);
       input.focus();
       input.value = digits;
-      input.dispatchEvent(
-        new InputEvent('input', { bubbles: true, inputType, data: digits.at(-1) }),
-      );
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType, data }));
       fixture.detectChanges();
     };
     const paste = (part: Part, text: string) => {
@@ -120,6 +124,142 @@ describe('TemporalPicker', () => {
     edit('day', '4');
     segment('month').click();
     expect(press('month', 'Tab')).toBe(false);
+  });
+
+  it.each(['30', '31'])('keeps %s together as a day in a fresh date', async (day) => {
+    const { edit, segment, host } = await setup();
+    edit('day', '3');
+    edit('day', day);
+    expect(segment('day').value).toBe(day);
+    expect(segment('month').value).toBe('');
+    expect(host.value).toBe('');
+  });
+
+  it.each(['2', '3', '4', '5', '6', '7', '8', '9'])(
+    'keeps both digits when typing 3%s into a fresh date',
+    async (digit) => {
+      const { edit, segment, host } = await setup();
+      edit('day', '3');
+      edit('day', '3' + digit);
+      expect(segment('day').value).toBe('03');
+      expect(segment('month').value).toBe('0' + digit);
+      expect(document.activeElement).toBe(segment('year'));
+      expect(host.value).toBe('');
+
+      edit('year', '2027');
+      edit('hour', '18');
+      edit('minute', '00');
+      expect(host.value).toBe('2027-0' + digit + '-03T18:00');
+    },
+  );
+
+  it('does not split an explicitly invalid date pasted into an empty control', async () => {
+    const { host, paste, segment } = await setup();
+    paste('day', '32/01/2027 18:00');
+    expect(host.value).toBe('');
+    expect(segment('day').value).toBe('');
+    expect(segment('month').value).toBe('01');
+    expect(host.picker().badInput).toBe(true);
+  });
+
+  it('keeps an existing time intact when an edited year overflows', async () => {
+    const { host, segment, edit } = await setup('2026-12-28T18:30');
+    edit('year', '2027');
+    edit('year', '20279');
+    expect(document.activeElement).toBe(segment('year'));
+    expect(segment('hour').value).toBe('18');
+    expect(host.picker().badInput).toBe(true);
+    expect(host.value).toBe('');
+    edit('year', '2027', 'deleteContentBackward');
+    expect(host.value).toBe('2027-12-28T18:30');
+  });
+
+  it('allows continuous date and time entry into an unanswered time', async () => {
+    const { host, segment, edit } = await setup();
+    edit('day', '28');
+    edit('month', '12');
+    edit('year', '2026');
+    edit('year', '20261');
+    expect(document.activeElement).toBe(segment('hour'));
+    edit('hour', '18');
+    edit('minute', '30');
+    expect(host.value).toBe('2026-12-28T18:30');
+  });
+
+  it('respects an explicit separator after a failed day and keeps the remaining date editable', async () => {
+    const { host, edit, press, segment } = await setup();
+    edit('day', '3');
+    edit('day', '35');
+    press('year', '/');
+    expect(document.activeElement).toBe(segment('month'));
+    edit('month', '11');
+    press('month', '/');
+    edit('year', '2027');
+    edit('hour', '14');
+    edit('minute', '02');
+    expect(host.picker().badInput).toBe(true);
+    expect(host.value).toBe('');
+    edit('day', '25');
+    expect(host.value).toBe('2027-11-25T14:02');
+  });
+
+  it('accepts a complete insertion without clipping it to the first segment', async () => {
+    const { edit, host, segment } = await setup();
+    expect(segment('day').hasAttribute('maxlength')).toBe(false);
+    edit('day', '31/12/2027 08:15', 'insertReplacementText');
+    expect(host.value).toBe('2027-12-31T08:15');
+  });
+
+  it('replaces a populated date in one edit, preserving the independent time', async () => {
+    const { edit, host } = await setup('2024-02-29T08:15');
+    edit('day', '03/03/2024', 'insertText', '03/03/2024');
+    expect(host.value).toBe('2024-03-03T08:15');
+    edit('day', '09:00', 'insertText', '09:00');
+    expect(host.value).toBe('2024-03-03T08:15');
+    edit('hour', '09:00', 'insertText', '09:00');
+    expect(host.value).toBe('2024-03-03T09:00');
+  });
+
+  it.each([
+    ['date', '2024-12-01', 'year', '20245'],
+    ['month', '2024-12', 'year', '20245'],
+    ['time', '13:47', 'minute', '478'],
+    ['datetime-local', '2024-12-01T13:47', 'minute', '478'],
+  ] as const)(
+    'does not silently submit a shorter %s on terminal overflow',
+    async (type, initial, part, digits) => {
+      const { edit, host, segment } = await setup(initial, 'target', type);
+      edit(part, digits);
+      segment(part).blur();
+      expect(segment(part).value).toBe(digits);
+      expect(host.picker().badInput).toBe(true);
+      expect(host.picker().field.validity.valid).toBe(false);
+      expect(host.value).toBe('');
+      edit(part, digits.slice(0, -1), 'deleteContentBackward');
+      expect(host.value).toBe(initial);
+      expect(host.picker().field.validity.valid).toBe(true);
+    },
+  );
+
+  it('does not turn a longer ambiguous date into a valid earlier year', async () => {
+    const { edit, host } = await setup('', 'target', 'date');
+    edit('day', '3');
+    edit('day', '32');
+    for (const digits of ['1', '12', '120', '1202', '12027']) edit('year', digits);
+    expect(host.value).toBe('');
+    expect(host.picker().badInput).toBe(true);
+    edit('year', '2027');
+    expect(host.value).toBe('2027-02-03');
+  });
+
+  it('keeps an invalid hour out of the minutes when entering the time', async () => {
+    const { edit, host, segment } = await setup();
+    edit('hour', '2');
+    edit('hour', '26');
+    segment('minute').focus();
+    expect(segment('hour').value).toBe('2');
+    expect(segment('minute').value).toBe('');
+    expect(host.picker().badInput).toBe(true);
   });
 
   it('keeps an unsuccessful completion incomplete until it is corrected', async () => {
@@ -241,29 +381,56 @@ describe('TemporalPicker', () => {
     },
   );
 
-  it.each(['40/12/2026 18:00', '2026-13-29T18:00', '29/12/2026 24:00', '18:60'])(
-    'rejects impossible segments in a pasted value %s',
-    async (text) => {
-      const { host, paste, segment } = await setup('2028-01-19T13:40');
+  it.each([
+    ['40/12/2026 18:00', 'day', '04', '2026-12-04T18:00'],
+    ['2026-13-29T18:00', 'month', '03', '2026-03-29T18:00'],
+    ['29/12/2026 24:00', 'hour', '14', '2026-12-29T14:00'],
+    ['18:60', 'minute', '06', '2028-01-19T18:06'],
+  ] as const)(
+    'requires correction of the invalid part of %s before publishing a value',
+    async (text, part, corrected, expected) => {
+      const { host, paste, segment, edit } = await setup('2028-01-19T13:40');
       paste('day', text);
-      expect(host.value).toBe('2028-01-19T13:40');
-      expect(segment('day').value).toBe('19');
-      expect(segment('month').value).toBe('01');
-      expect(segment('hour').value).toBe('13');
-      expect(segment('minute').value).toBe('40');
+      expect(host.value).toBe('');
+      expect(segment(part).value).toBe('');
+      expect(host.picker().field.validity.valid).toBe(false);
+      edit(part, corrected);
+      expect(host.value).toBe(expected);
     },
   );
 
   it('keeps the selected segment available to replace after a rejected paste', async () => {
-    const { host, paste, segment } = await setup('2028-01-19T13:40');
+    const { host, paste, segment, edit } = await setup('2028-01-19T13:40');
     const day = segment('day');
     day.focus();
     day.setSelectionRange(0, 2);
     expect(paste('day', '40').defaultPrevented).toBe(true);
     expect(day.selectionStart).toBe(0);
     expect(day.selectionEnd).toBe(2);
-    expect(host.value).toBe('2028-01-19T13:40');
+    expect(host.value).toBe('');
+    expect(host.picker().badInput).toBe(true);
     expect(paste('day', '29').defaultPrevented).toBe(false);
+    edit('day', '29', 'insertFromPaste');
+    expect(host.value).toBe('2028-01-29T13:40');
+  });
+
+  it('distinguishes a rejected paste from deliberately clearing an optional date', async () => {
+    const { host, paste, press, segment, edit } = await setup('', 'target', 'date');
+    paste('day', '00/00/0000');
+    expect(host.picker().badInput).toBe(true);
+    expect(host.picker().captureIncompleteDraft()).toBeDefined();
+    press('day', 'Backspace');
+    expect(host.picker().badInput).toBe(false);
+    expect(host.picker().empty).toBe(true);
+    paste('day', '01/12/2024');
+    paste('day', '01/12/20245');
+    expect(host.value).toBe('');
+    expect(host.picker().badInput).toBe(true);
+    edit('month', '02');
+    expect(host.value).toBe('');
+    expect(segment('day').value).toBe('01');
+    paste('day', '03/04/2025');
+    expect(host.value).toBe('2025-04-03');
   });
 
   it('points to a practice day and time without entering them and applies only the final draft', async () => {

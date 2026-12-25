@@ -194,6 +194,40 @@ describe('OperationsTasksPage', () => {
     expect(openDetail).toHaveBeenCalledWith({ entityType: 'stay', entityId: stay.id });
   });
 
+  it('keeps overlong instructions and clears each error when the field is corrected', async () => {
+    expectList([]);
+    const dialog = await openTaskDialog();
+    const description = 'a'.repeat(500);
+    const excess = description + ' and check the medication';
+    const field = dialog.querySelector('textarea')!;
+    expect(field.hasAttribute('maxlength')).toBe(false);
+    input(dialog, 'textarea', excess);
+    submit(dialog);
+    TestBed.tick();
+    http.expectNone({ method: 'POST', url });
+    expect(field.value).toBe(excess);
+    expect(dialog.textContent).toContain('Enter at most 500 characters.');
+
+    input(dialog, 'textarea', description);
+    input(dialog, '[data-part="day"]', '31');
+    input(dialog, '[data-part="month"]', '02');
+    input(dialog, '[data-part="year"]', '2027');
+    submit(dialog);
+    TestBed.tick();
+    http.expectNone({ method: 'POST', url });
+    expect(dialog.querySelectorAll('mat-error, [role="alert"]')).toHaveLength(1);
+    expect(document.activeElement).toBe(dialog.querySelector('[data-part="day"]'));
+
+    input(dialog, '[data-part="month"]', '01');
+    expect(dialog.querySelector('mat-error, [role="alert"]')).toBeNull();
+    submit(dialog);
+    const request = http.expectOne({ method: 'POST', url });
+    expect(request.request.body).toMatchObject({ description, dueDate: '2027-01-31' });
+    request.flush({ ...task, ...request.request.body });
+    await vi.waitFor(() => expect(overlay.querySelector('[role="dialog"]')).toBeNull());
+    expectList([]);
+  });
+
   it('opens the existing owner and cat detail dialogs for direct links', () => {
     expectList([
       { ...task, id: 'owner-task', stayId: null, ownerId: owner.id },

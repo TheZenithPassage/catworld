@@ -124,7 +124,7 @@ export class TemporalPicker
   protected readonly parts = signal(partsFromValue('date', ''));
   private iso = '';
   private edited = false;
-  private autoAdvancedTo?: Part;
+  private autoAdvance?: { to: Part; split?: { from: Part; prefix: string; into: Part } };
   private rejectedTextPart?: Part;
   private readonly rejectedCompletions = new Set<Part>();
 
@@ -143,7 +143,7 @@ export class TemporalPicker
     return this.native.nativeElement;
   }
   get empty() {
-    return !Object.values(this.parts()).some(Boolean);
+    return !Object.values(this.parts()).some(Boolean) && !this.rejectedCompletions.size;
   }
   get badInput() {
     return (!this.empty && !this.iso) || !!this.native?.nativeElement.validity.badInput;
@@ -216,7 +216,7 @@ export class TemporalPicker
     this.edited = false;
     this.rejectedCompletions.clear();
     draft?.rejectedCompletions.forEach((part) => this.rejectedCompletions.add(part));
-    this.autoAdvancedTo = undefined;
+    this.autoAdvance = undefined;
     this.rejectedTextPart = undefined;
     if (this.native) {
       this.field.value = this.iso;
@@ -238,7 +238,7 @@ export class TemporalPicker
   protected focusOut(event: FocusEvent) {
     if (this.host.contains(event.relatedTarget as Node | null)) return;
     this.focused = false;
-    this.autoAdvancedTo = undefined;
+    this.autoAdvance = undefined;
 
     this.touch();
     if (!this.dialogId()) this.commit();
@@ -253,13 +253,13 @@ export class TemporalPicker
   // Native input events also cover form updates from guided exercises.
   protected nativeEdit(commit: boolean) {
     this.rejectedCompletions.clear();
-    this.autoAdvancedTo = undefined;
+    this.autoAdvance = undefined;
     this.rejectedTextPart = undefined;
     this.parts.set(partsFromValue(this.type, this.field.value));
     this.publish(this.field.value);
     if (commit) this.commit();
   }
-  private publish(raw = candidate(this.type, this.parts())) {
+  private publish(raw = this.rejectedCompletions.size ? '' : candidate(this.type, this.parts())) {
     if (this.field.value !== raw) this.field.value = raw;
     this.iso = this.field.value;
     this.field.setCustomValidity(this.badInput ? this.labels.badInput : '');
@@ -283,7 +283,7 @@ export class TemporalPicker
     this.publish();
   }
   protected selectPart(field: HTMLInputElement) {
-    this.autoAdvancedTo = undefined;
+    this.autoAdvance = undefined;
     this.rejectedTextPart = undefined;
     field.select();
   }
@@ -291,9 +291,21 @@ export class TemporalPicker
   protected typePart(part: Part, field: HTMLInputElement, event: Event) {
     const input = event as InputEvent;
     if (input.isComposing) return;
-    this.autoAdvancedTo = undefined;
+    this.autoAdvance = undefined;
     const digits = field.value;
     const previous = this.parts()[part];
+    // Autofill and mobile keyboards can insert the entire value in one edit.
+    // Inspect the original text before any per-segment length limit can clip it.
+    const size = width(part);
+    if (
+      digits.length > size &&
+      (!previous || input.data === digits || input.inputType === 'insertReplacementText') &&
+      groups[this.type].some((group) => group[0] === part)
+    ) {
+      field.value = previous;
+      this.insertValue(digits, part, true);
+      return;
+    }
     if (!/^\d*$/.test(digits)) {
       if (previous.length === 1) this.rejectedCompletions.add(part);
       // Only an existing prefix can join digits across a rejected character.
@@ -311,21 +323,55 @@ export class TemporalPicker
       return;
     }
 
-    const size = width(part);
     // Tab always advances by one part. Only carry a digit forward when
     // someone actually continues typing without a separator.
     if (digits.length > size) {
-      const appended = digits === previous + digit && field.selectionStart === field.value.length;
+      // Continuous typing can cross into an unanswered group. An extra
+      // digit in a date must never replace a time the person already chose.
+      const layout = groups[this.type];
+      const boundary = layout.findIndex((group) => group.at(-1) === part);
+      const canContinue = boundary < 0 || layout[boundary + 1]?.every((key) => !this.parts()[key]);
+      if (
+        !canContinue ||
+        previous.length !== size ||
+        !digit ||
+        digits !== previous + digit ||
+        field.selectionStart !== digits.length
+      ) {
+        this.update(part, digits);
+        return;
+      }
       field.value = previous;
-      if (digit && appended) {
-        const next = this.move(part, 1);
-        if (next) {
-          next.segment.value = digit;
-          next.segment.setSelectionRange(1, 1);
-          this.enterPart(next.part, next.segment, digit, true);
-        }
+      const next = this.move(part, 1);
+      if (next) {
+        next.segment.value = digit;
+        next.segment.setSelectionRange(1, 1);
+        this.enterPart(next.part, next.segment, digit, true);
       }
       return;
+    }
+
+    // Carry only a fresh, unambiguous continuation within this group. A
+    // replacement, paste or an existing answer must stay in its own part.
+    if (
+      digit &&
+      previous.length === 1 &&
+      digits === previous + digit &&
+      !this.rejectedCompletions.has(part) &&
+      partValueInRange(part, previous) &&
+      !partValueInRange(part, digits)
+    ) {
+      const group = groups[this.type].find((parts) => parts.includes(part))!;
+      const next = group[group.indexOf(part) + 1];
+      if (next && !this.parts()[next] && this.canAutoAdvance(next, digit)) {
+        this.update(part, pad(part, previous));
+        field.value = this.parts()[part];
+        const target = this.move(part, 1);
+        if (target) {
+          this.enterPart(next, target.segment, digit, true, { from: part, prefix: previous });
+        }
+        return;
+      }
     }
 
     if (this.rejectsCompletion(part, digits)) {
@@ -342,17 +388,31 @@ export class TemporalPicker
     return true;
   }
 
-  private enterPart(part: Part, field: HTMLInputElement, digits: string, enteredDigit: boolean) {
-    const complete =
-      enteredDigit &&
+  private canAutoAdvance(part: Part, digits: string): boolean {
+    return (
       digits.length === 1 &&
       width(part) === 2 &&
       groups[this.type].at(-1)?.at(-1) !== part &&
-      !hasTwoDigitCompletion(part, digits);
+      partValueInRange(part, digits) &&
+      !hasTwoDigitCompletion(part, digits)
+    );
+  }
+
+  private enterPart(
+    part: Part,
+    field: HTMLInputElement,
+    digits: string,
+    enteredDigit: boolean,
+    split?: { from: Part; prefix: string },
+  ) {
+    const complete = enteredDigit && this.canAutoAdvance(part, digits);
     const value = complete ? pad(part, digits) : digits;
     if (field.value !== value) field.value = value;
     this.update(part, value);
-    if (complete) this.autoAdvancedTo = this.move(part, 1)?.part;
+    if (complete) {
+      const to = this.move(part, 1)?.part;
+      if (to) this.autoAdvance = { to, split: split && { ...split, into: part } };
+    }
   }
   protected finish(part: Part) {
     const digits = this.parts()[part];
@@ -368,7 +428,7 @@ export class TemporalPicker
   }
   protected paste(event: ClipboardEvent, part: Part) {
     if (this.disabled || this.readOnly) return;
-    this.autoAdvancedTo = undefined;
+    this.autoAdvance = undefined;
     this.rejectedTextPart = undefined;
     const text = event.clipboardData?.getData('text')?.trim() ?? '';
     if (/^\d+$/.test(text) && text.length <= width(part)) {
@@ -379,16 +439,35 @@ export class TemporalPicker
         field.value.slice(field.selectionEnd ?? field.value.length);
       if (digits.length > width(part) || this.rejectsCompletion(part, digits)) {
         event.preventDefault();
+        this.rejectPaste(part);
       }
       return;
     }
     event.preventDefault();
-    const result = pastedParts(this.type, text, this.parts());
-    if (!result) return;
-    const complete = groups[this.type].flat().filter((key) => result[key].length === width(key));
-    if (complete.some((key) => !partValueInRange(key, result[key]))) return;
-    complete.forEach((key) => this.rejectedCompletions.delete(key));
-    this.parts.set(result);
+    this.insertValue(text, part);
+  }
+  private rejectPaste(part: Part) {
+    // Keep the selection available for another paste, but never submit the
+    // previous answer as though the replacement had succeeded.
+    this.rejectedCompletions.add(part);
+    this.publish();
+  }
+  private insertValue(text: string, part: Part, requireStart = false) {
+    const inserted = pastedParts(this.type, text);
+    if (!inserted) {
+      if (!requireStart || /^[\d/.:T -]+$/.test(text)) this.rejectPaste(part);
+      return;
+    }
+    if (requireStart && !inserted[part]) return;
+    // Preserve the valid parts of the replacement. Leave impossible parts
+    // visibly unanswered, even when replacing a previously valid value.
+    for (const key of Object.keys(inserted) as Part[]) {
+      this.rejectedCompletions.delete(key);
+      if (!partValueInRange(key, inserted[key]!)) inserted[key] = '';
+    }
+    this.rejectedTextPart = undefined;
+    this.parts.update((parts) => ({ ...parts, ...inserted }));
+    if (this.empty) this.rejectedCompletions.add(part);
     this.publish();
   }
   protected key(event: KeyboardEvent, part: Part) {
@@ -398,12 +477,21 @@ export class TemporalPicker
     }
 
     const current = this.parts()[part];
-    const justAdvanced = this.autoAdvancedTo === part;
-    this.autoAdvancedTo = undefined;
+    const advance = this.autoAdvance;
+    const justAdvanced = advance?.to === part;
+    this.autoAdvance = undefined;
 
     // One explicit forward step can complete the part we already crossed.
     if (key === 'Tab' && !event.shiftKey && justAdvanced) {
       event.preventDefault();
+    } else if (
+      !this.readOnly &&
+      (key === 'Delete' || key === 'Backspace') &&
+      !current &&
+      this.rejectedCompletions.has(part)
+    ) {
+      event.preventDefault();
+      this.update(part, '');
     } else if (key === 'ArrowLeft' || key === 'ArrowRight' || (key === 'Backspace' && !current)) {
       event.preventDefault();
       this.move(part, key === 'ArrowRight' ? 1 : -1);
@@ -422,6 +510,20 @@ export class TemporalPicker
       field.select();
     } else if (['/', ':', '-', '.', ' '].includes(key)) {
       event.preventDefault();
+      // An explicit boundary after an inferred split means the user tried
+      // to complete one invalid part. Keep it incomplete for correction.
+      if (justAdvanced && advance.split) {
+        const { from, prefix, into } = advance.split;
+        this.update(from, prefix);
+        this.rejectedCompletions.add(from);
+        this.update(into, '');
+        this.move(from, 1);
+        return;
+      }
+      if (part === 'year' && current && current.length < width(part)) {
+        this.rejectedTextPart = part;
+        return;
+      }
       if (current && !justAdvanced) this.move(part, 1);
     }
   }

@@ -72,9 +72,9 @@ export function maximum(part: Part, p: Parts) {
 
 // Accept a complete local value (with or without separators), an ISO form value,
 // or just the date/time portion of a combined control. Do not repair invalid dates.
-export function pastedParts(type: TemporalType, text: string, current: Parts): Parts | null {
+export function pastedParts(type: TemporalType, text: string): Partial<Parts> | null {
   const raw = text.trim();
-  const next = { ...current };
+  const next: Partial<Parts> = {};
   if (type === 'month') {
     const iso = /^(\d{4})-(\d{2})$/.exec(raw);
     const local = /^(\d{1,2})[/.-]?(\d{4})$/.exec(raw);

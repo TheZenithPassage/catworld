@@ -1,28 +1,21 @@
 <h2 mat-dialog-title>{{ copy().newTask }}</h2>
 
-<form #taskForm="ngForm" (ngSubmit)="create(taskForm, descriptionInput, dateInput.field)">
+<form #taskForm="ngForm" (ngSubmit)="create(taskForm, dateInput.field)">
   <mat-dialog-content data-practice="task-fields">
     <fieldset class="create-fields" [disabled]="saving()">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ copy().description }}</mat-label>
         <textarea
-          #descriptionInput
           matInput
           data-practice="task-description"
           required
-          maxlength="500"
           rows="3"
           name="description"
-          #descriptionModel="ngModel"
           [ngModel]="description()"
           [errorStateMatcher]="descriptionErrorMatcher"
-          (ngModelChange)="updateDescription($event)"
+          (ngModelChange)="description.set($event)"
         ></textarea>
-        <mat-error>{{
-          descriptionModel.hasError('maxlength')
-            ? copy().descriptionTooLong
-            : copy().descriptionRequired
-        }}</mat-error>
+        <mat-error>{{ descriptionError() }}</mat-error>
       </mat-form-field>
 
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
