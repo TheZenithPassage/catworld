@@ -245,10 +245,34 @@ describe('TemporalPicker', () => {
     edit('day', '03/03/2024', 'insertText', '03/03/2024');
     expect(host.value).toBe('2024-03-03T08:15');
     edit('day', '09:00', 'insertText', '09:00');
-    expect(host.value).toBe('2024-03-03T08:15');
+    expect(host.value).toBe('');
     edit('hour', '09:00', 'insertText', '09:00');
+    expect(host.value).toBe('');
+    edit('day', '03');
     expect(host.value).toBe('2024-03-03T09:00');
   });
+
+  it.each([
+    ['day', '32', '12', '2026-06-12T11:00'],
+    ['month', '13', '05', '2026-05-10T11:00'],
+    ['year', '0000', '2027', '2027-06-10T11:00'],
+    ['hour', '24', '18', '2026-06-10T18:00'],
+    ['minute', '60', '30', '2026-06-10T11:30'],
+  ] as const)(
+    'blocks submission after an impossible single insertion into a populated %s',
+    async (part, invalid, correction, expected) => {
+      const { edit, segment, host } = await setup('2026-06-10T11:00');
+      edit(part, invalid, 'insertText', invalid);
+      segment(part).blur();
+      expect(host.value).toBe('');
+      expect(segment(part).getAttribute('aria-invalid')).toBe('true');
+      expect(host.picker().field.validity.valid).toBe(false);
+      edit(part, correction, 'insertText', correction);
+      expect(host.value).toBe(expected);
+      expect(segment(part).getAttribute('aria-invalid')).toBe('false');
+      expect(host.picker().field.validity.valid).toBe(true);
+    },
+  );
 
   it.each([
     ['date', '2024-12-01', 'year', '20245'],
@@ -315,11 +339,11 @@ describe('TemporalPicker', () => {
     expect(document.activeElement).toBe(segment('month'));
   });
 
-  it('rejects mixed text without changing the prior value', async () => {
+  it('keeps the previous draft available but not submittable after mixed text', async () => {
     const { host, edit, segment } = await setup('2028-01-19T13:40');
     edit('day', '2a7', 'insertReplacementText');
     expect(segment('day').value).toBe('19');
-    expect(host.value).toBe('2028-01-19T13:40');
+    expect(host.value).toBe('');
 
     edit('day', '27');
     expect(host.value).toBe('2028-01-27T13:40');
@@ -350,7 +374,7 @@ describe('TemporalPicker', () => {
     expect(host.value).toBe('2028-01-19T13:40');
     day.dispatchEvent(new CompositionEvent('compositionend', { data: '2a7' }));
     expect(day.value).toBe('19');
-    expect(host.value).toBe('2028-01-19T13:40');
+    expect(host.value).toBe('');
 
     day.value = '27';
     day.dispatchEvent(new CompositionEvent('compositionend', { data: '27' }));

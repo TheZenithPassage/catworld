@@ -42,6 +42,10 @@
     &[data-part='year'] {
       width: 4.65ch;
     }
+    &.rejected {
+      text-decoration: underline var(--mat-sys-error) 2px;
+      text-underline-offset: 0.18em;
+    }
     &::placeholder {
       color: currentColor;
       opacity: 0.8;

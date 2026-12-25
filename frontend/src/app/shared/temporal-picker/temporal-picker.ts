@@ -126,7 +126,7 @@ export class TemporalPicker
   private edited = false;
   private autoAdvance?: { to: Part; split?: { from: Part; prefix: string; into: Part } };
   private rejectedTextPart?: Part;
-  private readonly rejectedCompletions = new Set<Part>();
+  protected readonly rejectedCompletions = new Set<Part>();
 
   private change: (value: string) => void = () => {};
   private touch = () => {};
@@ -285,20 +285,10 @@ export class TemporalPicker
   protected selectPart(field: HTMLInputElement) {
     this.autoAdvance = undefined;
     this.rejectedTextPart = undefined;
+    // A previous selection can survive blur. Reset it before selecting so
+    // a click replaces the part instead of leaving a caret in the middle.
+    field.setSelectionRange(0, 0);
     field.select();
-  }
-
-  protected keepSelection(field: HTMLInputElement, event: MouseEvent) {
-    // A click inside a selection made by error focus can collapse it after
-    // the click handler runs. The next edit should still replace the part.
-    if (
-      event.button === 0 &&
-      field.matches(':focus') &&
-      field.selectionStart === 0 &&
-      field.selectionEnd === field.value.length
-    ) {
-      event.preventDefault();
-    }
   }
 
   protected typePart(part: Part, field: HTMLInputElement, event: Event) {
@@ -320,11 +310,11 @@ export class TemporalPicker
       return;
     }
     if (!/^\d*$/.test(digits)) {
-      if (previous.length === 1) this.rejectedCompletions.add(part);
       // Only an existing prefix can join digits across a rejected character.
       this.rejectedTextPart = previous ? part : undefined;
       field.value = previous;
       if (digits === input.data) field.select();
+      this.rejectEdit(part);
       return;
     }
 
@@ -399,6 +389,8 @@ export class TemporalPicker
 
     if (this.rejectsCompletion(part, digits)) {
       field.value = previous;
+      if (digits === input.data) field.select();
+      this.rejectEdit(part);
       return;
     }
 
@@ -406,9 +398,7 @@ export class TemporalPicker
   }
 
   private rejectsCompletion(part: Part, digits: string) {
-    if (digits.length !== width(part) || partValueInRange(part, digits)) return false;
-    if (this.parts()[part].length === 1) this.rejectedCompletions.add(part);
-    return true;
+    return digits.length === width(part) && !partValueInRange(part, digits);
   }
 
   private canAutoAdvance(part: Part, digits: string): boolean {
@@ -462,26 +452,25 @@ export class TemporalPicker
         field.value.slice(field.selectionEnd ?? field.value.length);
       if (digits.length > width(part) || this.rejectsCompletion(part, digits)) {
         event.preventDefault();
-        this.rejectPaste(part);
+        this.rejectEdit(part);
       }
       return;
     }
     event.preventDefault();
     this.insertValue(text, part);
   }
-  private rejectPaste(part: Part) {
-    // Keep the selection available for another paste, but never submit the
+  private rejectEdit(part: Part) {
+    // Keep the draft available for correction, but never submit the
     // previous answer as though the replacement had succeeded.
     this.rejectedCompletions.add(part);
     this.publish();
   }
   private insertValue(text: string, part: Part, requireStart = false) {
     const inserted = pastedParts(this.type, text);
-    if (!inserted) {
-      if (!requireStart || /^[\d/.:T -]+$/.test(text)) this.rejectPaste(part);
+    if (!inserted || (requireStart && !inserted[part])) {
+      this.rejectEdit(part);
       return;
     }
-    if (requireStart && !inserted[part]) return;
     // Preserve the valid parts of the replacement. Leave impossible parts
     // visibly unanswered, even when replacing a previously valid value.
     for (const key of Object.keys(inserted) as Part[]) {
