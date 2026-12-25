@@ -2,6 +2,11 @@ export type TemporalType = 'date' | 'time' | 'month' | 'datetime-local';
 export type Part = 'day' | 'month' | 'year' | 'hour' | 'minute';
 export type Parts = Record<Part, string>;
 
+export interface IncompleteTemporalDraft {
+  parts: Parts;
+  rejectedCompletions: Part[];
+}
+
 export const groups: Record<TemporalType, Part[][]> = {
   date: [['day', 'month', 'year']],
   month: [['month', 'year']],

@@ -726,6 +726,69 @@ describe('StayCreatePage', () => {
     expect(request.deposit).toEqual({ amount: '50000', paymentDate: '2099-01-01', note: null });
   });
 
+  it.each([
+    { entry: 'cleared', day: '', month: '', year: '', date: '' },
+    { entry: 'unfinished', day: '23', month: '', year: '', date: '' },
+    { entry: 'complete', day: '23', month: '12', year: '2026', date: '2026-12-23' },
+  ])('restores a $entry deposit date after canceling owner creation', async (entry) => {
+    createComponent();
+    stayApiService.createStay.mockReturnValue(of(createdStay));
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    component.startAt.set('2099-01-02T10:00');
+    component.endAt.set('2099-01-09T10:00');
+    component.depositAmount.set('15000');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    function segment(part: string): HTMLInputElement {
+      const root = fixture.nativeElement.querySelector('[name="depositDate"]').parentElement;
+      return root.querySelector('[data-part="' + part + '"]');
+    }
+
+    function enterDate(date: { day: string; month: string; year: string }): void {
+      for (const part of ['day', 'month', 'year'] as const) {
+        const input = segment(part);
+        input.value = date[part];
+        input.dispatchEvent(new Event('input'));
+      }
+    }
+    enterDate(entry);
+    expect(component.depositDate()).toBe(entry.date);
+
+    component.createRelated('owner', new Event('click', { cancelable: true }));
+    const flowId = router.navigate.mock.lastCall?.[1]?.queryParams?.[CREATION_FLOW_QUERY_PARAM];
+    expect(flowId).toBeTruthy();
+    const flow = TestBed.inject(CreationFlowService);
+    routerEvents.next(new NavigationStart(1, '/owners/new?creationFlowId=' + flowId, 'imperative'));
+    flow.expectHop(flowId, '/owners/new', '/stays/new');
+    queryParams = { [CREATION_FLOW_QUERY_PARAM]: flowId };
+    routerEvents.next(new NavigationStart(2, '/stays/new?creationFlowId=' + flowId, 'imperative'));
+    fixture.destroy();
+    createComponent();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.depositAmount()).toBe('15000');
+    expect(component.depositDate()).toBe(entry.date);
+    expect(segment('day').value).toBe(entry.day);
+    expect(segment('month').value).toBe(entry.month);
+    expect(segment('year').value).toBe(entry.year);
+    component.submit();
+
+    if (!entry.date) {
+      expect(stayApiService.createStay).not.toHaveBeenCalled();
+      expect(component.attempted()).toBe('deposit');
+      enterDate({ day: '23', month: '12', year: '2026' });
+      component.submit();
+    }
+    expect(stayApiService.createStay).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        deposit: { amount: '15000', paymentDate: '2026-12-23', note: null },
+      }),
+    );
+  });
+
   it('shows backend validation errors through shared Material error state', () => {
     createComponent();
     stayApiService.createStay.mockReturnValue(

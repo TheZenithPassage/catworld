@@ -333,14 +333,16 @@
             <mat-form-field appearance="outline">
               <mat-label>{{ bookingText().depositDate }}</mat-label>
               <app-temporal-picker
+                #depositDatePicker
                 type="date"
                 [aria-describedby]="
                   attempted() === 'deposit' && depositIssue() ? 'deposit-error' : undefined
                 "
                 name="depositDate"
                 required
+                [restoredDraft]="depositDateDraft()"
                 [ngModel]="depositDate()"
-                (ngModelChange)="depositDate.set($event)"
+                (ngModelChange)="depositDate.set($event); depositDateDraft.set(undefined)"
               />
             </mat-form-field>
           }

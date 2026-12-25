@@ -1,4 +1,5 @@
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
+import type { IncompleteTemporalDraft } from '../../../../shared/temporal-picker/temporal-segments';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
 import { FormFeedback, formFieldError } from '../../../../shared/forms/form-field-error';
@@ -144,6 +145,7 @@ export class CatCreatePage implements AfterViewInit {
   readonly lastExternalDewormingDate = signal('');
   readonly lastTripleFelineDate = signal('');
   readonly lastRabiesDate = signal('');
+  protected readonly lastRabiesDateDraft = signal<IncompleteTemporalDraft | undefined>(undefined);
 
   readonly submitting = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
@@ -212,6 +214,7 @@ export class CatCreatePage implements AfterViewInit {
       this.lastExternalDewormingDate.set(draft.lastExternalDewormingDate);
       this.lastTripleFelineDate.set(draft.lastTripleFelineDate);
       this.lastRabiesDate.set(draft.lastRabiesDate);
+      this.lastRabiesDateDraft.set(draft.lastRabiesDateDraft);
       const returnedOwnerId = this.route.snapshot.queryParamMap.get('ownerId');
       const returnedVetId = this.route.snapshot.queryParamMap.get('vetId');
       const ownerId = returnedOwnerId || draft.ownerId;
@@ -490,6 +493,9 @@ export class CatCreatePage implements AfterViewInit {
       lastExternalDewormingDate: this.lastExternalDewormingDate(),
       lastTripleFelineDate: this.lastTripleFelineDate(),
       lastRabiesDate: this.lastRabiesDate(),
+      lastRabiesDateDraft: this.healthDates()
+        .find((field) => field.name === 'lastRabiesDate')
+        ?.captureIncompleteDraft(),
       ownerId: this.currentCommittedOwnerId(),
       vetId: this.currentCommittedVetId(),
       photo: this.photoInput?.mutation().photo ?? null,

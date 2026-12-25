@@ -4,6 +4,7 @@ import type {
 } from '../../features/cats/models/cat.model';
 import type { StayQuoteDraft, StayQuoteInputs } from '../../features/stays/models/stay-quote.model';
 import type { FirstPriceReasonCode } from '../../features/stays/models/stay.model';
+import type { IncompleteTemporalDraft } from '../../shared/temporal-picker/temporal-segments';
 
 export const CREATION_FLOW_QUERY_PARAM = 'creationFlowId';
 
@@ -34,6 +35,7 @@ export interface CatCreationDraft {
   lastExternalDewormingDate: string;
   lastTripleFelineDate: string;
   lastRabiesDate: string;
+  lastRabiesDateDraft?: IncompleteTemporalDraft;
   ownerId: string;
   vetId: string;
   photo: File | null;
@@ -73,6 +75,7 @@ export interface StayCreationDraft {
   pricingReasonCode?: FirstPriceReasonCode;
   depositAmount?: string;
   depositDate?: string;
+  depositDateDraft?: IncompleteTemporalDraft;
   returnUrl?: string;
 }
 

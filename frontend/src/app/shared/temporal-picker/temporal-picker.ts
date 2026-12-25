@@ -14,6 +14,7 @@ import {
   DoCheck,
   OnDestroy,
   OnChanges,
+  SimpleChanges,
 } from '@angular/core';
 import {
   ControlValueAccessor,
@@ -36,6 +37,7 @@ import {
   candidate,
   groups,
   hasTwoDigitCompletion,
+  IncompleteTemporalDraft,
   maximum,
   minimum,
   pad,
@@ -95,6 +97,7 @@ export class TemporalPicker
   @Input() reference?: string;
   @Input() target?: string;
   @Input() guidance?: 'target' | 'navigate';
+  @Input() restoredDraft?: IncompleteTemporalDraft;
   readonly valueChange = output<string>();
   readonly committed = output<string>();
   readonly stateChanges = new Subject<void>();
@@ -163,7 +166,11 @@ export class TemporalPicker
     this.field.type = this.type;
     this.writeValue(this.iso);
   }
-  ngOnChanges() {
+  ngOnChanges(changes: SimpleChanges) {
+    if (changes['restoredDraft'] && this.restoredDraft && !this.iso) {
+      this.writeValue('');
+      return;
+    }
     this.stateChanges.next();
   }
   ngDoCheck() {
@@ -204,16 +211,23 @@ export class TemporalPicker
 
   writeValue(value: string | null) {
     this.iso = value ?? '';
-    this.parts.set(partsFromValue(this.type, this.iso));
+    const draft = value === '' ? this.restoredDraft : undefined;
+    this.parts.set(draft?.parts ?? partsFromValue(this.type, this.iso));
     this.edited = false;
     this.rejectedCompletions.clear();
+    draft?.rejectedCompletions.forEach((part) => this.rejectedCompletions.add(part));
     this.autoAdvancedTo = undefined;
     this.rejectedTextPart = undefined;
     if (this.native) {
       this.field.value = this.iso;
-      this.field.setCustomValidity('');
+      this.field.setCustomValidity(draft ? this.labels.badInput : '');
     }
     this.stateChanges.next();
+  }
+
+  captureIncompleteDraft(): IncompleteTemporalDraft | undefined {
+    if (this.iso || this.empty) return undefined;
+    return { parts: this.parts(), rejectedCompletions: [...this.rejectedCompletions] };
   }
 
   protected focusIn() {

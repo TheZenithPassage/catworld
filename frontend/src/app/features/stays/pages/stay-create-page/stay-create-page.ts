@@ -1,4 +1,5 @@
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
+import type { IncompleteTemporalDraft } from '../../../../shared/temporal-picker/temporal-segments';
 import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { StayGuide } from '../../../../core/creation-flow/stay-guide';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
@@ -125,6 +126,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   private readonly quotePricing = viewChild(StayQuotePricing);
   private readonly feedback = new FormFeedback();
   private readonly priceFields = viewChild(FirstPriceFields);
+  private readonly depositDatePicker = viewChild<TemporalPicker>('depositDatePicker');
   private readonly ownerSelector = viewChild.required(RemoteEntitySelector<OwnerLookup>);
   private readonly practiceOwner = viewChild<unknown, ElementRef<HTMLElement>>('practiceOwner', {
     read: ElementRef,
@@ -160,6 +162,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   readonly stalePricing = signal(false);
   readonly depositAmount = signal('');
   readonly depositDate = signal(this.businessTime.currentLocalDateTime().slice(0, 10));
+  protected readonly depositDateDraft = signal<IncompleteTemporalDraft | undefined>(undefined);
   readonly transferAssistanceActive = signal(false);
   readonly arrivalTransferRequired = signal(false);
   readonly departureTransferRequired = signal(false);
@@ -871,6 +874,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
       invalidPriceEntry: this.price.invalidEntry,
       depositAmount: this.depositAmount(),
       depositDate: this.depositDate(),
+      depositDateDraft: this.depositDatePicker()?.captureIncompleteDraft(),
       returnUrl: this.returnUrl ?? undefined,
     };
   }
@@ -897,7 +901,8 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     this.seedInputs.set(draft.pricingInputs);
     this.pricingRequested.set(draft.pricingRequested ?? Boolean(draft.quote));
     this.depositAmount.set(draft.depositAmount ?? '');
-    if (draft.depositDate) this.depositDate.set(draft.depositDate);
+    if (draft.depositDate !== undefined) this.depositDate.set(draft.depositDate);
+    this.depositDateDraft.set(draft.depositDateDraft);
     this.returnUrl = stayCreationReturnUrl(this.router, draft.returnUrl) ?? this.returnUrl;
     this.transferAssistanceActive.set(
       draft.transferAssistanceActive ??

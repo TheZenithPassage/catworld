@@ -1040,6 +1040,28 @@ describe('CatCreatePage', () => {
     expect(component.vetId()).toBe('vet-1');
   });
 
+  it('keeps an unfinished rabies date after canceling vet creation', async () => {
+    createComponent();
+    await fixture.whenStable();
+    function rabiesDay(): HTMLInputElement {
+      const root = fixture.nativeElement.querySelector('[name="lastRabiesDate"]').parentElement;
+      return root.querySelector('[data-part="day"]');
+    }
+    const day = rabiesDay();
+    day.value = '23';
+    day.dispatchEvent(new Event('input'));
+    component.createRelated('vet', cancelableClick());
+    returnFromCancelledRelated('vet', latestCreatedFlowId());
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.lastRabiesDate()).toBe('');
+    expect(rabiesDay().value).toBe('23');
+    expect(rabiesDay().closest('app-temporal-picker')?.querySelector('input')?.validity.valid).toBe(
+      false,
+    );
+  });
+
   it('clears a pending committed Owner after explicit selector clearing', () => {
     const ownerResolution = new Subject<OwnerLookup>();
     queryParams = { ownerId: 'owner-1', vetId: 'vet-1' };

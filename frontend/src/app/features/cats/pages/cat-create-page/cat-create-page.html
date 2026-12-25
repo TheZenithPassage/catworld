@@ -250,9 +250,10 @@
       <app-temporal-picker
         type="date"
         name="lastRabiesDate"
+        [restoredDraft]="lastRabiesDateDraft()"
         data-practice="cat-create-rabies"
         [ngModel]="lastRabiesDate()"
-        (ngModelChange)="lastRabiesDate.set($event)"
+        (ngModelChange)="lastRabiesDate.set($event); lastRabiesDateDraft.set(undefined)"
       />
       <mat-error>{{ text().validation.invalidDate }}</mat-error>
     </mat-form-field>
