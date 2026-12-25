@@ -84,6 +84,7 @@
           (paste)="pasteCatCount(cats, $event)"
           (input)="updateCatCount(cats.value, $event)"
           (change)="confirmCatCount()"
+          (blur)="confirmCatCount()"
           (keydown.enter)="confirmCatCount()"
         />
         @if (catCountError(); as message) {

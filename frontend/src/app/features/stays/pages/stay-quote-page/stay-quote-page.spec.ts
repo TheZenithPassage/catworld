@@ -181,9 +181,33 @@ describe('StayQuotePage', () => {
     expect(navigation).toHaveBeenCalledOnce();
   });
 
+  it('waits for confirmation even when a new count starts with the previous count', () => {
+    const cats = element<HTMLInputElement>('quote-cat-count');
+    cats.focus();
+    inputCatCount('', 'deleteContentBackward');
+    inputCatCount('1');
+    http.expectNone('/api/stays/quote-preview');
+
+    // Re-entering the original value can leave the field without a change event.
+    cats.blur();
+    fixture.detectChanges();
+    const confirmed = request();
+    expect(confirmed.request.body.catCount).toBe(1);
+    confirmed.flush(response);
+  });
+
   it('rejects impossible insertions and waits for confirmation after correcting the count', () => {
     const cats = element<HTMLInputElement>('quote-cat-count');
     const navigation = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    cats.select();
+    expect(typeCatCount('-')).toBe(false);
+    expect(typeCatCount('2')).toBe(false);
+    expect(cats.value).toBe('1');
+    change('quote-cat-count', cats.value);
+    http.expectNone('/api/stays/quote-preview');
+    click('quote-book');
+    expect(navigation).not.toHaveBeenCalled();
+
     cats.setSelectionRange(1, 1);
     expect(typeCatCount('e')).toBe(false);
     expect(typeCatCount('2')).toBe(false);

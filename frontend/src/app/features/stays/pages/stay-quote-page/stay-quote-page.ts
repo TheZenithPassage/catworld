@@ -64,7 +64,7 @@ export class StayQuotePage {
   readonly endDate = signal(this.initialEnd.slice(0, 10));
   readonly endTime = signal(this.initialEnd.slice(11));
   readonly catCount = signal(String(this.returningRequest?.catCount ?? 1));
-  private readonly confirmedCatCount = signal(this.returningRequest?.catCount ?? 1);
+  private readonly confirmedCatCount = signal<number | null>(this.returningRequest?.catCount ?? 1);
   private readonly catCountRejected = signal(false);
   readonly arrivalTransfer = signal(Boolean(this.returningRequest?.arrivalTransferRequired));
   readonly departureTransfer = signal(Boolean(this.returningRequest?.departureTransferRequired));
@@ -153,6 +153,8 @@ export class StayQuotePage {
   }
 
   updateCatCount(value: string, event: Event): void {
+    // A partial edit can equal the last confirmed count, e.g. the first digit of 12.
+    this.confirmedCatCount.set(null);
     if (!value || (event instanceof InputEvent && event.inputType.startsWith('delete'))) {
       this.catCountRejected.set(false);
     }
@@ -175,6 +177,8 @@ export class StayQuotePage {
     if (!this.canEditCatCount(proposed) || (this.catCountRejected() && start === end)) {
       // Keep later digits from completing a value after part of the edit was rejected.
       event.preventDefault();
+      // A rejected sign must not leave the old selection ready to accept the rest of "-2".
+      if (event.type === 'beforeinput' && start !== end) field.setSelectionRange(end, end);
       this.catCountRejected.set(true);
     } else if (start !== end) {
       this.catCountRejected.set(false);
