@@ -44,6 +44,7 @@
             [errorStateMatcher]="ownerNameErrorState"
             [disabled]="busy()"
           />
+          <mat-hint>{{ copy().ownerExample(owner().fullName) }}</mat-hint>
           @if (ownerNameError(); as message) {
             <mat-error>{{ message }}</mat-error>
           }

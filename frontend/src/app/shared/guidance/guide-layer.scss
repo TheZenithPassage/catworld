@@ -95,9 +95,17 @@
 }
 .guide-halo {
   border-radius: 0.8rem;
-  outline: 3px solid var(--color-primary);
-  box-shadow: 0 0 0 150vmax rgb(20 9 21 / 67%);
+  box-shadow:
+    0 0 0 2px var(--cw-guidance-keyline),
+    0 0 0 5px var(--cw-guidance-edge);
   pointer-events: none;
+
+  &--tour {
+    box-shadow:
+      0 0 0 2px var(--cw-guidance-keyline),
+      0 0 0 5px var(--cw-guidance-edge),
+      0 0 0 150vmax rgb(20 9 21 / 67%);
+  }
 }
 .guide-marker,
 .guide-hide,

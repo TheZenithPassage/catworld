@@ -56,24 +56,25 @@
     </section>
   } @else if (selected(); as point) {
     @let tour = guide.mode() === 'tour';
-    <div
-      class="guide-mask"
-      (wheel)="$event.preventDefault()"
-      (click)="dismiss()"
-      aria-hidden="true"
-    >
-      <div #halo class="guide-halo"></div>
-    </div>
+    @if (tour) {
+      <div
+        class="guide-mask"
+        (wheel)="$event.preventDefault()"
+        (click)="dismiss()"
+        aria-hidden="true"
+      ></div>
+    }
+    <div #halo class="guide-halo" [class.guide-halo--tour]="tour" aria-hidden="true"></div>
     <section
       #card
       class="guide-card"
-      role="dialog"
-      aria-modal="true"
+      [attr.role]="tour ? 'dialog' : 'region'"
+      [attr.aria-modal]="tour ? 'true' : null"
       aria-labelledby="guide-title"
       aria-describedby="guide-body"
       tabindex="-1"
-      cdkTrapFocus
-      [cdkTrapFocusAutoCapture]="true"
+      [cdkTrapFocus]="tour"
+      [cdkTrapFocusAutoCapture]="tour"
     >
       <div class="guide-top">
         <span

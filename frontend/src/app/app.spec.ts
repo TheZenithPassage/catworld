@@ -169,9 +169,10 @@ describe('App', () => {
     expect(links.some((link) => link.getAttribute('href') === '/accounts')).toBe(true);
     expect(links.some((link) => link.getAttribute('href') === '/catalogs')).toBe(true);
     expect(links.some((link) => link.getAttribute('href') === '/nightly-rates')).toBe(true);
-    expect(links.slice(-2).map((link) => link.getAttribute('href'))).toEqual([
+    expect(links.slice(-3).map((link) => link.getAttribute('href'))).toEqual([
       '/operations/tasks',
       '/sensitive-activity',
+      '/settings',
     ]);
   });
 
@@ -192,7 +193,10 @@ describe('App', () => {
     expect(links.some((link) => link.getAttribute('href') === '/catalogs')).toBe(false);
     expect(links.some((link) => link.getAttribute('href') === '/nightly-rates')).toBe(true);
     expect(links.some((link) => link.getAttribute('href') === '/sensitive-activity')).toBe(false);
-    expect(links.at(-1)?.getAttribute('href')).toBe('/operations/tasks');
+    expect(links.slice(-2).map((link) => link.getAttribute('href'))).toEqual([
+      '/operations/tasks',
+      '/settings',
+    ]);
   });
 
   it('moves complete mobile destinations into More as available width changes', () => {
@@ -242,6 +246,7 @@ describe('App', () => {
       '/vets',
       '/nightly-rates',
       '/operations/tasks',
+      '/settings',
     ]);
     expect(menu.querySelectorAll('button[role="menuitem"]')).toHaveLength(3);
 
@@ -249,7 +254,7 @@ describe('App', () => {
     updateSize();
     fixture.detectChanges();
     expect(linksIn(nav)).toEqual(['/calendar', '/stays', '/cats', '/owners']);
-    expect(linksIn(menu)).toEqual(['/vets', '/nightly-rates', '/operations/tasks']);
+    expect(linksIn(menu)).toEqual(['/vets', '/nightly-rates', '/operations/tasks', '/settings']);
   });
 
   it.each([

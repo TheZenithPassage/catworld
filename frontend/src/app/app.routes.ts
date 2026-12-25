@@ -40,6 +40,14 @@ export const routes: Routes = [
     component: LoginPage,
   },
   {
+    path: 'settings',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./core/reading-preferences/reading-preferences.component').then(
+        (m) => m.ReadingPreferencesComponent,
+      ),
+  },
+  {
     path: '',
     pathMatch: 'full',
     redirectTo: 'calendar',

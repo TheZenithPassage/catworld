@@ -1,0 +1,24 @@
+/* Import once in the administration global stylesheet, after the theme. */
+html[data-reading-size='large'] {
+  font-size: 112.5%;
+}
+html[data-reading-size='larger'] {
+  font-size: 125%;
+}
+
+html[data-reading-font='sans'] {
+  --reading-family: system-ui, sans-serif;
+}
+html[data-reading-font='serif'] {
+  --reading-family: Georgia, serif;
+}
+html[data-reading-font='sans'],
+html[data-reading-font='serif'] {
+  --font-body: var(--reading-family);
+  --font-display: var(--reading-family);
+  @each $role in body, label, title, headline, display {
+    @each $size in small, medium, large {
+      --mat-sys-#{$role}-#{$size}-font: var(--reading-family);
+    }
+  }
+}

@@ -20,6 +20,7 @@ export interface AppShellTranslations {
     nightlyRates: string;
     payments: string;
     sensitiveActivity: string;
+    settings: string;
   };
   language: {
     switchToEnglish: string;
@@ -54,6 +55,7 @@ export const APP_SHELL_TRANSLATIONS = {
       nightlyRates: 'Tarifas por noche',
       payments: 'Pagos',
       sensitiveActivity: 'Historial de precios y pagos',
+      settings: 'Configuración',
     },
     language: {
       switchToEnglish: 'Cambiar a inglés',
@@ -86,6 +88,7 @@ export const APP_SHELL_TRANSLATIONS = {
       nightlyRates: 'Nightly rates',
       payments: 'Payments',
       sensitiveActivity: 'Price and payment history',
+      settings: 'Settings',
     },
     language: {
       switchToEnglish: 'Switch to English',

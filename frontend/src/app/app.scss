@@ -94,9 +94,14 @@ svg {
   z-index: 1;
   inset: 50% -1rem auto auto;
   transform: translateY(-50%);
-  background: transparent;
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.75rem;
+  background: var(--color-nav);
   color: inherit;
-  border: 0;
+  border: 1px solid color-mix(in srgb, currentColor 50%, transparent);
+  border-radius: 0.65rem;
   padding: 0;
   cursor: pointer;
 
@@ -105,9 +110,22 @@ svg {
     color: var(--color-nav-accent);
   }
   svg {
-    width: 1.75rem;
-    height: 3.25rem;
-    stroke-width: 2.2;
+    width: 1.45rem;
+    height: 1.45rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar,
+  .app-main:not(.public-main) {
+    animation: administration-entrance 220ms ease-out;
+  }
+}
+@keyframes administration-entrance {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
   }
 }
 nav {

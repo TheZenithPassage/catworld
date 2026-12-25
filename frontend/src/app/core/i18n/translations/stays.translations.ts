@@ -413,11 +413,11 @@ export const STAYS_TRANSLATIONS = {
       },
     },
     pricingPage: {
-      title: 'Precios y pagos',
+      title: 'Precio y pagos de la estadía',
       breakdown: 'Desglose del precio',
       back: 'Volver',
-      loading: 'Cargando precios y pagos...',
-      loadFailed: 'No se pudieron cargar los precios y pagos de la estadía.',
+      loading: 'Cargando el precio y los pagos...',
+      loadFailed: 'No se pudieron cargar el precio y los pagos de la estadía.',
       noEconomics: 'No hay un precio acordado registrado para esta estadía.',
     },
     payments: {
@@ -651,7 +651,7 @@ export const STAYS_TRANSLATIONS = {
       owner: 'Dueño',
       cats: 'Gatos',
       status: 'Estado',
-      pricing: 'Precios y pagos',
+      pricing: 'Precio y pagos',
       movement: {
         scheduledArrival: 'Ingreso previsto',
         scheduledDeparture: 'Salida prevista',
@@ -760,7 +760,7 @@ export const STAYS_TRANSLATIONS = {
       },
     },
     pricingPage: {
-      title: 'Pricing & Payments',
+      title: 'Stay price and payments',
       breakdown: 'Price breakdown',
       back: 'Back',
       loading: 'Loading pricing and payments...',
@@ -995,7 +995,7 @@ export const STAYS_TRANSLATIONS = {
       owner: 'Owner',
       cats: 'Cats',
       status: 'Status',
-      pricing: 'Pricing & Payments',
+      pricing: 'Price and payments',
       movement: {
         scheduledArrival: 'Scheduled arrival',
         scheduledDeparture: 'Scheduled departure',

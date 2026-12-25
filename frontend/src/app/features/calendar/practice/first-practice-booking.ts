@@ -15,7 +15,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import type { ErrorStateMatcher } from '@angular/material/core';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { BusinessTimeService } from '../../../core/time/business-time.service';
@@ -37,6 +37,7 @@ import { FIRST_PRACTICE_BOOKING_TEXT } from './first-practice-booking.translatio
     MatButton,
     MatError,
     MatFormField,
+    MatHint,
     MatInput,
     MatLabel,
     UiStateComponent,

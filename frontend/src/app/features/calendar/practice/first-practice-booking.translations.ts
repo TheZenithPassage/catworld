@@ -4,6 +4,7 @@ const es = {
   title: 'Primera reserva',
   cat: 'Gato',
   dates: 'Fechas de la estadía',
+  ownerExample: (owner: string) => `Usá ${owner} como nombre de ejemplo.`,
   ownerInstruction: (owner: string, action: string) =>
     `Empezá por registrar a ${owner}. Escribí su nombre completo y elegí «${action}».`,
   catInstruction: (cat: string, sex: string, action: string) =>
@@ -29,6 +30,7 @@ const en: typeof es = {
   title: 'First reservation',
   cat: 'Cat',
   dates: 'Stay dates',
+  ownerExample: (owner) => `Use ${owner} as the example name.`,
   ownerInstruction: (owner, action) =>
     `Start by adding ${owner}. Enter her full name and select “${action}”.`,
   catInstruction: (cat, sex, action) =>

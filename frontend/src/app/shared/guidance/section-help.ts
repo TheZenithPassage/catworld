@@ -1,3 +1,4 @@
+import { CdkOverlayOrigin } from '@angular/cdk/overlay';
 import {
   afterRenderEffect,
   Component,
@@ -11,13 +12,13 @@ import {
   viewChild,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatDialog } from '@angular/material/dialog';
+import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { Guidance, HelpPreferences, Welcome } from './guidance';
 import { HelpSymbol } from './help-symbol';
 import { HelpTopic } from './guidance.translations';
-import { explainQuestion, HelpQuestion } from './context-help';
+import { ContextHelpCard, HelpQuestion } from './context-help';
 import { PracticeAccess } from '../../core/practice/practice-access';
 import { I18nService } from '../../core/i18n/i18n.service';
 
@@ -34,6 +35,7 @@ const PRACTICE_MENU = {
     showContext: 'Mostrar ayuda contextual',
     hideContext: 'Ocultar ayuda contextual',
     hint: 'Podés repetir el tutorial desde Ayuda.',
+    openHelp: 'Abrir Ayuda',
     dismiss: 'Entendido',
   },
   en: {
@@ -48,20 +50,31 @@ const PRACTICE_MENU = {
     showContext: 'Show contextual help',
     hideContext: 'Hide contextual help',
     hint: 'Open Help to practice again at any time.',
+    openHelp: 'Open Help',
     dismiss: 'Got it',
   },
 };
 
 @Component({
   selector: 'app-section-help',
-  imports: [HelpSymbol, MatButton, MatMenu, MatMenuItem, MatMenuTrigger],
+  imports: [
+    CdkOverlayOrigin,
+    ContextHelpCard,
+    HelpSymbol,
+    MatButton,
+    MatMenu,
+    MatMenuItem,
+    MatMenuTrigger,
+  ],
   host: { '[hidden]': 'practice?.active()' },
   template: ` <button
       #origin
+      #helpAnchor="cdkOverlayOrigin"
+      #menuTrigger="matMenuTrigger"
+      cdkOverlayOrigin
       mat-stroked-button
       type="button"
       class="help-entry"
-      [class.practice-origin]="showHint()"
       [matMenuTriggerFor]="options"
       (menuOpened)="refreshPreference()"
     >
@@ -167,7 +180,7 @@ const PRACTICE_MENU = {
         }
       }
       @for (question of questions(); track question.topic) {
-        <button type="button" mat-menu-item (click)="explain(question)">
+        <button type="button" mat-menu-item (click)="selectedQuestion.set(question)">
           {{ copy().topics[question.topic].title }}
         </button>
       }
@@ -177,19 +190,26 @@ const PRACTICE_MENU = {
         </button>
       }
     </mat-menu>
+    <app-context-help-card [anchor]="helpAnchor" [(question)]="selectedQuestion" />
     @if (showHint()) {
-      <span role="status" class="practice-hint"
-        >{{ practiceCopy().hint }}
-        <button mat-button type="button" (click)="showHint.set(false)">
-          {{ practiceCopy().dismiss }}
-        </button></span
-      >
+      <div class="practice-hint">
+        <span role="status">{{ practiceCopy().hint }}</span>
+        <div class="practice-hint-actions">
+          <button mat-stroked-button type="button" (click)="menuTrigger.openMenu()">
+            {{ practiceCopy().openHelp }}
+          </button>
+          <button mat-button type="button" (click)="dismissHint()">
+            {{ practiceCopy().dismiss }}
+          </button>
+        </div>
+      </div>
     }`,
   styles: `
     :host {
       position: relative;
       display: inline-flex;
       vertical-align: middle;
+      max-inline-size: 100%;
     }
     :host([hidden]) {
       display: none;
@@ -197,9 +217,12 @@ const PRACTICE_MENU = {
     app-help-symbol {
       margin-inline-end: 0.4rem;
     }
-    .practice-origin {
-      outline: 2px solid var(--color-primary);
-      outline-offset: 3px;
+    .help-entry {
+      max-inline-size: 100%;
+      min-block-size: 2.75rem;
+      block-size: auto;
+      white-space: normal;
+      text-align: center;
     }
     .practice-hint {
       display: flex;
@@ -222,6 +245,24 @@ const PRACTICE_MENU = {
       white-space: normal;
       text-align: center;
       font: var(--mat-sys-body-medium);
+    }
+    .practice-hint-actions {
+      display: flex;
+      justify-content: center;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
+    @media (max-width: 440px) {
+      .practice-hint {
+        display: grid;
+      }
+      .practice-hint-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .practice-hint-actions button {
+        inline-size: 100%;
+      }
     }
     @media (max-width: 767px) {
       .practice-hint {
@@ -252,6 +293,7 @@ export class SectionHelp {
   private readonly guidance = inject(Guidance);
   private readonly preferences = inject(HelpPreferences);
   private readonly auth = inject(AuthSessionService);
+  protected readonly selectedQuestion = signal<HelpQuestion | null>(null);
   private readonly dialog = inject(MatDialog, { optional: true });
   readonly copy = this.guidance.text;
   readonly disabled = signal(false);
@@ -259,15 +301,11 @@ export class SectionHelp {
   private opened = false;
 
   constructor() {
-    afterRenderEffect((onCleanup) => {
+    afterRenderEffect(() => {
       if (this.practice?.enabled()) {
         if (this.practice.hint() && !this.practice.active()) {
           this.practice.hint.set(false);
           this.showHint.set(true);
-        }
-        if (this.showHint()) {
-          const timer = setTimeout(() => this.showHint.set(false), 7200);
-          onCleanup(() => clearTimeout(timer));
         }
         return;
       }
@@ -298,6 +336,11 @@ export class SectionHelp {
     this.showHint.set(false);
     this.disabled.set(this.preferences.disabled(this.user()));
   }
+
+  protected dismissHint(): void {
+    this.showHint.set(false);
+    this.origin().nativeElement.focus({ preventScroll: true });
+  }
   suppress(disabled: boolean): void {
     this.preferences.setDisabled(this.user(), disabled);
     this.refreshPreference();
@@ -305,9 +348,6 @@ export class SectionHelp {
 
   protected toggleContext(): void {
     this.preferences.setContextHidden(this.user(), !this.contextHidden());
-  }
-  protected explain(question: HelpQuestion) {
-    if (this.dialog) explainQuestion(this.dialog, question, this.practice);
   }
   start(mode: 'welcome' | 'tour' | 'markers', automatic = false): void {
     this.opened = true;

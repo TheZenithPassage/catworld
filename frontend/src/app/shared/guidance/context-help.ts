@@ -1,14 +1,16 @@
-import { Component, computed, DestroyRef, effect, inject, input } from '@angular/core';
-import { MatButton } from '@angular/material/button';
+import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
 import {
-  MAT_DIALOG_DATA,
-  MatDialog,
-  MatDialogActions,
-  MatDialogClose,
-  MatDialogContent,
-  MatDialogRef,
-  MatDialogTitle,
-} from '@angular/material/dialog';
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  model,
+  signal,
+} from '@angular/core';
+import { MatButton } from '@angular/material/button';
+import { MatDialogRef } from '@angular/material/dialog';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { PracticeAccess } from '../../core/practice/practice-access';
@@ -25,97 +27,176 @@ export interface HelpQuestion {
 
 const PRACTICE_LABEL = { es: 'Practicar esta tarea', en: 'Practice this task' };
 const RESUME_LABEL = { es: 'Retomar esta práctica', en: 'Resume this practice' };
+let nextCardId = 0;
 
 @Component({
-  imports: [MatButton, MatDialogTitle, MatDialogContent, MatDialogActions, MatDialogClose],
+  selector: 'app-context-help-card',
+  imports: [CdkConnectedOverlay, MatButton],
   template: `
-    <h2 mat-dialog-title>{{ title() }}</h2>
-    <mat-dialog-content>{{ tip().body }}</mat-dialog-content>
-    <mat-dialog-actions align="end">
-      <button mat-button type="button" mat-dialog-close>{{ guidance.text().close }}</button>
-      @if (data.practiceTask && practice?.canPractice(data.practiceTask)) {
-        <button
-          mat-flat-button
-          type="button"
-          [disabled]="practice?.entryBlocked()"
-          [mat-dialog-close]="data.practiceTask"
-        >
-          {{ practiceLabel() }}
-        </button>
+    <ng-template
+      cdkConnectedOverlay
+      [cdkConnectedOverlayOrigin]="anchor()"
+      [cdkConnectedOverlayOpen]="!!question()"
+      [cdkConnectedOverlayPositions]="positions"
+      [cdkConnectedOverlayViewportMargin]="12"
+      [cdkConnectedOverlayPush]="true"
+      cdkConnectedOverlayUsePopover="inline"
+      [cdkConnectedOverlayDisableClose]="true"
+      (attach)="focusHeading()"
+      (overlayKeydown)="handleKey($event)"
+      (overlayOutsideClick)="close(false)"
+    >
+      @if (question(); as data) {
+        <section class="context-card" [id]="id" role="region" [attr.aria-labelledby]="headingId">
+          <h2 [id]="headingId" tabindex="-1">{{ title() }}</h2>
+          <p>{{ tip()?.body }}</p>
+          <div class="context-actions">
+            @if (data.practiceTask; as task) {
+              @if (practice?.canPractice(task)) {
+                <button
+                  mat-flat-button
+                  type="button"
+                  [disabled]="practice?.entryBlocked()"
+                  (click)="start(task)"
+                >
+                  {{ practiceLabel() }}
+                </button>
+              }
+            }
+            <button mat-button type="button" (click)="close(true)">
+              {{ guidance.text().close }}
+            </button>
+          </div>
+        </section>
       }
-    </mat-dialog-actions>
+    </ng-template>
   `,
   styles: `
-    h2[mat-dialog-title],
-    mat-dialog-content {
+    .context-card {
+      box-sizing: border-box;
+      inline-size: min(23rem, calc(100dvw - 24px));
+      max-block-size: min(24rem, calc(100dvh - 24px));
+      overflow: auto;
       overflow-wrap: anywhere;
+      padding: 1rem;
+      color: var(--color-text);
+      background: var(--color-surface);
+      border: 1px solid var(--color-floating-edge);
+      border-inline-start: 4px solid var(--color-primary);
+      border-radius: var(--radius-md);
+      box-shadow: var(--floating-shadow);
+      font: var(--mat-sys-body-medium);
     }
-
-    mat-dialog-actions {
+    h2 {
+      margin: 0;
+      font: var(--mat-sys-title-medium);
+    }
+    h2:focus {
+      outline: none;
+    }
+    p {
+      margin-block: 0.45rem 0.85rem;
+    }
+    .context-actions {
+      display: flex;
+      justify-content: flex-end;
       flex-wrap: wrap;
       gap: 0.5rem;
     }
-
-    mat-dialog-actions button {
-      margin: 0;
+    .context-actions button {
       max-inline-size: 100%;
-      min-block-size: 2.5rem;
+      min-block-size: 2.75rem;
       block-size: auto;
       white-space: normal;
       overflow-wrap: anywhere;
     }
+    @media (max-width: 440px) {
+      .context-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .context-actions button {
+        inline-size: 100%;
+      }
+    }
   `,
 })
-class ContextHelpDialog {
-  protected readonly data = inject<HelpQuestion>(MAT_DIALOG_DATA);
+export class ContextHelpCard {
+  readonly anchor = input.required<CdkOverlayOrigin>();
+  readonly question = model<HelpQuestion | null>(null);
+  readonly id = 'context-question-' + ++nextCardId;
+  protected readonly headingId = this.id + '-title';
+  protected readonly positions: ConnectedPosition[] = [
+    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 },
+    { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 8 },
+    { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -8 },
+    { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -8 },
+  ];
   protected readonly guidance = inject(Guidance);
   protected readonly practice = inject(PracticeAccess, { optional: true });
   private readonly i18n = inject(I18nService);
-  protected readonly practiceLabel = computed(
-    () =>
-      (this.data.practiceTask && this.practice?.hasProgress(this.data.practiceTask)
-        ? RESUME_LABEL
-        : PRACTICE_LABEL)[this.i18n.language()],
-  );
-  protected readonly tip = computed(() => this.guidance.text().topics[this.data.topic]);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  protected readonly practiceLabel = computed(() => {
+    const task = this.question()?.practiceTask;
+    return (task && this.practice?.hasProgress(task) ? RESUME_LABEL : PRACTICE_LABEL)[
+      this.i18n.language()
+    ];
+  });
+  protected readonly tip = computed(() => {
+    const topic = this.question()?.topic;
+    return topic ? this.guidance.text().topics[topic] : null;
+  });
   protected readonly title = computed(() =>
-    this.tip().title.replace('{example}', () => this.data.example ?? ''),
+    this.tip()?.title.replace('{example}', () => this.question()?.example ?? ''),
   );
-}
 
-export function explainQuestion(
-  dialog: MatDialog,
-  data: HelpQuestion,
-  practice: PracticeAccess | null,
-) {
-  const opened = dialog.open<ContextHelpDialog, HelpQuestion, PracticeScope>(ContextHelpDialog, {
-    width: '28rem',
-    maxWidth: 'calc(100vw - 1rem)',
-    autoFocus: 'first-heading',
-    data,
-  });
-  opened.afterClosed().subscribe((task) => {
-    if (task && practice?.canPractice(task)) practice.open(task);
-  });
-  return opened;
+  protected focusHeading(): void {
+    queueMicrotask(() =>
+      this.element.nativeElement.ownerDocument
+        .getElementById(this.headingId)
+        ?.focus({ preventScroll: true }),
+    );
+  }
+
+  protected handleKey(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.close(true);
+  }
+
+  protected close(restoreFocus: boolean): void {
+    this.question.set(null);
+    if (restoreFocus) this.anchor().elementRef.nativeElement.focus({ preventScroll: true });
+  }
+
+  protected start(task: PracticeScope): void {
+    if (!this.practice?.canPractice(task) || this.practice.entryBlocked()) return;
+    this.close(false);
+    this.practice.open(task);
+  }
 }
 
 @Component({
   selector: 'app-context-help',
-  imports: [HelpSymbol],
+  imports: [CdkOverlayOrigin, ContextHelpCard, HelpSymbol],
   host: { '[hidden]': '!visible()' },
   template: `
     @if (visible()) {
       <button
+        #anchor="cdkOverlayOrigin"
+        cdkOverlayOrigin
         type="button"
         class="context-question"
-        aria-haspopup="dialog"
+        [attr.aria-expanded]="!!question()"
+        [attr.aria-controls]="question() ? card.id : null"
         [attr.aria-label]="label()"
         (click)="open($event)"
       >
         <app-help-symbol [outlined]="true" />
         <span>{{ title() }}</span>
       </button>
+      <app-context-help-card #card [anchor]="anchor" [(question)]="question" />
     }
   `,
   styles: `
@@ -184,10 +265,9 @@ export class ContextHelp {
   private readonly guidance = inject(Guidance);
   private readonly preferences = inject(HelpPreferences);
   private readonly auth = inject(AuthSessionService);
-  private readonly dialog = inject(MatDialog);
   private readonly parentDialog = inject(MatDialogRef, { optional: true });
   private readonly practice = inject(PracticeAccess, { optional: true });
-  private opened?: MatDialogRef<ContextHelpDialog, PracticeScope>;
+  protected readonly question = signal<HelpQuestion | null>(null);
 
   protected readonly visible = computed(() => {
     const user = this.auth.authenticated?.()?.username;
@@ -210,30 +290,22 @@ export class ContextHelp {
 
   constructor() {
     effect(() => {
-      if (!this.visible()) this.opened?.close();
+      if (!this.visible()) this.question.set(null);
     });
-    inject(DestroyRef).onDestroy(() => this.opened?.close());
   }
 
   protected open(event: Event): void {
     // A question can sit in a record header or on a collapsible control's row.
     event.stopPropagation();
     const topic = this.topic();
-    if (!topic || this.opened) return;
-    const origin = event.currentTarget as HTMLButtonElement;
-    origin.focus({ preventScroll: true });
-    const opened = explainQuestion(
-      this.dialog,
-      {
-        topic,
-        example: this.example(),
-        practiceTask: this.parentDialog ? undefined : this.practiceTask(),
-      },
-      this.practice,
+    this.question.set(
+      !topic || this.question()
+        ? null
+        : {
+            topic,
+            example: this.example(),
+            practiceTask: this.parentDialog ? undefined : this.practiceTask(),
+          },
     );
-    this.opened = opened;
-    opened.afterClosed().subscribe(() => {
-      this.opened = undefined;
-    });
   }
 }

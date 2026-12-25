@@ -108,7 +108,7 @@ function es({ calendar, monthlyPayments: payments, stays, owners }: AppTranslati
       ),
       extendStay: tip(
         '¿La familia vuelve más tarde?',
-        'Abrí la estadía para revisar la salida prevista. Si cambia la cantidad de noches, solo quien administra la guardería puede guardar las nuevas fechas. El calendario se actualiza al guardar. Si también cambió el precio acordado, se corrige en Precios y pagos.',
+        'Abrí la estadía para revisar la salida prevista. Si cambia la cantidad de noches, solo quien administra la guardería puede guardar las nuevas fechas. El calendario se actualiza al guardar. Si también cambió el precio acordado, se corrige en Precio y pagos.',
       ),
       cancelStay: tip(
         'Cuando una visita no va a ocurrir',
@@ -391,7 +391,7 @@ function en({
       ),
       extendStay: tip(
         'Is the family returning later?',
-        'Open the stay to check the scheduled departure. If the number of nights changes, only an administrator can save the new dates. Saving updates the calendar. If the agreed price also changed, it can be corrected in Pricing and payments.',
+        'Open the stay to check the scheduled departure. If the number of nights changes, only an administrator can save the new dates. Saving updates the calendar. If the agreed price also changed, it can be corrected in Price and payments.',
       ),
       cancelStay: tip(
         'When a visit will not happen',

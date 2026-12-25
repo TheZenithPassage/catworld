@@ -41,8 +41,9 @@
 
     pointer-events: none;
     clip-path: inset(1px) view-box;
-    stroke: var(--color-nav-accent);
-    stroke-width: 2px;
+    stroke: var(--cw-guidance-keyline);
+    stroke-width: 3px;
+    filter: drop-shadow(0 0 1px var(--cw-guidance-edge));
     vector-effect: non-scaling-stroke;
   }
 

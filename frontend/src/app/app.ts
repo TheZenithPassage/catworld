@@ -14,6 +14,7 @@ import { AuthSessionService } from './core/auth/auth-session.service';
 import { RuntimeConfigService } from './core/config/runtime-config.service';
 import { I18nService } from './core/i18n/i18n.service';
 import { ThemeService } from './core/theme/theme.service';
+import { ReadingPreferencesService } from './core/reading-preferences/reading-preferences.service';
 
 const SIDEBAR_PREFERENCE = 'catworld.navigation.collapsed';
 const MOBILE_DESTINATION_LIMIT = 4;
@@ -145,6 +146,13 @@ export class App {
         icon: 'M2 12h5l3-8 4 16 3-8h5',
       });
     }
+    if (!this.access?.active() && !this.practising()) {
+      items.push({
+        path: '/settings',
+        label: nav.settings,
+        icon: 'M4 6h16M4 12h16M4 18h16M9 4v4m6 2v4m-5 2v4',
+      });
+    }
     return items;
   });
 
@@ -168,6 +176,7 @@ export class App {
   );
 
   constructor() {
+    inject(ReadingPreferencesService);
     effect((onCleanup) => {
       const nav = this.navigation()?.nativeElement;
       const sizing = this.mobileNavigationSizing()?.nativeElement;

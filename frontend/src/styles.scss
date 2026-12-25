@@ -1,6 +1,7 @@
 @use '@angular/material' as mat;
 @use 'app/shared/page-layout';
 @use 'app/shared/record-layout';
+@use 'app/core/reading-preferences/reading-preferences';
 
 @font-face {
   font-family: Fraunces;
@@ -34,6 +35,8 @@ $catworld-material-theme: (
 );
 
 :root {
+  --cw-guidance-edge: #421a36;
+  --cw-guidance-keyline: #fff5e5;
   --font-display: #{$display-family};
   --font-body: #{$body-family};
   --color-plum: #502447;
@@ -41,7 +44,6 @@ $catworld-material-theme: (
   --color-nav: #45213e;
   --color-nav-text: #f4e3ef;
   --color-nav-active: #6a3b60;
-  --color-nav-tab: color-mix(in srgb, var(--color-nav), var(--color-nav-active) 42%);
   --color-nav-accent: #ffb77d;
   --color-background: #fff9f1;
   --color-surface: #ffffff;
@@ -616,8 +618,9 @@ button.cw-inline-link[mat-button] {
 
 .cw-task-target {
   border-radius: var(--radius-md);
-  outline: 3px solid var(--color-primary);
-  outline-offset: 4px;
+  outline: 3px solid var(--cw-guidance-edge);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--cw-guidance-keyline);
   scroll-margin-block: 0.9rem;
 }
 

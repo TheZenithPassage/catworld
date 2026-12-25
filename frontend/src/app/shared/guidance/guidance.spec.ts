@@ -1,11 +1,7 @@
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { MatButtonHarness } from '@angular/material/button/testing';
-import { MatDialog } from '@angular/material/dialog';
-import { MatDialogHarness } from '@angular/material/dialog/testing';
 import { MatMenuHarness } from '@angular/material/menu/testing';
-import { firstValueFrom } from 'rxjs';
 import { vi } from 'vitest';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { PracticeAccess } from '../../core/practice/practice-access';
@@ -83,28 +79,28 @@ describe('Administration help', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const marker = root.querySelector('button')!;
-    const loader = TestbedHarnessEnvironment.documentRootLoader(fixture);
-    expect(await loader.hasHarness(MatDialogHarness)).toBe(false);
+    const card = () => document.querySelector<HTMLElement>('.context-card');
+    expect(card()).toBeNull();
     marker.click();
-    const dialog = await loader.getHarness(MatDialogHarness);
-    expect(await dialog.getTitleText()).toBe(TestBed.inject(Guidance).text().topics.period.title);
-    expect(await dialog.getActionsText()).not.toContain('Practicar esta tarea');
-    const dialogs = TestBed.inject(MatDialog);
-    const closed = firstValueFrom(dialogs.openDialogs[0].afterClosed());
-    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
-    Object.defineProperty(escape, 'keyCode', { value: 27 });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(card()?.querySelector('h2')?.textContent).toBe(
+      TestBed.inject(Guidance).text().topics.period.title,
+    );
+    expect(card()?.textContent).not.toContain('Practicar esta tarea');
+    expect(document.querySelector('.cdk-overlay-backdrop')).toBeNull();
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     document.activeElement?.dispatchEvent(escape);
-    await closed;
-    expect(await loader.hasHarness(MatDialogHarness)).toBe(false);
+    fixture.detectChanges();
+    expect(card()).toBeNull();
     expect(document.activeElement).toBe(marker);
 
     canPractice.set(true);
     marker.click();
-    const started = firstValueFrom(dialogs.openDialogs[0].afterClosed());
-    await (
-      await loader.getHarness(MatButtonHarness.with({ text: 'Practicar esta tarea' }))
-    ).click();
-    await started;
+    fixture.detectChanges();
+    [...card()!.querySelectorAll('button')]
+      .find((button) => button.textContent?.trim() === 'Practicar esta tarea')
+      ?.click();
     expect(open).toHaveBeenCalledWith('task:choose-family');
 
     active.set(true);

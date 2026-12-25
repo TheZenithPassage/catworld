@@ -101,7 +101,7 @@ describe('StayDetail scheduled dates and recorded movements', () => {
       expect(detail.textContent).not.toMatch(/Ingreso real|Salida real/);
       expect(!!button(detail, 'Editar')).toBe(editable);
       expect(!!button(detail, 'Cancelar estadía')).toBe(cancellable);
-      expect(button(detail, 'Precios y pagos')).toBeDefined();
+      expect(button(detail, 'Precio y pagos')).toBeDefined();
       expect(button(detail, 'Registrar ingreso')).toBeUndefined();
       expect(button(detail, 'Registrar salida')).toBeUndefined();
     },
@@ -124,7 +124,7 @@ describe('StayDetail scheduled dates and recorded movements', () => {
     respondWithStay('CHECKED_OUT', movements, undefined, false);
     expect(detail.textContent).toContain('Finalizada');
     expect(button(detail, 'Editar')).toBeUndefined();
-    expect(button(detail, 'Precios y pagos')).toBeDefined();
+    expect(button(detail, 'Precio y pagos')).toBeDefined();
     vi.advanceTimersByTime(10000);
     http.expectNone(url + '/detail');
   });

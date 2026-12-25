@@ -35,7 +35,7 @@ export function practiceCopy(
         },
         start: {
           title: 'Creá tu primera estadía',
-          body: `${scenario.families.ana.owner.fullName} se va de vacaciones y te pidió que cuides a ${cat}, su gata, durante una semana.\n\nVamos a reservarle un lugar. Elegí «${createStay}».`,
+          body: `Vamos a practicar con una familia inventada. ${scenario.families.ana.owner.fullName} se va de vacaciones y te pidió que cuides a ${cat}, su gata, durante una semana.\n\nPara que aparezca en el calendario, primero vas a registrar a la familia y a ${cat}, y después las fechas de su visita. Elegí «${createStay}» para empezar.`,
         },
         first: {
           title: '¡Tu primera reserva!',
@@ -71,7 +71,7 @@ export function practiceCopy(
         },
         start: {
           title: 'Create your first stay',
-          body: `${scenario.families.ana.owner.fullName} is going on holiday and has asked you to look after her cat, ${cat}, for a week.\n\nChoose “${createStay}” to book her a place.`,
+          body: `We’ll use a fictional family for practice. ${scenario.families.ana.owner.fullName} is going on holiday and has asked you to look after her cat, ${cat}, for a week.\n\nFirst you’ll add the family and ${cat}, then enter the dates so the stay appears on the calendar. Choose “${createStay}” to begin.`,
         },
         first: {
           title: 'Your first booking!',
