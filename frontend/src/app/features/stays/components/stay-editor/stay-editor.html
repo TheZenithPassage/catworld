@@ -35,6 +35,7 @@
                 [min]="lockedArrivalDay() ? lockedArrivalDay() + 'T00:00' : null"
                 [max]="lockedArrivalDay() ? lockedArrivalDay() + 'T23:59' : null"
                 [aria-describedby]="arrivalDayChanged() ? 'stay-arrival-day-locked' : undefined"
+                [disabled]="submitting()"
                 [ngModel]="startAt()"
                 (ngModelChange)="onStartAtChange($event)"
               />
@@ -52,6 +53,7 @@
                   [aria-describedby]="
                     endBeforeActualArrival() ? 'stay-departure-before-actual-arrival' : undefined
                   "
+                  [disabled]="submitting()"
                   [ngModel]="endAt()"
                   (ngModelChange)="onEndAtChange($event)"
                 />
@@ -68,6 +70,7 @@
               cwChoice
               class="transfer-option"
               [checked]="transferAssistanceActive()"
+              [disabled]="submitting()"
               (change)="onTransferAssistanceChange($event.checked)"
             >
               <span class="cw-choice-label">{{ text().stays.pricing.transferAssistance }}</span>
@@ -99,6 +102,7 @@
                 cwChoice
                 class="transfer-option"
                 [checked]="arrivalTransferRequired()"
+                [disabled]="submitting()"
                 [aria-describedby]="transferErrorVisible() ? 'stay-edit-transfer-error' : ''"
                 (change)="onTransferChange('arrival', $event.checked)"
               >
@@ -108,6 +112,7 @@
                 cwChoice
                 class="transfer-option"
                 [checked]="departureTransferRequired()"
+                [disabled]="submitting()"
                 (change)="onTransferChange('departure', $event.checked)"
               >
                 <span class="cw-choice-label">{{ text().stays.pricing.departureTransfer }}</span>
@@ -116,7 +121,7 @@
                 cwChoice
                 class="transfer-option"
                 [checked]="transferWaived()"
-                [disabled]="!hasTransferLeg()"
+                [disabled]="submitting() || !hasTransferLeg()"
                 (change)="onTransferChange('waived', $event.checked)"
               >
                 <span class="cw-choice-label">{{ text().stays.pricing.transferWaived }}</span>
@@ -174,6 +179,7 @@
             name="notes"
             rows="4"
             [errorStateMatcher]="notesErrorStateMatcher"
+            [readonly]="submitting()"
             [ngModel]="notes()"
             (ngModelChange)="updateNotes($event)"
           ></textarea>

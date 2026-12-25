@@ -19,14 +19,16 @@
           {{ copy.transferWaived }}
         </mat-checkbox>
       }
-      <app-stay-quote-pricing
-        [basis]="quoteBasis()"
-        [firstPrice]="true"
-        [pendingAgreement]="true"
-        (rounded)="price.round($event)"
-        [previewQuote]="previewFirstPrice"
-        (draftChange)="price.update($event)"
-      />
+      <fieldset [disabled]="submitting()" class="quote-fields">
+        <app-stay-quote-pricing
+          [basis]="quoteBasis()"
+          [firstPrice]="true"
+          [pendingAgreement]="true"
+          (rounded)="price.round($event)"
+          [previewQuote]="previewFirstPrice"
+          (draftChange)="price.update($event)"
+        />
+      </fieldset>
       <app-first-price-fields
         [decision]="price.decision()"
         (decisionChange)="price.choose($event)"
@@ -36,7 +38,11 @@
       />
     } @else {
       @if (!stay.pricePending) {
-        <mat-checkbox [checked]="pricePending()" (change)="pricePending.set($event.checked)">
+        <mat-checkbox
+          [disabled]="submitting()"
+          [checked]="pricePending()"
+          (change)="pricePending.set($event.checked)"
+        >
           {{ text().stays.pricing.markPricePending }}
         </mat-checkbox>
       }
@@ -152,6 +158,7 @@
             required
             pattern="\d{1,19}"
             [errorStateMatcher]="matcher"
+            [disabled]="submitting()"
             [ngModel]="amount()"
             (ngModelChange)="amount.set($event)"
           />
@@ -183,6 +190,7 @@
             rows="3"
             [required]="reasonRequired()"
             [errorStateMatcher]="matcher"
+            [disabled]="submitting()"
             [ngModel]="reason()"
             (ngModelChange)="reason.set($event)"
           ></textarea>

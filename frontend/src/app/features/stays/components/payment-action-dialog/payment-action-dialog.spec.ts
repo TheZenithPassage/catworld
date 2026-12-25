@@ -111,6 +111,37 @@ describe('PaymentActionDialog', () => {
     component.submit();
     expect(api.editPayment).toHaveBeenCalledTimes(2);
   });
+  it.each(['register', 'edit', 'annul'] as const)(
+    'protects %s fields while saving and restores them on failure',
+    async (mode) => {
+      const pending = new Subject<Stay>();
+      api.registerPayment.mockReturnValue(pending);
+      api.editPayment.mockReturnValue(pending);
+      api.annulPayment.mockReturnValue(pending);
+      const fixture = await createFixture({ stay, mode, payment });
+      const component = fixture.componentInstance;
+      component.amount.set('11');
+      component.paymentDate.set('2026-08-23');
+      component.note.set('cash');
+      component.reason.set('correction');
+      fixture.detectChanges();
+      component.submit();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const controls = Array.from<HTMLInputElement | HTMLTextAreaElement>(
+        fixture.nativeElement.querySelectorAll('input, textarea'),
+      );
+      expect(controls.length).toBeGreaterThan(0);
+      expect(controls.every((control) => control.disabled)).toBe(true);
+      pending.error(new Error('offline'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(controls.every((control) => !control.disabled)).toBe(true);
+      expect(component.amount()).toBe('11');
+      expect(component.reason()).toBe('correction');
+      expect(component.note()).toBe('cash');
+    },
+  );
   it('shapes exact edit and annul requests', async () => {
     api.editPayment.mockReturnValue(of(stay));
     let component = await create({ stay, mode: 'edit', payment });

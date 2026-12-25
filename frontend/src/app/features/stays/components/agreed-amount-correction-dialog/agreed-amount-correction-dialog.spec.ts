@@ -73,6 +73,36 @@ describe('AgreedAmountCorrectionDialog', () => {
     pending.next({ ...stay, agreedAmount: '21' });
     expect(ref.close).toHaveBeenCalledWith(expect.objectContaining({ agreedAmount: '21' }));
   });
+  it('protects correction fields while saving and restores the draft on failure', async () => {
+    const pending = new Subject<Stay>();
+    api.correctAgreedAmount.mockReturnValue(pending);
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    const component = fixture.componentInstance;
+    component.amount.set('21');
+    component.reason.set('Signed');
+    fixture.detectChanges();
+    component.submit();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const amount = fixture.nativeElement.querySelector('[name="agreedAmount"]') as HTMLInputElement;
+    const reason = fixture.nativeElement.querySelector(
+      '[name="correctionReason"]',
+    ) as HTMLTextAreaElement;
+    const pendingToggle = fixture.nativeElement.querySelector(
+      'mat-checkbox input',
+    ) as HTMLInputElement;
+    expect([amount.disabled, reason.disabled, pendingToggle.disabled]).toEqual([true, true, true]);
+    pending.error(new Error('offline'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect([amount.disabled, reason.disabled, pendingToggle.disabled]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(component.amount()).toBe('21');
+    expect(component.reason()).toBe('Signed');
+  });
   it('lets the operator adopt a different current suggestion with a written correction', async () => {
     api.previewQuote.mockReturnValue(of({ total: '25' }));
     api.correctAgreedAmount.mockReturnValue(of({ ...stay, agreedAmount: '25' }));
@@ -131,6 +161,16 @@ describe('AgreedAmountCorrectionDialog', () => {
     const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
     await fixture.whenStable();
     const component = fixture.componentInstance;
+
+    const quoteRate = fixture.nativeElement.querySelector(
+      '[data-quote-field="rate"]',
+    ) as HTMLSelectElement;
+    component.submitting.set(true);
+    fixture.detectChanges();
+    expect(quoteRate.matches(':disabled')).toBe(true);
+    component.submitting.set(false);
+    fixture.detectChanges();
+    expect(quoteRate.matches(':disabled')).toBe(false);
 
     expect(fixture.nativeElement.querySelector('#quote-custom-total')).toBeNull();
     expect(fixture.nativeElement.querySelector('app-first-price-fields input').value).toBe('100');

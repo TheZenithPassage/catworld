@@ -125,6 +125,54 @@ describe('StayEditor', () => {
     expect(compiled.querySelector('button.cancel-edit')).not.toBeNull();
   });
 
+  it('keeps dates, transfers and notes stable during save and unlocks the draft after failure', async () => {
+    const pending = new Subject<Stay>();
+    stayApiService.updateStay.mockReturnValueOnce(pending).mockReturnValueOnce(of(stay));
+    createComponent({ ...stay, arrivalTransferRequired: true });
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+    const notes = page.querySelector<HTMLTextAreaElement>('textarea[name=notes]')!;
+    const dates = Array.from(
+      page.querySelectorAll<HTMLInputElement>('app-temporal-picker input[data-part]'),
+    );
+    const transfers = Array.from(
+      page.querySelectorAll<HTMLInputElement>('.transfer-option input[type=checkbox]'),
+    );
+    expect(dates).toHaveLength(10);
+    expect(transfers).toHaveLength(4);
+
+    function enterNotes(value: string) {
+      notes.value = value;
+      notes.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    enterNotes('Draft that was submitted');
+    await fixture.whenStable();
+    component.submit();
+    await fixture.whenStable();
+    expect(notes.readOnly).toBe(true);
+    expect(dates.every((date) => date.disabled)).toBe(true);
+    expect(transfers.every((transfer) => transfer.disabled)).toBe(true);
+    expect(stayApiService.updateStay).toHaveBeenLastCalledWith(
+      'stay-1',
+      expect.objectContaining({ notes: 'Draft that was submitted', arrivalTransferRequired: true }),
+    );
+
+    pending.error(new HttpErrorResponse({ status: 500 }));
+    await fixture.whenStable();
+    expect(notes.value).toBe('Draft that was submitted');
+    expect(notes.readOnly).toBe(false);
+    expect(dates.some((date) => date.disabled)).toBe(false);
+    expect(transfers.some((transfer) => transfer.disabled)).toBe(false);
+    enterNotes('Corrected draft');
+    await fixture.whenStable();
+    component.submit();
+    expect(stayApiService.updateStay).toHaveBeenLastCalledWith(
+      'stay-1',
+      expect.objectContaining({ notes: 'Corrected draft', arrivalTransferRequired: true }),
+    );
+  });
+
   it('reflects persisted transfer need in one aggregate control and clears all hidden options together', () => {
     const transferStay = {
       ...stay,

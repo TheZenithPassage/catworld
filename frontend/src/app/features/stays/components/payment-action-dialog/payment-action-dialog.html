@@ -54,6 +54,7 @@
           required
           pattern="^(?!0+$)\d{1,19}$"
           [errorStateMatcher]="amountMatcher"
+          [disabled]="submitting()"
           [ngModel]="amount()"
           (ngModelChange)="amount.set($event)"
         />
@@ -77,6 +78,7 @@
           name="paymentDate"
           required
           [errorStateMatcher]="attemptedMatcher"
+          [disabled]="submitting()"
           [ngModel]="paymentDate()"
           (ngModelChange)="paymentDate.set($event)"
         />
@@ -90,6 +92,7 @@
           matInput
           name="paymentNote"
           rows="3"
+          [disabled]="submitting()"
           [ngModel]="note()"
           (ngModelChange)="note.set($event)"
         ></textarea>
@@ -104,6 +107,7 @@
           required
           pattern="[\s\S]*\S[\s\S]*"
           [errorStateMatcher]="attemptedMatcher"
+          [disabled]="submitting()"
           [ngModel]="reason()"
           (ngModelChange)="reason.set($event)"
         ></textarea>
