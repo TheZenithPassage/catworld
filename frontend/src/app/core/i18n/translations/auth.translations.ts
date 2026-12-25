@@ -5,7 +5,7 @@ export interface AuthTranslations {
     title: string;
     enter: string;
     sharedData: string;
-    inventedCredentials: string;
+    signInWithAccount: string;
     nextScheduledCheck: string;
     resetNow: string;
     confirmReset: string;
@@ -16,6 +16,7 @@ export interface AuthTranslations {
       COOLDOWN: string;
       LIMIT_REACHED: string;
     };
+    reconnecting: string;
     statusUnavailable: string;
     retry: string;
     resetFailed: string;
@@ -46,19 +47,19 @@ export const AUTH_TRANSLATIONS = {
       enter: 'Entrar a la demo',
       sharedData:
         'Probá CatWorld con datos de ejemplo. Los demás visitantes pueden ver los cambios que hagas. La demo vuelve a empezar periódicamente.',
-      inventedCredentials:
-        '¿Creaste una cuenta de prueba? Entrá con el usuario y la contraseña que elegiste.',
+      signInWithAccount: 'Entrar con una cuenta registrada',
       nextScheduledCheck: 'Próxima revisión automática de la demo',
       resetNow: 'Solicitar reinicio',
       confirmReset: 'El reinicio borra los cambios de todos los visitantes. ¿Querés continuar?',
       resetting: 'Solicitando reinicio…',
       resetStatus: {
         CLEAN: 'La demo ya tiene los datos de ejemplo originales.',
-        QUEUED: 'El reinicio quedó pendiente.',
+        QUEUED: 'Reinicio solicitado. Podés entrar cuando termine.',
         COOLDOWN: 'Esperá un momento antes de pedir otro reinicio.',
         LIMIT_REACHED:
           'Por hoy, la demo llegó al límite de reinicios. Si necesitás otro, contactá a quien te la compartió.',
       },
+      reconnecting: 'Reconectando con la demo…',
       statusUnavailable: 'No pudimos consultar el estado de la demo.',
       retry: 'Reintentar',
       resetFailed: 'No se pudo solicitar el reinicio. Intentá de nuevo en un momento.',
@@ -88,19 +89,19 @@ export const AUTH_TRANSLATIONS = {
       enter: 'Enter demo',
       sharedData:
         'Try CatWorld with sample data. Other visitors can see your changes. The demo resets periodically.',
-      inventedCredentials:
-        'Created a test account? Sign in with the username and password you chose.',
+      signInWithAccount: 'Sign in with an existing account',
       nextScheduledCheck: 'Next automatic reset check',
       resetNow: 'Request reset',
       confirmReset: 'Resetting the demo erases changes made by all visitors. Continue?',
       resetting: 'Requesting reset…',
       resetStatus: {
         CLEAN: 'The demo already has its original sample data.',
-        QUEUED: 'The demo reset is pending.',
+        QUEUED: 'Reset requested. You can sign in when it finishes.',
         COOLDOWN: 'Wait a moment before requesting another reset.',
         LIMIT_REACHED:
           'Today’s reset limit has been reached. Contact the person who shared the demo if you need another reset.',
       },
+      reconnecting: 'Reconnecting to the demo…',
       statusUnavailable: 'We couldn’t check the demo status.',
       retry: 'Retry',
       resetFailed: 'The reset could not be requested. Try again in a moment.',

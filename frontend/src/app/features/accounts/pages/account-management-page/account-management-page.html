@@ -15,9 +15,6 @@
       <h3>{{ text().accounts.create.title }}</h3>
       <app-context-help topic="accountRole" />
     </div>
-    @if (demoMode()) {
-      <p class="account-form-hint">{{ text().accounts.create.demoCredentials }}</p>
-    }
 
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ text().accounts.create.username }}</mat-label>
