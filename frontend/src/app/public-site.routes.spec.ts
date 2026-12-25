@@ -51,7 +51,7 @@ function fieldError(control: HTMLElement) {
   return control.closest('mat-form-field')?.querySelector('mat-error')?.textContent?.trim();
 }
 
-async function openEditor(language: 'es' | 'en' = 'es') {
+async function openEditor(language: 'es' | 'en' = 'es', initialGuide: SiteGuide = guide) {
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(),
@@ -70,7 +70,9 @@ async function openEditor(language: 'es' | 'en' = 'es') {
     harness.detectChanges();
     await harness.fixture.whenStable();
   };
-  http.expectOne({ method: 'GET', url: siteEndpoint }).flush({ ...siteContent, guide });
+  http
+    .expectOne({ method: 'GET', url: siteEndpoint })
+    .flush({ ...siteContent, guide: initialGuide });
   await settle();
   return { http, page: harness.routeNativeElement!, settle, copy: i18n.text().publicSite };
 }
@@ -335,38 +337,75 @@ describe('public website editor', () => {
     http.verify();
   });
 
-  it('clears a failed illustration message when the rejected upload is removed', async () => {
-    const { http, page, settle, copy } = await openEditor();
+  it('keeps a file rejection while a submitted file could still have caused it', async () => {
+    const { http, page, settle, copy } = await openEditor('es', {
+      ...guide,
+      home: [
+        { kind: 'gallery' },
+        {
+          kind: 'faq',
+          items: [
+            { title: '¿Puede explorar?', text: 'Puede explorar.' },
+            { title: '¿Puedo visitar?', text: 'Con reserva.' },
+          ],
+        },
+      ],
+    });
     const group = page.querySelectorAll('article')[1];
     group.querySelector<HTMLElement>('mat-expansion-panel-header')!.click();
-    group.querySelector<HTMLElement>('.guide-item mat-expansion-panel-header')!.click();
+    const [valid, invalid] = group.querySelectorAll<HTMLElement>('.guide-item');
+    for (const item of [valid, invalid]) {
+      item.querySelector<HTMLElement>('mat-expansion-panel-header')!.click();
+    }
     await settle();
-    const picker = group.querySelector<HTMLInputElement>('input[type="file"]')!;
-    const image = new File(['gif'], 'gato.gif', { type: 'image/gif' });
-    Object.defineProperty(picker, 'files', { value: [image] });
-    picker.dispatchEvent(new Event('change'));
+    const attachGif = (item: HTMLElement, name: string) => {
+      const picker = item.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const file = new File(['gif'], name, { type: 'image/gif' });
+      Object.defineProperty(picker, 'files', { value: [file], configurable: true });
+      picker.dispatchEvent(new Event('change'));
+      return file;
+    };
+    attachGif(valid, 'gato.gif');
+    const oversizedGif = attachGif(invalid, 'demasiado-ancho.gif');
     await settle();
     const publish = buttonNamed(page, copy.saveGuide);
     const status = page.querySelector('.editor-status')!;
+    const request = { method: 'PUT', url: siteEndpoint + '/guide' };
+    const sizeMessage = copy.guideUploadFailed(copy.errors.guideMediaSize);
+    const fileMessage = copy.guideUploadFailed(copy.errors.gifDimensions);
     publish.click();
-    http
-      .expectOne({ method: 'PUT', url: siteEndpoint + '/guide' })
-      .flush(
-        { code: 'PUBLIC_SITE_GIF_DIMENSIONS_TOO_LARGE' },
-        { status: 400, statusText: 'Bad Request' },
-      );
+    http.expectOne(request).flush(null, { status: 413, statusText: 'Payload Too Large' });
     await settle();
-    expect(status.textContent).toContain(copy.errors.gifDimensions);
+    expect(status.textContent).toContain(sizeMessage);
+    buttonNamed(valid, copy.removeImage).click();
+    await settle();
+    expect(status.textContent).not.toContain(sizeMessage);
+
+    const healthyGif = attachGif(valid, 'gato.gif');
+    await settle();
+    publish.click();
+    const save = http.expectOne(request);
+    expect(save.request.body.get('upload-1')).toBe(oversizedGif);
+    expect(save.request.body.get('upload-2')).toBe(healthyGif);
+    save.flush(
+      { code: 'PUBLIC_SITE_GIF_DIMENSIONS_TOO_LARGE' },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await settle();
+    expect(status.textContent).toContain(fileMessage);
     enterText(
       page.querySelector<HTMLTextAreaElement>('[name="introduction"]')!,
       'Bienvenidos a la guardería.',
     );
     await settle();
-    expect(status.textContent).toContain(copy.errors.gifDimensions);
-    buttonNamed(group, copy.removeImage).click();
+    expect(status.textContent).toContain(fileMessage);
+    buttonNamed(valid, copy.removeImage).click();
+    await settle();
+    expect(status.textContent).toContain(fileMessage);
+    attachGif(invalid, 'gato-corregido.gif');
     await settle();
     expect(status.textContent).toContain(copy.draftHint);
-    expect(status.textContent).not.toContain(copy.errors.gifDimensions);
+    expect(status.textContent).not.toContain(fileMessage);
     expect(publish.disabled).toBe(false);
     http.verify();
   });

@@ -7,7 +7,13 @@
     <div class="editor-toolbar">
       <div class="editor-status" aria-live="polite">
         @if (guideError(); as error) {
-          <p class="error">{{ text().errors[error.key] }}</p>
+          <p class="error">
+            {{
+              error.uploadIds
+                ? text().guideUploadFailed(text().errors[error.key])
+                : text().errors[error.key]
+            }}
+          </p>
         }
         @if (invalidTab(); as tab) {
           <p class="error">{{ text().invalidTab(text().tabs[tab]) }}</p>

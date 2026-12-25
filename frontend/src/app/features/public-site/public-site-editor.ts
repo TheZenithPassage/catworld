@@ -605,9 +605,17 @@ export class PublicSiteEditor {
         if (!referenced.has(id)) this.uploads.delete(id);
       }
     }
-    if (!this.guideChanged() || this.guideError()?.uploadIds?.some((id) => !this.uploads.has(id))) {
+    if (!this.guideChanged()) {
       this.guideError.set(null);
+      return;
     }
+    const error = this.guideError();
+    if (!error?.uploadIds?.length) return;
+    const remaining = error.uploadIds.filter((id) => this.uploads.has(id)).length;
+    // A file error does not identify which of the submitted uploads caused it.
+    const uploadsChanged =
+      error.key === 'guideMediaSize' ? remaining < error.uploadIds.length : remaining === 0;
+    if (uploadsChanged) this.guideError.set(null);
   }
 
   private showCorrection(tab: GuideTab, draft: PublicSiteGuideDraft): void {
@@ -748,7 +756,7 @@ export class PublicSiteEditor {
           const key = this.writeError(action, error);
           if (action === 'guide') {
             const uploadIds = GUIDE_UPLOAD_ERRORS.has(key)
-              ? this.rejectedUploadIds(key)
+              ? this.submittedUploadIds(key)
               : undefined;
             this.guideError.set({ key, uploadIds });
           } else {
@@ -758,7 +766,7 @@ export class PublicSiteEditor {
       });
   }
 
-  private rejectedUploadIds(key: ErrorKey): string[] {
+  private submittedUploadIds(key: ErrorKey): string[] {
     const gifError = key === 'gifSize' || key === 'gifDimensions' || key === 'gifFrames';
     const photoError = key === 'photoDimensions';
     return guideImages(this.draft()!.guide)

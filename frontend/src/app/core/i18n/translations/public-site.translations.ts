@@ -11,6 +11,7 @@ export const PUBLIC_SITE_TRANSLATIONS = {
     saveGuide: 'Publicar cambios',
     savingGuide: 'Publicando…',
     guideSaved: 'Se publicaron los cambios.',
+    guideUploadFailed: (detail: string) => `El último intento de publicación falló. ${detail}`,
     tabs: { home: 'La guardería', packing: 'Qué llevar', arrival: 'Llegada y retiro' },
     opening: 'Presentación',
     sections: 'Apartados',
@@ -124,6 +125,7 @@ export const PUBLIC_SITE_TRANSLATIONS = {
     saveGuide: 'Publish changes',
     savingGuide: 'Publishing…',
     guideSaved: 'Changes published.',
+    guideUploadFailed: (detail: string) => `The last publishing attempt failed. ${detail}`,
     tabs: {
       home: 'The boarding facility',
       packing: 'What to bring',
