@@ -117,7 +117,7 @@ describe('StayQuotePage', () => {
   it('reveals the first incomplete schedule field when trying to continue', () => {
     const navigation = vi.spyOn(TestBed.inject(Router), 'navigate');
     change('quote-end-time', '');
-    change('quote-cat-count', '0');
+    inputCatCount('', 'deleteContentBackward');
 
     expect(element<HTMLButtonElement>('quote-book').disabled).toBe(false);
     click('quote-book');
@@ -131,6 +131,127 @@ describe('StayQuotePage', () => {
       'Completá la fecha y hora de salida.',
     );
     expect(content.querySelectorAll('mat-hint[role="alert"]')).toHaveLength(1);
+  });
+
+  it('validates input without beforeinput and uses the corrected count after confirmation', () => {
+    const cats = element<HTMLInputElement>('quote-cat-count');
+    const navigation = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    inputCatCount('2');
+    change('quote-cat-count', '2');
+    const pending = request();
+    expect(pending.request.body.catCount).toBe(2);
+
+    for (const [value, inputType] of [
+      ['1e2', 'insertFromPaste'],
+      ['1,5', 'insertFromPaste'],
+      ['1e', 'insertText'],
+      ['0', 'insertText'],
+      ['2147483648', 'insertText'],
+      ['', 'deleteContentBackward'],
+    ]) {
+      inputCatCount(value, inputType);
+      http.expectNone('/api/stays/quote-preview');
+      expect(cats.value).toBe(value);
+      click('quote-book');
+      expect(navigation).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(cats);
+      expect(cats.getAttribute('aria-invalid')).toBe('true');
+      expect(
+        cats.closest('mat-form-field')?.querySelector('[role="alert"]')?.textContent,
+      ).toContain('Ingresá una cantidad entera de gatos');
+    }
+    expect(pending.cancelled).toBe(true);
+
+    inputCatCount('2147483647');
+    change('quote-cat-count', '2147483647');
+    const largest = request();
+    expect(largest.request.body.catCount).toBe(2_147_483_647);
+
+    inputCatCount('12');
+    http.expectNone('/api/stays/quote-preview');
+    change('quote-cat-count', '12');
+    const corrected = request();
+    expect(corrected.request.body.catCount).toBe(12);
+    click('quote-book');
+    expect(navigation).not.toHaveBeenCalled();
+    corrected.flush(response);
+    fixture.detectChanges();
+    expect(cats.closest('mat-form-field')?.querySelector('[role="alert"]')).toBeNull();
+    click('quote-book');
+    expect(navigation).toHaveBeenCalledOnce();
+  });
+
+  it('rejects impossible insertions and waits for confirmation after correcting the count', () => {
+    const cats = element<HTMLInputElement>('quote-cat-count');
+    const navigation = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    cats.setSelectionRange(1, 1);
+    expect(typeCatCount('e')).toBe(false);
+    expect(typeCatCount('2')).toBe(false);
+    expect(cats.value).toBe('1');
+    click('quote-book');
+    expect(navigation).not.toHaveBeenCalled();
+    expect(cats.closest('mat-form-field')?.textContent).toContain('Borrá la cantidad');
+
+    cats.select();
+    for (const text of ['1e2', '1,5', '1\n5', '2147483648']) {
+      expect(pasteCatCount(text)).toBe(false);
+      expect(cats.value).toBe('1');
+    }
+    http.expectNone('/api/stays/quote-preview');
+
+    expect(typeCatCount('0')).toBe(true);
+    expect(typeCatCount('2')).toBe(true);
+    expect(cats.getAttribute('aria-invalid')).toBeNull();
+    expect(typeCatCount('5')).toBe(true);
+    expect(cats.value).toBe('025');
+    http.expectNone('/api/stays/quote-preview');
+    change('quote-cat-count', '025');
+    const corrected = request();
+    expect(corrected.request.body.catCount).toBe(25);
+    corrected.flush(response);
+    fixture.detectChanges();
+
+    inputCatCount('', 'deleteContentBackward');
+    cats.focus();
+    expect(pasteCatCount('1,5')).toBe(false);
+    expect(typeCatCount('5')).toBe(false);
+    expect(cats.value).toBe('');
+    cats.click();
+    expect(typeCatCount('e')).toBe(false);
+    cats.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
+    expect(typeCatCount('1')).toBe(true);
+    inputCatCount('', 'deleteContentBackward');
+    expect(pasteCatCount('1,5')).toBe(false);
+    cats.blur();
+    cats.focus();
+    expect(typeCatCount('2')).toBe(true);
+    http.expectNone('/api/stays/quote-preview');
+    change('quote-cat-count', '2');
+    const retried = request();
+    expect(retried.request.body.catCount).toBe(2);
+    retried.flush(response);
+
+    function pasteCatCount(text: string): boolean {
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } });
+      return cats.dispatchEvent(event);
+    }
+
+    function typeCatCount(data: string): boolean {
+      const event = new InputEvent('beforeinput', {
+        data,
+        inputType: 'insertText',
+        bubbles: true,
+        cancelable: true,
+      });
+      const inserted = cats.dispatchEvent(event);
+      if (inserted) {
+        cats.setRangeText(data, cats.selectionStart!, cats.selectionEnd!, 'end');
+        inputCatCount(cats.value);
+      }
+      fixture.detectChanges();
+      return inserted;
+    }
   });
 
   it('keeps continuation available while the new preview loads and reveals a tie when it arrives', () => {
@@ -328,6 +449,13 @@ describe('StayQuotePage', () => {
     fixture.detectChanges();
   }
 
+  function inputCatCount(value: string, inputType = 'insertText'): void {
+    const cats = element<HTMLInputElement>('quote-cat-count');
+    cats.value = value;
+    cats.dispatchEvent(new InputEvent('input', { inputType, bubbles: true }));
+    fixture.detectChanges();
+  }
+
   function click(id: string): void {
     element<HTMLButtonElement>(id).click();
     fixture.detectChanges();
@@ -379,6 +507,7 @@ describe('returning to the original stay quote', () => {
       quote.startTime.set('08:15');
       quote.endDate.set('2026-12-20');
       quote.catCount.set('2');
+      quote.confirmCatCount();
       quote.arrivalTransfer.set(true);
       const pricing = harness.routeDebugElement!.query(By.directive(StayQuotePricing))
         .componentInstance as StayQuotePricing;

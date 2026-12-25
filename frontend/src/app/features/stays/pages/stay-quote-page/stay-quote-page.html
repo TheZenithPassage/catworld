@@ -72,13 +72,21 @@
           matInput
           #cats
           id="quote-cat-count"
-          type="number"
-          min="1"
-          step="1"
+          type="text"
+          inputmode="numeric"
+          pattern="[0-9]+"
           [value]="catCount()"
-          (change)="catCount.set(cats.value)"
+          [attr.aria-invalid]="catCountError() ? 'true' : null"
+          (focus)="focusCatCount()"
+          (click)="focusCatCount()"
+          (keydown.backspace)="focusCatCount()"
+          (beforeinput)="beforeCatCountInput(cats, $event)"
+          (paste)="pasteCatCount(cats, $event)"
+          (input)="updateCatCount(cats.value, $event)"
+          (change)="confirmCatCount()"
+          (keydown.enter)="confirmCatCount()"
         />
-        @if (scheduleValidation('quote-cat-count'); as message) {
+        @if (catCountError(); as message) {
           <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
         }
       </mat-form-field>

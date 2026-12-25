@@ -35,10 +35,13 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import {
   candidate,
   groups,
+  hasTwoDigitCompletion,
   maximum,
+  minimum,
   pad,
   Part,
   partsFromValue,
+  partValueInRange,
   pastedParts,
   TemporalType,
   width,
@@ -118,6 +121,9 @@ export class TemporalPicker
   protected readonly parts = signal(partsFromValue('date', ''));
   private iso = '';
   private edited = false;
+  private autoAdvancedTo?: Part;
+  private rejectedTextPart?: Part;
+  private readonly rejectedCompletions = new Set<Part>();
 
   private change: (value: string) => void = () => {};
   private touch = () => {};
@@ -200,6 +206,9 @@ export class TemporalPicker
     this.iso = value ?? '';
     this.parts.set(partsFromValue(this.type, this.iso));
     this.edited = false;
+    this.rejectedCompletions.clear();
+    this.autoAdvancedTo = undefined;
+    this.rejectedTextPart = undefined;
     if (this.native) {
       this.field.value = this.iso;
       this.field.setCustomValidity('');
@@ -215,6 +224,7 @@ export class TemporalPicker
   protected focusOut(event: FocusEvent) {
     if (this.host.contains(event.relatedTarget as Node | null)) return;
     this.focused = false;
+    this.autoAdvancedTo = undefined;
 
     this.touch();
     if (!this.dialogId()) this.commit();
@@ -228,6 +238,9 @@ export class TemporalPicker
 
   // Native input events also cover form updates from guided exercises.
   protected nativeEdit(commit: boolean) {
+    this.rejectedCompletions.clear();
+    this.autoAdvancedTo = undefined;
+    this.rejectedTextPart = undefined;
     this.parts.set(partsFromValue(this.type, this.field.value));
     this.publish(this.field.value);
     if (commit) this.commit();
@@ -250,45 +263,134 @@ export class TemporalPicker
     return segment ? { part: next, segment } : undefined;
   }
   private update(part: Part, value: string) {
+    this.rejectedTextPart = undefined;
+    this.rejectedCompletions.delete(part);
     this.parts.update((parts) => ({ ...parts, [part]: value }));
     this.publish();
   }
-  protected typePart(part: Part, field: HTMLInputElement) {
-    const digits = field.value.replace(/\D/g, '');
+  protected selectPart(field: HTMLInputElement) {
+    this.autoAdvancedTo = undefined;
+    this.rejectedTextPart = undefined;
+    field.select();
+  }
+
+  protected typePart(part: Part, field: HTMLInputElement, event: Event) {
+    const input = event as InputEvent;
+    if (input.isComposing) return;
+    this.autoAdvancedTo = undefined;
+    const digits = field.value;
+    const previous = this.parts()[part];
+    if (!/^\d*$/.test(digits)) {
+      if (previous.length === 1) this.rejectedCompletions.add(part);
+      // Only an existing prefix can join digits across a rejected character.
+      this.rejectedTextPart = previous ? part : undefined;
+      field.value = previous;
+      if (digits === input.data) field.select();
+      return;
+    }
+
+    const inserted = input.inputType === 'insertText' || event.type === 'compositionend';
+    const digit = inserted && /^\d$/.test(input.data ?? '') ? input.data : null;
+    // A following digit must not bridge over a rejected character.
+    if (this.rejectedTextPart === part && digit && digits === previous + digit) {
+      field.value = previous;
+      return;
+    }
+
     const size = width(part);
-    field.value = digits.slice(0, size);
     // Tab always advances by one part. Only carry a digit forward when
     // someone actually continues typing without a separator.
     if (digits.length > size) {
-      const next = this.move(part, 1);
-      if (next) {
-        next.segment.value = digits.slice(size);
-        this.update(next.part, next.segment.value);
-        return;
+      const appended = digits === previous + digit && field.selectionStart === field.value.length;
+      field.value = previous;
+      if (digit && appended) {
+        const next = this.move(part, 1);
+        if (next) {
+          next.segment.value = digit;
+          next.segment.setSelectionRange(1, 1);
+          this.enterPart(next.part, next.segment, digit, true);
+        }
       }
+      return;
     }
-    this.update(part, field.value);
+
+    if (this.rejectsCompletion(part, digits)) {
+      field.value = previous;
+      return;
+    }
+
+    this.enterPart(part, field, digits, Boolean(digit));
+  }
+
+  private rejectsCompletion(part: Part, digits: string) {
+    if (digits.length !== width(part) || partValueInRange(part, digits)) return false;
+    if (this.parts()[part].length === 1) this.rejectedCompletions.add(part);
+    return true;
+  }
+
+  private enterPart(part: Part, field: HTMLInputElement, digits: string, enteredDigit: boolean) {
+    const complete =
+      enteredDigit &&
+      digits.length === 1 &&
+      width(part) === 2 &&
+      groups[this.type].at(-1)?.at(-1) !== part &&
+      !hasTwoDigitCompletion(part, digits);
+    const value = complete ? pad(part, digits) : digits;
+    if (field.value !== value) field.value = value;
+    this.update(part, value);
+    if (complete) this.autoAdvancedTo = this.move(part, 1)?.part;
   }
   protected finish(part: Part) {
     const digits = this.parts()[part];
-    if (digits.length === 1 && width(part) === 2) this.update(part, pad(part, digits));
+    // Leaving an unsuccessful completion must not turn it into another value.
+    if (
+      digits.length === 1 &&
+      width(part) === 2 &&
+      partValueInRange(part, digits) &&
+      !this.rejectedCompletions.has(part)
+    ) {
+      this.update(part, pad(part, digits));
+    }
   }
   protected paste(event: ClipboardEvent, part: Part) {
     if (this.disabled || this.readOnly) return;
+    this.autoAdvancedTo = undefined;
+    this.rejectedTextPart = undefined;
     const text = event.clipboardData?.getData('text')?.trim() ?? '';
-    if (/^\d+$/.test(text) && text.length <= width(part)) return;
+    if (/^\d+$/.test(text) && text.length <= width(part)) {
+      const field = event.target as HTMLInputElement;
+      const digits =
+        field.value.slice(0, field.selectionStart ?? 0) +
+        text +
+        field.value.slice(field.selectionEnd ?? field.value.length);
+      if (digits.length > width(part) || this.rejectsCompletion(part, digits)) {
+        event.preventDefault();
+      }
+      return;
+    }
     event.preventDefault();
     const result = pastedParts(this.type, text, this.parts());
     if (!result) return;
+    const complete = groups[this.type].flat().filter((key) => result[key].length === width(key));
+    if (complete.some((key) => !partValueInRange(key, result[key]))) return;
+    complete.forEach((key) => this.rejectedCompletions.delete(key));
     this.parts.set(result);
     this.publish();
   }
   protected key(event: KeyboardEvent, part: Part) {
-    if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
     const key = event.key;
+    if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing || key === 'Shift') {
+      return;
+    }
 
     const current = this.parts()[part];
-    if (key === 'ArrowLeft' || key === 'ArrowRight' || (key === 'Backspace' && !current)) {
+    const justAdvanced = this.autoAdvancedTo === part;
+    this.autoAdvancedTo = undefined;
+
+    // One explicit forward step can complete the part we already crossed.
+    if (key === 'Tab' && !event.shiftKey && justAdvanced) {
+      event.preventDefault();
+    } else if (key === 'ArrowLeft' || key === 'ArrowRight' || (key === 'Backspace' && !current)) {
       event.preventDefault();
       this.move(part, key === 'ArrowRight' ? 1 : -1);
     } else if (key === 'Enter') {
@@ -296,7 +398,7 @@ export class TemporalPicker
       this.commit();
     } else if (!this.readOnly && (key === 'ArrowUp' || key === 'ArrowDown')) {
       event.preventDefault();
-      const min = part === 'hour' || part === 'minute' ? 0 : 1;
+      const min = minimum(part);
       const max = maximum(part, this.parts());
       const value = Number(current) + (key === 'ArrowUp' ? 1 : -1);
       const next = value > max ? min : value < min ? max : value;
@@ -306,7 +408,7 @@ export class TemporalPicker
       field.select();
     } else if (['/', ':', '-', '.', ' '].includes(key)) {
       event.preventDefault();
-      if (current) this.move(part, 1);
+      if (current && !justAdvanced) this.move(part, 1);
     }
   }
   protected async open() {
@@ -335,6 +437,7 @@ export class TemporalPicker
       unregister();
       this.dialogId.set(null);
       if (!value || this.destroyRef.destroyed || this.disabled || this.readOnly) return;
+      this.rejectedCompletions.clear();
       this.parts.set(partsFromValue(this.type, value));
       this.publish();
       this.commit();

@@ -64,6 +64,8 @@ export class StayQuotePage {
   readonly endDate = signal(this.initialEnd.slice(0, 10));
   readonly endTime = signal(this.initialEnd.slice(11));
   readonly catCount = signal(String(this.returningRequest?.catCount ?? 1));
+  private readonly confirmedCatCount = signal(this.returningRequest?.catCount ?? 1);
+  private readonly catCountRejected = signal(false);
   readonly arrivalTransfer = signal(Boolean(this.returningRequest?.arrivalTransferRequired));
   readonly departureTransfer = signal(Boolean(this.returningRequest?.departureTransferRequired));
   readonly transferWaived = signal(Boolean(this.returningRequest?.transferWaived));
@@ -75,9 +77,17 @@ export class StayQuotePage {
   readonly datesValid = computed(
     () => Date.parse(this.startAt() + 'Z') < Date.parse(this.endAt() + 'Z'),
   );
-  readonly catCountValid = computed(() => {
-    const count = Number(this.catCount());
-    return Number.isInteger(count) && count >= 1 && count <= 2_147_483_647;
+  private readonly parsedCatCount = computed(() => {
+    const text = this.catCount();
+    if (this.catCountRejected() || !this.canEditCatCount(text)) return null;
+    const count = Number(text);
+    return count > 0 ? count : null;
+  });
+  private readonly catCountEditIssue = computed(() => {
+    const text = this.catCount();
+    const labels = this.copy();
+    if (this.catCountRejected()) return text ? labels.catsRejected : labels.catsRejectedEmpty;
+    return this.canEditCatCount(text) ? null : labels.catsInvalid;
   });
   private readonly scheduleIssue = computed(() => {
     const labels = this.copy();
@@ -94,22 +104,82 @@ export class StayQuotePage {
       };
     }
     if (!this.datesValid()) return { field: 'quote-end-date', message: labels.datesInvalid };
-    if (!this.catCountValid()) return { field: 'quote-cat-count', message: labels.catsInvalid };
+    if (this.parsedCatCount() === null) {
+      return {
+        field: 'quote-cat-count',
+        message: this.catCountEditIssue() ?? labels.catsInvalid,
+      };
+    }
     return null;
   });
 
-  readonly basis = computed<StayQuoteBasis | null>(() =>
-    this.datesValid() && this.catCountValid()
-      ? {
-          startAt: this.startAt(),
-          endAt: this.endAt(),
-          catCount: Number(this.catCount()),
-          arrivalTransferRequired: this.arrivalTransfer(),
-          departureTransferRequired: this.departureTransfer(),
-          transferWaived: this.hasTransfer() && this.transferWaived(),
-        }
-      : null,
+  readonly catCountError = computed(
+    () => this.catCountEditIssue() ?? this.scheduleValidation('quote-cat-count'),
   );
+
+  readonly basis = computed<StayQuoteBasis | null>(() => {
+    const catCount = this.parsedCatCount();
+    if (!this.datesValid() || catCount === null || catCount !== this.confirmedCatCount())
+      return null;
+    return {
+      startAt: this.startAt(),
+      endAt: this.endAt(),
+      catCount,
+      arrivalTransferRequired: this.arrivalTransfer(),
+      departureTransferRequired: this.departureTransfer(),
+      transferWaived: this.hasTransfer() && this.transferWaived(),
+    };
+  });
+
+  beforeCatCountInput(field: HTMLInputElement, event: InputEvent): void {
+    if (
+      event.cancelable &&
+      !event.isComposing &&
+      event.inputType.startsWith('insert') &&
+      event.data !== null
+    ) {
+      this.checkCatCountInsertion(field, event.data, event);
+    }
+  }
+
+  pasteCatCount(field: HTMLInputElement, event: ClipboardEvent): void {
+    if (event.clipboardData) {
+      this.checkCatCountInsertion(field, event.clipboardData.getData('text/plain'), event);
+    }
+  }
+
+  focusCatCount(): void {
+    if (!this.catCount()) this.catCountRejected.set(false);
+  }
+
+  updateCatCount(value: string, event: Event): void {
+    if (!value || (event instanceof InputEvent && event.inputType.startsWith('delete'))) {
+      this.catCountRejected.set(false);
+    }
+    this.catCount.set(value);
+  }
+
+  confirmCatCount(): void {
+    const count = this.parsedCatCount();
+    if (count !== null) this.confirmedCatCount.set(count);
+  }
+
+  private canEditCatCount(value: string): boolean {
+    return !/[^0-9]/.test(value) && Number(value) <= 2_147_483_647;
+  }
+
+  private checkCatCountInsertion(field: HTMLInputElement, text: string, event: Event): void {
+    const start = field.selectionStart ?? field.value.length;
+    const end = field.selectionEnd ?? start;
+    const proposed = field.value.slice(0, start) + text + field.value.slice(end);
+    if (!this.canEditCatCount(proposed) || (this.catCountRejected() && start === end)) {
+      // Keep later digits from completing a value after part of the edit was rejected.
+      event.preventDefault();
+      this.catCountRejected.set(true);
+    } else if (start !== end) {
+      this.catCountRejected.set(false);
+    }
+  }
 
   goBack(): void {
     void this.router.navigateByUrl(this.returnUrl);
@@ -125,8 +195,10 @@ export class StayQuotePage {
     const issue = this.scheduleIssue();
     this.feedback.report(issue ? `#${issue.field}` : null);
     if (issue) return;
+    this.confirmCatCount();
     const draft = this.pricing()?.validate();
-    if (!draft || draft.preview.total === null) return;
+    if (!draft || draft.preview.total === null || draft.request.catCount !== this.parsedCatCount())
+      return;
 
     const { request, preview } = draft;
     const reason = this.pricing()?.reasonChoice();

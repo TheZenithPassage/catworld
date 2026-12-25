@@ -223,7 +223,7 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
       done: () => {
         const total = subtotal();
         if (
-          Number(control(ctx, 'quote-cat-count')?.value) !== 2 ||
+          !/^0*2$/.test(control(ctx, 'quote-cat-count')?.value ?? '') ||
           nights() !== '4' ||
           !total ||
           total === ctx.data['quoteOneCat']

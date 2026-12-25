@@ -356,10 +356,12 @@ requires its [distinct time semantics](#auditing).
 
 [TemporalPicker](../frontend/src/app/shared/temporal-picker/) shares direct entry and a
 visual editor across administration and practice. The native input supplies
-constraints and the local ISO value. An incomplete edit and a cleared
-optional field can both serialize to an empty value. Use the draft state
-to tell them apart. The dialog edits a separate draft so cancelling can
-restore partial input. A practice hint never constitutes a selection.
+calendar constraints and the local ISO value. Direct entry advances after a
+single digit when no two-digit value starts with it and another part follows.
+An incomplete edit and a cleared optional field can both serialize to an empty
+value. Use the draft state to tell them apart. The dialog edits a separate
+draft so cancelling can restore partial input. A practice hint never constitutes
+a selection.
 
 ### Contextual help and stay guidance
 

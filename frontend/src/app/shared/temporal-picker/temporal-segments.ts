@@ -15,6 +15,27 @@ export const groups: Record<TemporalType, Part[][]> = {
 export const width = (part: Part) => (part === 'year' ? 4 : 2);
 export const pad = (part: Part, value: string) => value.padStart(width(part), '0');
 
+const limits = {
+  day: [1, 31],
+  month: [1, 12],
+  year: [1, 9999],
+  hour: [0, 23],
+  minute: [0, 59],
+} as const;
+
+export const minimum = (part: Part) => limits[part][0];
+
+export function partValueInRange(part: Part, digits: string) {
+  const [min, max] = limits[part];
+  return Number(digits) >= min && Number(digits) <= max;
+}
+
+export function hasTwoDigitCompletion(part: Part, digit: string) {
+  const tens = Number(digit) * 10;
+  const [min, max] = limits[part];
+  return tens <= max && tens + 9 >= min;
+}
+
 export function partsFromValue(type: TemporalType, value: string): Parts {
   const [date, time] = type === 'time' ? ['', value] : value.split('T');
   const [year = '', month = '', day = ''] = date.split('-');
@@ -33,26 +54,15 @@ export function candidate(type: TemporalType, p: Parts): string {
 }
 
 export function maximum(part: Part, p: Parts) {
-  switch (part) {
-    case 'day': {
-      const month = Number(p.month);
-      if (month === 2) {
-        const year = Number(p.year);
-        return p.year.length < 4 || (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0))
-          ? 29
-          : 28;
-      }
-      return [4, 6, 9, 11].includes(month) ? 30 : 31;
-    }
-    case 'month':
-      return 12;
-    case 'year':
-      return 9999;
-    case 'hour':
-      return 23;
-    case 'minute':
-      return 59;
+  if (part !== 'day') return limits[part][1];
+  const month = Number(p.month);
+  if (month === 2) {
+    const year = Number(p.year);
+    return p.year.length < 4 || (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0))
+      ? 29
+      : 28;
   }
+  return [4, 6, 9, 11].includes(month) ? 30 : limits.day[1];
 }
 
 // Accept a complete local value (with or without separators), an ISO form value,
