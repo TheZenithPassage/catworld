@@ -115,6 +115,10 @@ td {
   overflow-wrap: anywhere;
 }
 
+.record-names {
+  min-inline-size: 0;
+}
+
 th {
   background: var(--color-surface-muted);
   color: var(--color-text-heading);
