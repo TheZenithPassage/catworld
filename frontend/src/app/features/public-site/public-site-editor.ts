@@ -229,6 +229,8 @@ export class PublicSiteEditor {
     if (!draft || !this.canEdit()) return;
     this.dialog.open<PublicSiteGuidePreview, PublicSiteGuidePreviewData>(PublicSiteGuidePreview, {
       width: '70rem',
+      // A photo can open inside the frame before the preview entrance finishes.
+      delayFocusTrap: false,
       maxWidth: 'min(96vw, 70rem)',
       data: {
         content: structuredClone({ ...draft, photos: this.photos() }),

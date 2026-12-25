@@ -157,16 +157,30 @@ function openAlbum(photos, start) {
     const forward = button('Foto siguiente', 'forward', () => show(index + 1));
     controls.append(back, position, forward);
     dialog.onkeydown = (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.key === 'ArrowLeft') back.click();
       if (event.key === 'ArrowRight') forward.click();
     };
-    let startX;
-    image.ontouchstart = (event) => {
-      startX = event.touches[0].clientX;
+    // In the same-origin editor preview the outer page owns pinch zoom.
+    const viewport = window.frameElement ? window.parent.visualViewport : window.visualViewport;
+    const zoomed = () => viewport?.scale > 1;
+    let swipe;
+    // A second finger can land on the caption or the margin.
+    dialog.ontouchstart = (event) => {
+      swipe =
+        event.target === image && event.touches.length === 1 && !zoomed() ? event.touches[0] : null;
     };
-    image.ontouchend = (event) => {
-      const distance = event.changedTouches[0].clientX - startX;
-      if (Math.abs(distance) > 55) show(index - Math.sign(distance));
+    dialog.ontouchcancel = () => {
+      swipe = null;
+    };
+    dialog.ontouchend = (event) => {
+      const first = swipe;
+      swipe = null;
+      if (!first || event.touches.length || zoomed()) return;
+      const last = event.changedTouches[0];
+      const dx = last.clientX - first.clientX;
+      const dy = last.clientY - first.clientY;
+      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)) show(index - Math.sign(dx));
     };
   }
   dialog.onclick = (event) => {
