@@ -455,8 +455,29 @@ export class PublicSiteEditor {
   }
 
   protected cancelPhoto(): void {
+    const position = this.photoDraftPosition();
     this.photoDraft.set(null);
     this.photoError.set(null);
+    this.focusAlbumControl(position);
+  }
+
+  private photoDraftPosition(): number {
+    const id = this.photoDraft()?.id;
+    return this.photos().findIndex((photo) => photo.id === id);
+  }
+
+  private focusAlbumControl(position: number): void {
+    this.focusAfterEdit(() => {
+      const doc = this.host.ownerDocument;
+      if (doc.activeElement !== doc.body) return null;
+      const album = this.host.querySelector('.album');
+      const photos = album?.querySelectorAll<HTMLButtonElement>('.photo button:first-of-type');
+      return (
+        photos?.[position] ??
+        photos?.[position - 1] ??
+        album?.querySelector<HTMLButtonElement>('.section-header button')
+      );
+    });
   }
 
   protected savePhoto(): void {
@@ -464,6 +485,7 @@ export class PublicSiteEditor {
     if (!draft || draft.alt.length > this.altMax || this.writing() || this.confirmingRemoval()) {
       return;
     }
+    const position = this.photoDraftPosition();
     this.photoError.set(null);
     this.runWrite(
       'photo',
@@ -471,6 +493,7 @@ export class PublicSiteEditor {
       () => {
         this.photoDraft.set(null);
         this.photoSaved.set('photoSaved');
+        this.focusAlbumControl(position);
       },
       draft.id,
     );
@@ -480,7 +503,6 @@ export class PublicSiteEditor {
     if (this.writing() || this.confirmingRemoval() || this.photoDraft()) return;
     const text = this.text();
     const trigger = event.currentTarget as HTMLButtonElement;
-    const album = trigger.closest('.album');
     this.confirmingRemoval.set(true);
     this.dialog
       .open<PermanentDeletionConfirmationDialog, unknown, boolean>(
@@ -508,18 +530,7 @@ export class PublicSiteEditor {
           this.api.deletePhoto(photo.id),
           () => {
             this.photoSaved.set('photoRemoved');
-            this.focusAfterEdit(() => {
-              const doc = this.host.ownerDocument;
-              if (doc.activeElement !== doc.body) return null;
-              const photos = album?.querySelectorAll<HTMLButtonElement>(
-                '.photo button:first-of-type',
-              );
-              return (
-                photos?.[position - 1] ??
-                photos?.[position - 2] ??
-                album?.querySelector<HTMLButtonElement>('.section-header button')
-              );
-            });
+            this.focusAlbumControl(position - 1);
           },
           photo.id,
         );
