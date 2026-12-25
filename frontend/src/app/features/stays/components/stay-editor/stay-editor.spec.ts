@@ -184,6 +184,88 @@ describe('StayEditor', () => {
     );
   });
 
+  it('keeps the existing agreement and previews only the legs explicitly selected after activating transfers', () => {
+    stayApiService.previewQuote
+      .mockReturnValueOnce(of({ total: '100' }))
+      .mockReturnValue(of({ total: '120' }));
+    stayApiService.updateStay.mockReturnValue(of(stay));
+    createComponent();
+    component.requestCurrentPricing();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const assistance = page.querySelector<HTMLInputElement>('.transfer-assistance-control input')!;
+    assistance.click();
+    fixture.detectChanges();
+
+    const [arrival, departure, waived] =
+      page.querySelectorAll<HTMLInputElement>('.transfer-options input');
+    expect([arrival.checked, departure.checked, waived.checked]).toEqual([false, false, false]);
+    expect(waived.disabled).toBe(true);
+    expect(stayApiService.previewQuote).toHaveBeenCalledOnce();
+    expect(component.pricingPreview()?.total).toBe('100');
+    expect(stayApiService.previewQuote.mock.lastCall?.[0]).not.toHaveProperty(
+      'arrivalTransferRequired',
+    );
+    expect(stayApiService.previewQuote.mock.lastCall?.[0]).not.toHaveProperty(
+      'departureTransferRequired',
+    );
+
+    component.submit();
+    fixture.detectChanges();
+    expect(stayApiService.updateStay).not.toHaveBeenCalled();
+    expect(page.querySelector('#stay-edit-transfer-error')?.textContent).toContain(
+      component.text().stays.pricing.selectTransferLeg,
+    );
+    expect(document.activeElement).toBe(arrival);
+
+    arrival.click();
+    fixture.detectChanges();
+    expect(page.querySelector('#stay-edit-transfer-error')).toBeNull();
+    expect(component.pricingPreview()?.total).toBe('120');
+    expect(stayApiService.previewQuote).toHaveBeenLastCalledWith({
+      startAt: '2099-01-02T10:00',
+      endAt: '2099-01-09T10:00',
+      catCount: 2,
+      arrivalTransferRequired: true,
+    });
+
+    departure.click();
+    waived.click();
+    arrival.click();
+    fixture.detectChanges();
+    expect(waived.checked).toBe(true);
+    expect(stayApiService.previewQuote).toHaveBeenLastCalledWith(
+      expect.objectContaining({ departureTransferRequired: true, transferWaived: true }),
+    );
+
+    departure.focus();
+    departure.click();
+    fixture.detectChanges();
+    expect(assistance.checked).toBe(true);
+    expect(waived.checked).toBe(false);
+    expect(waived.disabled).toBe(true);
+    expect(document.activeElement).toBe(departure);
+
+    assistance.click();
+    fixture.detectChanges();
+    assistance.click();
+    fixture.detectChanges();
+    const options = Array.from(page.querySelectorAll<HTMLInputElement>('.transfer-options input'));
+    expect(options.map((option) => option.checked)).toEqual([false, false, false]);
+    expect(options[2].disabled).toBe(true);
+
+    options[0].click();
+    component.submit();
+    expect(stayApiService.updateStay).toHaveBeenCalledExactlyOnceWith('stay-1', {
+      startAt: '2099-01-02T10:00',
+      endAt: '2099-01-09T10:00',
+      notes: 'needs quiet room',
+      overrideVaccineConflicts: false,
+      arrivalTransferRequired: true,
+      keepAgreedPrice: true,
+    });
+  });
+
   it('keeps historically completed stays read-only even before their scheduled departure', () => {
     createComponent({ ...stay, status: 'CHECKED_OUT' });
 

@@ -20,6 +20,7 @@ import {
 } from '../../../../core/creation-flow/creation-flow.models';
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
 import { calendarPracticeScenario } from '../../../calendar/practice/calendar-practice-scenario';
 import { OwnerLookup } from '../../../owners/models/owner.model';
@@ -238,6 +239,19 @@ describe('StayCreatePage', () => {
     fixture.debugElement.query(By.directive(RemoteEntitySelector)).componentInstance.select(owner);
   }
 
+  function visitOwnerCreationAndReturn(): void {
+    component.createRelated('owner', new Event('click', { cancelable: true }));
+    const flowId = router.navigate.mock.lastCall?.[1]?.queryParams?.[CREATION_FLOW_QUERY_PARAM];
+    expect(flowId).toBeTruthy();
+    const flow = TestBed.inject(CreationFlowService);
+    routerEvents.next(new NavigationStart(1, '/owners/new?creationFlowId=' + flowId, 'imperative'));
+    flow.expectHop(flowId, '/owners/new', '/stays/new');
+    queryParams = { [CREATION_FLOW_QUERY_PARAM]: flowId };
+    routerEvents.next(new NavigationStart(2, '/stays/new?creationFlowId=' + flowId, 'imperative'));
+    fixture.destroy();
+    createComponent();
+  }
+
   function arriveFromQuote(draft: StayQuoteDraft): CreationFlowId {
     const flow = TestBed.inject(CreationFlowService);
     const id = flow.start('stay');
@@ -325,7 +339,7 @@ describe('StayCreatePage', () => {
     expect(catLink.getAttribute('href')).toBe('/cats/new');
   });
 
-  it('uses one aggregate transfer checkbox beside the dates and reveals all three options together', () => {
+  it('lets the operator choose each transfer and clears the waiver when the last leg is removed', () => {
     createComponent();
     const compiled = fixture.nativeElement as HTMLElement;
     const dateTransferRow = compiled.querySelector('.date-transfer-row')!;
@@ -339,16 +353,10 @@ describe('StayCreatePage', () => {
     expect(assistanceOption.classList).toContain('transfer-option');
     expect(compiled.querySelector('.transfer-options')).toBeNull();
 
-    const assistanceChangeSpy = vi.spyOn(component, 'onTransferAssistanceChange');
     assistanceOption.querySelector('label')!.click();
     fixture.detectChanges();
 
-    expect(assistanceChangeSpy).toHaveBeenCalledOnce();
-    expect(assistanceChangeSpy).toHaveBeenCalledWith(true);
     expect(component.transferAssistanceActive()).toBe(true);
-    expect(component.arrivalTransferRequired()).toBe(true);
-    expect(component.departureTransferRequired()).toBe(true);
-    expect(component.transferWaived()).toBe(false);
 
     const container = compiled.querySelector('.transfer-options-container')!;
     const options = container.querySelector('.transfer-options')!;
@@ -360,24 +368,122 @@ describe('StayCreatePage', () => {
       component.text().stays.pricing.transferLegs,
     );
 
-    const arrivalOption = options.querySelector('.transfer-option') as HTMLElement;
-    const transferChangeSpy = vi.spyOn(component, 'onTransferChange');
-    arrivalOption.querySelector('label')!.click();
-    expect(transferChangeSpy).toHaveBeenCalledOnce();
-    expect(transferChangeSpy).toHaveBeenCalledWith('arrival', false);
-    expect(component.arrivalTransferRequired()).toBe(false);
-    expect(component.departureTransferRequired()).toBe(true);
+    const [arrival, departure, waived] =
+      options.querySelectorAll<HTMLInputElement>('mat-checkbox input');
+    expect([arrival.checked, departure.checked, waived.checked]).toEqual([false, false, false]);
+    expect(waived.disabled).toBe(true);
 
-    component.onTransferChange('arrival', true);
-    component.onTransferChange('waived', true);
-    component.onTransferAssistanceChange(false);
+    arrival.click();
+    departure.click();
+    fixture.detectChanges();
+    expect(waived.disabled).toBe(false);
+    waived.click();
+    arrival.click();
+    fixture.detectChanges();
+    expect(waived.checked).toBe(true);
+
+    departure.focus();
+    departure.click();
+    fixture.detectChanges();
+    expect(component.transferAssistanceActive()).toBe(true);
+    expect(waived.checked).toBe(false);
+    expect(waived.disabled).toBe(true);
+    expect(document.activeElement).toBe(departure);
+
+    arrival.click();
+    fixture.detectChanges();
+    expect(waived.checked).toBe(false);
+    expect(waived.disabled).toBe(false);
+    waived.click();
+    assistanceOption.querySelector('label')!.click();
     fixture.detectChanges();
 
     expect(component.arrivalTransferRequired()).toBe(false);
     expect(component.departureTransferRequired()).toBe(false);
     expect(component.transferWaived()).toBe(false);
     expect(compiled.querySelector('.transfer-options')).toBeNull();
+    assistanceOption.querySelector('label')!.click();
+    fixture.detectChanges();
+    const restored = Array.from(
+      compiled.querySelectorAll<HTMLInputElement>('.transfer-options input'),
+    );
+    expect(restored.map((option) => option.checked)).toEqual([false, false, false]);
+    expect(restored[2].disabled).toBe(true);
   });
+
+  it('blocks saving enabled transfers until a leg is chosen and only quotes the chosen leg', () => {
+    stayApiService.previewQuote.mockReturnValueOnce(
+      of({ ...refreshedQuote, transferAmount: '0', subtotal: '170000', total: '170000' }),
+    );
+    createComponent();
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    const page = fixture.nativeElement as HTMLElement;
+    const assistance = page.querySelector<HTMLInputElement>('.transfer-assistance-control input')!;
+    assistance.click();
+    fixture.detectChanges();
+
+    component.submit();
+    fixture.detectChanges();
+
+    const [arrival, departure] = page.querySelectorAll<HTMLInputElement>('.transfer-options input');
+    expect(stayApiService.createStay).not.toHaveBeenCalled();
+    expect(page.querySelector('#stay-create-transfer-error')?.textContent).toContain(
+      component.text().stays.pricing.selectTransferLeg,
+    );
+    expect(document.activeElement).toBe(arrival);
+
+    component.setPricingRequested(true);
+    fixture.detectChanges();
+    expect(stayApiService.previewQuote).toHaveBeenCalledOnce();
+    expect(component.price.suggestion()).toBe('170000');
+    expect(stayApiService.previewQuote.mock.lastCall?.[0]).not.toHaveProperty(
+      'arrivalTransferRequired',
+    );
+    expect(stayApiService.previewQuote.mock.lastCall?.[0]).not.toHaveProperty(
+      'departureTransferRequired',
+    );
+
+    departure.click();
+    fixture.detectChanges();
+    expect(page.querySelector('#stay-create-transfer-error')).toBeNull();
+    expect(component.price.suggestion()).toBe('180000');
+    expect(stayApiService.previewQuote).toHaveBeenLastCalledWith(
+      expect.objectContaining({ departureTransferRequired: true }),
+    );
+    expect(stayApiService.previewQuote.mock.lastCall?.[0]).not.toHaveProperty(
+      'arrivalTransferRequired',
+    );
+
+    component.setPricingRequested(false);
+    stayApiService.createStay.mockReturnValue(of(createdStay));
+    component.submit();
+    expect(stayApiService.createStay).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ departureTransferRequired: true }),
+    );
+    expect(stayApiService.createStay.mock.lastCall?.[0]).not.toHaveProperty(
+      'transferAssistanceActive',
+    );
+  });
+
+  it.each([false, true])(
+    'restores enabled transfer assistance after owner creation with a leg selected: %s',
+    (hasLeg) => {
+      createComponent();
+      component.onTransferAssistanceChange(true);
+      if (hasLeg) {
+        component.onTransferChange('arrival', true);
+        component.onTransferChange('waived', true);
+      }
+
+      visitOwnerCreationAndReturn();
+
+      expect(component.transferAssistanceActive()).toBe(true);
+      expect(component.arrivalTransferRequired()).toBe(hasLeg);
+      expect(component.departureTransferRequired()).toBe(false);
+      expect(component.transferWaived()).toBe(hasLeg);
+    },
+  );
 
   it('shows a localized Material error and does not create for overlong notes', async () => {
     createComponent();
@@ -642,6 +748,14 @@ describe('StayCreatePage', () => {
     expect(component.guide.step()).toBe('transfer');
     expect(page.querySelector('.date-transfer-row .cw-task-target')).toBe(transfer);
     expect(page.querySelector('.date-transfer-row app-stay-tip')).toBeNull();
+    const assistance = transfer!.querySelector<HTMLInputElement>('input')!;
+    assistance.click();
+    fixture.detectChanges();
+    next();
+    expect(component.guide.step()).toBe('transfer');
+    expect(page.querySelector('#stay-create-transfer-error')).not.toBeNull();
+    assistance.click();
+    fixture.detectChanges();
     next();
     next();
     expect(component.guide.step()).toBe('deposit');
@@ -770,6 +884,169 @@ describe('StayCreatePage', () => {
     expect(request.deposit).toEqual({ amount: '50000', paymentDate: '2099-01-01', note: null });
   });
 
+  it.each([false, true])(
+    'starts a fresh price after choosing to leave it pending (owner creation detour: %s)',
+    (detour) => {
+      createComponent();
+      selectOwner();
+      component.onCatToggle('cat-1', true);
+      component.onTransferAssistanceChange(true);
+      component.onTransferChange('arrival', true);
+      component.onTransferChange('waived', true);
+      component.depositAmount.set('15000');
+      component.depositDate.set('2099-01-01');
+
+      function togglePrice(): void {
+        fixture.nativeElement.querySelector('.pricing-panel > button').click();
+        fixture.detectChanges();
+      }
+
+      function quotePricing(): StayQuotePricing {
+        return fixture.debugElement.query(By.directive(StayQuotePricing)).componentInstance;
+      }
+
+      togglePrice();
+      quotePricing().useSpecialRate.set(true);
+      quotePricing().specialNightlyAmount.set('20000');
+      quotePricing().selectLitter('AMOUNT');
+      quotePricing().litterAmount.set('10500');
+      fixture.detectChanges();
+      const decision = {
+        agreedAmount: '150000',
+        reasonCode: 'OTHER',
+        reason: 'One-time price',
+      } as const;
+      component.price.choose(decision);
+      fixture.detectChanges();
+
+      if (detour) {
+        visitOwnerCreationAndReturn();
+        expect(component.price.decision()).toEqual(decision);
+        expect(quotePricing().captureInputs()).toMatchObject({
+          useSpecialRate: true,
+          specialNightlyAmount: '20000',
+          litterMode: 'AMOUNT',
+          litterAmount: '10500',
+        });
+      }
+
+      togglePrice();
+      expect(component.price.decision()).toEqual({ agreedAmount: '' });
+      expect(component.price.quote()).toBeNull();
+      if (detour) visitOwnerCreationAndReturn();
+
+      stayApiService.previewQuote.mockReturnValue(
+        of({
+          ...refreshedQuote,
+          accommodationAmount: '195000',
+          transferAmount: '0',
+          litterMode: 'OMITTED',
+          litterAmount: '0',
+          subtotal: '195000',
+          total: '195000',
+        }),
+      );
+      togglePrice();
+      expect(component.price.decision()).toEqual({ agreedAmount: '195000' });
+      expect(quotePricing().captureInputs()).toMatchObject({
+        useSpecialRate: false,
+        specialNightlyAmount: '',
+        litterMode: 'OMITTED',
+        litterAmount: '',
+      });
+      expect(stayApiService.previewQuote).toHaveBeenLastCalledWith({
+        startAt: component.startAt(),
+        endAt: component.endAt(),
+        catCount: 1,
+        arrivalTransferRequired: true,
+        transferWaived: true,
+        litterMode: 'OMITTED',
+      });
+
+      stayApiService.createStay.mockReturnValue(of(createdStay));
+      component.submit();
+      expect(stayApiService.createStay).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          arrivalTransferRequired: true,
+          transferWaived: true,
+          pricingDecision: { agreedAmount: '195000' },
+          deposit: { amount: '15000', paymentDate: '2099-01-01', note: null },
+        }),
+      );
+    },
+  );
+
+  it.each(['', '   '])(
+    'resets the deposit date on blur with a blank amount %j while preserving it during editing',
+    async (blank) => {
+      const clock = vi.spyOn(TestBed.inject(BusinessTimeService), 'currentLocalDateTime');
+      clock.mockReturnValue('2026-12-24T11:00:00');
+      createComponent();
+      selectOwner();
+      component.onCatToggle('cat-1', true);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const page = fixture.nativeElement as HTMLElement;
+      const amount = page.querySelector<HTMLInputElement>('[name="depositAmount"]')!;
+      function enterAmount(value: string): void {
+        amount.value = value;
+        amount.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        expect(component.depositAmount()).toBe(value);
+      }
+
+      enterAmount('15000');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const depositDate = () => page.querySelector('input[name="depositDate"]')?.parentElement;
+      for (const [part, value] of Object.entries({ day: '23', month: '', year: '' })) {
+        const segment = depositDate()!.querySelector<HTMLInputElement>(`[data-part="${part}"]`)!;
+        segment.value = value;
+        segment.dispatchEvent(new Event('input'));
+      }
+      expect(component.depositDate()).toBe('');
+
+      amount.focus();
+      enterAmount(blank);
+      expect(depositDate()).toBeUndefined();
+      enterAmount('16000');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(component.depositDate()).toBe('');
+      expect(depositDate()!.querySelector<HTMLInputElement>('[data-part="day"]')!.value).toBe('23');
+
+      clock.mockReturnValue('2026-12-25T09:00:00');
+      enterAmount(blank);
+      amount.blur();
+      fixture.detectChanges();
+      enterAmount('17000');
+      expect(component.depositDate()).toBe('2026-12-25');
+
+      stayApiService.createStay.mockReturnValue(of(createdStay));
+      component.submit();
+      expect(stayApiService.createStay).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          deposit: { amount: '17000', paymentDate: '2026-12-25', note: null },
+        }),
+      );
+    },
+  );
+
+  it('discards the date when saving an owner detour draft without a deposit', () => {
+    const clock = vi.spyOn(TestBed.inject(BusinessTimeService), 'currentLocalDateTime');
+    clock.mockReturnValue('2026-12-24T11:00:00');
+    createComponent();
+    component.depositAmount.set('15000');
+    component.depositDate.set('2026-12-22');
+    component.depositAmount.set('   ');
+    clock.mockReturnValue('2026-12-25T09:00:00');
+    visitOwnerCreationAndReturn();
+
+    expect(component.depositAmount()).toBe('');
+    component.depositAmount.set('19000');
+    expect(component.depositDate()).toBe('2026-12-25');
+  });
+
   it.each([
     { entry: 'cleared', day: '', month: '', year: '', date: '' },
     { entry: 'unfinished', day: '23', month: '', year: '', date: '' },
@@ -800,16 +1077,7 @@ describe('StayCreatePage', () => {
     enterDate(entry);
     expect(component.depositDate()).toBe(entry.date);
 
-    component.createRelated('owner', new Event('click', { cancelable: true }));
-    const flowId = router.navigate.mock.lastCall?.[1]?.queryParams?.[CREATION_FLOW_QUERY_PARAM];
-    expect(flowId).toBeTruthy();
-    const flow = TestBed.inject(CreationFlowService);
-    routerEvents.next(new NavigationStart(1, '/owners/new?creationFlowId=' + flowId, 'imperative'));
-    flow.expectHop(flowId, '/owners/new', '/stays/new');
-    queryParams = { [CREATION_FLOW_QUERY_PARAM]: flowId };
-    routerEvents.next(new NavigationStart(2, '/stays/new?creationFlowId=' + flowId, 'imperative'));
-    fixture.destroy();
-    createComponent();
+    visitOwnerCreationAndReturn();
     await fixture.whenStable();
     fixture.detectChanges();
 

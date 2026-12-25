@@ -205,7 +205,6 @@
         [attr.inert]="practice() ? '' : null"
       >
         <mat-checkbox
-          #transferAssistance
           cwChoice
           class="transfer-option"
           [disabled]="submitting()"
@@ -221,13 +220,24 @@
     </div>
 
     @if (transferAssistanceActive()) {
-      <fieldset class="transfer-options-container" cwTask="transfer" [disabled]="submitting()">
+      <fieldset
+        class="transfer-options-container"
+        cwTask="transfer"
+        data-feedback-group
+        [disabled]="submitting()"
+      >
         <legend>{{ text().stays.pricing.transferLegs }}</legend>
+        @if (transferErrorVisible()) {
+          <p id="stay-create-transfer-error" class="field-issue" role="alert">
+            {{ text().stays.pricing.selectTransferLeg }}
+          </p>
+        }
         <div class="transfer-options">
           <mat-checkbox
             cwChoice
             class="transfer-option"
             [checked]="arrivalTransferRequired()"
+            [aria-describedby]="transferErrorVisible() ? 'stay-create-transfer-error' : ''"
             (change)="onTransferChange('arrival', $event.checked)"
           >
             <span class="cw-choice-label">{{ text().stays.pricing.arrivalTransfer }}</span>
@@ -244,6 +254,7 @@
             cwChoice
             class="transfer-option"
             [checked]="transferWaived()"
+            [disabled]="!hasTransferLeg()"
             (change)="onTransferChange('waived', $event.checked)"
           >
             <span class="cw-choice-label">{{ text().stays.pricing.transferWaived }}</span>
@@ -331,10 +342,11 @@
               inputmode="numeric"
               [readonly]="submitting()"
               [ngModel]="depositAmount()"
-              (ngModelChange)="depositAmount.set($event)"
+              (ngModelChange)="onDepositAmountChange($event)"
+              (blur)="onDepositAmountBlur()"
             />
           </mat-form-field>
-          @if (depositAmount()) {
+          @if (depositAmount().trim()) {
             <mat-form-field appearance="outline">
               <mat-label>{{ bookingText().depositDate }}</mat-label>
               <app-temporal-picker

@@ -25,6 +25,7 @@ export interface StaysTranslations {
     transfer: string;
     transferAssistance: string;
     transferLegs: string;
+    selectTransferLeg: string;
     transferRate: string;
     transferUnavailable: string;
     litter: {
@@ -339,6 +340,7 @@ export const STAYS_TRANSLATIONS = {
       transfer: 'Traslado',
       transferAssistance: 'Traslados',
       transferLegs: 'Trayectos',
+      selectTransferLeg: 'Marcá al menos un trayecto o desactivá Traslados.',
       transferRate: 'Tarifa de traslado aplicada',
       transferUnavailable:
         'No hay tarifa de traslado configurada. El precio sugerido no lo incluye.',
@@ -687,6 +689,7 @@ export const STAYS_TRANSLATIONS = {
       transfer: 'Transfer',
       transferAssistance: 'Transfers',
       transferLegs: 'Transfer trips',
+      selectTransferLeg: 'Select at least one trip or turn off Transfers.',
       transferRate: 'Applied transfer rate',
       transferUnavailable: 'No transfer rate is set. The suggested price excludes transfers.',
       litter: {

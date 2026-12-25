@@ -266,7 +266,7 @@ function es({ calendar, monthlyPayments: payments, stays, owners }: AppTranslati
       ),
       transfer: tip(
         '¿Los llevás o los traés?',
-        'Activá el traslado si te ocupás del viaje. Se marcan los dos trayectos al principio. Dejá marcados solo los que vas a hacer.',
+        'Activá Traslados si te ocupás del viaje y marcá los trayectos que vas a hacer.',
       ),
       price: tip(
         '¿Ya hablaron del precio?',
@@ -549,7 +549,7 @@ function en({
       ),
       transfer: tip(
         'Are you providing transport?',
-        'Enable transfers if you handle transport. Both journeys start selected. Keep only the ones you will make.',
+        'Enable Transfers if you handle transport and select the trips you will make.',
       ),
       price: tip(
         'Already agreed a price?',

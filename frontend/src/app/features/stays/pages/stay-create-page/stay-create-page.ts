@@ -127,7 +127,6 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   private readonly feedback = new FormFeedback();
   private readonly priceFields = viewChild(FirstPriceFields);
   private readonly depositDatePicker = viewChild<TemporalPicker>('depositDatePicker');
-  private readonly transferAssistanceControl = viewChild<MatCheckbox>('transferAssistance');
   private readonly ownerSelector = viewChild.required(RemoteEntitySelector<OwnerLookup>);
   private readonly practiceOwner = viewChild<unknown, ElementRef<HTMLElement>>('practiceOwner', {
     read: ElementRef,
@@ -162,13 +161,17 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   readonly seedInputs = signal<StayCreationDraft['pricingInputs']>(undefined);
   readonly stalePricing = signal(false);
   readonly depositAmount = signal('');
-  readonly depositDate = signal(this.businessTime.currentLocalDateTime().slice(0, 10));
+  readonly depositDate = signal(this.defaultDepositDate());
   protected readonly depositDateDraft = signal<IncompleteTemporalDraft | undefined>(undefined);
   readonly arrivalTransferRequired = signal(false);
   readonly departureTransferRequired = signal(false);
   readonly transferWaived = signal(false);
-  readonly transferAssistanceActive = computed(
+  readonly transferAssistanceActive = signal(false);
+  readonly hasTransferLeg = computed(
     () => this.arrivalTransferRequired() || this.departureTransferRequired(),
+  );
+  private readonly transferLegsMissing = computed(
+    () => this.transferAssistanceActive() && !this.hasTransferLeg(),
   );
   readonly bookingText = computed(
     () => STAY_BOOKING_TRANSLATIONS[this.i18nService.language() === 'en' ? 'en' : 'es'],
@@ -196,6 +199,9 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   readonly submitting = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
   readonly attempted = signal<StaySection | null>(null);
+  protected readonly transferErrorVisible = computed(
+    () => this.attempted() === 'transfer' && this.transferLegsMissing(),
+  );
   readonly catsIssue = computed(() => {
     const selected = this.selectedCatIds().length;
     if (!selected) return this.text().stays.create.errors.selectAtLeastOneCat;
@@ -409,38 +415,57 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   }
 
   onTransferAssistanceChange(active: boolean): void {
-    const transferStateChanged =
-      this.arrivalTransferRequired() !== active ||
-      this.departureTransferRequired() !== active ||
-      this.transferWaived();
-    this.arrivalTransferRequired.set(active);
-    this.departureTransferRequired.set(active);
-    this.transferWaived.set(false);
-
-    if (transferStateChanged) {
-      this.clearVaccineOverrideRecovery();
+    this.transferAssistanceActive.set(active);
+    if (!active) {
+      this.arrivalTransferRequired.set(false);
+      this.departureTransferRequired.set(false);
+      this.transferWaived.set(false);
+      if (this.attempted() === 'transfer') this.attempted.set(null);
     }
+    this.clearVaccineOverrideRecovery();
   }
 
   onTransferChange(kind: 'arrival' | 'departure' | 'waived', value: boolean): void {
+    if (!this.transferAssistanceActive()) return;
     if (kind === 'arrival') this.arrivalTransferRequired.set(value);
     else if (kind === 'departure') this.departureTransferRequired.set(value);
-    else this.transferWaived.set(value);
-    if (!this.transferAssistanceActive()) {
-      this.transferWaived.set(false);
-      this.transferAssistanceControl()?.focus();
-    }
+    else if (this.hasTransferLeg()) this.transferWaived.set(value);
+    if (!this.hasTransferLeg()) this.transferWaived.set(false);
     this.clearVaccineOverrideRecovery();
   }
 
   setPricingRequested(requested: boolean): void {
+    if (!requested && this.sourceQuote()) return;
     this.pricingRequested.set(requested);
     this.clearVaccineOverrideRecovery();
     if (!requested) {
-      this.seedInputs.set(this.quotePricing()?.captureInputs() ?? this.seedInputs());
-      this.seedQuote.set(this.price.previous);
+      this.seedInputs.set(undefined);
+      this.seedQuote.set(undefined);
+      this.price.restore({ agreedAmount: '' }, false);
       this.price.quote.set(null);
+      this.stalePricing.set(false);
+      if (this.attempted() === 'price') this.attempted.set(null);
     }
+  }
+
+  protected onDepositAmountChange(value: string): void {
+    if (!value.trim() && this.depositAmount().trim()) {
+      const picker = this.depositDatePicker();
+      if (picker) this.depositDateDraft.set(picker.captureIncompleteDraft());
+    }
+    this.depositAmount.set(value);
+  }
+
+  protected onDepositAmountBlur(): void {
+    if (this.depositAmount().trim()) return;
+    this.depositAmount.set('');
+    this.depositDate.set(this.defaultDepositDate());
+    this.depositDateDraft.set(undefined);
+    if (this.attempted() === 'deposit') this.attempted.set(null);
+  }
+
+  private defaultDepositDate(): string {
+    return this.businessTime.currentLocalDateTime().slice(0, 10);
   }
 
   isCatSelected(catId: string): boolean {
@@ -489,7 +514,9 @@ export class StayCreatePage implements OnInit, AfterViewInit {
         this.feedback.report('[name="notes"]');
         break;
       case 'transfer':
-        return true;
+        if (!this.transferLegsMissing()) return true;
+        this.feedback.report('.transfer-options input', () => this.transferErrorVisible());
+        break;
     }
     this.attempted.set(step);
     if (this.guide.step()) this.guide.step.set(step);
@@ -821,6 +848,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   private currentSaveBasis(): string {
     return JSON.stringify([
       this.quoteBasis(),
+      this.transferAssistanceActive(),
       [...this.selectedCatIds()].sort(),
       this.price.quote()?.request,
       this.pricingRequested(),
@@ -844,6 +872,9 @@ export class StayCreatePage implements OnInit, AfterViewInit {
 
   private captureDraft(): StayCreationDraft {
     const pendingRelationships = this.pendingRestoredRelationships;
+    const pricingRequested = this.pricingRequested();
+    const depositAmount = this.depositAmount();
+    const depositDatePicker = this.depositDatePicker();
     return {
       ownerId: pendingRelationships?.ownerId ?? this.selectedOwnerId(),
       catIds: pendingRelationships?.catIds ?? this.selectedCatIds(),
@@ -853,19 +884,28 @@ export class StayCreatePage implements OnInit, AfterViewInit {
       agreedAmount: this.price.decision().agreedAmount,
       pricingReason: this.price.decision().reason ?? '',
       pricingReasonCode: this.price.decision().reasonCode,
-      pricingRequested: this.pricingRequested(),
+      pricingRequested,
       chosenPrice: this.price.chosen,
+      transferAssistanceActive: this.transferAssistanceActive(),
       arrivalTransferRequired: this.arrivalTransferRequired(),
       departureTransferRequired: this.departureTransferRequired(),
       transferWaived: this.transferWaived(),
       quote: this.sourceQuote() ?? undefined,
       pricingQuote: this.price.previous,
-      pricingInputs: this.quotePricing()?.captureInputs() ?? this.seedInputs(),
+      pricingInputs: pricingRequested
+        ? (this.quotePricing()?.captureInputs() ?? this.seedInputs())
+        : undefined,
       priceFromQuote: this.price.fromQuote,
       invalidPriceEntry: this.price.invalidEntry,
-      depositAmount: this.depositAmount(),
-      depositDate: this.depositDate(),
-      depositDateDraft: this.depositDatePicker()?.captureIncompleteDraft(),
+      ...(depositAmount.trim()
+        ? {
+            depositAmount,
+            depositDate: this.depositDate(),
+            depositDateDraft: depositDatePicker
+              ? depositDatePicker.captureIncompleteDraft()
+              : this.depositDateDraft(),
+          }
+        : {}),
       returnUrl: this.returnUrl ?? undefined,
     };
   }
@@ -875,29 +915,36 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     this.endAt.set(draft.endAt);
     this.notes.set(draft.notes);
     this.sourceQuote.set(draft.quote ?? null);
-    this.seedQuote.set(draft.pricingQuote ?? draft.quote);
-    this.price.restore(
-      {
-        agreedAmount: draft.agreedAmount,
-        reasonCode: draft.pricingReasonCode,
-        reason: draft.pricingReason,
-      },
-      draft.chosenPrice ?? Boolean(draft.quote),
-      this.seedQuote(),
-      (draft.priceFromQuote ?? Boolean(draft.quote))
-        ? (draft.quote?.preview.adjustmentAmount ?? null)
-        : null,
-      draft.invalidPriceEntry,
-    );
-    this.seedInputs.set(draft.pricingInputs);
+    if (draft.pricingRequested !== false || draft.quote) {
+      this.seedQuote.set(draft.pricingQuote ?? draft.quote);
+      this.price.restore(
+        {
+          agreedAmount: draft.agreedAmount,
+          reasonCode: draft.pricingReasonCode,
+          reason: draft.pricingReason,
+        },
+        draft.chosenPrice ?? Boolean(draft.quote),
+        this.seedQuote(),
+        (draft.priceFromQuote ?? Boolean(draft.quote))
+          ? (draft.quote?.preview.adjustmentAmount ?? null)
+          : null,
+        draft.invalidPriceEntry,
+      );
+      this.seedInputs.set(draft.pricingInputs);
+    }
     this.pricingRequested.set(draft.pricingRequested ?? Boolean(draft.quote));
-    this.depositAmount.set(draft.depositAmount ?? '');
-    if (draft.depositDate !== undefined) this.depositDate.set(draft.depositDate);
-    this.depositDateDraft.set(draft.depositDateDraft);
+    if (draft.depositAmount?.trim()) {
+      this.depositAmount.set(draft.depositAmount);
+      if (draft.depositDate !== undefined) this.depositDate.set(draft.depositDate);
+      this.depositDateDraft.set(draft.depositDateDraft);
+    }
     this.returnUrl = stayCreationReturnUrl(this.router, draft.returnUrl) ?? this.returnUrl;
     this.arrivalTransferRequired.set(Boolean(draft.arrivalTransferRequired));
     this.departureTransferRequired.set(Boolean(draft.departureTransferRequired));
-    this.transferWaived.set(this.transferAssistanceActive() && Boolean(draft.transferWaived));
+    this.transferAssistanceActive.set(
+      this.hasTransferLeg() || Boolean(draft.transferAssistanceActive),
+    );
+    this.transferWaived.set(this.hasTransferLeg() && Boolean(draft.transferWaived));
     this.clearVaccineOverrideRecovery();
 
     const returnedOwnerId = this.route.snapshot.queryParamMap.get('ownerId');

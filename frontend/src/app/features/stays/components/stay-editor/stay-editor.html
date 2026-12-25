@@ -65,7 +65,6 @@
           </div>
           <div class="transfer-assistance-control">
             <mat-checkbox
-              #transferAssistance
               cwChoice
               class="transfer-option"
               [checked]="transferAssistanceActive()"
@@ -87,13 +86,20 @@
           <section
             class="transfer-options-container"
             role="group"
+            data-feedback-group
             [attr.aria-label]="text().stays.pricing.transferAssistance"
           >
+            @if (transferErrorVisible()) {
+              <p id="stay-edit-transfer-error" class="field-issue" role="alert">
+                {{ text().stays.pricing.selectTransferLeg }}
+              </p>
+            }
             <div class="transfer-options">
               <mat-checkbox
                 cwChoice
                 class="transfer-option"
                 [checked]="arrivalTransferRequired()"
+                [aria-describedby]="transferErrorVisible() ? 'stay-edit-transfer-error' : ''"
                 (change)="onTransferChange('arrival', $event.checked)"
               >
                 <span class="cw-choice-label">{{ text().stays.pricing.arrivalTransfer }}</span>
@@ -110,6 +116,7 @@
                 cwChoice
                 class="transfer-option"
                 [checked]="transferWaived()"
+                [disabled]="!hasTransferLeg()"
                 (change)="onTransferChange('waived', $event.checked)"
               >
                 <span class="cw-choice-label">{{ text().stays.pricing.transferWaived }}</span>

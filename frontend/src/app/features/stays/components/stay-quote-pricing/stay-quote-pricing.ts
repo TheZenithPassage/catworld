@@ -166,13 +166,13 @@ export class StayQuotePricing implements OnInit {
   });
 
   readonly latestPreview = computed(() => this.result()?.preview ?? null);
-  readonly displayedLitterQuantity = computed(
-    () => this.litterQuantity() || this.latestPreview()?.litterEstimate?.quantityKg || '',
-  );
   readonly preview = computed(() => {
     const result = this.result();
     return result?.request === this.request() ? (result?.preview ?? null) : null;
   });
+  readonly displayedLitterQuantity = computed(
+    () => this.litterQuantity() || this.preview()?.litterEstimate?.quantityKg || '',
+  );
   readonly rateChoiceRequired = computed(() => {
     const preview = this.preview();
     return preview?.rateTie && !preview.selectedRateEffectiveFrom && preview.nightlyAmount === null;

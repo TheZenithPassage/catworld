@@ -326,6 +326,37 @@ describe('StayQuotePage', () => {
     expect(navigation).not.toHaveBeenCalled();
   });
 
+  it('keeps a waiver while one transfer remains and requires a fresh choice after the last is removed', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    const toggle = (index: number) => {
+      root.querySelectorAll<HTMLInputElement>('.quote-transfers input')[index].click();
+      fixture.detectChanges();
+      const preview = request();
+      preview.flush(response);
+      fixture.detectChanges();
+      return preview.request.body;
+    };
+    const arrival = 0,
+      departure = 1,
+      waiver = 2;
+    toggle(arrival);
+    toggle(waiver);
+    toggle(departure);
+    expect(toggle(arrival)).toMatchObject({
+      arrivalTransferRequired: false,
+      departureTransferRequired: true,
+      transferWaived: true,
+    });
+    expect(toggle(departure).transferWaived).toBe(false);
+    expect(root.querySelectorAll('.quote-transfers input')).toHaveLength(2);
+    expect(toggle(arrival)).toMatchObject({
+      arrivalTransferRequired: true,
+      departureTransferRequired: false,
+      transferWaived: false,
+    });
+    expect(toggle(waiver).transferWaived).toBe(true);
+  });
+
   it('keeps the signed discount and reason across litter amount, waiver, estimate and omission', () => {
     click('quote-custom-total');
     change('quote-manual-total', '158000');
@@ -393,6 +424,14 @@ describe('StayQuotePage', () => {
     omitted.flush(discounted());
     fixture.detectChanges();
     expect(element<HTMLButtonElement>('quote-book').disabled).toBe(false);
+
+    change('quote-litter-mode', 'AMOUNT');
+    const reselected = request();
+    expect(reselected.request.body.litterAmount).toBeUndefined();
+    expect(reselected.request.body.adjustmentAmount).toBe('-1000');
+    reselected.flush(discounted());
+    fixture.detectChanges();
+    expect(element<HTMLInputElement>('quote-litter-amount').value).toBe('');
   });
 
   it('accepts the edited litter estimate and a single rounding adjustment together', () => {

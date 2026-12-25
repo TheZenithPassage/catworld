@@ -73,6 +73,30 @@ describe('StayQuotePricing', () => {
 
   afterEach(() => http.verify());
 
+  it('does not present a removed quantity while waiting for a fresh estimate', () => {
+    const pricing = fixture.componentInstance;
+    previewRequest().flush(accepted);
+    fixture.detectChanges();
+    expect(pricing.displayedLitterQuantity()).toBe('1.5');
+    pricing.selectLitter('OMITTED');
+    fixture.detectChanges();
+    const omitted = previewRequest();
+    pricing.selectLitter('ESTIMATE_PENDING');
+    fixture.detectChanges();
+    const calculating = previewRequest();
+    expect(omitted.cancelled).toBe(true);
+    expect(calculating.request.body.litterQuantityKg).toBeUndefined();
+    const input = fixture.nativeElement.querySelector('#quote-litter-quantity') as HTMLInputElement;
+    expect(input.value).toBe('');
+    calculating.flush({
+      ...accepted,
+      litterMode: 'ESTIMATE_PENDING',
+      litterEstimate: { quantityKg: '3', ratePerKg: '7000', amount: '21000' },
+    });
+    fixture.detectChanges();
+    expect(input.value).toBe('3');
+  });
+
   it.each([false, true])(
     'counts litter once after rounding a pending estimate (rate available: %s)',
     (available) => {

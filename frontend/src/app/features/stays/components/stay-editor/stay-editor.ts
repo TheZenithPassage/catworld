@@ -11,12 +11,12 @@ import {
   output,
   signal,
   untracked,
-  viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { Choice } from '../../../../shared/forms/choice.directive';
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
@@ -69,6 +69,7 @@ export class StayEditor {
   private readonly businessTime = inject(BusinessTimeService);
   private readonly authSessionService = inject(AuthSessionService);
   private readonly dialog = inject(MatDialog);
+  private readonly feedback = new FormFeedback();
 
   readonly text = this.i18nService.text;
   readonly bookingText = computed(
@@ -91,9 +92,15 @@ export class StayEditor {
   readonly arrivalTransferRequired = signal(false);
   readonly departureTransferRequired = signal(false);
   readonly transferWaived = signal(false);
-  private readonly transferAssistanceControl = viewChild<MatCheckbox>('transferAssistance');
-  readonly transferAssistanceActive = computed(
+  readonly transferAssistanceActive = signal(false);
+  readonly hasTransferLeg = computed(
     () => this.arrivalTransferRequired() || this.departureTransferRequired(),
+  );
+  private readonly transferLegsMissing = computed(
+    () => this.transferAssistanceActive() && !this.hasTransferLeg(),
+  );
+  protected readonly transferErrorVisible = computed(
+    () => this.feedback.attempted() && this.transferLegsMissing(),
   );
   readonly pricingRequested = signal(false);
   readonly pricingPreview = signal<StayQuotePreview | null>(null);
@@ -192,6 +199,11 @@ export class StayEditor {
     }
 
     if (this.endBeforeActualArrival()) return;
+    if (this.transferLegsMissing()) {
+      this.feedback.report('.transfer-options input', () => this.transferErrorVisible());
+      return;
+    }
+
     const request: UpdateStayRequest = {
       startAt: this.startAt(),
       endAt: this.endAt(),
@@ -286,7 +298,9 @@ export class StayEditor {
     this.notes.set(stay.notes ?? '');
     this.arrivalTransferRequired.set(Boolean(stay.arrivalTransferRequired));
     this.departureTransferRequired.set(Boolean(stay.departureTransferRequired));
-    this.transferWaived.set(this.transferAssistanceActive() && Boolean(stay.transferWaived));
+    this.transferAssistanceActive.set(this.hasTransferLeg());
+    this.transferWaived.set(this.hasTransferLeg() && Boolean(stay.transferWaived));
+    this.feedback.report(null);
     this.pricingRequested.set(false);
     this.onScheduleChange();
   }
@@ -302,20 +316,23 @@ export class StayEditor {
   }
 
   onTransferAssistanceChange(active: boolean): void {
-    this.arrivalTransferRequired.set(active);
-    this.departureTransferRequired.set(active);
+    this.transferAssistanceActive.set(active);
+    if (active) return;
+
+    const hadTransfer = this.hasTransferLeg();
+    this.arrivalTransferRequired.set(false);
+    this.departureTransferRequired.set(false);
     this.transferWaived.set(false);
-    this.onScheduleChange();
+    this.feedback.report(null);
+    if (hadTransfer) this.onScheduleChange();
   }
 
   onTransferChange(kind: 'arrival' | 'departure' | 'waived', value: boolean): void {
+    if (!this.transferAssistanceActive()) return;
     if (kind === 'arrival') this.arrivalTransferRequired.set(value);
     else if (kind === 'departure') this.departureTransferRequired.set(value);
-    else this.transferWaived.set(value);
-    if (!this.transferAssistanceActive()) {
-      this.transferWaived.set(false);
-      this.transferAssistanceControl()?.focus();
-    }
+    else if (this.hasTransferLeg()) this.transferWaived.set(value);
+    if (!this.hasTransferLeg()) this.transferWaived.set(false);
     this.onScheduleChange();
   }
 
@@ -377,6 +394,7 @@ export class StayEditor {
       this.startAt(),
       this.endAt(),
       this.notes(),
+      this.transferAssistanceActive(),
       this.transferInputs(),
     ]);
   }
@@ -391,8 +409,7 @@ export class StayEditor {
       ...(this.departureTransferRequired() || stay?.departureTransferRequired
         ? { departureTransferRequired: this.departureTransferRequired() }
         : {}),
-      ...(this.transferWaived() ||
-      (stay?.transferWaived && (hadTransfer || this.transferAssistanceActive()))
+      ...(this.transferWaived() || (stay?.transferWaived && (hadTransfer || this.hasTransferLeg()))
         ? { transferWaived: this.transferWaived() }
         : {}),
     };
