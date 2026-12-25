@@ -159,6 +159,7 @@
             <div class="field-grid">
               @for (row of fields(); track row.field.key) {
                 @let canChoose = showFieldChoices(row, detail.catId !== null);
+                @let exceededLimit = exceededTextLimit(row);
                 @let proposedValue = displayField(row.field.key, detail.proposed);
                 @let resultValue = displayField(row.field.key, selectedFields());
                 @let hasResult =
@@ -300,7 +301,11 @@
                         </mat-form-field>
                       }
                       @if (row.field.key !== 'litterBrand') {
-                        <mat-form-field appearance="outline" class="control">
+                        <mat-form-field
+                          appearance="outline"
+                          subscriptSizing="dynamic"
+                          class="control"
+                        >
                           <mat-label>{{ copy().reviewed }}</mat-label>
                           @if (row.field.kind === 'sex') {
                             <select
@@ -341,7 +346,7 @@
                             <textarea
                               matInput
                               [name]="row.field.key"
-                              [attr.maxlength]="maxLength(row.field)"
+                              [attr.aria-invalid]="exceededLimit ? true : null"
                               [value]="row.value"
                               rows="3"
                               (input)="setValue(row.field.key, $any($event.target).value)"
@@ -352,7 +357,6 @@
                               name="birthYear"
                               type="text"
                               inputmode="numeric"
-                              maxlength="4"
                               required
                               [value]="row.value"
                               (input)="setValue('birthDate', $any($event.target).value)"
@@ -382,11 +386,16 @@
                               matInput
                               [name]="row.field.key"
                               [type]="row.field.kind"
-                              [attr.maxlength]="maxLength(row.field)"
+                              [attr.aria-invalid]="exceededLimit ? true : null"
                               [required]="!!detail.catId || requiredForCreation(row.field)"
                               [value]="row.value"
                               (input)="setValue(row.field.key, $any($event.target).value)"
                             />
+                          }
+                          @if (exceededLimit) {
+                            <mat-hint class="conflict-note">{{
+                              text().validation.maxLength(fieldLabel(row.field.key), exceededLimit)
+                            }}</mat-hint>
                           }
                         </mat-form-field>
                       }
@@ -405,6 +414,11 @@
                         }}
                       </p>
                     }
+                  }
+                  @if (!adjusting() && exceededLimit) {
+                    <p class="conflict-note" role="status">
+                      {{ text().validation.maxLength(fieldLabel(row.field.key), exceededLimit) }}
+                    </p>
                   }
                 </div>
               }

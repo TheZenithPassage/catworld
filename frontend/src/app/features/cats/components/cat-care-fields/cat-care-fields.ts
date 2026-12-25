@@ -28,18 +28,11 @@ export class CatCareFields {
   readonly ownDetail = computed(() =>
     this.litterPreference() === 'OWN' ? this.litterBrand() : catOwnLitterDetail(this.litterBrand()),
   );
-  private lastOwnDetail = '';
-  private lastOwnOption?: string;
-
   changeChoice(choice: 'shared' | 'own' | ''): void {
     if (choice === this.choice()) return;
-    if (this.choice() === 'own') {
-      this.lastOwnDetail = this.ownDetail();
-      this.lastOwnOption = this.litterOptionId();
-    }
     this.litterPreference.set(choice === 'own' ? 'OWN' : choice === 'shared' ? 'SHARED' : null);
-    this.litterBrand.set(choice === 'own' ? this.lastOwnDetail : '');
-    this.litterOptionId.set(choice === 'own' ? this.lastOwnOption : undefined);
+    this.litterBrand.set('');
+    this.litterOptionId.set(undefined);
   }
 
   changeOwnDetail(detail: string): void {

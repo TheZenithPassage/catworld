@@ -12,6 +12,10 @@ export type CatProfileOptionFieldKey =
   | 'lastInternalDewormerName'
   | 'lastExternalDewormerName';
 
+export function catProfileOptionTextLimit(field: CatProfileOptionFieldKey | 'foodDetail'): number {
+  return field === 'foodDetail' ? 255 : 100;
+}
+
 export interface CatProfileOption {
   id: string;
   name: string;

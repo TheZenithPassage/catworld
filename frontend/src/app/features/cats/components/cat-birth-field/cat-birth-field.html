@@ -6,12 +6,11 @@
       type="text"
       inputmode="numeric"
       name="birthYear"
-      maxlength="4"
       required
       [disabled]="disabled()"
       [errorStateMatcher]="errorStateMatcher"
       [ngModel]="birthYear()"
-      (ngModelChange)="birthYear.set($event); error.set(null)"
+      (ngModelChange)="birthYear.set($event)"
     />
   } @else {
     <app-temporal-picker
@@ -21,7 +20,7 @@
       [disabled]="disabled()"
       [errorStateMatcher]="errorStateMatcher"
       [ngModel]="birthDate()"
-      (ngModelChange)="birthDate.set($event); error.set(null)"
+      (ngModelChange)="birthDate.set($event)"
     />
   }
   @if (error(); as message) {

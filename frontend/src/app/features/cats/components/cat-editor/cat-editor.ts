@@ -1,5 +1,5 @@
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
-import { FormFeedback } from '../../../../shared/forms/form-field-error';
+import { CatFormFeedback } from '../cat-form-feedback';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -19,7 +19,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
-import { ErrorStateMatcher } from '@angular/material/core';
 import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
@@ -93,7 +92,6 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
   styleUrl: '../../pages/cat-edit-page/cat-edit-page.scss',
 })
 export class CatEditor {
-  private readonly feedback = new FormFeedback();
   private readonly photoInput = viewChild(CatPhotoInput);
   private readonly gallery = viewChild(CatInformationalPhotoGallery);
   private readonly birthField = viewChild(CatBirthField);
@@ -181,17 +179,7 @@ export class CatEditor {
         !!gallery?.removals().length)
     );
   });
-  readonly nameError = createLanguageResetError(this.i18n.language);
-  readonly birthDateError = createLanguageResetError(this.i18n.language);
-  readonly sexError = createLanguageResetError(this.i18n.language);
-  readonly notesError = createLanguageResetError(this.i18n.language);
-  readonly careInstructionsError = createLanguageResetError(this.i18n.language);
-  readonly careInstructionsErrorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.careInstructionsError() !== null,
-  };
-  readonly notesErrorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.notesError() !== null,
-  };
+  readonly feedback = new CatFormFeedback(this, 'edit');
 
   setCatalogSelection(field: CatCatalogSelectionField, id?: string): void {
     this.catalogSelection.update((current) => ({ ...current, [field]: id }));
@@ -206,17 +194,6 @@ export class CatEditor {
     }
   }
 
-  updateCareInstructions(value: string): void {
-    this.careInstructions.set(value);
-    this.careInstructionsError.set(
-      value.trim().length > 2000 ? this.text().cats.form.careInstructionsTooLong : null,
-    );
-  }
-
-  updateNotes(value: string): void {
-    this.notes.set(value);
-    this.notesError.set(value.length > 10000 ? this.text().cats.edit.errors.notesTooLong : null);
-  }
   constructor() {
     effect(() => {
       const id = this.entityId();
@@ -278,12 +255,6 @@ export class CatEditor {
   submit(): void {
     if (this.submitting() || this.staleEdit() || this.loadingData()) return;
     this.error.set(null);
-    this.feedback.revealFirstError();
-    this.nameError.set(null);
-    this.birthDateError.set(null);
-    this.sexError.set(null);
-    this.notesError.set(null);
-    this.careInstructionsError.set(null);
     if (this.photoInput()?.valid() === false) return;
     if (!this.entityId()) {
       this.error.set(this.text().cats.edit.errors.catIdMissing);
@@ -294,37 +265,20 @@ export class CatEditor {
       this.error.set(this.text().cats.edit.errors.dataNotLoaded);
       return;
     }
-    if (!this.name().trim()) {
-      this.nameError.set(this.text().cats.edit.errors.nameRequired);
+    if (!this.feedback.validateDraft()) return;
+    if (this.healthDates().some((control) => control.badInput)) {
+      this.feedback.revealFirstError();
       return;
     }
     const birthYear = this.yearOnly() ? parseBirthYear(this.birthYear()) : null;
-    if (this.yearOnly() && birthYear === null) {
-      this.birthDateError.set(this.text().cats.form.birthYearInvalid);
-      return;
-    }
-    if (!this.yearOnly() && !this.birthDate()) {
-      this.birthDateError.set(this.text().cats.edit.errors.birthDateRequired);
-      return;
-    }
-    if (!this.sex()) {
-      this.sexError.set(this.text().cats.edit.errors.sexRequired);
-      return;
-    }
-    if (this.healthDates().some((control) => control.badInput)) return;
-    if (this.notes().length > 10000) {
-      this.notesError.set(this.text().cats.edit.errors.notesTooLong);
-      return;
-    }
     const careInstructions = this.careInstructions().trim();
-    if (careInstructions.length > 2000) {
-      this.careInstructionsError.set(this.text().cats.form.careInstructionsTooLong);
-      return;
-    }
 
     this.ownerSelector?.markSubmitted();
     this.vetSelector?.markSubmitted();
-    if (!this.ownerId() || (this.vetRawContentPresent() && !this.vetId())) return;
+    if (!this.ownerId() || (this.vetRawContentPresent() && !this.vetId())) {
+      this.feedback.revealFirstError();
+      return;
+    }
     const photoMutation = this.photoInput()?.mutation() ?? { photo: null, removePhoto: false };
     const attachments = this.gallery()?.files() ?? [];
     const photoError = catPhotoRequestError(photoMutation.photo, attachments, true);
@@ -438,11 +392,9 @@ export class CatEditor {
     this.initialCat = c;
     untracked(() => this.releaseDraftMedia());
     this.staleEdit.set(false);
-    this.notesError.set(null);
-    this.careInstructionsError.set(null);
+    this.feedback.attempted.set(false);
     this.name.set(c.name);
     this.deceased.set(c.deceased ?? false);
-    this.birthDateError.set(null);
     this.birthDate.set(c.birthDate ?? '');
     this.birthYear.set(c.birthYear?.toString() ?? '');
     this.yearOnly.set(!c.birthDate && c.birthYear != null);

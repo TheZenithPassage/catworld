@@ -2,7 +2,8 @@ import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-pick
 import type { IncompleteTemporalDraft } from '../../../../shared/temporal-picker/temporal-segments';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
-import { FormFeedback, formFieldError } from '../../../../shared/forms/form-field-error';
+import { formFieldError } from '../../../../shared/forms/form-field-error';
+import { CatFormFeedback } from '../../components/cat-form-feedback';
 import {
   AfterViewInit,
   Component,
@@ -16,7 +17,6 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
-import { ErrorStateMatcher } from '@angular/material/core';
 import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -92,7 +92,6 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
   styleUrl: './cat-create-page.scss',
 })
 export class CatCreatePage implements AfterViewInit {
-  private readonly feedback = new FormFeedback();
   @ViewChild(CatPhotoInput) private photoInput?: CatPhotoInput;
   @ViewChild(CatInformationalPhotoGallery) private gallery?: CatInformationalPhotoGallery;
   @ViewChild('ownerSelector') private ownerSelector?: RemoteEntitySelector<OwnerLookup>;
@@ -149,17 +148,7 @@ export class CatCreatePage implements AfterViewInit {
 
   readonly submitting = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
-  readonly nameError = createLanguageResetError(this.i18nService.language);
-  readonly birthDateError = createLanguageResetError(this.i18nService.language);
-  readonly sexError = createLanguageResetError(this.i18nService.language);
-  readonly notesError = createLanguageResetError(this.i18nService.language);
-  readonly careInstructionsError = createLanguageResetError(this.i18nService.language);
-  readonly careInstructionsErrorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.careInstructionsError() !== null,
-  };
-  readonly notesErrorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.notesError() !== null,
-  };
+  readonly feedback = new CatFormFeedback(this, 'create');
 
   setCatalogSelection(field: CatCatalogSelectionField, id?: string): void {
     this.catalogSelection.update((current) => ({ ...current, [field]: id }));
@@ -174,17 +163,6 @@ export class CatCreatePage implements AfterViewInit {
     }
   }
 
-  updateCareInstructions(value: string): void {
-    this.careInstructions.set(value);
-    this.careInstructionsError.set(
-      value.trim().length > 2000 ? this.text().cats.form.careInstructionsTooLong : null,
-    );
-  }
-
-  updateNotes(value: string): void {
-    this.notes.set(value);
-    this.notesError.set(value.length > 10000 ? this.text().cats.create.errors.notesTooLong : null);
-  }
   ngAfterViewInit(): void {
     const queryParamMap = this.route.snapshot.queryParamMap;
     const flowId = queryParamMap.get(CREATION_FLOW_QUERY_PARAM);
@@ -255,44 +233,22 @@ export class CatCreatePage implements AfterViewInit {
   submit(): void {
     if (this.submitting()) return;
     this.error.set(null);
-    this.feedback.revealFirstError();
-    this.clearValidationErrors();
     if (this.photoInput && !this.photoInput.valid()) return;
 
-    if (!this.name().trim()) {
-      this.nameError.set(this.text().cats.create.errors.nameRequired);
+    if (!this.feedback.validateDraft()) return;
+    if (this.healthDates().some((control) => control.badInput)) {
+      this.feedback.revealFirstError();
       return;
     }
-
     const birthYear = this.yearOnly() ? parseBirthYear(this.birthYear()) : null;
-    if (this.yearOnly() && birthYear === null) {
-      this.birthDateError.set(this.text().cats.form.birthYearInvalid);
-      return;
-    }
-    if (!this.yearOnly() && !this.birthDate()) {
-      this.birthDateError.set(this.text().cats.create.errors.birthDateRequired);
-      return;
-    }
-
-    if (!this.sex()) {
-      this.sexError.set(this.text().cats.create.errors.sexRequired);
-      return;
-    }
-    if (this.healthDates().some((control) => control.badInput)) return;
-    if (this.notes().length > 10000) {
-      this.notesError.set(this.text().cats.create.errors.notesTooLong);
-      return;
-    }
-
     const careInstructions = this.careInstructions().trim();
-    if (careInstructions.length > 2000) {
-      this.careInstructionsError.set(this.text().cats.form.careInstructionsTooLong);
-      return;
-    }
 
     this.ownerSelector?.markSubmitted();
     this.vetSelector?.markSubmitted();
-    if (!this.ownerId() || (this.vetRawContentPresent() && !this.vetId())) return;
+    if (!this.ownerId() || (this.vetRawContentPresent() && !this.vetId())) {
+      this.feedback.revealFirstError();
+      return;
+    }
 
     const foodDetail = this.toNullableString(this.foodDetail());
     const request: CreateCatRequest = {
@@ -385,14 +341,6 @@ export class CatCreatePage implements AfterViewInit {
     }
     this.clearRootFlow();
     this.router.navigate(['/cats']);
-  }
-
-  private clearValidationErrors(): void {
-    this.nameError.set(null);
-    this.birthDateError.set(null);
-    this.sexError.set(null);
-    this.notesError.set(null);
-    this.careInstructionsError.set(null);
   }
 
   getCreateVetQueryParams(): Record<string, string> {

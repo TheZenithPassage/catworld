@@ -388,13 +388,26 @@ describe('CatEditor', () => {
     expect(component.birthYear()).toBe('2020');
     expect(component.careInstructions()).toBe('Separate meals');
 
-    component.updateCareInstructions('x'.repeat(2001));
+    component.careInstructions.set('x'.repeat(2001));
     component.submit();
     fixture.detectChanges();
     expect(getMaterialErrorText()).toContain(component.text().cats.form.careInstructionsTooLong);
     expect(catApiService.updateCat).not.toHaveBeenCalled();
 
-    component.updateCareInstructions(' ');
+    component.careInstructions.set(' ');
+    const year = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      'input[name="birthYear"]',
+    )!;
+    year.value = '20205';
+    year.dispatchEvent(new Event('input'));
+    component.submit();
+    fixture.detectChanges();
+    expect(year.value).toBe('20205');
+    expect(getMaterialErrorText()).toContain(component.text().cats.form.birthYearInvalid);
+    expect(catApiService.updateCat).not.toHaveBeenCalled();
+
+    year.value = '2020';
+    year.dispatchEvent(new Event('input'));
     component.submit();
     expect(catApiService.updateCat).toHaveBeenCalledWith(
       cat.id,
@@ -505,7 +518,7 @@ describe('CatEditor', () => {
     await submitRenderedForm();
 
     expect(catApiService.updateCat).not.toHaveBeenCalled();
-    expect(component.nameError()).toBe(component.text().cats.edit.errors.nameRequired);
+    expect(component.feedback.nameError()).toBe(component.text().cats.edit.errors.nameRequired);
     expect(getMaterialErrorText()).toContain(component.text().cats.edit.errors.nameRequired);
     expect(component.error()).toBeNull();
   });
@@ -599,6 +612,31 @@ describe('CatEditor', () => {
     expect(catApiService.updateCat.mock.lastCall?.[1]).not.toHaveProperty('litterBrand');
   });
 
+  it('checks a visible option and the free text limit before saving an edited profile', async () => {
+    createComponent();
+    catApiService.updateCat.mockReturnValue(of(cat));
+    component.litterPreference.set('OWN');
+    component.litterBrand.set('l'.repeat(101));
+    component.personality.set('p'.repeat(256));
+    fixture.detectChanges();
+    await submitRenderedForm();
+    expect(catApiService.updateCat).not.toHaveBeenCalled();
+    expect(getMaterialErrorText()).toContain(
+      component.text().validation.maxLength(component.text().cats.form.personality, 255),
+    );
+    component.personality.set('p'.repeat(255));
+    fixture.detectChanges();
+    await submitRenderedForm();
+    expect(catApiService.updateCat).not.toHaveBeenCalled();
+    expect(getMaterialErrorText()).toContain(
+      component.text().validation.maxLength(component.text().cats.form.ownLitterDetail, 100),
+    );
+    component.litterBrand.set('');
+    fixture.detectChanges();
+    await submitRenderedForm();
+    expect(catApiService.updateCat.mock.lastCall?.[1].personality).toBe('p'.repeat(255));
+  });
+
   it('shows a localized Material error and does not update for overlong notes', async () => {
     createComponent();
     component.notes.set('x'.repeat(10001));
@@ -612,17 +650,17 @@ describe('CatEditor', () => {
   it('shows and clears the notes boundary error immediately without updating', async () => {
     createComponent();
 
-    component.updateNotes('x'.repeat(10000));
+    component.notes.set('x'.repeat(10000));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(getMaterialErrorText()).not.toContain(component.text().cats.edit.errors.notesTooLong);
 
-    component.updateNotes('x'.repeat(10001));
+    component.notes.set('x'.repeat(10001));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(getMaterialErrorText()).toContain(component.text().cats.edit.errors.notesTooLong);
 
-    component.updateNotes('x'.repeat(10000));
+    component.notes.set('x'.repeat(10000));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(getMaterialErrorText()).not.toContain(component.text().cats.edit.errors.notesTooLong);

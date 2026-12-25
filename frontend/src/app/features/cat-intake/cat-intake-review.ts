@@ -34,6 +34,7 @@ import { CatProfileOptionField } from '../../shared/cat-profile-options/cat-prof
 import { CatalogTextConfirmation } from '../../shared/cat-profile-options/catalog-text-confirmation';
 import {
   catalogOptionKey,
+  catProfileOptionTextLimit,
   CatProfileOptionsService,
   matchingFoodBrandId,
 } from '../../shared/cat-profile-options/cat-profile-options.service';
@@ -275,6 +276,7 @@ export class CatIntakeReview {
         if (decision === 'keep') return true;
         if (field.kind === 'date' && this.invalidDate(field.key)) return false;
         if (this.missingAppliedValue(row, detail.catId !== null)) return false;
+        if (this.exceededTextLimit(row)) return false;
         if (field.key === 'birthDate' && this.birthKey() === 'birthYear')
           return this.validBirthYear(value);
         return true;
@@ -640,8 +642,19 @@ export class CatIntakeReview {
     );
   }
 
-  maxLength(field: CatIntakeField): number | null {
-    return 'maxLength' in field ? field.maxLength : null;
+  exceededTextLimit({ field, value, decision }: ReviewField): number | undefined {
+    if (decision !== 'apply') return undefined;
+    if (field.key === 'litterBrand' && this.litterChoice(value) === 'own') {
+      const limit = catProfileOptionTextLimit('litterDetail');
+      return this.ownLitterDetail(value).trim().length > limit ? limit : undefined;
+    }
+    const limit =
+      field.kind === 'option'
+        ? catProfileOptionTextLimit(field.key)
+        : 'maxLength' in field
+          ? field.maxLength
+          : undefined;
+    return limit && value.trim().length > limit ? limit : undefined;
   }
 
   fieldLabel(key: CatIntakeReviewField): string {

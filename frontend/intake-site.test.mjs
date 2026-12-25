@@ -297,6 +297,74 @@ test('a legacy coat stays on an existing profile and color stays free text', asy
   assert.equal(cats[0].optionIds, undefined);
 });
 
+test('an overlong birth year must be corrected before sending it', async (t) => {
+  const portal = await openForm(t, {
+    cats: [{ ...existing, requestedFields: ['birthDate'] }],
+  });
+  const [cat] = portal.entries();
+  const onlyYear = [...cat.querySelectorAll('input[type="checkbox"]')].find((input) =>
+    input.closest('label').textContent.includes('Solo sé el año'),
+  );
+  onlyYear.click();
+
+  const year = enter(portal.window, cat, 'birthYear', '20205');
+  assert.equal(year.hasAttribute('maxlength'), false);
+  assert.equal(await portal.submit(), undefined);
+  assert.equal(year.value, '20205');
+  assert.equal(year.getAttribute('aria-invalid'), 'true');
+  assert.match(year.closest('label').textContent, /Ingresá un año de nacimiento válido/);
+
+  enter(portal.window, cat, 'birthYear', '2020');
+  assert.equal(year.hasAttribute('aria-invalid'), false);
+  const post = await portal.submit();
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.deepEqual(cats[0].fields, { birthYear: '2020' });
+});
+
+test('changing birth precision uses the current exact date and discards the prior year entry', async (t) => {
+  const portal = await openForm(t, {
+    cats: [
+      { ...existing, fields: { name: 'Mora', birthYear: '2021' }, requestedFields: ['birthDate'] },
+      {
+        ...existing,
+        catId: 'other-cat',
+        fields: { name: 'Pepa', birthYear: '2019' },
+        requestedFields: ['birthDate'],
+      },
+    ],
+  });
+  const [cat, other] = portal.entries();
+  const onlyYear = cat.querySelector('.birth-toggle input');
+  const year = cat.querySelector('[name="birthYear"]');
+  const date = cat.querySelector('[name="birthDate"]');
+
+  assert.equal(onlyYear.checked, true);
+  assert.equal(year.value, '2021');
+  onlyYear.click();
+  onlyYear.click();
+  assert.equal(year.value, '');
+
+  onlyYear.click();
+  enter(portal.window, cat, 'birthDate', '2001-02-03');
+  onlyYear.click();
+  assert.equal(year.value, '2001');
+  enter(portal.window, cat, 'birthYear', '2020');
+  onlyYear.click();
+  assert.equal(date.value, '2001-02-03');
+  enter(portal.window, cat, 'birthDate', '1999-02-03');
+  onlyYear.click();
+  assert.equal(year.value, '1999');
+  assert.equal(other.querySelector('[name="birthYear"]').value, '2019');
+
+  assert.equal(await portal.submit(), undefined);
+  const post = await portal.confirmPartial();
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.deepEqual(
+    cats.map(({ fields }) => fields),
+    [{ birthYear: '1999' }],
+  );
+});
+
 test('editing an existing year-only birth can replace it with a precise date', async (t) => {
   const portal = await openForm(t, {
     allowNewCats: false,
@@ -434,6 +502,64 @@ test('keeps overlong care instructions editable and sends the corrected full val
   const request = await portal.submit();
   const { cats } = JSON.parse(await request.body.get('submission').text());
   assert.equal(cats[0].fields.careInstructions, limit);
+});
+
+test('keeps complete length-limited text answers and marks each overlong submission', async (t) => {
+  const limits = {
+    name: 100,
+    color: 100,
+    personality: 255,
+    breed: 100,
+    foodBrand: 100,
+    foodDetail: 255,
+    lastInternalDewormerName: 100,
+    lastExternalDewormerName: 100,
+  };
+  const portal = await openForm(t, {
+    cats: [
+      {
+        ...existing,
+        fields: { name: 'Mora', careInstructions: 'a'.repeat(2001) },
+        requestedFields: [...Object.keys(limits), 'careInstructions'],
+      },
+    ],
+  });
+  const [card] = portal.entries();
+  const inputs = new Map(
+    Object.entries(limits).map(([field, limit]) => {
+      const answer = 'a'.repeat(limit) + 'zz';
+      const input = enter(portal.window, card, field, answer);
+      assert.equal(input.hasAttribute('maxlength'), false, field);
+      assert.equal(input.value, answer, field);
+      return [field, input];
+    }),
+  );
+  assert.equal(await portal.submit(), undefined);
+  for (const [field, input] of inputs) {
+    assert.equal(input.getAttribute('aria-invalid'), 'true', field);
+    assert.match(fieldProblem(input), new RegExp(`${limits[field]} caracteres`), field);
+  }
+  assert.equal(card.querySelector('[name="careInstructions"]').hasAttribute('aria-invalid'), false);
+
+  const name = enter(portal.window, card, 'name', 'a'.repeat(101));
+  assert.equal(name.getAttribute('aria-invalid'), 'true');
+  enter(portal.window, card, 'name', 'a'.repeat(limits.name));
+  assert.equal(name.hasAttribute('aria-invalid'), false);
+  assert.equal(inputs.get('color').getAttribute('aria-invalid'), 'true');
+  assert.equal(inputs.get('breed').getAttribute('aria-invalid'), 'true');
+  assert.equal(await portal.submit(), undefined);
+  assert.equal(portal.window.document.querySelector('#partial-submission').open, false);
+
+  const corrected = {};
+  for (const [field, limit] of Object.entries(limits)) {
+    corrected[field] = 'a'.repeat(limit - 1) + 'z';
+    const input = enter(portal.window, card, field, corrected[field]);
+    assert.equal(input.hasAttribute('aria-invalid'), false, field);
+  }
+  assert.equal(await portal.submit(), undefined);
+  const request = await portal.confirmPartial();
+  const { cats } = JSON.parse(await request.body.get('submission').text());
+  assert.deepEqual(cats[0].fields, corrected);
 });
 
 test('keeps evidence validation and unchanged submissions ahead of partial confirmation', async (t) => {

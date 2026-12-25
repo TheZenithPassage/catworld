@@ -13,14 +13,16 @@ import { FormsModule } from '@angular/forms';
 import { MatAutocomplete, MatAutocompleteTrigger, MatOption } from '@angular/material/autocomplete';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
+import { MatError, MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { finalize } from 'rxjs';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { fieldErrorMatcher } from '../forms/form-field-error';
 import { CatalogPublication, CatalogPublicationDialog } from './catalog-publication-dialog';
 import {
   catalogOptionKey,
+  catProfileOptionTextLimit,
   CatProfileOption,
   CatProfileOptionFieldKey,
   CatProfileOptionsService,
@@ -35,6 +37,7 @@ import {
     MatOption,
     MatButton,
     MatIconButton,
+    MatError,
     MatFormField,
     MatInput,
     MatLabel,
@@ -60,6 +63,13 @@ export class CatProfileOptionField {
   readonly optionId = model<string>();
   readonly focused = signal(false);
   readonly confirmingPublication = signal(false);
+  readonly lengthError = computed(() => {
+    const limit = catProfileOptionTextLimit(this.field());
+    return this.value().trim().length > limit
+      ? this.text().validation.maxLength(this.label(), limit)
+      : null;
+  });
+  readonly lengthMatcher = fieldErrorMatcher(this.lengthError);
 
   private readonly entries = computed(() => {
     const field = this.field();
@@ -92,6 +102,7 @@ export class CatProfileOptionField {
   readonly canPublish = computed(
     () =>
       !this.disabled() &&
+      !this.lengthError() &&
       !this.confirmingPublication() &&
       this.auth.hasRole('ADMIN') &&
       !!this.catalogName() &&

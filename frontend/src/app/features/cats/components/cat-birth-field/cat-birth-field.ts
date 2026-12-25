@@ -2,10 +2,10 @@ import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-pick
 import { Component, inject, input, model, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatCheckbox } from '@angular/material/checkbox';
-import { ErrorStateMatcher } from '@angular/material/core';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { fieldErrorMatcher } from '../../../../shared/forms/form-field-error';
 
 export function parseBirthYear(value: string): number | null {
   const year = Number(value);
@@ -44,21 +44,16 @@ export class CatBirthField {
   readonly birthDate = model.required<string>();
   readonly birthYear = model.required<string>();
   readonly yearOnly = model.required<boolean>();
-  readonly error = model<string | null>(null);
+  readonly error = input<string | null>(null);
   readonly disabled = input(false);
-  readonly errorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.error() !== null,
-  };
+  readonly errorStateMatcher = fieldErrorMatcher(this.error);
 
   get badInput(): boolean {
     return this.dateEditor()?.badInput ?? false;
   }
 
   changePrecision(yearOnly: boolean): void {
-    if (yearOnly && !this.birthYear() && this.birthDate()) {
-      this.birthYear.set(this.birthDate().slice(0, 4));
-    }
+    this.birthYear.set(yearOnly && !this.badInput ? this.birthDate().split('-', 1)[0] : '');
     this.yearOnly.set(yearOnly);
-    this.error.set(null);
   }
 }

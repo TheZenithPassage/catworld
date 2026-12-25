@@ -287,6 +287,7 @@ function createCatalogField(
   initialId,
   showAllWhenEmpty,
   example,
+  textLimit,
 ) {
   const field = element('div', 'field catalog-field');
   const label = element('label', 'catalog-label', labelText);
@@ -404,6 +405,7 @@ function createCatalogField(
   return {
     control: field,
     input,
+    textLimit,
     read: () => input.value,
     get option() {
       return selected;
@@ -488,7 +490,6 @@ function createBirthField(title, initial, required) {
   year.name = 'birthYear';
   year.inputMode = 'numeric';
   year.pattern = '[0-9]{4}';
-  year.maxLength = 4;
   year.value = initial.birthYear ?? '';
   const yearLabel = fieldLabel(copy.fieldLabel(copy.birthYear, required), year);
 
@@ -504,7 +505,10 @@ function createBirthField(title, initial, required) {
     year.required = required && onlyYear.checked;
   }
   updatePrecision();
-  onlyYear.addEventListener('change', updatePrecision);
+  onlyYear.addEventListener('change', () => {
+    year.value = onlyYear.checked && date.validity.valid ? date.value.split('-', 1)[0] : '';
+    updatePrecision();
+  });
 
   field.append(dateLabel, yearLabel, toggle);
   return {
@@ -519,7 +523,7 @@ function createBirthField(title, initial, required) {
   };
 }
 
-function createField([key, title, type, requiredForNew, maxLength, hint], initial, isNew, catalog) {
+function createField([key, title, type, requiredForNew, textLimit, hint], initial, isNew, catalog) {
   const required = Boolean(isNew && requiredForNew);
   const labelText = copy.fieldLabel(title, required);
   const initialValue = initial[key] ?? '';
@@ -539,7 +543,6 @@ function createField([key, title, type, requiredForNew, maxLength, hint], initia
     input.add(new Option(copy.male, 'MALE'));
   } else if (type !== 'textarea') {
     input.type = type;
-    if (maxLength) input.maxLength = maxLength;
   }
   input.name = key;
   if (type === 'date') dateLimits(input);
@@ -554,6 +557,7 @@ function createField([key, title, type, requiredForNew, maxLength, hint], initia
       catalog.id,
       key === 'foodDetail',
       hint,
+      textLimit,
     );
   }
   const control =
@@ -561,7 +565,7 @@ function createField([key, title, type, requiredForNew, maxLength, hint], initia
   return {
     control,
     input,
-    textLimit: type === 'textarea' ? maxLength : undefined,
+    textLimit,
     read: () => input.value,
   };
 }
@@ -1508,7 +1512,7 @@ function validationIssues(drafts) {
         continue;
       }
       if (!changed && !required) continue;
-      if (field.textLimit && value.length > field.textLimit) {
+      if (field.textLimit && fields[key]?.length > field.textLimit) {
         issues.set(input, copy.textTooLong(field.textLimit));
         continue;
       }

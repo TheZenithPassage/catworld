@@ -525,6 +525,145 @@ describe('CatIntakeReview', () => {
     expect(approve.disabled).toBe(false);
   });
 
+  it('requires correcting an overlong year before approving a year-only birth', () => {
+    api.getReview.mockReturnValue(
+      of({
+        ...conflicting,
+        proposed: { birthYear: '2021' },
+        conflictFields: [],
+        photos: [],
+      }),
+    );
+    api.approve.mockReturnValue(of(undefined));
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('[data-review-item]')!.click();
+    fixture.detectChanges();
+    adjust();
+
+    changeControl('birth-precision', 'birthDate');
+    changeControl('birth-precision', 'birthYear');
+    expect(root.querySelector<HTMLInputElement>('[name="birthYear"]')?.value).toBe('');
+    changeControl('birth-precision', 'birthDate');
+    changeControl('birthDate', '2019-03-16', 'input');
+    changeControl('birth-precision', 'birthYear');
+
+    const year = root.querySelector<HTMLInputElement>('[name="birthYear"]')!;
+    const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(year.value).toBe('2019');
+    expect(year.hasAttribute('maxlength')).toBe(false);
+    changeControl('birthYear', '20205', 'input');
+    expect(year.value).toBe('20205');
+    expect(year.closest('mat-form-field')?.textContent).toContain(
+      fixture.componentInstance.catCopy().form.birthYearInvalid,
+    );
+    expect(approve.disabled).toBe(true);
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(api.approve).not.toHaveBeenCalled();
+
+    changeControl('birthYear', '2020', 'input');
+    expect(approve.disabled).toBe(false);
+    approve.click();
+    expect(api.approve.mock.lastCall?.[1].fields).toEqual({ birthYear: '2020' });
+  });
+
+  it('validates full text adjustments and keeps the recorded value when it is retained', async () => {
+    const recordedColor = 'c'.repeat(101);
+    api.getReview.mockReturnValue(
+      of({
+        ...conflicting,
+        current: { name: 'Milo', color: recordedColor },
+        proposed: {
+          name: 'Milo',
+          color: 'Gray',
+          personality: 'Friendly',
+          careInstructions: 'Separate meals',
+          breed: 'Ragdoll',
+          foodDetail: 'Chicken',
+          litterBrand: 'Pellets',
+        },
+        conflictFields: [],
+        photos: [],
+      }),
+    );
+    api.approve.mockReturnValue(of(undefined));
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('[data-review-item]')!.click();
+    fixture.detectChanges();
+    adjust();
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const limits = {
+      name: 100,
+      color: 100,
+      personality: 255,
+      careInstructions: 2000,
+      breed: 100,
+      foodDetail: 255,
+      litterBrand: 100,
+    };
+    const control = (key: string) =>
+      root.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${key}"]`)!;
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    const changeText = async (key: string, value: string) => {
+      if (['breed', 'foodDetail', 'litterBrand'].includes(key)) {
+        const catalog = await loader.getHarness(
+          MatAutocompleteHarness.with({ selector: `[name="${key}"]` }),
+        );
+        await catalog.focus();
+        await catalog.clear();
+        await catalog.enterText(value);
+        return;
+      }
+      changeControl(key, value, 'input');
+    };
+    const feedback = (key: string) =>
+      control(key)
+        .getAttribute('aria-describedby')
+        ?.split(' ')
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(' ') ?? '';
+    for (const [key, limit] of Object.entries(limits)) {
+      await changeText(key, 'a'.repeat(limit) + 'zz');
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(approve.disabled).toBe(true);
+    for (const [key, limit] of Object.entries(limits)) {
+      expect(control(key).hasAttribute('maxlength'), key).toBe(false);
+      expect(control(key).value, key).toBe('a'.repeat(limit) + 'zz');
+      expect(feedback(key), key).toContain(`hasta ${limit} caracteres`);
+    }
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(api.approve).not.toHaveBeenCalled();
+
+    changeControl('name', 'a'.repeat(101), 'input');
+    expect(feedback('name')).toContain('hasta 100 caracteres');
+    changeControl('name', 'a'.repeat(100), 'input');
+    expect(feedback('name')).not.toContain('hasta 100 caracteres');
+    expect(feedback('color')).toContain('hasta 100 caracteres');
+    expect(feedback('breed')).toContain('hasta 100 caracteres');
+    expect(approve.disabled).toBe(true);
+
+    changeControl('decision-color', 'keep');
+    expect(control('color')).toBeNull();
+    expect(
+      root.querySelector('[aria-label="Color y marcas"] .field-decision')?.textContent,
+    ).toContain(recordedColor);
+    const corrected: Record<string, string> = { litterDetail: 'a'.repeat(99) + 'z' };
+    for (const [key, limit] of Object.entries(limits)) {
+      if (key === 'color') continue;
+      corrected[key] = 'a'.repeat(limit - 1) + 'z';
+      await changeText(key, corrected[key]);
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(approve.disabled).toBe(false);
+    approve.click();
+    expect(api.approve.mock.lastCall?.[1].fields).toEqual(corrected);
+  });
+
   it('keeps editing with the draft intact and discards to the prior summary on confirmation', async () => {
     api.getReview.mockReturnValue(
       of({

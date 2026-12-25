@@ -8,7 +8,7 @@
     type="text"
     [attr.aria-label]="label()"
     [name]="controlName() ?? field()"
-    [maxlength]="field() === 'foodDetail' ? 255 : 100"
+    [errorStateMatcher]="lengthMatcher"
     [disabled]="disabled()"
     [ngModel]="value()"
     (ngModelChange)="changeValue($event)"
@@ -26,6 +26,9 @@
       <mat-option [value]="option">{{ option.name }}</mat-option>
     }
   </mat-autocomplete>
+  @if (lengthError(); as message) {
+    <mat-error>{{ message }}</mat-error>
+  }
   @if (value()) {
     <span matSuffix class="lookup-suffix">
       @if (optionId()) {

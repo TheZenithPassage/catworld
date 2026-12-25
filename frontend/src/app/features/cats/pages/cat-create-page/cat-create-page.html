@@ -36,11 +36,12 @@
         matInput
         type="text"
         name="name"
+        [errorStateMatcher]="feedback.nameMatcher"
         required
         appTrimRequired
         [ngModel]="name()"
         (ngModelChange)="name.set($event)" />
-      @if (nameError(); as message) {
+      @if (feedback.nameError(); as message) {
         <mat-error>{{ message }}</mat-error>
       }
       <app-context-help matIconSuffix topic="catProfile"
@@ -51,7 +52,7 @@
       [(birthDate)]="birthDate"
       [(birthYear)]="birthYear"
       [(yearOnly)]="yearOnly"
-      [(error)]="birthDateError"
+      [error]="feedback.birthDateError()"
       [disabled]="submitting()"
     />
 
@@ -60,6 +61,7 @@
       <select
         matNativeControl
         name="sex"
+        [errorStateMatcher]="feedback.sexMatcher"
         required
         [ngModel]="sex()"
         (ngModelChange)="sex.set($event)"
@@ -68,7 +70,7 @@
         <option value="MALE">{{ text().cats.form.male }}</option>
         <option value="FEMALE">{{ text().cats.form.female }}</option>
       </select>
-      @if (sexError(); as message) {
+      @if (feedback.sexError(); as message) {
         <mat-error>{{ message }}</mat-error>
       }
     </mat-form-field>
@@ -135,7 +137,16 @@
 
     <mat-form-field appearance="outline">
       <mat-label>{{ text().cats.form.color }}</mat-label>
-      <input matInput type="text" name="color" maxlength="100" [(ngModel)]="color" />
+      <input
+        matInput
+        type="text"
+        name="color"
+        [errorStateMatcher]="feedback.colorMatcher"
+        [(ngModel)]="color"
+      />
+      @if (feedback.colorError(); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
     </mat-form-field>
 
     <app-cat-profile-option-field
@@ -172,10 +183,14 @@
       <textarea
         matInput
         name="personality"
+        [errorStateMatcher]="feedback.personalityMatcher"
         rows="4"
         [ngModel]="personality()"
         (ngModelChange)="personality.set($event)"
       ></textarea>
+      @if (feedback.personalityError(); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
     </mat-form-field>
 
     <mat-form-field appearance="outline">
@@ -184,11 +199,11 @@
         matInput
         name="careInstructions"
         rows="4"
-        [errorStateMatcher]="careInstructionsErrorStateMatcher"
+        [errorStateMatcher]="feedback.careInstructionsMatcher"
         [ngModel]="careInstructions()"
-        (ngModelChange)="updateCareInstructions($event)"
+        (ngModelChange)="careInstructions.set($event)"
       ></textarea>
-      @if (careInstructionsError(); as message) {
+      @if (feedback.careInstructionsError(); as message) {
         <mat-error>{{ message }}</mat-error>
       }
     </mat-form-field>
@@ -264,11 +279,11 @@
         matInput
         name="notes"
         rows="5"
-        [errorStateMatcher]="notesErrorStateMatcher"
+        [errorStateMatcher]="feedback.notesMatcher"
         [ngModel]="notes()"
-        (ngModelChange)="updateNotes($event)"
+        (ngModelChange)="notes.set($event)"
       ></textarea>
-      @if (notesError(); as message) {
+      @if (feedback.notesError(); as message) {
         <mat-error>{{ message }}</mat-error>
       }
     </mat-form-field>
