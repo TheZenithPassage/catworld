@@ -67,7 +67,13 @@ describe('Administration help', () => {
         { provide: AuthSessionService, useValue: { authenticated: () => ({ username: 'one' }) } },
         {
           provide: PracticeAccess,
-          useValue: { active, canPractice, hasProgress: () => false, open },
+          useValue: {
+            active,
+            canPractice,
+            entryBlocked: signal(false),
+            hasProgress: () => false,
+            open,
+          },
         },
       ],
     });
@@ -117,6 +123,7 @@ describe('Administration help', () => {
           useValue: {
             active: signal(false),
             enabled: signal(true),
+            entryBlocked: signal(false),
             hint: signal(false),
             tasks: () => [{ scope: 'full', title: 'Encontrá una reserva' }],
             section: () => 'calendar',

@@ -5,9 +5,20 @@ import {
   HttpResponse,
   HttpHeaders,
 } from '@angular/common/http';
-import { Injectable, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { CanActivateChildFn, Router } from '@angular/router';
-import { Subject, catchError, firstValueFrom, of, takeUntil, tap, throwError, timeout } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  catchError,
+  finalize,
+  firstValueFrom,
+  of,
+  takeUntil,
+  tap,
+  throwError,
+  timeout,
+} from 'rxjs';
 import { AuthSessionService } from '../auth/auth-session.service';
 import { API_BASE_URL } from '../config/api.config';
 import { PracticeCheckpoint, PracticeHistory, PracticeScope } from './practice-history';
@@ -47,6 +58,8 @@ export class PracticeAccess {
   private readonly router = inject(Router);
   private readonly history = inject(PracticeHistory);
   private readonly origin = inject(PracticeReturn);
+  private readonly pending = signal(0);
+  readonly entryBlocked = computed(() => this.pending() > 0);
   private readonly creation = inject(CreationFlowService);
   private restoreFlow?: () => void;
   private readonly i18n = inject(I18nService);
@@ -137,6 +150,14 @@ export class PracticeAccess {
     return this.enabled() && !this.active() && canStudy(scope, this.auth.hasRole('ADMIN'));
   }
 
+  // A parked form needs the outcome of its loads and saves. Switching context
+  // cancels requests, even when the server has already committed a change.
+  trackOrdinary<T>(method: string, response: Observable<T>): Observable<T> {
+    if (method === 'GET' && !this.origin.keepsEditor(this.router.url)) return response;
+    this.pending.update((count) => count + 1);
+    return response.pipe(finalize(() => this.pending.update((count) => count - 1)));
+  }
+
   hasProgress(scope: PracticeScope) {
     this.menuVersion();
     const accountId = this.auth.getAccountId();
@@ -178,6 +199,7 @@ export class PracticeAccess {
   }
 
   open(scope: PracticeScope, intent: 'open' | 'resume' | 'restart' | 'after-calendar' = 'open') {
+    if (this.entryBlocked()) return;
     if (
       intent === 'resume'
         ? !this.tasks().some((saved) => saved.scope === scope)
@@ -385,7 +407,8 @@ export const practiceInterceptor: HttpInterceptorFn = (request, next) => {
           setHeaders: { [HANDLE]: context.handle },
         })
       : request;
-  return next(scoped).pipe(
+  const response = next(scoped);
+  return (context === 'ordinary' ? access.trackOrdinary(request.method, response) : response).pipe(
     takeUntil(access.locationChanged),
     tap({
       next: (response) => {

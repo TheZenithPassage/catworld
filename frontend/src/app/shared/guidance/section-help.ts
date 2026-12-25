@@ -71,7 +71,12 @@ const PRACTICE_MENU = {
       @if (practice; as access) {
         @if (access.enabled()) {
           @for (saved of resumable(); track saved.scope) {
-            <button mat-menu-item type="button" (click)="access.resume(saved.scope)">
+            <button
+              mat-menu-item
+              type="button"
+              [disabled]="access.entryBlocked()"
+              (click)="access.resume(saved.scope)"
+            >
               {{
                 saved.scope === 'full'
                   ? practiceCopy().resumeFull
@@ -83,28 +88,53 @@ const PRACTICE_MENU = {
             </button>
           }
           @if (access.legacyCalendarFinished()) {
-            <button mat-menu-item type="button" (click)="access.continueAfterCalendar()">
+            <button
+              mat-menu-item
+              type="button"
+              [disabled]="access.entryBlocked()"
+              (click)="access.continueAfterCalendar()"
+            >
               {{ practiceCopy().continue }}
             </button>
           }
           @if (practiceSection(); as scope) {
             @if (access.hasProgress(scope)) {
-              <button mat-menu-item type="button" (click)="access.restart(scope)">
+              <button
+                mat-menu-item
+                type="button"
+                [disabled]="access.entryBlocked()"
+                (click)="access.restart(scope)"
+              >
                 {{ practiceCopy().restartSection }}
               </button>
             } @else {
-              <button mat-menu-item type="button" (click)="access.open(scope)">
+              <button
+                mat-menu-item
+                type="button"
+                [disabled]="access.entryBlocked()"
+                (click)="access.open(scope)"
+              >
                 {{ practiceCopy().section }}
               </button>
             }
           }
           @if (access.canPractice('full')) {
             @if (access.hasProgress('full')) {
-              <button mat-menu-item type="button" (click)="access.restart('full')">
+              <button
+                mat-menu-item
+                type="button"
+                [disabled]="access.entryBlocked()"
+                (click)="access.restart('full')"
+              >
                 {{ practiceCopy().restart }}
               </button>
             } @else {
-              <button mat-menu-item type="button" (click)="access.open('full')">
+              <button
+                mat-menu-item
+                type="button"
+                [disabled]="access.entryBlocked()"
+                (click)="access.open('full')"
+              >
                 {{ practiceCopy().full }}
               </button>
             }

@@ -34,7 +34,12 @@ const RESUME_LABEL = { es: 'Retomar esta práctica', en: 'Resume this practice' 
     <mat-dialog-actions align="end">
       <button mat-button type="button" mat-dialog-close>{{ guidance.text().close }}</button>
       @if (data.practiceTask && practice?.canPractice(data.practiceTask)) {
-        <button mat-flat-button type="button" [mat-dialog-close]="data.practiceTask">
+        <button
+          mat-flat-button
+          type="button"
+          [disabled]="practice?.entryBlocked()"
+          [mat-dialog-close]="data.practiceTask"
+        >
           {{ practiceLabel() }}
         </button>
       }

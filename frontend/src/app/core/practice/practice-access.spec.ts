@@ -99,6 +99,28 @@ describe('Administration practice boundary', () => {
     expect(history.read(accountId)).toBe('ordinary');
   });
 
+  it('waits for the parked editor and any outstanding save before leaving for practice', async () => {
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/cat-intake?reviewId=one');
+    const navigation = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(false);
+    access.enabled.set(true);
+
+    const review = API_BASE_URL + '/cat-intake/review/one';
+    const photo = http.get(review + '/photos/evidence').subscribe();
+    const reading = backend.expectOne(review + '/photos/evidence');
+    access.open('full');
+    expect(navigation).not.toHaveBeenCalled();
+    http.post(review + '/approve', {}).subscribe({ error: () => {} });
+    const saving = backend.expectOne(review + '/approve');
+    photo.unsubscribe();
+    expect(reading.cancelled).toBe(true);
+    access.open('full');
+    expect(navigation).not.toHaveBeenCalled();
+    saving.flush({}, { status: 409, statusText: 'Conflict' });
+    access.open('full');
+    expect(navigation).toHaveBeenCalledWith('/practice');
+  });
+
   it('cancels stale work in both directions and requires both markers for the active account', async () => {
     http.get(bookings).subscribe();
     const ordinary = backend.expectOne(bookings);

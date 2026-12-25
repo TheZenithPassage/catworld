@@ -406,7 +406,9 @@ of the advance condition, the animation of the underlying records and the
 saved checkpoint. Rebuilding the screen must preserve the evidence without
 replaying the reaction.
 
-Changing context cancels outstanding reads. Exercise requests carry both
+Help waits for outstanding writes and for the originating editor's requests
+before offering entry to practice. Changing context cancels remaining reads.
+Exercise requests carry both
 a practice marker and a run handle. After staff authentication,
 [PracticeRequestFilter](../src/main/java/com/allegaeon/catworld/practice/PracticeRequestFilter.java) checks
 the operation and account, binds the temporary data source and clears the

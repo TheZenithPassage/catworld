@@ -49,10 +49,16 @@ export class PracticeReturn extends BaseRouteReuseStrategy {
     );
   }
 
-  override shouldDetach(route: ActivatedRouteSnapshot) {
+  keepsEditor(url: string) {
+    const path = url.split(/[?#]/)[0].replace(/^\//, '');
     return (
-      this.leaving && !!route.component && /\/(new|edit|quote|pricing)$/.test(this.path(route))
+      /\/(new|edit|quote|pricing)$/.test(path) ||
+      ['cat-intake', 'nightly-rates', 'catalogs', 'accounts'].includes(path)
     );
+  }
+
+  override shouldDetach(route: ActivatedRouteSnapshot) {
+    return this.leaving && !!route.component && this.keepsEditor(this.path(route));
   }
 
   override store(route: ActivatedRouteSnapshot, handle: DetachedRouteHandle | null) {
