@@ -144,8 +144,8 @@ export class LoginPage implements OnInit {
       return;
     }
 
-    if (!this.feedback.validate(this.usernameError, this.passwordError)) return;
     this.error.set(null);
+    if (!this.feedback.validate(this.usernameError, this.passwordError)) return;
 
     const credentials = { username: this.username().trim(), password: this.password() };
     if (this.demoMode()) {

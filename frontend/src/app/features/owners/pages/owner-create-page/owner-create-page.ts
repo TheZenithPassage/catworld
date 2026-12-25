@@ -84,9 +84,9 @@ export class OwnerCreatePage {
 
   submit(): void {
     if (this.submitting()) return;
+    this.error.set(null);
     if (!this.feedback.validate(this.fullNameError, this.primaryPhoneError, this.notesError))
       return;
-    this.error.set(null);
 
     const request: CreateOwnerRequest = {
       fullName: this.fullName().trim(),

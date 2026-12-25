@@ -113,9 +113,9 @@ export class OwnerEditor {
       this.feedback.revealFirstError();
       return;
     }
+    this.error.set(null);
     if (!this.feedback.validate(this.fullNameError, this.primaryPhoneError, this.notesError))
       return;
-    this.error.set(null);
 
     const request: UpdateOwnerRequest = {
       fullName: this.fullName().trim(),

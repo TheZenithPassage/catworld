@@ -44,6 +44,7 @@
             [disabled]="disabled"
             [readOnly]="readOnly"
             (focus)="selectPart(segment)"
+            (mousedown)="keepSelection(segment, $event)"
             (click)="selectPart(segment)"
             (input)="typePart(part, segment, $event)"
             (compositionend)="typePart(part, segment, $event)"

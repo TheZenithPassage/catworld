@@ -288,6 +288,19 @@ export class TemporalPicker
     field.select();
   }
 
+  protected keepSelection(field: HTMLInputElement, event: MouseEvent) {
+    // A click inside a selection made by error focus can collapse it after
+    // the click handler runs. The next edit should still replace the part.
+    if (
+      event.button === 0 &&
+      field.matches(':focus') &&
+      field.selectionStart === 0 &&
+      field.selectionEnd === field.value.length
+    ) {
+      event.preventDefault();
+    }
+  }
+
   protected typePart(part: Part, field: HTMLInputElement, event: Event) {
     const input = event as InputEvent;
     if (input.isComposing) return;
@@ -326,24 +339,34 @@ export class TemporalPicker
     // Tab always advances by one part. Only carry a digit forward when
     // someone actually continues typing without a separator.
     if (digits.length > size) {
-      // Continuous typing can cross into an unanswered group. An extra
-      // digit in a date must never replace a time the person already chose.
+      // Only carry into an unanswered part. Crossing a group boundary also
+      // requires that the entire next group is still unanswered.
       const layout = groups[this.type];
-      const boundary = layout.findIndex((group) => group.at(-1) === part);
-      const canContinue = boundary < 0 || layout[boundary + 1]?.every((key) => !this.parts()[key]);
-      if (
-        !canContinue ||
-        previous.length !== size ||
-        !digit ||
-        digits !== previous + digit ||
-        field.selectionStart !== digits.length
-      ) {
-        this.update(part, digits);
+      const index = layout.findIndex((group) => group.includes(part));
+      const group = layout[index];
+      const following = group[group.indexOf(part) + 1];
+      const unanswered = following
+        ? !this.parts()[following]
+        : layout[index + 1]?.every((key) => !this.parts()[key]);
+      const appended =
+        digit && digits === previous + digit && field.selectionStart === digits.length;
+      if (!unanswered || previous.length !== size || !appended) {
+        // A whole date or clock can still be replaced continuously. Until
+        // all its digits arrive no intermediate value may change another part.
+        if (
+          appended &&
+          group[0] === part &&
+          digits.length === group.reduce((n, key) => n + width(key), 0)
+        ) {
+          this.insertValue(digits, part, true);
+        } else {
+          this.update(part, digits);
+        }
         return;
       }
       field.value = previous;
       const next = this.move(part, 1);
-      if (next) {
+      if (next && digit) {
         next.segment.value = digit;
         next.segment.setSelectionRange(1, 1);
         this.enterPart(next.part, next.segment, digit, true);

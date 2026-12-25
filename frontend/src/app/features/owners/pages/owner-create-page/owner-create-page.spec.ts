@@ -315,6 +315,16 @@ describe('OwnerCreatePage', () => {
       .validation.maxLength(component.text().owners.form.primaryPhone, 20);
     expect(component.error()).toBe(message);
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(message);
+
+    component.primaryPhone.set('');
+    component.submit();
+    fixture.detectChanges();
+    expect(ownerApiService.createOwner).toHaveBeenCalledOnce();
+    expect(component.error()).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain(message);
+    expect(getMaterialErrorText()).toContain(
+      component.text().owners.create.errors.primaryPhoneRequired,
+    );
   });
 
   it('renders equivalent header and bottom actions through one submit path', () => {

@@ -77,9 +77,9 @@ export class VetCreatePage {
 
   submit(): void {
     if (this.submitting()) return;
+    this.error.set(null);
     if (!this.feedback.validate(this.nameError, this.registrationNumberError, this.notesError))
       return;
-    this.error.set(null);
 
     const request: CreateVetRequest = {
       name: this.name().trim(),

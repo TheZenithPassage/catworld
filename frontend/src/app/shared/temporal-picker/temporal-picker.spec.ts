@@ -92,6 +92,7 @@ describe('TemporalPicker', () => {
 
   it('lets the operator use Tab after a complete part or continue typing the next one', async () => {
     const { host, segment, edit, press } = await setup('2028-01-19T13:40');
+    edit('month', '', 'deleteContentBackward');
     edit('day', '2');
     expect(segment('day').value).toBe('2');
     expect(document.activeElement).toBe(segment('day'));
@@ -172,6 +173,35 @@ describe('TemporalPicker', () => {
     expect(host.value).toBe('');
     edit('year', '2027', 'deleteContentBackward');
     expect(host.value).toBe('2027-12-28T18:30');
+  });
+
+  it.each([
+    ['day', '12', '124', 'month', '06'],
+    ['month', '02', '023', 'year', '2026'],
+    ['hour', '11', '114', 'minute', '10'],
+  ] as const)(
+    'does not carry an extra digit from %s over another answer',
+    async (part, replacement, overflow, following, existing) => {
+      const { host, segment, edit } = await setup('2026-06-10T10:10');
+      edit(part, replacement);
+      edit(part, overflow);
+      expect(document.activeElement).toBe(segment(part));
+      expect(segment(following).value).toBe(existing);
+      expect(host.value).toBe('');
+      expect(host.picker().badInput).toBe(true);
+      edit(part, replacement, 'deleteContentBackward');
+      expect(host.picker().badInput).toBe(false);
+    },
+  );
+
+  it('accepts a complete replacement group after keeping the intermediate digits invalid', async () => {
+    const { host, edit } = await setup('2026-06-10T10:10');
+    for (const digits of ['1', '12', '120', '1204', '12042', '120420', '1204202', '12042027']) {
+      edit('day', digits);
+    }
+    expect(host.value).toBe('2027-04-12T10:10');
+    for (const digits of ['1', '18', '183', '1830']) edit('hour', digits);
+    expect(host.value).toBe('2027-04-12T18:30');
   });
 
   it('allows continuous date and time entry into an unanswered time', async () => {

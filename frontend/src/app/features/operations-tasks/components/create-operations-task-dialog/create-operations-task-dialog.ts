@@ -81,8 +81,9 @@ export class CreateOperationsTaskDialog {
   }
 
   create(form: NgForm, dateInput: HTMLInputElement): void {
-    if (this.saving() || !this.feedback.validate(this.descriptionError)) return;
+    if (this.saving()) return;
     this.createError.set(null);
+    if (!this.feedback.validate(this.descriptionError)) return;
     const description = this.description().trim();
     if (!dateInput.validity.valid) {
       this.feedback.revealFirstError();

@@ -117,8 +117,8 @@ export class AccountManagementPage {
 
   createAccount(): void {
     if (this.creating()) return;
-    if (!this.feedback.validate(this.usernameRequiredError, this.passwordError)) return;
     this.actionError.set(null);
+    if (!this.feedback.validate(this.usernameRequiredError, this.passwordError)) return;
     this.duplicateUsername.set(null);
     const username = this.username();
 

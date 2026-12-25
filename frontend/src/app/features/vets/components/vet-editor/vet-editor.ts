@@ -105,9 +105,9 @@ export class VetEditor {
       this.feedback.revealFirstError();
       return;
     }
+    this.error.set(null);
     if (!this.feedback.validate(this.nameError, this.registrationNumberError, this.notesError))
       return;
-    this.error.set(null);
 
     const request: UpdateVetRequest = {
       name: this.name().trim(),
