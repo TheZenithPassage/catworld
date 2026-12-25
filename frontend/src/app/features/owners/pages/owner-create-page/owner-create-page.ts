@@ -1,11 +1,6 @@
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
-import {
-  fieldErrorMatcher,
-  FormFeedback,
-  formFieldError,
-} from '../../../../shared/forms/form-field-error';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
@@ -15,10 +10,9 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { CREATION_FLOW_QUERY_PARAM } from '../../../../core/creation-flow/creation-flow.models';
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
-import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { TrimRequiredDirective } from '../../../../shared/forms/trim-required.directive';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
-import { CreateOwnerRequest } from '../../models/owner.model';
+import { OwnerFormFeedback } from '../../components/owner-form-feedback';
 import { OwnerApiService } from '../../services/owner-api.service';
 
 import { SectionHelp } from '../../../../shared/guidance/section-help';
@@ -45,7 +39,6 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
   styleUrl: './owner-create-page.scss',
 })
 export class OwnerCreatePage {
-  private readonly feedback = new FormFeedback();
   private readonly ownerApiService = inject(OwnerApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -64,40 +57,15 @@ export class OwnerCreatePage {
   readonly notes = signal('');
 
   readonly submitting = signal(false);
-  readonly error = createLanguageResetError(this.i18nService.language);
-  readonly fullNameError = computed(() =>
-    this.feedback.attempted() && !this.fullName().trim()
-      ? this.text().owners.create.errors.fullNameRequired
-      : null,
-  );
-  readonly fullNameErrorStateMatcher = fieldErrorMatcher(this.fullNameError);
-  readonly primaryPhoneError = computed(() =>
-    this.feedback.attempted() && !this.primaryPhone().trim()
-      ? this.text().owners.create.errors.primaryPhoneRequired
-      : null,
-  );
-  readonly primaryPhoneErrorStateMatcher = fieldErrorMatcher(this.primaryPhoneError);
-  readonly notesError = computed(() =>
-    this.notes().length > 10000 ? this.text().owners.create.errors.notesTooLong : null,
-  );
-  readonly notesErrorStateMatcher = fieldErrorMatcher(this.notesError);
+  private readonly feedback = new OwnerFormFeedback(this, 'create');
+  readonly fields = this.feedback.fields;
+  readonly error = this.feedback.operationError;
 
   submit(): void {
     if (this.submitting()) return;
-    this.error.set(null);
-    if (!this.feedback.validate(this.fullNameError, this.primaryPhoneError, this.notesError))
-      return;
+    if (!this.feedback.validateDraft()) return;
 
-    const request: CreateOwnerRequest = {
-      fullName: this.fullName().trim(),
-      address: this.toNullableString(this.address()),
-      primaryPhone: this.primaryPhone().trim(),
-      secondaryPhone: this.toNullableString(this.secondaryPhone()),
-      secondaryPhoneName: this.toNullableString(this.secondaryPhoneName()),
-      instagram: this.toNullableString(this.instagram()),
-      facebook: this.toNullableString(this.facebook()),
-      notes: this.toNullableString(this.notes()),
-    };
+    const request = this.feedback.request();
 
     this.submitting.set(true);
 
@@ -107,15 +75,7 @@ export class OwnerCreatePage {
         this.navigateAfterSuccess(owner.id);
       },
       error: (error: unknown) => {
-        this.feedback.revealFirstError();
-        this.error.set(
-          formFieldError(
-            error,
-            this.text().owners.form,
-            this.text().validation,
-            this.text().owners.create.errors.createFailed,
-          ),
-        );
+        this.feedback.saveFailure(error, request, this.text().owners.create.errors.createFailed);
         this.submitting.set(false);
       },
     });
@@ -150,12 +110,6 @@ export class OwnerCreatePage {
     }
 
     this.router.navigate(['/owners']);
-  }
-
-  private toNullableString(value: string): string | null {
-    const trimmedValue = value.trim();
-
-    return trimmedValue || null;
   }
 
   private navigateAfterSuccess(ownerId: string): void {

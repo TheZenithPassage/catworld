@@ -241,7 +241,9 @@ describe('EntityDetailDialog', () => {
     headerSave.click();
     fixture.detectChanges();
     expect(form.classList.contains('ng-submitted')).toBe(true);
-    expect(editor.fullNameError()).toBe(editor.text().owners.edit.errors.fullNameRequired);
+    expect(form.querySelector('mat-error')?.textContent).toContain(
+      editor.text().owners.edit.errors.fullNameRequired,
+    );
     expect(api.updateOwner).not.toHaveBeenCalled();
 
     editor.fullName.set('Ada Byron');
@@ -252,6 +254,8 @@ describe('EntityDetailDialog', () => {
     fixture.detectChanges();
     expect(api.updateOwner).toHaveBeenCalledOnce();
     expect(headerSave.disabled).toBe(true);
+    expect(form.querySelector<HTMLInputElement>('input[name="fullName"]')!.readOnly).toBe(true);
+    expect(form.querySelector<HTMLInputElement>('mat-checkbox input')!.disabled).toBe(true);
     expect(form.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
     expect(root.querySelector<HTMLButtonElement>('.header-cancel-button')!.disabled).toBe(true);
     pending.next(updated);

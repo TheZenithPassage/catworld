@@ -59,18 +59,26 @@ export function formFieldError(
   copy: AppTranslations['validation'],
   fallback: string,
 ): string {
-  if (!(error instanceof HttpErrorResponse) || error.status !== 400) return fallback;
-  const fields: unknown = error.error;
-  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return fallback;
+  return [...formFieldMessages(error, labels, copy).values()].join(' ') || fallback;
+}
 
-  const messages: string[] = [];
+export function formFieldMessages(
+  error: unknown,
+  labels: object,
+  copy: AppTranslations['validation'],
+): Map<string, string> {
+  const messages = new Map<string, string>();
+  if (!(error instanceof HttpErrorResponse) || error.status !== 400) return messages;
+  const fields: unknown = error.error;
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return messages;
+
   for (const [field, detail] of Object.entries(fields)) {
     if (!Object.hasOwn(labels, field) || typeof detail !== 'string') continue;
     const label: unknown = Reflect.get(labels, field);
     if (typeof label !== 'string') continue;
     // The validation response supplies a field map without separate constraint metadata.
     const limit = /must not exceed (\d+) characters$/.exec(detail)?.[1];
-    messages.push(limit ? copy.maxLength(label, Number(limit)) : copy.checkField(label));
+    messages.set(field, limit ? copy.maxLength(label, Number(limit)) : copy.checkField(label));
   }
-  return messages.join(' ') || fallback;
+  return messages;
 }

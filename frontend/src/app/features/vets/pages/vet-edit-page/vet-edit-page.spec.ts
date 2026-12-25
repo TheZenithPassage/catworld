@@ -8,6 +8,7 @@ import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { Vet } from '../../models/vet.model';
+import { I18nService } from '../../../../core/i18n/i18n.service';
 import { VetApiService } from '../../services/vet-api.service';
 import { VetEditor } from '../../components/vet-editor/vet-editor';
 
@@ -132,7 +133,7 @@ describe('VetEditor', () => {
     await submitRenderedForm();
 
     expect(vetApiService.updateVet).not.toHaveBeenCalled();
-    expect(component.nameError()).toBe(component.text().vets.edit.errors.nameRequired);
+    expect(component.fields.name.error()).toBe(component.text().vets.edit.errors.nameRequired);
     expect(getMaterialErrorText()).toContain(component.text().vets.edit.errors.nameRequired);
     expect(component.error()).toBeNull();
   });
@@ -253,7 +254,7 @@ describe('VetEditor', () => {
     );
   });
 
-  it('shows update errors through shared Material error state', () => {
+  it('distinguishes a long name from an unrecognized rejection of a populated name', () => {
     createComponent();
     vetApiService.updateVet.mockReturnValue(
       throwError(
@@ -265,15 +266,28 @@ describe('VetEditor', () => {
       ),
     );
 
+    const { validation, vets } = component.text();
+    component.name.set('S'.repeat(101));
+    component.submit();
+    fixture.detectChanges();
+    expect(vetApiService.updateVet).not.toHaveBeenCalled();
+    expect(getMaterialErrorText()).toBe(validation.maxLength(vets.form.name, 100));
     component.name.set('Dr. Whiskers');
-
     component.submit();
     fixture.detectChanges();
 
-    expect(component.error()).toBe(component.text().vets.edit.errors.nameRequired);
+    expect(component.error()).toBeNull();
     expect(component.name()).toBe('Dr. Whiskers');
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      component.text().vets.edit.errors.nameRequired,
+    expect(getMaterialErrorText()).toBe(validation.checkField(vets.form.name));
+    const i18n = TestBed.inject(I18nService);
+    i18n.toggleLanguage();
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe(
+      component.text().validation.checkField(component.text().vets.form.name),
     );
+    i18n.toggleLanguage();
+    component.name.set('New name');
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe('');
   });
 });

@@ -1,5 +1,3 @@
-import { fieldErrorMatcher, FormFeedback } from '../../../../shared/forms/form-field-error';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
@@ -7,10 +5,10 @@ import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/f
 import { MatInput } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { TrimRequiredDirective } from '../../../../shared/forms/trim-required.directive';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
-import { UpdateVetRequest, Vet } from '../../models/vet.model';
+import { VetFormFeedback } from '../vet-form-feedback';
+import { Vet } from '../../models/vet.model';
 import { VetApiService } from '../../services/vet-api.service';
 
 import { SectionHelp } from '../../../../shared/guidance/section-help';
@@ -36,7 +34,6 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
   styleUrl: '../../pages/vet-edit-page/vet-edit-page.scss',
 })
 export class VetEditor {
-  private readonly feedback = new FormFeedback();
   private readonly api = inject(VetApiService);
   private readonly i18n = inject(I18nService);
   readonly entityId = input.required<string>();
@@ -53,25 +50,11 @@ export class VetEditor {
   readonly notes = signal('');
   readonly loading = signal(false);
   readonly submitting = signal(false);
-  readonly error = createLanguageResetError(this.i18n.language);
   readonly vetLoaded = signal(false);
   readonly saveDisabled = computed(() => this.loading() || !this.vetLoaded() || this.submitting());
-  readonly nameError = computed(() =>
-    this.feedback.attempted() && !this.name().trim()
-      ? this.text().vets.edit.errors.nameRequired
-      : null,
-  );
-  readonly nameErrorStateMatcher = fieldErrorMatcher(this.nameError);
-  readonly registrationNumberError = computed(() =>
-    this.feedback.attempted() && this.registrationNumber().trim().length > 100
-      ? this.text().vets.edit.errors.registrationNumberTooLong
-      : null,
-  );
-  readonly registrationNumberErrorStateMatcher = fieldErrorMatcher(this.registrationNumberError);
-  readonly notesError = computed(() =>
-    this.notes().length > 10000 ? this.text().vets.edit.errors.notesTooLong : null,
-  );
-  readonly notesErrorStateMatcher = fieldErrorMatcher(this.notesError);
+  private readonly feedback = new VetFormFeedback(this, 'edit');
+  readonly fields = this.feedback.fields;
+  readonly error = this.feedback.operationError;
 
   constructor() {
     effect(() => {
@@ -92,8 +75,8 @@ export class VetEditor {
         this.setValues(v);
         this.loading.set(false);
       },
-      error: (e) => {
-        this.error.set(this.apiMessage(e, this.text().vets.edit.errors.loadFailed));
+      error: () => {
+        this.error.set(this.text().vets.edit.errors.loadFailed);
         this.loading.set(false);
       },
     });
@@ -105,17 +88,9 @@ export class VetEditor {
       this.feedback.revealFirstError();
       return;
     }
-    this.error.set(null);
-    if (!this.feedback.validate(this.nameError, this.registrationNumberError, this.notesError))
-      return;
+    if (!this.feedback.validateDraft()) return;
 
-    const request: UpdateVetRequest = {
-      name: this.name().trim(),
-      address: this.optional(this.address()),
-      phoneNumber: this.optional(this.phoneNumber()),
-      registrationNumber: this.optional(this.registrationNumber()),
-      notes: this.optional(this.notes()),
-    };
+    const request = this.feedback.request();
     this.setSubmitting(true);
     this.api.updateVet(this.entityId(), request).subscribe({
       next: (v) => {
@@ -123,8 +98,7 @@ export class VetEditor {
         this.saved.emit(v);
       },
       error: (e) => {
-        this.feedback.revealFirstError();
-        this.error.set(this.apiMessage(e, this.text().vets.edit.errors.updateFailed));
+        this.feedback.saveFailure(e, request, this.text().vets.edit.errors.updateFailed);
         this.setSubmitting(false);
       },
     });
@@ -134,30 +108,12 @@ export class VetEditor {
     this.submittingChanged.emit(value);
   }
   private setValues(v: Vet): void {
-    this.feedback.report(null);
+    this.feedback.reset();
     this.name.set(v.name);
     this.address.set(v.address ?? '');
     this.phoneNumber.set(v.phoneNumber ?? '');
     this.registrationNumber.set(v.registrationNumber ?? '');
     this.notes.set(v.notes ?? '');
     this.vetLoaded.set(true);
-  }
-  private optional(v: string): string | null {
-    return v.trim() || null;
-  }
-  private apiMessage(e: unknown, fallback: string): string {
-    if (!(e instanceof HttpErrorResponse)) return fallback;
-    const b: unknown = e.error;
-    if (this.isValidationMap(b) && Object.hasOwn(b, 'name'))
-      return this.text().vets.edit.errors.nameRequired;
-    return fallback;
-  }
-  private isValidationMap(value: unknown): value is Record<string, string> {
-    return (
-      typeof value === 'object' &&
-      value !== null &&
-      !Array.isArray(value) &&
-      Object.values(value).every((message) => typeof message === 'string')
-    );
   }
 }

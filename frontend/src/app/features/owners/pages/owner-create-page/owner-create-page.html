@@ -39,11 +39,11 @@
         [readonly]="submitting()"
         required
         appTrimRequired
-        [errorStateMatcher]="fullNameErrorStateMatcher"
+        [errorStateMatcher]="fields.fullName.matcher"
         [ngModel]="fullName()"
         (ngModelChange)="fullName.set($event)"
       />
-      @if (fullNameError(); as message) {
+      @if (fields.fullName.error(); as message) {
         <mat-error>{{ message }}</mat-error>
       }
     </mat-form-field>
@@ -57,10 +57,10 @@
         [readonly]="submitting()"
         required
         appTrimRequired
-        [errorStateMatcher]="primaryPhoneErrorStateMatcher"
+        [errorStateMatcher]="fields.primaryPhone.matcher"
         [ngModel]="primaryPhone()"
         (ngModelChange)="primaryPhone.set($event)" />
-      @if (primaryPhoneError(); as message) {
+      @if (fields.primaryPhone.error(); as message) {
         <mat-error>{{ message }}</mat-error>
       }
       <app-context-help matIconSuffix topic="ownerContact"
@@ -73,9 +73,13 @@
         type="text"
         name="address"
         [readonly]="submitting()"
+        [errorStateMatcher]="fields.address.matcher"
         [ngModel]="address()"
         (ngModelChange)="address.set($event)"
       />
+      @if (fields.address.error(); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
     </mat-form-field>
 
     <div class="profile-pair">
@@ -86,9 +90,13 @@
           type="text"
           name="secondaryPhone"
           [readonly]="submitting()"
+          [errorStateMatcher]="fields.secondaryPhone.matcher"
           [ngModel]="secondaryPhone()"
           (ngModelChange)="secondaryPhone.set($event)"
         />
+        @if (fields.secondaryPhone.error(); as message) {
+          <mat-error>{{ message }}</mat-error>
+        }
       </mat-form-field>
 
       <mat-form-field appearance="outline">
@@ -98,9 +106,13 @@
           type="text"
           name="secondaryPhoneName"
           [readonly]="submitting()"
+          [errorStateMatcher]="fields.secondaryPhoneName.matcher"
           [ngModel]="secondaryPhoneName()"
           (ngModelChange)="secondaryPhoneName.set($event)"
         />
+        @if (fields.secondaryPhoneName.error(); as message) {
+          <mat-error>{{ message }}</mat-error>
+        }
       </mat-form-field>
     </div>
 
@@ -111,9 +123,13 @@
         type="text"
         name="instagram"
         [readonly]="submitting()"
+        [errorStateMatcher]="fields.instagram.matcher"
         [ngModel]="instagram()"
         (ngModelChange)="instagram.set($event)"
       />
+      @if (fields.instagram.error(); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
     </mat-form-field>
 
     <mat-form-field appearance="outline">
@@ -123,9 +139,13 @@
         type="text"
         name="facebook"
         [readonly]="submitting()"
+        [errorStateMatcher]="fields.facebook.matcher"
         [ngModel]="facebook()"
         (ngModelChange)="facebook.set($event)"
       />
+      @if (fields.facebook.error(); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
     </mat-form-field>
 
     <mat-form-field appearance="outline">
@@ -135,11 +155,11 @@
         name="notes"
         [readonly]="submitting()"
         rows="5"
-        [errorStateMatcher]="notesErrorStateMatcher"
+        [errorStateMatcher]="fields.notes.matcher"
         [ngModel]="notes()"
         (ngModelChange)="notes.set($event)"
       ></textarea>
-      @if (notesError(); as message) {
+      @if (fields.notes.error(); as message) {
         <mat-error>{{ message }}</mat-error>
       }
     </mat-form-field>

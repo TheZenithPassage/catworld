@@ -110,7 +110,7 @@ describe('VetCreatePage', () => {
     await submitRenderedForm();
 
     expect(vetApiService.createVet).not.toHaveBeenCalled();
-    expect(component.nameError()).toBe(component.text().vets.create.errors.nameRequired);
+    expect(component.fields.name.error()).toBe(component.text().vets.create.errors.nameRequired);
     expect(getMaterialErrorText()).toContain(component.text().vets.create.errors.nameRequired);
     expect(component.error()).toBeNull();
   });
@@ -244,7 +244,23 @@ describe('VetCreatePage', () => {
     });
   });
 
-  it('shows backend validation errors through shared Material error state', () => {
+  it('checks optional text and phone limits before saving', () => {
+    component.name.set('Dr. Whiskers');
+    component.address.set('A'.repeat(101));
+    component.phoneNumber.set('0'.repeat(21));
+    component.submit();
+    fixture.detectChanges();
+    const { validation, vets } = component.text();
+    expect(vetApiService.createVet).not.toHaveBeenCalled();
+    expect(getMaterialErrorText()).toContain(validation.maxLength(vets.form.address, 100));
+    expect(getMaterialErrorText()).toContain(validation.maxLength(vets.form.phoneNumber, 20));
+    component.address.set('A'.repeat(100));
+    component.phoneNumber.set('0'.repeat(20));
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe('');
+  });
+
+  it('keeps a validation rejection beside the submitted answer', () => {
     vetApiService.createVet.mockReturnValue(
       throwError(
         () =>
@@ -261,8 +277,11 @@ describe('VetCreatePage', () => {
     fixture.detectChanges();
 
     const message = component.text().validation.checkField(component.text().vets.form.name);
-    expect(component.error()).toBe(message);
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(message);
+    expect(component.error()).toBeNull();
+    expect(getMaterialErrorText()).toBe(message);
+    component.name.set('Another name');
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe('');
   });
 
   it('renders equivalent header and bottom actions through one submit path', () => {

@@ -136,7 +136,9 @@ describe('OwnerEditor', () => {
     await submitRenderedForm();
 
     expect(ownerApiService.updateOwner).not.toHaveBeenCalled();
-    expect(component.fullNameError()).toBe(component.text().owners.edit.errors.fullNameRequired);
+    expect(component.fields.fullName.error()).toBe(
+      component.text().owners.edit.errors.fullNameRequired,
+    );
     expect(getMaterialErrorText()).toContain(component.text().owners.edit.errors.fullNameRequired);
     expect(component.error()).toBeNull();
   });
@@ -149,7 +151,7 @@ describe('OwnerEditor', () => {
     await submitRenderedForm();
 
     expect(ownerApiService.updateOwner).not.toHaveBeenCalled();
-    expect(component.primaryPhoneError()).toBe(
+    expect(component.fields.primaryPhone.error()).toBe(
       component.text().owners.edit.errors.primaryPhoneRequired,
     );
     expect(getMaterialErrorText()).toContain(
@@ -204,6 +206,43 @@ describe('OwnerEditor', () => {
     expect(getMaterialErrorText()).toContain(component.text().owners.edit.errors.notesTooLong);
   });
 
+  it('applies profile limits on edit and removes only the corrected server rejection', () => {
+    createComponent();
+    const { validation, owners } = component.text();
+    const phone = validation.maxLength(owners.form.primaryPhone, 20);
+    component.primaryPhone.set('1'.repeat(21));
+    component.submit();
+    fixture.detectChanges();
+    expect(ownerApiService.updateOwner).not.toHaveBeenCalled();
+    expect(getMaterialErrorText()).toBe(phone);
+    component.primaryPhone.set('1'.repeat(20));
+    ownerApiService.updateOwner.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 400,
+            error: { primaryPhone: 'unrecognized', address: 'invalid' },
+          }),
+      ),
+    );
+    component.submit();
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toContain(validation.checkField(owners.form.primaryPhone));
+    expect(component.error()).toBeNull();
+    component.primaryPhone.set('');
+    component.submit();
+    fixture.detectChanges();
+    expect(ownerApiService.updateOwner).toHaveBeenCalledOnce();
+    expect(getMaterialErrorText()).toContain(owners.edit.errors.primaryPhoneRequired);
+    expect(getMaterialErrorText()).toContain(validation.checkField(owners.form.address));
+    component.primaryPhone.set('555-123');
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe(validation.checkField(owners.form.address));
+    component.address.set('New Street');
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe('');
+  });
+
   it('shows load errors through shared Material error state', () => {
     ownerApiService.getOwnerById.mockReturnValue(
       throwError(
@@ -222,6 +261,33 @@ describe('OwnerEditor', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
       component.text().owners.edit.errors.loadFailed,
     );
+  });
+
+  it('keeps the previous save failure until a corrected draft can be sent', () => {
+    createComponent();
+    ownerApiService.updateOwner
+      .mockReturnValueOnce(
+        throwError(() => new HttpErrorResponse({ status: 500, error: { fullName: 'internal' } })),
+      )
+      .mockReturnValueOnce(of(owner));
+    component.submit();
+    fixture.detectChanges();
+    const copy = component.text().owners.edit.errors;
+    expect(component.error()).toBe(copy.updateFailed);
+    component.fullName.set(' ');
+    component.submit();
+    fixture.detectChanges();
+    expect(ownerApiService.updateOwner).toHaveBeenCalledOnce();
+    expect(getMaterialErrorText()).toBe(copy.fullNameRequired);
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
+      copy.updateFailed,
+    );
+    component.fullName.set('Ada');
+    component.submit();
+    fixture.detectChanges();
+    expect(ownerApiService.updateOwner).toHaveBeenCalledTimes(2);
+    expect(component.error()).toBeNull();
+    expect(getMaterialErrorText()).toBe('');
   });
 
   it('shows update errors through shared Material error state', () => {

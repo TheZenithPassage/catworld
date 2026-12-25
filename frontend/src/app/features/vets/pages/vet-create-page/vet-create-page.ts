@@ -1,9 +1,4 @@
-import {
-  fieldErrorMatcher,
-  FormFeedback,
-  formFieldError,
-} from '../../../../shared/forms/form-field-error';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
@@ -13,10 +8,9 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { CREATION_FLOW_QUERY_PARAM } from '../../../../core/creation-flow/creation-flow.models';
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
-import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { TrimRequiredDirective } from '../../../../shared/forms/trim-required.directive';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
-import { CreateVetRequest } from '../../models/vet.model';
+import { VetFormFeedback } from '../../components/vet-form-feedback';
 import { VetApiService } from '../../services/vet-api.service';
 
 import { SectionHelp } from '../../../../shared/guidance/section-help';
@@ -41,7 +35,6 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
   styleUrl: './vet-create-page.scss',
 })
 export class VetCreatePage {
-  private readonly feedback = new FormFeedback();
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly vetApiService = inject(VetApiService);
@@ -57,37 +50,15 @@ export class VetCreatePage {
   readonly notes = signal('');
 
   readonly submitting = signal(false);
-  readonly error = createLanguageResetError(this.i18nService.language);
-  readonly nameError = computed(() =>
-    this.feedback.attempted() && !this.name().trim()
-      ? this.text().vets.create.errors.nameRequired
-      : null,
-  );
-  readonly nameErrorStateMatcher = fieldErrorMatcher(this.nameError);
-  readonly registrationNumberError = computed(() =>
-    this.feedback.attempted() && this.registrationNumber().trim().length > 100
-      ? this.text().vets.create.errors.registrationNumberTooLong
-      : null,
-  );
-  readonly registrationNumberErrorStateMatcher = fieldErrorMatcher(this.registrationNumberError);
-  readonly notesError = computed(() =>
-    this.notes().length > 10000 ? this.text().vets.create.errors.notesTooLong : null,
-  );
-  readonly notesErrorStateMatcher = fieldErrorMatcher(this.notesError);
+  private readonly feedback = new VetFormFeedback(this, 'create');
+  readonly fields = this.feedback.fields;
+  readonly error = this.feedback.operationError;
 
   submit(): void {
     if (this.submitting()) return;
-    this.error.set(null);
-    if (!this.feedback.validate(this.nameError, this.registrationNumberError, this.notesError))
-      return;
+    if (!this.feedback.validateDraft()) return;
 
-    const request: CreateVetRequest = {
-      name: this.name().trim(),
-      address: this.toNullableString(this.address()),
-      phoneNumber: this.toNullableString(this.phoneNumber()),
-      registrationNumber: this.toNullableString(this.registrationNumber()),
-      notes: this.toNullableString(this.notes()),
-    };
+    const request = this.feedback.request();
 
     this.submitting.set(true);
 
@@ -97,15 +68,7 @@ export class VetCreatePage {
         this.navigateAfterSuccess(vet.id);
       },
       error: (error: unknown) => {
-        this.feedback.revealFirstError();
-        this.error.set(
-          formFieldError(
-            error,
-            this.text().vets.form,
-            this.text().validation,
-            this.text().vets.create.errors.createFailed,
-          ),
-        );
+        this.feedback.saveFailure(error, request, this.text().vets.create.errors.createFailed);
         this.submitting.set(false);
       },
     });
@@ -129,12 +92,6 @@ export class VetCreatePage {
     }
 
     this.router.navigate(['/vets']);
-  }
-
-  private toNullableString(value: string): string | null {
-    const trimmedValue = value.trim();
-
-    return trimmedValue || null;
   }
 
   private navigateAfterSuccess(vetId: string): void {

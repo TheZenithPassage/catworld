@@ -111,7 +111,9 @@ describe('OwnerCreatePage', () => {
     await submitRenderedForm();
 
     expect(ownerApiService.createOwner).not.toHaveBeenCalled();
-    expect(component.fullNameError()).toBe(component.text().owners.create.errors.fullNameRequired);
+    expect(component.fields.fullName.error()).toBe(
+      component.text().owners.create.errors.fullNameRequired,
+    );
     expect(getMaterialErrorText()).toContain(
       component.text().owners.create.errors.fullNameRequired,
     );
@@ -125,7 +127,7 @@ describe('OwnerCreatePage', () => {
     await submitRenderedForm();
 
     expect(ownerApiService.createOwner).not.toHaveBeenCalled();
-    expect(component.primaryPhoneError()).toBe(
+    expect(component.fields.primaryPhone.error()).toBe(
       component.text().owners.create.errors.primaryPhoneRequired,
     );
     expect(getMaterialErrorText()).toContain(
@@ -293,7 +295,42 @@ describe('OwnerCreatePage', () => {
     });
   });
 
-  it('shows backend validation errors through shared Material error state', () => {
+  it('blocks overlong profile values without clipping and keeps independent errors on correction', async () => {
+    fixture.detectChanges();
+    component.fullName.set('A'.repeat(101));
+    component.primaryPhone.set('1'.repeat(22));
+    component.secondaryPhone.set('2'.repeat(21));
+    component.address.set('Street');
+    component.submit();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const { validation, owners } = component.text();
+    expect(ownerApiService.createOwner).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelectorAll('mat-error')).toHaveLength(3);
+    expect(document.activeElement?.getAttribute('name')).toBe('fullName');
+    expect(component.primaryPhone()).toHaveLength(22);
+    component.fullName.set('  ' + 'A'.repeat(100) + ' ');
+    component.primaryPhone.set('1'.repeat(21));
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).not.toContain(validation.maxLength(owners.form.fullName, 100));
+    expect(getMaterialErrorText()).toContain(validation.maxLength(owners.form.primaryPhone, 20));
+    component.primaryPhone.set('1'.repeat(20));
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe(validation.maxLength(owners.form.secondaryPhone, 20));
+    component.secondaryPhone.set('   ');
+    ownerApiService.createOwner.mockReturnValue(of({ id: 'owner-1' }));
+    component.submit();
+    expect(ownerApiService.createOwner).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        fullName: 'A'.repeat(100),
+        primaryPhone: '1'.repeat(20),
+        secondaryPhone: null,
+        address: 'Street',
+      }),
+    );
+  });
+
+  it('associates a backend correction with the submitted phone until it changes', () => {
     ownerApiService.createOwner.mockReturnValue(
       throwError(
         () =>
@@ -313,8 +350,15 @@ describe('OwnerCreatePage', () => {
     const message = component
       .text()
       .validation.maxLength(component.text().owners.form.primaryPhone, 20);
-    expect(component.error()).toBe(message);
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(message);
+    expect(component.error()).toBeNull();
+    expect(getMaterialErrorText()).toBe(message);
+
+    component.primaryPhone.set(' 555-1111 ');
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe(message);
+    component.primaryPhone.set('555-2222');
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe('');
 
     component.primaryPhone.set('');
     component.submit();
