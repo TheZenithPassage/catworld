@@ -252,7 +252,6 @@ describe('StayCreatePage', () => {
       pricingReasonCode: draft.preview.adjustmentAmount.startsWith('-') ? 'DISCOUNT' : 'ROUNDING',
       quote: draft,
       arrivalTransferRequired: true,
-      transferAssistanceActive: true,
       returnUrl: origin,
     });
     flow.expectHop(id, '/stays/quote', '/stays/new');

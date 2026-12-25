@@ -11,6 +11,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
@@ -87,10 +88,13 @@ export class StayEditor {
   readonly endAt = signal('');
   readonly endBeforeActualArrival = signal(false);
   readonly notes = signal('');
-  readonly transferAssistanceActive = signal(false);
   readonly arrivalTransferRequired = signal(false);
   readonly departureTransferRequired = signal(false);
   readonly transferWaived = signal(false);
+  private readonly transferAssistanceControl = viewChild<MatCheckbox>('transferAssistance');
+  readonly transferAssistanceActive = computed(
+    () => this.arrivalTransferRequired() || this.departureTransferRequired(),
+  );
   readonly pricingRequested = signal(false);
   readonly pricingPreview = signal<StayQuotePreview | null>(null);
   readonly previewLoading = signal(false);
@@ -280,12 +284,9 @@ export class StayEditor {
     this.startAt.set(this.toDateTimeLocalValue(stay.startAt));
     this.endAt.set(this.toDateTimeLocalValue(stay.endAt));
     this.notes.set(stay.notes ?? '');
-    this.transferAssistanceActive.set(
-      Boolean(stay.arrivalTransferRequired || stay.departureTransferRequired),
-    );
     this.arrivalTransferRequired.set(Boolean(stay.arrivalTransferRequired));
     this.departureTransferRequired.set(Boolean(stay.departureTransferRequired));
-    this.transferWaived.set(Boolean(stay.transferWaived));
+    this.transferWaived.set(this.transferAssistanceActive() && Boolean(stay.transferWaived));
     this.pricingRequested.set(false);
     this.onScheduleChange();
   }
@@ -301,7 +302,6 @@ export class StayEditor {
   }
 
   onTransferAssistanceChange(active: boolean): void {
-    this.transferAssistanceActive.set(active);
     this.arrivalTransferRequired.set(active);
     this.departureTransferRequired.set(active);
     this.transferWaived.set(false);
@@ -312,6 +312,10 @@ export class StayEditor {
     if (kind === 'arrival') this.arrivalTransferRequired.set(value);
     else if (kind === 'departure') this.departureTransferRequired.set(value);
     else this.transferWaived.set(value);
+    if (!this.transferAssistanceActive()) {
+      this.transferWaived.set(false);
+      this.transferAssistanceControl()?.focus();
+    }
     this.onScheduleChange();
   }
 
@@ -379,6 +383,7 @@ export class StayEditor {
 
   private transferInputs(): Record<string, boolean> {
     const stay = this.stay();
+    const hadTransfer = stay?.arrivalTransferRequired || stay?.departureTransferRequired;
     return {
       ...(this.arrivalTransferRequired() || stay?.arrivalTransferRequired
         ? { arrivalTransferRequired: this.arrivalTransferRequired() }
@@ -386,7 +391,8 @@ export class StayEditor {
       ...(this.departureTransferRequired() || stay?.departureTransferRequired
         ? { departureTransferRequired: this.departureTransferRequired() }
         : {}),
-      ...(this.transferWaived() || stay?.transferWaived
+      ...(this.transferWaived() ||
+      (stay?.transferWaived && (hadTransfer || this.transferAssistanceActive()))
         ? { transferWaived: this.transferWaived() }
         : {}),
     };

@@ -99,13 +99,13 @@
       <mat-checkbox
         data-practice="quote-arrival-transfer"
         [checked]="arrivalTransfer()"
-        (change)="arrivalTransfer.set($event.checked)"
+        (change)="changeTransfer('arrival', $event.checked)"
       >
         {{ transferCopy.arrivalTransfer }}
       </mat-checkbox>
       <mat-checkbox
         [checked]="departureTransfer()"
-        (change)="departureTransfer.set($event.checked)"
+        (change)="changeTransfer('departure', $event.checked)"
       >
         {{ transferCopy.departureTransfer }}
       </mat-checkbox>

@@ -301,12 +301,16 @@ export class StayQuotePricing implements OnInit {
     if (saved) {
       this.selectedRate.set(saved.selectedRate);
       this.useSpecialRate.set(saved.useSpecialRate);
-      this.specialNightlyAmount.set(saved.specialNightlyAmount);
+      this.specialNightlyAmount.set(saved.useSpecialRate ? saved.specialNightlyAmount : '');
       this.litterMode.set(saved.litterMode);
-      this.litterAmount.set(saved.litterAmount);
-      this.litterQuantity.set(saved.litterQuantity);
-      this.acceptedLitterAmount = saved.acceptedLitterAmount;
-      this.litterEstimateRepriced.set(saved.litterEstimateRepriced);
+      if (saved.litterMode === 'AMOUNT') this.litterAmount.set(saved.litterAmount);
+      if (this.selectedLitterMode() === 'ESTIMATE_PENDING') {
+        this.litterQuantity.set(saved.litterQuantity);
+        this.litterEstimateRepriced.set(saved.litterEstimateRepriced);
+      }
+      if (saved.litterMode === 'ESTIMATE_ACCEPTED') {
+        this.acceptedLitterAmount = saved.acceptedLitterAmount;
+      }
       return;
     }
     const request = this.initialRequest();
@@ -317,22 +321,27 @@ export class StayQuotePricing implements OnInit {
     this.specialNightlyAmount.set(request.specialNightlyAmount ?? '');
     this.useSpecialRate.set(Boolean(request.specialNightlyAmount));
     const previous = this.initialPreview();
-    const acceptedEstimate = previous?.litterMode === 'ESTIMATE_ACCEPTED' ? previous : null;
+    const acceptedEstimate =
+      request.litterMode === 'ESTIMATE_ACCEPTED' && previous?.litterMode === 'ESTIMATE_ACCEPTED'
+        ? previous
+        : null;
     this.acceptedLitterAmount = acceptedEstimate?.litterAmount ?? null;
     this.litterMode.set(
       request.litterMode === 'ESTIMATE_ACCEPTED' && this.acceptedLitterAmount === null
         ? 'ESTIMATE_PENDING'
         : (request.litterMode ?? 'OMITTED'),
     );
-    this.litterAmount.set(request.litterAmount ?? '');
-    this.litterQuantity.set(
-      request.litterQuantityKg ?? acceptedEstimate?.litterEstimate?.quantityKg ?? '',
-    );
+    if (this.litterMode() === 'AMOUNT') this.litterAmount.set(request.litterAmount ?? '');
+    if (this.selectedLitterMode() === 'ESTIMATE_PENDING') {
+      this.litterQuantity.set(
+        request.litterQuantityKg ?? acceptedEstimate?.litterEstimate?.quantityKg ?? '',
+      );
+    }
     // At agreement time the decision owns the adjustment. Request only the reference.
     if (this.firstPrice()) return;
     this.adjustment.set(request.adjustmentAmount ?? '0');
     this.showCustomTotal.set(this.hasAdjustment());
-    this.restoreReason(request.adjustmentReason);
+    if (this.hasAdjustment()) this.restoreReason(request.adjustmentReason);
   }
 
   // Inputs can be newer than the last preview while a date is incomplete or a request is in flight.
@@ -376,13 +385,22 @@ export class StayQuotePricing implements OnInit {
     );
   }
 
+  clearSpecialRate(): void {
+    this.useSpecialRate.set(false);
+    this.specialNightlyAmount.set('');
+  }
+
   selectLitter(mode: string): void {
+    if (mode !== 'AMOUNT') this.litterAmount.set('');
+    if (mode !== 'ESTIMATE_PENDING') this.litterQuantity.set('');
+    this.acceptedLitterAmount = null;
     this.litterEstimateRepriced.set(false);
     this.litterMode.set(mode as StayQuoteLitterMode);
     this.showRounding.set(false);
   }
 
   updateLitterQuantity(value: string): void {
+    this.acceptedLitterAmount = null;
     this.litterEstimateRepriced.set(false);
     this.litterQuantity.set(value);
     this.litterMode.set('ESTIMATE_PENDING');
@@ -400,7 +418,7 @@ export class StayQuotePricing implements OnInit {
 
   openRounding(): void {
     if (this.litterMode() === 'AMOUNT' && !this.litterAmount().trim()) {
-      this.litterMode.set('ESTIMATE_PENDING');
+      this.selectLitter('ESTIMATE_PENDING');
     }
     this.showRounding.set(true);
   }
@@ -416,7 +434,7 @@ export class StayQuotePricing implements OnInit {
     }
     const amount = choice?.adjustmentAmount ?? '0';
     this.adjustment.set(amount);
-    this.reasonChoice.set(amount === '0' ? '' : 'rounding');
+    this.selectReason(amount === '0' ? '' : 'rounding');
     this.invalidManualTotal.set(false);
     this.showRounding.set(false);
   }
@@ -428,18 +446,21 @@ export class StayQuotePricing implements OnInit {
     if (!valid) return;
     const adjustment = BigInt(value.trim()) - BigInt(subtotal);
     this.adjustment.set(adjustment.toString());
-    if (adjustment > 0n && this.reasonChoice() === 'discount') this.reasonChoice.set('');
+    if (adjustment === 0n || (adjustment > 0n && this.reasonChoice() === 'discount')) {
+      this.selectReason('');
+    }
   }
 
   clearAdjustment(): void {
     this.adjustment.set('0');
-    this.reasonChoice.set('');
+    this.selectReason('');
     this.invalidManualTotal.set(false);
     this.showCustomTotal.set(false);
   }
 
   selectReason(choice: string): void {
     this.reasonChoice.set(choice as StayQuoteReason | '');
+    if (choice !== 'other') this.otherReason.set('');
   }
 
   formatMoney(value: string, signed = false): string {

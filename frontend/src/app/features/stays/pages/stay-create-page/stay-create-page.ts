@@ -127,6 +127,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   private readonly feedback = new FormFeedback();
   private readonly priceFields = viewChild(FirstPriceFields);
   private readonly depositDatePicker = viewChild<TemporalPicker>('depositDatePicker');
+  private readonly transferAssistanceControl = viewChild<MatCheckbox>('transferAssistance');
   private readonly ownerSelector = viewChild.required(RemoteEntitySelector<OwnerLookup>);
   private readonly practiceOwner = viewChild<unknown, ElementRef<HTMLElement>>('practiceOwner', {
     read: ElementRef,
@@ -163,10 +164,12 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   readonly depositAmount = signal('');
   readonly depositDate = signal(this.businessTime.currentLocalDateTime().slice(0, 10));
   protected readonly depositDateDraft = signal<IncompleteTemporalDraft | undefined>(undefined);
-  readonly transferAssistanceActive = signal(false);
   readonly arrivalTransferRequired = signal(false);
   readonly departureTransferRequired = signal(false);
   readonly transferWaived = signal(false);
+  readonly transferAssistanceActive = computed(
+    () => this.arrivalTransferRequired() || this.departureTransferRequired(),
+  );
   readonly bookingText = computed(
     () => STAY_BOOKING_TRANSLATIONS[this.i18nService.language() === 'en' ? 'en' : 'es'],
   );
@@ -406,27 +409,12 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   }
 
   onTransferAssistanceChange(active: boolean): void {
-    this.transferAssistanceActive.set(active);
-
-    if (active) {
-      const transferStateChanged =
-        !this.arrivalTransferRequired() ||
-        !this.departureTransferRequired() ||
-        this.transferWaived();
-      this.arrivalTransferRequired.set(true);
-      this.departureTransferRequired.set(true);
-      this.transferWaived.set(false);
-
-      if (transferStateChanged) {
-        this.clearVaccineOverrideRecovery();
-      }
-      return;
-    }
-
     const transferStateChanged =
-      this.arrivalTransferRequired() || this.departureTransferRequired() || this.transferWaived();
-    this.arrivalTransferRequired.set(false);
-    this.departureTransferRequired.set(false);
+      this.arrivalTransferRequired() !== active ||
+      this.departureTransferRequired() !== active ||
+      this.transferWaived();
+    this.arrivalTransferRequired.set(active);
+    this.departureTransferRequired.set(active);
     this.transferWaived.set(false);
 
     if (transferStateChanged) {
@@ -438,6 +426,10 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     if (kind === 'arrival') this.arrivalTransferRequired.set(value);
     else if (kind === 'departure') this.departureTransferRequired.set(value);
     else this.transferWaived.set(value);
+    if (!this.transferAssistanceActive()) {
+      this.transferWaived.set(false);
+      this.transferAssistanceControl()?.focus();
+    }
     this.clearVaccineOverrideRecovery();
   }
 
@@ -863,7 +855,6 @@ export class StayCreatePage implements OnInit, AfterViewInit {
       pricingReasonCode: this.price.decision().reasonCode,
       pricingRequested: this.pricingRequested(),
       chosenPrice: this.price.chosen,
-      transferAssistanceActive: this.transferAssistanceActive(),
       arrivalTransferRequired: this.arrivalTransferRequired(),
       departureTransferRequired: this.departureTransferRequired(),
       transferWaived: this.transferWaived(),
@@ -904,13 +895,9 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     if (draft.depositDate !== undefined) this.depositDate.set(draft.depositDate);
     this.depositDateDraft.set(draft.depositDateDraft);
     this.returnUrl = stayCreationReturnUrl(this.router, draft.returnUrl) ?? this.returnUrl;
-    this.transferAssistanceActive.set(
-      draft.transferAssistanceActive ??
-        Boolean(draft.arrivalTransferRequired || draft.departureTransferRequired),
-    );
     this.arrivalTransferRequired.set(Boolean(draft.arrivalTransferRequired));
     this.departureTransferRequired.set(Boolean(draft.departureTransferRequired));
-    this.transferWaived.set(Boolean(draft.transferWaived));
+    this.transferWaived.set(this.transferAssistanceActive() && Boolean(draft.transferWaived));
     this.clearVaccineOverrideRecovery();
 
     const returnedOwnerId = this.route.snapshot.queryParamMap.get('ownerId');

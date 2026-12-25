@@ -80,7 +80,7 @@ export class AgreedAmountCorrectionDialog {
   );
   readonly firstPrice = this.stay.firstPricePending === true;
   readonly price = new FirstPriceEditor();
-  readonly waiveTransfer = signal(Boolean(this.stay.transferWaived));
+  readonly waiveTransfer = signal(Boolean(stayQuoteBasis(this.stay).transferWaived));
   readonly quoteBasis = computed(() => ({
     ...stayQuoteBasis(this.stay),
     transferWaived: this.waiveTransfer(),

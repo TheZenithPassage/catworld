@@ -8,7 +8,9 @@ export function stayQuoteBasis(stay: Stay): StayQuoteBasis {
     catCount: stay.catIds.length,
     arrivalTransferRequired: Boolean(stay.arrivalTransferRequired),
     departureTransferRequired: Boolean(stay.departureTransferRequired),
-    transferWaived: Boolean(stay.transferWaived),
+    transferWaived: Boolean(
+      (stay.arrivalTransferRequired || stay.departureTransferRequired) && stay.transferWaived,
+    ),
   };
 }
 

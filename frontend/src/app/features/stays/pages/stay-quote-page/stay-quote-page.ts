@@ -68,8 +68,10 @@ export class StayQuotePage {
   private readonly catCountRejected = signal(false);
   readonly arrivalTransfer = signal(Boolean(this.returningRequest?.arrivalTransferRequired));
   readonly departureTransfer = signal(Boolean(this.returningRequest?.departureTransferRequired));
-  readonly transferWaived = signal(Boolean(this.returningRequest?.transferWaived));
   readonly hasTransfer = computed(() => this.arrivalTransfer() || this.departureTransfer());
+  readonly transferWaived = signal(
+    this.hasTransfer() && Boolean(this.returningRequest?.transferWaived),
+  );
   readonly navigating = signal(false);
 
   readonly startAt = computed(() => this.startDate() + 'T' + this.startTime());
@@ -130,6 +132,12 @@ export class StayQuotePage {
       transferWaived: this.hasTransfer() && this.transferWaived(),
     };
   });
+
+  changeTransfer(leg: 'arrival' | 'departure', required: boolean): void {
+    const option = leg === 'arrival' ? this.arrivalTransfer : this.departureTransfer;
+    option.set(required);
+    if (!this.hasTransfer()) this.transferWaived.set(false);
+  }
 
   beforeCatCountInput(field: HTMLInputElement, event: InputEvent): void {
     if (
@@ -225,7 +233,6 @@ export class StayQuotePage {
       agreedAmount: preview.total ?? '',
       pricingReason: preview.adjustmentReason ?? '',
       pricingReasonCode: reason && preview.adjustmentReason ? reasons[reason] : undefined,
-      transferAssistanceActive: this.hasTransfer(),
       arrivalTransferRequired: request.arrivalTransferRequired,
       departureTransferRequired: request.departureTransferRequired,
       transferWaived: request.transferWaived,
