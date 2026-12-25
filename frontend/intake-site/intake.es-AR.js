@@ -77,6 +77,8 @@ export const copy = {
   required: 'Completá este campo obligatorio.',
   invalidBirthYear: 'Ingresá un año de nacimiento válido.',
   invalidField: 'Revisá este dato antes de enviar la ficha.',
+  textTooLong: (limit) =>
+    `Acortá el texto a ${limit.toLocaleString('es-AR')} caracteres como máximo.`,
   selectMatchingOption: 'Elegí una de las opciones para este dato.',
   brandNeeded: 'Ingresá la marca para indicar la variedad.',
   portraitNeeded: 'Elegí una foto de perfil de tu gato.',

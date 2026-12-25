@@ -412,6 +412,30 @@ test('confirms an incomplete household draft and returns to the first unanswered
   assert.deepEqual(submitted[1].fields, { foodDetail: 'Pollo' });
 });
 
+test('keeps overlong care instructions editable and sends the corrected full value', async (t) => {
+  const portal = await openForm(t, {
+    allowNewCats: false,
+    cats: [{ ...existing, requestedFields: ['careInstructions'] }],
+  });
+  const [card] = portal.entries();
+  const input = card.querySelector('[name="careInstructions"]');
+  const limit = 'a'.repeat(1999) + 'z';
+  const overlong = limit + 'No dar la medicación con el alimento.';
+
+  assert.equal(input.hasAttribute('maxlength'), false);
+  enter(portal.window, card, 'careInstructions', overlong);
+  assert.equal(await portal.submit(), undefined);
+  assert.equal(input.value, overlong);
+  assert.equal(portal.window.document.activeElement, input);
+  assert.match(card.querySelector('.field-error').textContent, /2\.000 caracteres/);
+
+  enter(portal.window, card, 'careInstructions', limit);
+  assert.equal(input.hasAttribute('aria-invalid'), false);
+  const request = await portal.submit();
+  const { cats } = JSON.parse(await request.body.get('submission').text());
+  assert.equal(cats[0].fields.careInstructions, limit);
+});
+
 test('keeps evidence validation and unchanged submissions ahead of partial confirmation', async (t) => {
   const portal = await openForm(t, {
     allowNewCats: false,

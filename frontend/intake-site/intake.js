@@ -537,8 +537,8 @@ function createField([key, title, type, requiredForNew, maxLength, hint], initia
     input.add(new Option(copy.chooseOption, ''));
     input.add(new Option(copy.female, 'FEMALE'));
     input.add(new Option(copy.male, 'MALE'));
-  } else {
-    if (type !== 'textarea') input.type = type;
+  } else if (type !== 'textarea') {
+    input.type = type;
     if (maxLength) input.maxLength = maxLength;
   }
   input.name = key;
@@ -558,7 +558,12 @@ function createField([key, title, type, requiredForNew, maxLength, hint], initia
   }
   const control =
     type === 'date' ? dateFieldLabel(title, input, required) : fieldLabel(labelText, input);
-  return { control, input, read: () => input.value };
+  return {
+    control,
+    input,
+    textLimit: type === 'textarea' ? maxLength : undefined,
+    read: () => input.value,
+  };
 }
 
 function refreshActions() {
@@ -1503,6 +1508,10 @@ function validationIssues(drafts) {
         continue;
       }
       if (!changed && !required) continue;
+      if (field.textLimit && value.length > field.textLimit) {
+        issues.set(input, copy.textTooLong(field.textLimit));
+        continue;
+      }
       if (
         input.name === 'birthYear' &&
         value &&
