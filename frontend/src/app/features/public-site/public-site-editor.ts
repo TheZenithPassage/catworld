@@ -472,6 +472,7 @@ export class PublicSiteEditor {
     if (this.writing() || this.confirmingRemoval() || this.photoDraft()) return;
     const text = this.text();
     const trigger = event.currentTarget as HTMLButtonElement;
+    const album = trigger.closest('.album');
     this.confirmingRemoval.set(true);
     this.dialog
       .open<PermanentDeletionConfirmationDialog, unknown, boolean>(
@@ -479,7 +480,7 @@ export class PublicSiteEditor {
         {
           width: '30rem',
           data: {
-            subject: photo.alt || text.photoLabel(position),
+            subject: text.photoLabel(position, photo.alt),
             extraDescription: text.removeConfirmation,
           },
         },
@@ -497,7 +498,21 @@ export class PublicSiteEditor {
         this.runWrite(
           'remove',
           this.api.deletePhoto(photo.id),
-          () => this.photoSaved.set('photoRemoved'),
+          () => {
+            this.photoSaved.set('photoRemoved');
+            this.focusAfterEdit(() => {
+              const doc = this.host.ownerDocument;
+              if (doc.activeElement !== doc.body) return null;
+              const photos = album?.querySelectorAll<HTMLButtonElement>(
+                '.photo button:first-of-type',
+              );
+              return (
+                photos?.[position - 1] ??
+                photos?.[position - 2] ??
+                album?.querySelector<HTMLButtonElement>('.section-header button')
+              );
+            });
+          },
           photo.id,
         );
       });

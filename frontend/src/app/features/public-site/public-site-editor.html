@@ -281,9 +281,9 @@
       @if (photos().length) {
         <ul class="photos">
           @for (photo of photos(); track photo.id; let position = $index) {
-            @let label = photo.alt || text().photoLabel(position + 1);
+            @let label = text().photoLabel(position + 1, photo.alt);
             <li class="photo">
-              <app-public-site-photo-thumbnail [id]="photo.id" [alt]="label" />
+              <app-public-site-photo-thumbnail [id]="photo.id" [alt]="photo.alt || label" />
               <div class="actions">
                 <input
                   #replacement

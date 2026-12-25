@@ -170,6 +170,7 @@ describe('public website editor', () => {
     const http = TestBed.inject(HttpTestingController);
     const harness = await RouterTestingHarness.create('/web-publica');
     const page = harness.routeNativeElement!;
+    TestBed.inject(I18nService).language.set('es');
     const garden = { id: 'garden', alt: 'Patio' };
     const room = { id: 'room', alt: 'Habitación' };
     const replacement = { id: 'new-garden', alt: 'Patio iluminado' };
@@ -219,7 +220,9 @@ describe('public website editor', () => {
     remove.click();
     harness.detectChanges();
     http.expectNone(request);
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Patio iluminado');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      'Foto 1 · Patio iluminado',
+    );
     document.querySelector<HTMLButtonElement>('mat-dialog-actions button')!.click();
     await harness.fixture.whenStable();
     harness.detectChanges();
@@ -233,6 +236,7 @@ describe('public website editor', () => {
     http.expectOne(request).flush({ ...siteContent, guide, photos: [room] });
     harness.detectChanges();
     expect(photoLabels()).toEqual(['Habitación']);
+    expect(document.activeElement?.getAttribute('aria-label')).toContain('Foto 1 · Habitación');
     http.verify();
   });
 
