@@ -14,6 +14,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Semaphore;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
@@ -23,6 +24,9 @@ class PracticeDatabases {
             .mapToObj(index -> String.format(Locale.ROOT, "catworld_practice_%02d", index))
             .toList();
     private static final Pattern MYSQL_URL = Pattern.compile("(jdbc:mysql://[^/?#]+)/([A-Za-z0-9_]+)(\\?[^#]*)?");
+
+    // MySQL DDL competes for shared resources across schemas. Bound migration work, not active runs.
+    private final Semaphore provisioning = new Semaphore(2, true);
 
     private final String server;
     private final String options;
@@ -64,6 +68,20 @@ class PracticeDatabases {
     }
 
     HikariDataSource create(String name) throws SQLException {
+        try {
+            provisioning.acquire();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new SQLException("Interrupted while waiting to provision a practice database", interrupted);
+        }
+        try {
+            return provision(name);
+        } finally {
+            provisioning.release();
+        }
+    }
+
+    private HikariDataSource provision(String name) throws SQLException {
         drop(name);
         execute("CREATE DATABASE " + identifier(name) + " CHARACTER SET utf8mb4");
         var dataSource = new HikariDataSource();
