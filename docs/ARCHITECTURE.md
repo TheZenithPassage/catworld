@@ -36,10 +36,12 @@ The [public website](OPERATIONS.md#public-boarding-website) has its own static
 Nginx origin. The administration publishes ordered editorial content and
 media to one configured directory. The public server reads the published
 files and has no route to the API or MySQL. The [Cat World guide](../frontend/public/guide-preview/)
-owns the navigation, illustrations and responsive layout. Its renderer runs
+owns the navigation, themed illustrations, footer and responsive layout. Its renderer runs
 on the standalone site and in the editor's same-origin preview, which uses
-the draft and local image URLs without publishing them. Only the public
-entry point reads the published manifest and links to WhatsApp.
+the draft and local image URLs without publishing them. The preview keeps
+theme changes in memory. Only the [public entry point](../public-site/site.js)
+remembers the guide theme, reads the published manifest and enables sharing
+and external links. Shared links identify a public tab and omit search parameters.
 
 ## Persistence
 

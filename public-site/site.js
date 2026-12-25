@@ -1,4 +1,20 @@
-import { showGuide } from '/guide-preview/guide.js';
+import { setupTheme, showGuide } from '/guide-preview/guide.js';
+
+const themeKey = 'catworld.guide.theme';
+let preference;
+try {
+  const saved = localStorage.getItem(themeKey);
+  if (saved === 'light' || saved === 'dark') preference = saved;
+} catch {
+  // Follow the device when this browser blocks storage.
+}
+setupTheme(preference, theme => {
+  try {
+    localStorage.setItem(themeKey, theme);
+  } catch {
+    // The selection still applies to all tabs during this visit.
+  }
+});
 
 async function publishedContent() {
   try {
@@ -32,4 +48,40 @@ function mediaUrl(image, album, still) {
   return '/published/' + path + '/' + image.id + '.' + extension;
 }
 
-showGuide(content, mediaUrl);
+function enableFooter(footer, tab) {
+  const credit = footer.querySelector('.credit');
+  credit.href = 'https://www.linkedin.com/in/allegaeon/';
+  credit.target = '_blank';
+  credit.rel = 'noopener noreferrer';
+  credit.setAttribute('aria-label', 'N. Sanchez en LinkedIn (se abre en otra pestaña)');
+
+  const share = footer.querySelector('.share');
+  const status = footer.querySelector('[role="status"]');
+  const url = new URL('/' + tab.hash, location.origin).href;
+  share.disabled = false;
+  share.onclick = async () => {
+    status.replaceChildren();
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Cat World · ' + tab.label, url });
+        return;
+      } catch (error) {
+        if (error.name === 'AbortError' || !footer.isConnected) return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(url);
+      status.textContent = 'Enlace copiado.';
+    } catch {
+      const field = document.createElement('input');
+      field.readOnly = true;
+      field.value = url;
+      field.setAttribute('aria-label', 'Enlace de ' + tab.label);
+      status.append('Copiá el enlace para compartirlo.', field);
+      if (document.activeElement === share) field.select();
+    }
+  };
+}
+
+showGuide(content, mediaUrl, { enableFooter });

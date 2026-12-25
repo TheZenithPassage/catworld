@@ -4,7 +4,7 @@ const tabs = [
     hash: '#la-guarderia',
     label: 'La guardería',
     scene: 'rambla',
-    description: 'Un gato al sol en la Rambla de Mar del Plata, junto al lobo de piedra',
+    description: 'Un gato en la Rambla de Mar del Plata, junto al lobo de piedra',
   },
   {
     key: 'packing',
@@ -275,7 +275,79 @@ function welcome(tab, title, text) {
   return lead;
 }
 
-export function showGuide(content, mediaUrl, previewTab) {
+export function setupTheme(preference, remember) {
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const toggle = button('Modo oscuro', 'theme', () => {
+    preference = isDark() ? 'light' : 'dark';
+    apply();
+    remember?.(preference);
+  });
+  toggle.setAttribute('role', 'switch');
+  toggle.innerHTML = `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path class="day" d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/>
+      <g class="night">
+        <circle cx="12" cy="12" r="4"/>
+        <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+      </g>
+    </svg>`;
+  document.querySelector('header').append(toggle);
+
+  function isDark() {
+    return preference ? preference === 'dark' : system.matches;
+  }
+
+  function apply() {
+    const dark = isDark();
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    toggle.setAttribute('aria-checked', String(dark));
+    toggle.title = dark ? 'Activar modo claro' : 'Activar modo oscuro';
+    const color = document.querySelector('meta[name="theme-color"]');
+    if (color) color.content = dark ? '#191714' : '#fff9f1';
+  }
+
+  system.addEventListener('change', apply);
+  apply();
+}
+
+function guideFooter(tab, enableFooter) {
+  const footer = element('footer');
+  footer.innerHTML = `
+    <div class="footer-row">
+      <div class="identity">
+        <svg viewBox="0 0 76 56" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle class="day" cx="47" cy="27" r="13" fill="var(--orange)"/>
+          <path class="night" d="M53 8a13 13 0 1 0 10 20A15 15 0 0 1 53 8Z" fill="var(--orange)"/>
+          <path class="night" d="m38 6 1 3 3 1-3 1-1 3-1-3-3-1 3-1zM66 14v6m-3-3h6" stroke="var(--plum)" stroke-width="1.2"/>
+          <path class="day" d="M48 8q4-3 8 .5q2-5 7-5M60 16q3-4 6 0q1-3 5-4" stroke="var(--plum)" stroke-width="1.7"/>
+          <path d="M8 41q7-6 14-4q8-2 17 2l12 3" fill="var(--paper)" stroke="var(--plum)" stroke-width="2"/>
+          <g stroke="var(--plum)" stroke-width="1.85">
+            <path d="m17 37 4-20h7l4 20" fill="var(--paper)"/>
+            <path d="m20 23 9 2 .8 6-10.9-3Z" stroke="none" fill="var(--orange)"/>
+            <path d="M20 17v-6h9v6M18 17h13M24.5 3v3M17.5 11l7-5 7 5Z" fill="var(--orange)"/>
+          </g>
+          <path d="M3 43q6 4 12 0t12 0 12 0 12 0 12 0 10 0M19 50q5 3 10 0t11 0M49 50q5 3 10 0" stroke="var(--sea)" stroke-width="2.1"/>
+        </svg>
+        <div><strong>Cat World</strong><small>Mar del Plata</small></div>
+      </div>
+      <button type="button" class="share" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5M6 10H4a1 1 0 0 0-1 1v9a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 20v-9a1 1 0 0 0-1-1h-2"/></svg>
+        <span></span>
+      </button>
+    </div>
+    <p role="status"></p>
+    <div class="signature">
+      <span>Web y sistema de gestión por</span>
+      <a class="credit">N. Sanchez <svg viewBox="0 0 14 14" stroke="currentColor" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 11.5 11 3M4 3h7v7"/></svg></a>
+    </div>`;
+  footer.querySelector('.share span').textContent = 'Compartir «' + tab.label + '»';
+  // The editor never receives a public URL, a sharing handler or an external link.
+  enableFooter?.(footer, tab);
+  return footer;
+}
+
+export function showGuide(content, mediaUrl, { previewTab, enableFooter } = {}) {
   const header = document.querySelector('header');
   const main = document.querySelector('main');
   const nav = element('nav');
@@ -304,6 +376,8 @@ export function showGuide(content, mediaUrl, previewTab) {
       welcome(tab, page.title, page.text),
       sectionsFor(page.sections, content, mediaUrl),
     );
+    document.querySelector('footer')?.remove();
+    main.after(guideFooter(tab, enableFooter));
     if (location.hash === '#lugar') document.getElementById('lugar')?.scrollIntoView();
     else window.scrollTo(0, 0);
   }

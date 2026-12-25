@@ -15,21 +15,47 @@
 :root {
   color-scheme: light;
   --paper: #fff9f1;
+  --surface: #fff;
+  --page: #fffdfa;
   --ink: #352830;
   --plum: #502447;
   --rust: #9e481c;
   --line: #e8dcd4;
   --orange: #e8893f;
+  --hover: #f29d57;
+  --sea: #387477;
+  --divider: #d6c3b4;
   --muted: #705f64;
   --display: Fraunces, Georgia, serif;
   --gutter: max(4.5vw, (100% - 67rem) / 2);
-  background: #fffdfa;
+  background: var(--page);
   color: var(--ink);
   font:
     100%/1.53 Inter,
     system-ui,
     sans-serif;
   overflow-wrap: anywhere;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #191714;
+  --surface: #24201c;
+  --page: #24201c;
+  --ink: #f3e9df;
+  --plum: #efc8e8;
+  --rust: #ffb77d;
+  --line: #645345;
+  --orange: #ffb77d;
+  --hover: #ffcd9e;
+  --sea: #8fc6c3;
+  --divider: #806b5b;
+  --muted: #c5b5a7;
+}
+
+:root:not([data-theme='dark']) .night,
+:root[data-theme='dark'] .day {
+  display: none;
 }
 
 * {
@@ -43,6 +69,11 @@ h2 {
 }
 body > svg {
   position: absolute;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
 }
 a {
   color: inherit;
@@ -87,7 +118,7 @@ h2 + p {
 }
 
 header {
-  background: #fff;
+  background: var(--surface);
   display: flex;
   align-items: center;
   gap: clamp(0.55rem, 1.3vw, 1.1rem);
@@ -100,6 +131,27 @@ header img {
   width: clamp(4.6rem, 7.4vw, 5.9rem);
   height: auto;
   display: block;
+}
+:root[data-theme='dark'] header img {
+  background: #fff9f1;
+  border-radius: 50%;
+}
+.theme {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.theme:hover,
+.theme:focus-visible {
+  background: var(--paper);
+  color: var(--rust);
+}
+.theme svg {
+  width: 1.4rem;
+  max-width: 28px;
 }
 #descriptor {
   font-weight: 590;
@@ -136,7 +188,7 @@ header img {
 }
 
 a.contact:hover {
-  background-color: #f29d57;
+  background-color: var(--hover);
 }
 nav {
   display: flex;
@@ -167,7 +219,8 @@ nav a[aria-current]::after {
   left: 8%;
   width: 84%;
   height: 8px;
-  background: center / 100% 100% no-repeat
+  background: var(--orange);
+  mask: center / 100% 100% no-repeat
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 92 8' preserveAspectRatio='none'%3E%3Cpath d='M2 4Q10 0 18 4T33 4T48 4T63 4T78 4Q90 -1 90 4Q89 8 86 5' fill='none' stroke='%23e8893f' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 
@@ -380,13 +433,97 @@ details[open] summary::after {
   text-align: center;
 }
 .thing + .thing {
-  border-left: 1px dashed #d6c3b4;
+  border-left: 1px dashed var(--divider);
 }
 .thing .spot {
   height: 7rem;
 }
 .thing .spot :is(svg, img) {
   height: 7rem;
+}
+
+footer {
+  margin-top: auto;
+  border-top: 1px dashed var(--line);
+  background: var(--paper);
+  padding: 0.8rem var(--gutter) 0.45rem;
+  color: var(--muted);
+  font-size: 0.83rem;
+}
+.footer-row,
+.identity,
+.share,
+.signature,
+.credit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+}
+.footer-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.identity svg {
+  width: 3.35rem;
+  max-width: 30%;
+}
+.identity strong {
+  color: var(--plum);
+  font: 650 1.2rem/1.15 var(--display);
+  letter-spacing: -0.035em;
+}
+.identity small {
+  display: block;
+  font-size: 0.8rem;
+}
+.share {
+  color: var(--plum);
+  font-weight: 630;
+  min-height: 44px;
+  text-wrap: balance;
+}
+.share svg {
+  width: 1.15rem;
+  flex: none;
+}
+.share:disabled {
+  cursor: default;
+}
+.share:enabled:hover,
+.credit[href]:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+footer [role='status']:not(:empty) {
+  text-align: center;
+  margin-top: 0.6rem;
+}
+footer input {
+  display: block;
+  width: min(100%, 28rem);
+  padding: 0.5rem;
+  font: inherit;
+  margin: 0.5rem auto;
+}
+.signature {
+  flex-wrap: wrap;
+  gap: 0 0.45rem;
+  margin-top: 0.6rem;
+  padding-top: 0.3rem;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+.credit {
+  min-height: 44px;
+  font: italic 560 1.05rem/1.32 var(--display);
+  letter-spacing: -0.015em;
+  color: var(--plum);
+  gap: 0.25rem;
+}
+.credit svg {
+  width: 0.78rem;
+  flex: none;
 }
 
 @media (min-width: 56rem) {
@@ -517,7 +654,7 @@ body:has(.viewer[open]) {
   margin: 0 0 0 0.3rem;
 }
 
-@media (max-width: 55.99rem) {
+@media (max-width: 61.99rem) {
   header {
     flex-wrap: wrap;
     row-gap: 0;
@@ -539,6 +676,9 @@ body:has(.viewer[open]) {
   nav a[aria-current]::after {
     bottom: 0.28rem;
   }
+}
+
+@media (max-width: 55.99rem) {
   .welcome > svg {
     max-height: 14.5rem;
   }
@@ -564,7 +704,8 @@ body:has(.viewer[open]) {
     font-size: 95%;
   }
   header {
-    padding-block: 0;
+    padding-block: 0.25rem 0;
+    column-gap: 0.35rem;
   }
   header img {
     width: clamp(3.2rem, 18vw, 3.95rem);
@@ -572,13 +713,14 @@ body:has(.viewer[open]) {
   #descriptor {
     font-size: 0.83rem;
     max-width: 16ch;
-    flex: 1 1 min(100%, 5em);
+    flex: 1 1 min(100%, 4.5em);
   }
   .contact {
-    width: 9rem;
+    width: 8.5rem;
     font-size: 0.82rem;
-    padding: 0.4rem 0.8rem;
-    gap: 0.4rem;
+    padding: 0.4rem 0.5rem;
+    margin-block: 0.3rem;
+    gap: 0.25rem;
   }
   .contact::before {
     flex: none;
@@ -658,7 +800,7 @@ body:has(.viewer[open]) {
     padding: 1rem 0;
   }
   .thing + .thing {
-    border-top: 1px dashed #d6c3b4;
+    border-top: 1px dashed var(--divider);
     border-left: 0;
   }
   .thing .spot,
@@ -668,6 +810,26 @@ body:has(.viewer[open]) {
   }
   .thing h2 {
     font-size: 1.32rem;
+  }
+  footer {
+    padding-block: 0.55rem 0.2rem;
+  }
+  .identity svg {
+    width: 2.85rem;
+  }
+  .identity strong {
+    font-size: 1.08rem;
+  }
+  .share {
+    max-width: 48%;
+    gap: 0.25rem;
+  }
+  .share span {
+    text-wrap: balance;
+  }
+  .signature {
+    margin-top: 0.35rem;
+    padding-top: 0.15rem;
   }
 }
 
@@ -682,6 +844,16 @@ body:has(.viewer[open]) {
   }
   .thing {
     gap: 0.65rem;
+  }
+}
+
+@media (max-width: 20rem) {
+  .footer-row {
+    justify-content: center;
+    gap: 0;
+  }
+  .share {
+    max-width: 100%;
   }
 }
 
