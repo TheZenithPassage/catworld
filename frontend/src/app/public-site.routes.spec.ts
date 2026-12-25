@@ -42,6 +42,39 @@ function buttonNamed(page: ParentNode, label: string) {
   )!;
 }
 
+function enterText(control: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  control.value = value;
+  control.dispatchEvent(new Event('input'));
+}
+
+function fieldError(control: HTMLElement) {
+  return control.closest('mat-form-field')?.querySelector('mat-error')?.textContent?.trim();
+}
+
+async function openEditor(language: 'es' | 'en' = 'es') {
+  TestBed.configureTestingModule({
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      provideRouter(routes),
+      provideNoopAnimations(),
+    ],
+  });
+  TestBed.inject(RuntimeConfigService).publicSiteEditing.set(true);
+  const i18n = TestBed.inject(I18nService);
+  i18n.language.set(language);
+  signIn('ADMIN');
+  const http = TestBed.inject(HttpTestingController);
+  const harness = await RouterTestingHarness.create('/web-publica');
+  const settle = async () => {
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+  };
+  http.expectOne({ method: 'GET', url: siteEndpoint }).flush({ ...siteContent, guide });
+  await settle();
+  return { http, page: harness.routeNativeElement!, settle, copy: i18n.text().publicSite };
+}
+
 describe('public website editor', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -107,11 +140,33 @@ describe('public website editor', () => {
     Object.defineProperty(uploadInput, 'files', { value: [image] });
     uploadInput.dispatchEvent(new Event('change'));
     harness.detectChanges();
+    await harness.fixture.whenStable();
     http.expectNone({ method: 'POST', url: siteEndpoint + '/photos' });
+
+    const alt = page.querySelector<HTMLInputElement>('[name="alt"]')!;
+    const tooLong = 'a'.repeat(241);
+    enterText(alt, tooLong);
+    harness.detectChanges();
+    expect(alt.hasAttribute('maxlength')).toBe(false);
+    expect(alt.value).toBe(tooLong);
+    expect(fieldError(alt)).toBe(TestBed.inject(I18nService).text().publicSite.lengthLimit(240));
+    expect(buttonNamed(page, 'Guardar foto').disabled).toBe(true);
+    expect(buttonNamed(page, 'Publicar cambios').disabled).toBe(false);
+    buttonNamed(page, 'Guardar foto').click();
+    http.expectNone({ method: 'POST', url: siteEndpoint + '/photos' });
+
+    const exactAlt = 'a'.repeat(240);
+    enterText(alt, exactAlt);
+    harness.detectChanges();
+    expect(fieldError(alt)).toBeUndefined();
+    const changedIntroduction = introduction.value;
+    enterText(introduction, 'i'.repeat(601));
+    harness.detectChanges();
 
     buttonNamed(page, 'Guardar foto').click();
     const upload = http.expectOne({ method: 'POST', url: siteEndpoint + '/photos' });
     expect(upload.request.body.get('file')).toBe(image);
+    expect(upload.request.body.get('alt')).toBe(exactAlt);
     buttonNamed(page, 'Publicar cambios').click();
     http.expectNone({ method: 'PUT', url: siteEndpoint + '/guide' });
 
@@ -129,6 +184,11 @@ describe('public website editor', () => {
     const preview = http.expectOne({ method: 'GET', url: siteEndpoint + '/photos/uploaded' });
     expect(preview.request.responseType).toBe('blob');
     preview.flush(new Blob([], { type: 'image/jpeg' }), { status: 200, statusText: 'OK' });
+    harness.detectChanges();
+    expect(introduction.value).toBe('i'.repeat(601));
+    buttonNamed(page, 'Publicar cambios').click();
+    http.expectNone({ method: 'PUT', url: siteEndpoint + '/guide' });
+    enterText(introduction, changedIntroduction);
     harness.detectChanges();
     expect(introduction.value).toBe('Tu gato tiene un lugar en CatWorld.');
 
@@ -150,6 +210,164 @@ describe('public website editor', () => {
     });
     harness.detectChanges();
     expect(buttonNamed(page, 'Publicar cambios').disabled).toBe(true);
+    http.verify();
+  });
+
+  it('marks each overlong field and opens a hidden optional introduction on publication', async () => {
+    const { http, page, settle, copy } = await openEditor('en');
+    const tab = (index: number) => page.querySelectorAll<HTMLElement>('[role="tab"]')[index];
+    tab(1).click();
+    await settle();
+    const packing = page.querySelector('[data-guide-tab="packing"]')!;
+    const title = packing.querySelector<HTMLInputElement>('.text-form input')!;
+    const optional = packing.querySelector<HTMLTextAreaElement>('.text-form textarea')!;
+    const longTitle = 't'.repeat(201);
+    const longBody = 'b'.repeat(3001);
+    enterText(title, longTitle);
+    enterText(optional, longBody);
+    await settle();
+    expect(title.hasAttribute('maxlength')).toBe(false);
+    expect(optional.hasAttribute('maxlength')).toBe(false);
+    expect(title.value).toBe(longTitle);
+    expect(optional.value).toBe(longBody);
+    expect(fieldError(title)).toBe(copy.lengthLimit(200));
+    expect(fieldError(optional)).toBe(copy.lengthLimit(3000));
+    enterText(title, 't'.repeat(200));
+    await settle();
+    expect(fieldError(title)).toBeUndefined();
+    expect(fieldError(optional)).toBe(copy.lengthLimit(3000));
+
+    packing.querySelector<HTMLElement>('mat-expansion-panel-header')!.click();
+    tab(0).click();
+    await settle();
+    const galleryHeader = page.querySelector<HTMLElement>('article mat-expansion-panel-header')!;
+    galleryHeader.click();
+    await settle();
+    for (const [name, max] of [
+      ['descriptor', 120],
+      ['introduction', 600],
+      ['placeTitle', 120],
+      ['placeDescription', 3000],
+    ] as const) {
+      const field = page.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${name}"]`)!;
+      const excessive = 'x'.repeat(max + 1);
+      enterText(field, excessive);
+      await settle();
+      expect(field.hasAttribute('maxlength')).toBe(false);
+      expect(field.value).toBe(excessive);
+      expect(fieldError(field)).toBe(copy.lengthLimit(max));
+      enterText(field, siteContent[name]);
+      await settle();
+      expect(fieldError(field)).toBeUndefined();
+    }
+
+    const publish = buttonNamed(page, copy.saveGuide);
+    const request = { method: 'PUT', url: siteEndpoint + '/guide' };
+    publish.focus();
+    publish.click();
+    await settle();
+    http.expectNone(request);
+    expect(tab(1).getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(optional);
+    expect(optional.value).toBe(longBody);
+    expect(fieldError(optional)).toBe(copy.lengthLimit(3000));
+
+    enterText(optional, '');
+    await settle();
+    expect(fieldError(optional)).toBeUndefined();
+    publish.click();
+    const save = http.expectOne(request);
+    const content = JSON.parse(save.request.body.get('content'));
+    expect(content.guide.packing).toEqual({ title: 't'.repeat(200), sections: [], text: '' });
+    save.flush({ ...content, photos: [] });
+    http.verify();
+  });
+
+  it('keeps publication failure through unrelated edits and a retry blocked by validation', async () => {
+    const { http, page, settle, copy } = await openEditor();
+    const introduction = page.querySelector<HTMLTextAreaElement>('[name="introduction"]')!;
+    const descriptor = page.querySelector<HTMLInputElement>('[name="descriptor"]')!;
+    const publish = buttonNamed(page, copy.saveGuide);
+    const status = page.querySelector('.editor-status')!;
+    const request = { method: 'PUT', url: siteEndpoint + '/guide' };
+    const failPublication = () =>
+      http.expectOne(request).flush(null, { status: 503, statusText: 'Service Unavailable' });
+    enterText(introduction, 'Bienvenidos a la guardería.');
+    await settle();
+    publish.click();
+    failPublication();
+    await settle();
+    expect(status.textContent).toContain(copy.errors.guide);
+
+    enterText(descriptor, 'd'.repeat(121));
+    await settle();
+    publish.click();
+    await settle();
+    http.expectNone(request);
+    expect(status.textContent).toContain(copy.errors.guide);
+    expect(status.textContent).toContain(copy.invalidTab(copy.tabs.home));
+    expect(fieldError(descriptor)).toBe(copy.lengthLimit(120));
+
+    enterText(descriptor, siteContent.descriptor);
+    await settle();
+    expect(status.textContent).toContain(copy.errors.guide);
+    expect(status.textContent).not.toContain(copy.invalidTab(copy.tabs.home));
+    publish.click();
+    await settle();
+    expect(status.textContent).not.toContain(copy.errors.guide);
+    failPublication();
+    await settle();
+
+    page.querySelectorAll<HTMLElement>('[role="tab"]')[1].click();
+    await settle();
+    const optional = page.querySelector<HTMLTextAreaElement>(
+      '[data-guide-tab="packing"] .text-form textarea',
+    )!;
+    enterText(optional, 'Otra introducción.');
+    enterText(introduction, siteContent.introduction);
+    await settle();
+    expect(status.textContent).toContain(copy.errors.guide);
+    enterText(optional, '');
+    await settle();
+    expect(status.textContent).toContain(copy.publishingHint);
+    expect(status.textContent).not.toContain(copy.errors.guide);
+    expect(publish.disabled).toBe(true);
+    http.verify();
+  });
+
+  it('clears a failed illustration message when the rejected upload is removed', async () => {
+    const { http, page, settle, copy } = await openEditor();
+    const group = page.querySelectorAll('article')[1];
+    group.querySelector<HTMLElement>('mat-expansion-panel-header')!.click();
+    group.querySelector<HTMLElement>('.guide-item mat-expansion-panel-header')!.click();
+    await settle();
+    const picker = group.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const image = new File(['gif'], 'gato.gif', { type: 'image/gif' });
+    Object.defineProperty(picker, 'files', { value: [image] });
+    picker.dispatchEvent(new Event('change'));
+    await settle();
+    const publish = buttonNamed(page, copy.saveGuide);
+    const status = page.querySelector('.editor-status')!;
+    publish.click();
+    http
+      .expectOne({ method: 'PUT', url: siteEndpoint + '/guide' })
+      .flush(
+        { code: 'PUBLIC_SITE_GIF_DIMENSIONS_TOO_LARGE' },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await settle();
+    expect(status.textContent).toContain(copy.errors.gifDimensions);
+    enterText(
+      page.querySelector<HTMLTextAreaElement>('[name="introduction"]')!,
+      'Bienvenidos a la guardería.',
+    );
+    await settle();
+    expect(status.textContent).toContain(copy.errors.gifDimensions);
+    buttonNamed(group, copy.removeImage).click();
+    await settle();
+    expect(status.textContent).toContain(copy.draftHint);
+    expect(status.textContent).not.toContain(copy.errors.gifDimensions);
+    expect(publish.disabled).toBe(false);
     http.verify();
   });
 
@@ -329,7 +547,7 @@ describe('public website editor', () => {
     http.verify();
   });
 
-  it('reveals a blank answer inside a closed group and keeps its identity through correction', async () => {
+  it('reveals an invalid answer inside a closed group and keeps its identity through correction', async () => {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -366,27 +584,30 @@ describe('public website editor', () => {
     const header = group.querySelector<HTMLElement>('mat-expansion-panel-header')!;
     const question = group.querySelector<HTMLElement>('.guide-item mat-expansion-panel-header')!;
     const answer = group.querySelector<HTMLTextAreaElement>('.guide-item textarea')!;
-    const edit = (value: string) => {
-      answer.value = value;
-      answer.dispatchEvent(new Event('input'));
-    };
     header.click();
     question.click();
-    await settle();
-    edit('   ');
-    await settle();
-    question.click();
-    header.click();
     await settle();
     const publish = buttonNamed(page, 'Publicar cambios');
-    publish.focus();
-    publish.click();
-    await settle();
     const request = { method: 'PUT', url: siteEndpoint + '/guide' };
-    http.expectNone(request);
-    expect(document.activeElement).toBe(answer);
-    expect(answer.closest('mat-form-field')?.querySelector('mat-error')).toBeTruthy();
-    edit('Coordinemos una visita.');
+    const copy = TestBed.inject(I18nService).text().publicSite;
+    for (const [invalid, message] of [
+      ['   ', copy.requiredField],
+      ['a'.repeat(3001), copy.lengthLimit(3000)],
+    ]) {
+      enterText(answer, invalid);
+      await settle();
+      question.click();
+      header.click();
+      await settle();
+      publish.focus();
+      publish.click();
+      await settle();
+      http.expectNone(request);
+      expect(document.activeElement).toBe(answer);
+      expect(answer.value).toBe(invalid);
+      expect(fieldError(answer)).toBe(message);
+    }
+    enterText(answer, 'Coordinemos una visita.');
     await settle();
     const up = group.querySelector<HTMLButtonElement>(':scope > button')!;
     expect(up.getAttribute('aria-label')).toContain('Coordinemos una visita.');

@@ -25,11 +25,16 @@ async function publishedContent() {
   }
 }
 
-const [saved, defaults] = await Promise.all([
-  publishedContent(),
-  fetch('/guide-preview/defaults.json').then(response => response.json()),
-]);
+async function starterGuide() {
+  try {
+    const response = await fetch('/guide-preview/defaults.json');
+    if (response.ok) return await response.json();
+  } catch {
+    // Keep the welcome, premises and contact available if the starter guide cannot be read.
+  }
+}
 
+const saved = await publishedContent();
 const content = {
   descriptor: document.querySelector('#descriptor').textContent,
   introduction: document.querySelector('h1').textContent + '\n' + document.querySelector('.welcome p').textContent,
@@ -37,7 +42,7 @@ const content = {
   placeDescription: document.querySelector('.gallery p').textContent,
   photos: [],
   ...saved,
-  guide: saved?.guide ?? defaults,
+  guide: saved?.guide ?? (await starterGuide()),
 };
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

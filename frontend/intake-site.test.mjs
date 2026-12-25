@@ -1103,6 +1103,76 @@ test('selected HEIC falls back to an authenticated JPEG preview and clearing rev
   assert.equal(cat.querySelector('.remove-cat').hidden, false);
 });
 
+for (const kind of ['evidence', 'portrait']) {
+  test(`marks a rejected ${kind} on its cat and sends both drafts after correction`, async (t) => {
+    const portal = await openForm(
+      t,
+      {
+        cats: [
+          { ...existing, requestedFields: ['careInstructions', 'vaccineEvidence'] },
+          {
+            catId: 'second-cat',
+            fields: { name: 'Luna' },
+            requestedFields: [kind === 'portrait' ? 'profilePhoto' : 'vaccineEvidence'],
+          },
+        ],
+      },
+      {
+        response: () => Response.json({ code: 'CAT_PHOTO_UNDECODABLE' }, { status: 400 }),
+      },
+    );
+    const { window } = portal;
+    const [first, second] = portal.entries();
+    const instructions = enter(window, first, 'careInstructions', 'Mezclar con agua');
+    const proof = first.querySelector('input[type="file"]');
+    const problem = second.querySelector('input[type="file"]');
+    const good = new File(['good'], 'first.jpg', { type: 'image/jpeg' });
+    const bad = new File(['bad'], 'unreadable.jpg', { type: 'image/jpeg' });
+    const replacement = new File(['replacement'], 'second.jpg', { type: 'image/jpeg' });
+    chooseFiles(window, proof, [good]);
+    chooseFiles(window, problem, [bad]);
+    second.querySelector('img').dispatchEvent(new window.Event('error'));
+    await tick();
+
+    assert.equal(await portal.submit(), undefined);
+    assert.equal(window.document.activeElement, problem);
+    assert.match(fieldProblem(problem), /unreadable\.jpg/);
+    assert.equal(proof.hasAttribute('aria-invalid'), false);
+    assert.equal(instructions.value, 'Mezclar con agua');
+
+    second.querySelector('.photo-remove').click();
+    chooseFiles(window, problem, [replacement]);
+    assert.equal(problem.hasAttribute('aria-invalid'), false);
+    const post = await portal.submit();
+    const { cats } = JSON.parse(await post.body.get('submission').text());
+    assert.deepEqual(
+      cats.map(({ catId }) => catId),
+      ['registered-cat', 'second-cat'],
+    );
+    assert.equal(cats[0].fields.careInstructions, 'Mezclar con agua');
+    assert.equal(post.body.get(cats[0].photoKeys[0]).name, good.name);
+    assert.equal(post.body.get(cats[1].portraitKey ?? cats[1].photoKeys[0]).name, replacement.name);
+  });
+}
+
+test('a temporary preview failure does not block sending a photo', async (t) => {
+  const portal = await openForm(
+    t,
+    { cats: [{ ...existing, requestedFields: ['vaccineEvidence'] }] },
+    { response: () => new Response(null, { status: 503 }) },
+  );
+  const [cat] = portal.entries();
+  const input = cat.querySelector('input[type="file"]');
+  const file = new File(['photo'], 'proof.HEIC', { type: 'image/heic' });
+  chooseFiles(portal.window, input, [file]);
+  cat.querySelector('.selected-photos img').dispatchEvent(new portal.window.Event('error'));
+  await tick();
+  assert.match(cat.querySelector('.selected-photos').textContent, /Vista previa no disponible/);
+  const post = await portal.submit();
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.equal(post.body.get(cats[0].photoKeys[0]).name, file.name);
+});
+
 test('adds photos across chooser sessions and rejects a sixth without losing earlier photos', async (t) => {
   const portal = await openForm(t, {
     cats: [

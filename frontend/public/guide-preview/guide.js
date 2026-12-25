@@ -156,23 +156,42 @@ function questions(items, mediaUrl, group) {
 function openAlbum(photos, start) {
   const dialog = element('dialog', 'viewer');
   dialog.setAttribute('aria-label', 'Fotos de la guardería');
-  const image = new Image();
+  const picture = element('div', 'viewer-picture');
+  const feedback = element('p');
+  feedback.setAttribute('role', 'status');
   const caption = element('p');
+  picture.append(feedback, caption);
   const position = element('span', 'position');
   const controls = element('div', 'controls');
   controls.setAttribute('aria-live', 'polite');
   const close = button('Cerrar', 'close', () => dialog.close());
   close.textContent = '×';
-  dialog.append(close, image, caption, controls);
+  dialog.append(close, picture, controls);
   let index = start;
+  let activeImage;
 
   function show(next) {
     index = (next + photos.length) % photos.length;
     const photo = photos[index];
+    activeImage?.remove();
+    const image = new Image();
+    activeImage = image;
+    image.hidden = true;
     image.alt = photo.alt;
-    image.src = photo.url;
     caption.textContent = photo.alt;
     position.textContent = index + 1 + ' de ' + photos.length;
+    feedback.textContent = 'Cargando foto…';
+    image.onload = () => {
+      if (activeImage !== image || !dialog.open) return;
+      image.hidden = false;
+      feedback.textContent = '';
+    };
+    image.onerror = () => {
+      if (activeImage !== image || !dialog.open) return;
+      feedback.textContent = 'No pudimos cargar esta foto.';
+    };
+    picture.prepend(image);
+    image.src = photo.url;
   }
 
   if (photos.length > 1) {
@@ -191,7 +210,9 @@ function openAlbum(photos, start) {
     // A second finger can land on the caption or the margin.
     dialog.ontouchstart = (event) => {
       swipe =
-        event.target === image && event.touches.length === 1 && !zoomed() ? event.touches[0] : null;
+        event.target === activeImage && event.touches.length === 1 && !zoomed()
+          ? event.touches[0]
+          : null;
     };
     dialog.ontouchcancel = () => {
       swipe = null;
@@ -370,12 +391,19 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter } = {}) 
     const [title, ...lines] = content.introduction.trim().split(/\r\n?|\n/);
     const page =
       tab.key === 'home'
-        ? { title, text: lines.join('\n').trim(), sections: content.guide.home }
-        : content.guide[tab.key];
-    main.replaceChildren(
-      welcome(tab, page.title, page.text),
-      sectionsFor(page.sections, content, mediaUrl),
-    );
+        ? {
+            title,
+            text: lines.join('\n').trim(),
+            sections: content.guide?.home ?? [{ kind: 'gallery' }],
+          }
+        : (content.guide?.[tab.key] ?? { title: tab.label, sections: [] });
+    const sections = sectionsFor(page.sections, content, mediaUrl);
+    if (!content.guide) {
+      sections.append(
+        element('p', '', 'No pudimos cargar la guía completa. Probá recargar la página.'),
+      );
+    }
+    main.replaceChildren(welcome(tab, page.title, page.text), sections);
     document.querySelector('footer')?.remove();
     main.after(guideFooter(tab, enableFooter));
     if (location.hash === '#lugar') document.getElementById('lugar')?.scrollIntoView();

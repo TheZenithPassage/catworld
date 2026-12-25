@@ -670,7 +670,41 @@ async function showRetainedPhoto(photo, preview, title, signal) {
   }
 }
 
-function selectedPhotoPreview(file, signal) {
+function photoRejection(code) {
+  switch (code) {
+    case 'CAT_PHOTO_FILE_TOO_LARGE':
+      return copy.photoSizeLimit;
+    case 'CAT_PHOTO_UNSUPPORTED_FORMAT':
+      return copy.unsupportedPhoto;
+    case 'CAT_PHOTO_DIMENSIONS_TOO_LARGE':
+      return copy.photoDimensionsTooLarge;
+    case 'CAT_PHOTO_UNDECODABLE':
+      return copy.unreadablePhoto;
+  }
+}
+
+async function requestPhotoPreview(file, signal) {
+  try {
+    const body = new FormData();
+    body.append('photo', file);
+    const response = await request('/api/intake/photo-preview', {
+      method: 'POST',
+      body,
+      signal,
+    });
+    if (response.ok) return { blob: await response.blob() };
+    if (response.status === 400) {
+      const problem = await response.json();
+      const reason = photoRejection(problem?.code);
+      if (reason) return { error: copy.rejectedPhoto(file.name, reason) };
+    }
+  } catch {
+    // A failed preview request does not establish that the submitted photo is invalid.
+  }
+  return {};
+}
+
+function selectedPhotoPreview(file, signal, reportRejection) {
   const item = element('li', 'photo-preview');
   const caption = element('p', 'hint', file.name);
   item.append(caption);
@@ -688,10 +722,10 @@ function selectedPhotoPreview(file, signal) {
     url = URL.createObjectURL(blob);
     image.src = url;
   }
-  function unavailablePreview() {
+  function unavailablePreview(message) {
     releaseUrl();
     thumbnail.remove();
-    caption.textContent = copy.unavailablePhotoPreview(file.name);
+    caption.textContent = message || copy.unavailablePhotoPreview(file.name);
   }
   signal.addEventListener('abort', releaseUrl, { once: true });
   image.addEventListener(
@@ -708,22 +742,15 @@ function selectedPhotoPreview(file, signal) {
         return;
       }
       thumbnail.hidden = true;
-      try {
-        const body = new FormData();
-        body.append('photo', file);
-        const response = await request('/api/intake/photo-preview', {
-          method: 'POST',
-          body,
-          signal,
-        });
-        if (!response.ok) throw new Error('Preview unavailable');
-        const jpeg = await response.blob();
-        if (signal.aborted) return;
-        image.addEventListener('error', unavailablePreview, { once: true });
+      const { blob, error } = await requestPhotoPreview(file, signal);
+      if (signal.aborted) return;
+      if (blob) {
+        image.addEventListener('error', () => unavailablePreview(), { once: true });
         thumbnail.hidden = false;
-        setSource(jpeg);
-      } catch {
-        if (!signal.aborted) unavailablePreview();
+        setSource(blob);
+      } else {
+        if (error) reportRejection(error);
+        unavailablePreview(error);
       }
     },
     { once: true },
@@ -881,7 +908,9 @@ function createAttachments(photos, required, canUpload, proofRequested) {
 
     for (const file of files) {
       const photo = { file, request: new AbortController() };
-      const item = selectedPhotoPreview(file, photo.request.signal);
+      const item = selectedPhotoPreview(file, photo.request.signal, (error) => {
+        photo.error = error;
+      });
       const remove = photoRemovalButton(copy.removePhoto(file.name));
       remove.addEventListener('click', () => {
         photo.request.abort();
@@ -902,6 +931,7 @@ function createAttachments(photos, required, canUpload, proofRequested) {
     attachments,
     fileInput: canUpload ? fileInput : undefined,
     newFiles: () => newPhotos.map(({ file }) => file),
+    rejectedFiles: () => newPhotos.flatMap(({ error }) => (error ? [error] : [])),
     releasePhotos() {
       for (const photo of [...photos, ...newPhotos]) photo.request.abort();
     },
@@ -966,6 +996,7 @@ function createPortrait(saved, required, canUpload, showCapacity) {
   restore.type = 'button';
   let keepSaved = Boolean(saved);
   let file;
+  let fileError;
   let url;
   let pending;
   function release() {
@@ -983,35 +1014,60 @@ function createPortrait(saved, required, canUpload, showCapacity) {
     restore.hidden = !saved || keepSaved || Boolean(file);
     fileStatus.textContent = file?.name ?? (keepSaved ? copy.portraitAttached : copy.noPortrait);
     feedback.textContent = '';
+    fileError = undefined;
     if (!file && !keepSaved) return;
     const controller = new AbortController();
     pending = controller;
-    try {
-      let blob = file;
-      if (!file) {
-        const response = await request('/api/intake/photos/' + encodeURIComponent(saved.id), {
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error('Preview unavailable');
-        blob = await response.blob();
-      } else if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-        const body = new FormData();
-        body.append('photo', file);
-        const response = await request('/api/intake/photo-preview', {
-          method: 'POST',
-          body,
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error('Preview unavailable');
-        blob = await response.blob();
-      }
-      if (controller.signal.aborted) return;
+    const { signal } = controller;
+    const onImageError = { once: true, signal };
+    function showImage(blob) {
+      if (url) URL.revokeObjectURL(url);
       url = URL.createObjectURL(blob);
       image.src = url;
       paint();
       preview.hidden = false;
+    }
+    function hidePreview() {
+      if (photoTrigger === thumbnail) closePhotoViewer();
+      preview.hidden = true;
+    }
+    function unavailablePreview() {
+      hidePreview();
+      feedback.textContent = fileError || copy.previewUnavailable;
+    }
+    async function showNormalizedPreview(selected) {
+      hidePreview();
+      const { blob, error } = await requestPhotoPreview(selected, signal);
+      if (signal.aborted) return;
+      if (blob) {
+        image.addEventListener('error', unavailablePreview, onImageError);
+        showImage(blob);
+      } else {
+        fileError = error;
+        unavailablePreview();
+      }
+    }
+    if (file) {
+      const selected = file;
+      if (['image/jpeg', 'image/png', 'image/webp'].includes(selected.type)) {
+        image.addEventListener('error', () => void showNormalizedPreview(selected), onImageError);
+        showImage(selected);
+      } else {
+        await showNormalizedPreview(selected);
+      }
+      return;
+    }
+    try {
+      const response = await request('/api/intake/photos/' + encodeURIComponent(saved.id), {
+        signal,
+      });
+      if (!response.ok) throw new Error('Preview unavailable');
+      const blob = await response.blob();
+      if (signal.aborted) return;
+      image.addEventListener('error', unavailablePreview, onImageError);
+      showImage(blob);
     } catch {
-      if (!controller.signal.aborted) feedback.textContent = copy.previewUnavailable;
+      if (!signal.aborted) unavailablePreview();
     }
   }
   input.addEventListener('change', () => {
@@ -1057,6 +1113,7 @@ function createPortrait(saved, required, canUpload, showCapacity) {
     control,
     input: canUpload ? input : undefined,
     file: () => file,
+    error: () => fileError,
     frame,
     release,
     get saved() {
@@ -1281,6 +1338,7 @@ function addCard(
     photos,
     fileInput: evidence?.fileInput,
     newFiles: evidence?.newFiles ?? (() => []),
+    rejectedFiles: evidence?.rejectedFiles ?? (() => []),
     portrait,
     releasePhotos: () => {
       evidence?.releasePhotos();
@@ -1571,10 +1629,13 @@ function validationIssues(drafts) {
     if (!changed && !required) continue;
     if (portrait) {
       totalBytes += portrait.size;
-      if (totalBytes > MAX_TOTAL_BYTES) issues.set(card.portrait.input, TOTAL_PHOTO_ERROR);
+      const error = card.portrait.error();
+      if (error) issues.set(card.portrait.input, error);
+      else if (totalBytes > MAX_TOTAL_BYTES) issues.set(card.portrait.input, TOTAL_PHOTO_ERROR);
     }
     const count = files.length + retainedPhotoIds.length;
-    const photoError = photoLimitError(files, retainedPhotoIds.length);
+    const photoError =
+      photoLimitError(files, retainedPhotoIds.length) || card.rejectedFiles().join(' ');
     totalBytes += files.reduce((bytes, file) => bytes + file.size, 0);
     if (photoError) {
       issues.set(card.fileInput, photoError);
@@ -1847,6 +1908,7 @@ async function submitDraft(body, entries, { hasProposals, recheckVaccineDates = 
       );
     } else if (response.status === 400 || response.status === 415 || response.status === 422) {
       const problem = await response.json().catch(() => null);
+      const photoProblem = photoRejection(problem?.code);
       if (problem?.code === 'CAT_PHOTO_FILE_TOO_LARGE') {
         showError(copy.payloadTooLarge(MAX_TOTAL_MIB));
       } else if (problem?.code === 'CAT_INTAKE_VACCINE_DATE_OUT_OF_RANGE') {
@@ -1857,6 +1919,11 @@ async function submitDraft(body, entries, { hasProposals, recheckVaccineDates = 
         if (rejected && !issues.has(rejected)) issues.set(rejected, vaccineDateError());
         if (issues.size) updateValidationErrors(issues, true);
         else showError(vaccineDateError());
+      } else if (photoProblem) {
+        editable.disabled = false;
+        const issues = validationIssues(entries);
+        if (issues.size) updateValidationErrors(issues, true);
+        else showError(photoProblem);
       } else {
         showError(copy.invalidSubmission);
       }

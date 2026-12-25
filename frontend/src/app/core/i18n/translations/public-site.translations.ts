@@ -59,9 +59,10 @@ export const PUBLIC_SITE_TRANSLATIONS = {
     hiddenGallery: 'Fotos del lugar · apartado oculto',
     hiddenGalleryHint:
       'Para mostrar estas fotos en la web, agregá el apartado Fotos del lugar y publicá los cambios.',
-    invalidTab: (tab: string) => `Revisá los campos obligatorios en «${tab}» antes de publicar.`,
+    invalidTab: (tab: string) => `Revisá los campos en «${tab}» antes de publicar.`,
     reviewFields: 'Revisá los campos',
     requiredField: 'Completá este campo para publicar.',
+    lengthLimit: (max: number) => `Usá hasta ${max} caracteres.`,
     repeatedSection: (position: number, label: string, hint: string) =>
       `${position}. ${label}${hint ? ' · ' + hint : ''}`,
     fields: {
@@ -175,9 +176,10 @@ export const PUBLIC_SITE_TRANSLATIONS = {
     hiddenGallery: 'Facility photos · hidden section',
     hiddenGalleryHint:
       'Add the Facility photos section and publish your changes to show these photos on the website.',
-    invalidTab: (tab: string) => `Check the required fields in “${tab}” before publishing.`,
+    invalidTab: (tab: string) => `Check the fields in “${tab}” before publishing.`,
     reviewFields: 'Check the fields',
     requiredField: 'Complete this field to publish.',
+    lengthLimit: (max: number) => `Use up to ${max} characters.`,
     repeatedSection: (position: number, label: string, hint: string) =>
       `${position}. ${label}${hint ? ' · ' + hint : ''}`,
     fields: {

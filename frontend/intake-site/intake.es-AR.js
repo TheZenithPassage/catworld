@@ -41,6 +41,10 @@ export const copy = {
   previewUnavailable: 'Vista previa no disponible.',
   evidenceLimit: 'Elegí hasta cinco fotos por gato, incluidas las que quieras conservar.',
   photoSizeLimit: 'Cada foto puede pesar hasta 8 MiB. Elegí una foto más liviana.',
+  unsupportedPhoto: 'Elegí una foto en formato JPEG, PNG, WebP, HEIC o HEIF.',
+  photoDimensionsTooLarge: 'La imagen tiene demasiados píxeles. Elegí una foto más pequeña.',
+  unreadablePhoto: 'No se pudo leer la imagen. Elegí otra foto.',
+  rejectedPhoto: (name, reason) => `«${name}». ${reason}`,
   vaccineHelpTitle: '¿Qué comprobante sirve?',
   vaccineHelpBody:
     'Sacale una foto a la libreta sanitaria o al certificado de vacunación. Fijate que se lean el nombre de la vacuna y la fecha de aplicación.',

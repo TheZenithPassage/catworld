@@ -6,16 +6,19 @@
   @if (draft(); as site) {
     <div class="editor-toolbar">
       <div class="editor-status" aria-live="polite">
+        @if (guideError(); as error) {
+          <p class="error">{{ text().errors[error.key] }}</p>
+        }
         @if (invalidTab(); as tab) {
           <p class="error">{{ text().invalidTab(text().tabs[tab]) }}</p>
-        } @else if (guideError(); as error) {
-          <p class="error">{{ text().errors[error] }}</p>
-        } @else if (guideChanged()) {
-          <p>{{ text().draftHint }}</p>
-        } @else if (guideSaved()) {
-          <p>{{ text().guideSaved }}</p>
-        } @else {
-          <p>{{ text().publishingHint }}</p>
+        } @else if (!guideError()) {
+          @if (guideChanged()) {
+            <p>{{ text().draftHint }}</p>
+          } @else if (guideSaved()) {
+            <p>{{ text().guideSaved }}</p>
+          } @else {
+            <p>{{ text().publishingHint }}</p>
+          }
         }
       </div>
       <div class="actions">
@@ -127,7 +130,8 @@
                       @default {
                         <div #group class="items">
                           @for (item of section.items; track item; let itemIndex = $index) {
-                            @let itemLabel = item.title.trim() || text().itemNames[section.kind];
+                            @let itemLabel =
+                              guideLabel(item.title) || text().itemNames[section.kind];
                             <div class="guide-item">
                               <mat-expansion-panel
                                 [expanded]="expanded.has(item)"
@@ -348,9 +352,8 @@
             <input
               matInput
               required
-              [errorStateMatcher]="requiredText"
+              [errorStateMatcher]="field.matcher"
               [name]="field.key"
-              [maxlength]="field.max"
               [readonly]="!canEdit()"
               [ngModel]="site[field.key]"
               (ngModelChange)="editText(field.key, $event)"
@@ -359,16 +362,21 @@
             <textarea
               matInput
               required
-              [errorStateMatcher]="requiredText"
+              [errorStateMatcher]="field.matcher"
               [name]="field.key"
               [rows]="field.rows"
-              [maxlength]="field.max"
               [readonly]="!canEdit()"
               [ngModel]="site[field.key]"
               (ngModelChange)="editText(field.key, $event)"
             ></textarea>
           }
-          <mat-error>{{ text().requiredField }}</mat-error>
+          <mat-error>
+            {{
+              site[field.key].length > field.max
+                ? text().lengthLimit(field.max)
+                : text().requiredField
+            }}
+          </mat-error>
           @if (field.key === 'introduction') {
             <mat-hint>{{ text().introductionHint }}</mat-hint>
           }
@@ -385,13 +393,18 @@
       <input
         matInput
         required
-        [errorStateMatcher]="requiredText"
-        [maxlength]="guideTitleMax"
+        [errorStateMatcher]="guideTitleMatcher"
         [readonly]="!canEdit()"
         [ngModel]="entry.title"
         (ngModelChange)="editPresentation(entry, 'title', $event)"
       />
-      <mat-error>{{ text().requiredField }}</mat-error>
+      <mat-error>
+        {{
+          entry.title.length > guideTitleMax
+            ? text().lengthLimit(guideTitleMax)
+            : text().requiredField
+        }}
+      </mat-error>
     </mat-form-field>
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ question ? text().answer : text().body }}</mat-label>
@@ -399,13 +412,18 @@
         matInput
         rows="3"
         [required]="!introduction"
-        [errorStateMatcher]="introduction ? optionalText : requiredText"
-        [maxlength]="guideTextMax"
+        [errorStateMatcher]="introduction ? optionalGuideTextMatcher : guideTextMatcher"
         [readonly]="!canEdit()"
         [ngModel]="entry.text"
         (ngModelChange)="editPresentation(entry, 'text', $event)"
       ></textarea>
-      <mat-error>{{ text().requiredField }}</mat-error>
+      <mat-error>
+        {{
+          (entry.text ?? '').length > guideTextMax
+            ? text().lengthLimit(guideTextMax)
+            : text().requiredField
+        }}
+      </mat-error>
     </mat-form-field>
     @if (!introduction) {
       <div class="illustration">
@@ -494,17 +512,18 @@
 <ng-template #photoForm let-selected>
   <div class="photo-draft">
     <p class="file-name" role="status">{{ selected.file.name }}</p>
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ text().photoAlt }}</mat-label>
       <input
         matInput
         name="alt"
-        [maxlength]="altMax"
+        [errorStateMatcher]="photoAltMatcher"
         [readonly]="writing() !== null"
         [ngModel]="selected.alt"
         (ngModelChange)="editAlt($event)"
       />
       <mat-hint>{{ text().photoAltHint }}</mat-hint>
+      <mat-error>{{ text().lengthLimit(altMax) }}</mat-error>
     </mat-form-field>
     <div class="actions">
       <button

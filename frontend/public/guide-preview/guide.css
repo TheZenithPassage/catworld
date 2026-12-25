@@ -596,8 +596,21 @@ body:has(.viewer[open]) {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 0.6rem;
+}
+.viewer-picture {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
   gap: 0.6rem;
+  min-height: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.viewer-picture > * {
+  pointer-events: auto;
 }
 .viewer img {
   min-height: 0;
