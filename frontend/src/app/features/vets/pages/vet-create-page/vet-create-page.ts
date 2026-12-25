@@ -1,8 +1,11 @@
-import { FormFeedback, formFieldError } from '../../../../shared/forms/form-field-error';
-import { Component, inject, signal } from '@angular/core';
+import {
+  fieldErrorMatcher,
+  FormFeedback,
+  formFieldError,
+} from '../../../../shared/forms/form-field-error';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
-import { ErrorStateMatcher } from '@angular/material/core';
 import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -55,39 +58,28 @@ export class VetCreatePage {
 
   readonly submitting = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
-  readonly nameError = createLanguageResetError(this.i18nService.language);
-  readonly registrationNumberError = createLanguageResetError(this.i18nService.language);
-  readonly registrationNumberErrorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.registrationNumberError() !== null,
-  };
-  readonly notesError = createLanguageResetError(this.i18nService.language);
-  readonly notesErrorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.notesError() !== null,
-  };
-
-  updateNotes(value: string): void {
-    this.notes.set(value);
-    this.notesError.set(value.length > 10000 ? this.text().vets.create.errors.notesTooLong : null);
-  }
+  readonly nameError = computed(() =>
+    this.feedback.attempted() && !this.name().trim()
+      ? this.text().vets.create.errors.nameRequired
+      : null,
+  );
+  readonly nameErrorStateMatcher = fieldErrorMatcher(this.nameError);
+  readonly registrationNumberError = computed(() =>
+    this.feedback.attempted() && this.registrationNumber().trim().length > 100
+      ? this.text().vets.create.errors.registrationNumberTooLong
+      : null,
+  );
+  readonly registrationNumberErrorStateMatcher = fieldErrorMatcher(this.registrationNumberError);
+  readonly notesError = computed(() =>
+    this.notes().length > 10000 ? this.text().vets.create.errors.notesTooLong : null,
+  );
+  readonly notesErrorStateMatcher = fieldErrorMatcher(this.notesError);
 
   submit(): void {
+    if (this.submitting()) return;
+    if (!this.feedback.validate(this.nameError, this.registrationNumberError, this.notesError))
+      return;
     this.error.set(null);
-    this.feedback.revealFirstError();
-    this.clearValidationErrors();
-
-    if (!this.name().trim()) {
-      this.nameError.set(this.text().vets.create.errors.nameRequired);
-      return;
-    }
-
-    if (this.registrationNumber().trim().length > 100) {
-      this.registrationNumberError.set(this.text().vets.create.errors.registrationNumberTooLong);
-      return;
-    }
-    if (this.notes().length > 10000) {
-      this.notesError.set(this.text().vets.create.errors.notesTooLong);
-      return;
-    }
 
     const request: CreateVetRequest = {
       name: this.name().trim(),
@@ -137,12 +129,6 @@ export class VetCreatePage {
     }
 
     this.router.navigate(['/vets']);
-  }
-
-  private clearValidationErrors(): void {
-    this.nameError.set(null);
-    this.registrationNumberError.set(null);
-    this.notesError.set(null);
   }
 
   private toNullableString(value: string): string | null {

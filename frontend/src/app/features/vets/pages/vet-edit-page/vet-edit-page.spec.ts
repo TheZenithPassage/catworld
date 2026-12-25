@@ -198,6 +198,41 @@ describe('VetEditor', () => {
     );
   });
 
+  it('updates registration feedback while editing and keeps unrelated field errors', async () => {
+    createComponent();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const registration = root.querySelector<HTMLInputElement>('input[name="registrationNumber"]')!;
+    const notes = root.querySelector<HTMLTextAreaElement>('textarea[name="notes"]')!;
+    const edit = (control: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+      control.value = value;
+      control.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const copy = component.text().vets.edit.errors;
+    edit(registration, 'R'.repeat(102));
+    edit(notes, 'n'.repeat(10001));
+    await submitRenderedForm();
+    expect(getMaterialErrorText()).toContain(copy.registrationNumberTooLong);
+    expect(getMaterialErrorText()).toContain(copy.notesTooLong);
+
+    edit(registration, 'R'.repeat(101));
+    expect(getMaterialErrorText()).toContain(copy.registrationNumberTooLong);
+    edit(registration, 'R'.repeat(100));
+    expect(getMaterialErrorText()).not.toContain(copy.registrationNumberTooLong);
+    expect(getMaterialErrorText()).toContain(copy.notesTooLong);
+    expect(vetApiService.updateVet).not.toHaveBeenCalled();
+
+    vetApiService.updateVet.mockReturnValue(of(vet));
+    edit(notes, 'day shift');
+    await submitRenderedForm();
+    expect(vetApiService.updateVet).toHaveBeenCalledWith(
+      'vet-1',
+      expect.objectContaining({ registrationNumber: 'R'.repeat(100), notes: 'day shift' }),
+    );
+  });
+
   it('shows load errors through shared Material error state', () => {
     vetApiService.getVetById.mockReturnValue(
       throwError(

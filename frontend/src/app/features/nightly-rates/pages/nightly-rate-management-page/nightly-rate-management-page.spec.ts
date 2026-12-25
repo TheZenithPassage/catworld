@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
@@ -159,6 +159,48 @@ describe('NightlyRateManagementPage', () => {
     expect(component.rate('ONE_CAT')).toBe('45');
   });
 
+  it('keeps the diagnostics with the invalid period fields while correcting its draft', async () => {
+    await create();
+    const effectiveFrom = '2027-01-01';
+    const root = fixture.nativeElement as HTMLElement;
+    component.startPeriod();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const editor = root.querySelector<HTMLFormElement>('.period-editor')!;
+    const editRate = (key: string, value: string) => {
+      const input = editor.querySelector<HTMLInputElement>('#newRate-' + key)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    editRate('ONE_CAT', '-1');
+    editor.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    const periodCopy = component.text().nightlyRates.periods;
+    const rateCopy = component.text().nightlyRates.form.errors;
+    expect(editor.querySelector('.field-error')?.textContent).toContain(periodCopy.invalidDate);
+    expect(editor.querySelector('.new-rate-error')?.textContent).toContain(rateCopy.positiveWhole);
+    editRate('TWO_CATS', '75');
+    expect(editor.querySelector('.field-error')?.textContent).toContain(periodCopy.invalidDate);
+    editRate('ONE_CAT', '1.5');
+    expect(editor.querySelector('.new-rate-error')?.textContent).toContain(rateCopy.positiveWhole);
+    editRate('ONE_CAT', '55');
+    expect(editor.querySelector('.new-rate-error')).toBeNull();
+    expect(api.createPeriod).not.toHaveBeenCalled();
+
+    api.createPeriod.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409 })));
+    component.setEffectiveFrom(effectiveFrom);
+    component.savePeriod();
+    fixture.detectChanges();
+    expect(editor.querySelector('.field-error')?.textContent).toContain(periodCopy.duplicateDate);
+    editRate('ONE_CAT', '60');
+    expect(editor.querySelector('.field-error')?.textContent).toContain(periodCopy.duplicateDate);
+    component.setEffectiveFrom('2027-01-02');
+    fixture.detectChanges();
+    expect(editor.querySelector('.field-error')).toBeNull();
+  });
+
   it('lets an administrator configure and clear an exact whole-peso litter rate', async () => {
     await create();
     const root = fixture.nativeElement as HTMLElement;
@@ -256,8 +298,9 @@ describe('NightlyRateManagementPage', () => {
   });
 
   it.each([
-    [400, 'We couldn’t save that amount. Check it and try again.'],
     [403, 'no longer have permission'],
+    [409, 'changed while you were editing'],
+    [500, 'The change could not be saved'],
   ])('shows backend status %i visibly and preserves the entered value', async (status, message) => {
     await create();
     api.configureRate.mockReturnValue(
@@ -266,9 +309,119 @@ describe('NightlyRateManagementPage', () => {
     component.setEntry('TWO_CATS', '75');
     component.save('TWO_CATS');
     fixture.detectChanges();
-    const alert = fixture.nativeElement.querySelector('#nightly-rate-action-error[role="alert"]');
-    expect(alert?.textContent).toContain(message);
+    const alert = () =>
+      fixture.nativeElement.querySelector('#nightly-rate-action-error[role="alert"]');
+    expect(alert()?.textContent).toContain(message);
     expect(component.entry('TWO_CATS')).toBe('75');
+    component.setEntry('TWO_CATS', '76');
+    component.setEntry('ONE_CAT', '51');
+    fixture.detectChanges();
+    expect(alert()?.textContent).toContain(message);
+  });
+
+  it('ties a rejected nightly amount to its field and preserves other feedback while editing', async () => {
+    await create();
+    await fixture.whenStable();
+    const copy = component.text().nightlyRates;
+    const root = fixture.nativeElement as HTMLElement;
+    const first = root.querySelector<HTMLInputElement>('#nightly-rate-ONE_CAT')!;
+    const other = root.querySelector<HTMLInputElement>('#nightly-rate-TWO_CATS')!;
+    const message = (id: string) => root.querySelector('#' + id)?.textContent;
+    const edit = (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    api.configureRate.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400 })));
+    edit(first, '50000');
+    component.save('ONE_CAT');
+    fixture.detectChanges();
+    expect(message('nightly-rate-error-ONE_CAT')).toContain(copy.errors.validation);
+    expect(message('nightly-rate-action-error')).toBeUndefined();
+    expect(first.value).toBe('50000');
+
+    edit(other, '-5');
+    component.save('TWO_CATS');
+    fixture.detectChanges();
+    expect(message('nightly-rate-error-ONE_CAT')).toContain(copy.errors.validation);
+    expect(message('nightly-rate-error-TWO_CATS')).toContain(copy.form.errors.positiveWhole);
+    transferApi.configureRate.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 500 })),
+    );
+    component.transferEntry.set('7000');
+    component.saveTransferRate();
+    fixture.detectChanges();
+    expect(message('nightly-rate-action-error')).toContain(copy.errors.mutation);
+    expect(message('nightly-rate-error-ONE_CAT')).toContain(copy.errors.validation);
+
+    edit(first, '51000');
+    expect(message('nightly-rate-error-ONE_CAT')).toBeUndefined();
+    expect(message('nightly-rate-error-TWO_CATS')).toContain(copy.form.errors.positiveWhole);
+    expect(message('nightly-rate-action-error')).toContain(copy.errors.mutation);
+    component.save('ONE_CAT');
+    expect(api.configureRate).toHaveBeenLastCalledWith(
+      INITIAL_NIGHTLY_RATE_PERIOD,
+      'ONE_CAT',
+      '51000',
+    );
+  });
+
+  it.each(['transfer', 'litter'] as const)(
+    'shows a rejected %s amount beside its field',
+    async (kind) => {
+      await create();
+      await fixture.whenStable();
+      const api = kind === 'transfer' ? transferApi : litterApi;
+      const save = () =>
+        kind === 'transfer' ? component.saveTransferRate() : component.saveLitterRate();
+      const entry = kind === 'transfer' ? component.transferEntry : component.litterEntry;
+      api.configureRate.mockReturnValueOnce(
+        throwError(() => new HttpErrorResponse({ status: 400 })),
+      );
+      entry.set('1000');
+      save();
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const message = () => root.querySelector('#' + kind + '-rate-error')?.textContent;
+      expect(message()).toContain(component.text().nightlyRates.errors.validation);
+      component.setEntry('ONE_CAT', '55000');
+      fixture.detectChanges();
+      expect(message()).toContain(component.text().nightlyRates.errors.validation);
+      entry.set('1001');
+      fixture.detectChanges();
+      expect(message()).toBeUndefined();
+    },
+  );
+
+  it('prevents editing the submitted field while awaiting a rejection and keeps other fields editable', async () => {
+    await create();
+    await fixture.whenStable();
+    const response = new Subject();
+    api.configureRate.mockReturnValueOnce(response);
+    component.setEntry('ONE_CAT', '50000');
+    component.save('ONE_CAT');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const first = root.querySelector<HTMLInputElement>('#nightly-rate-ONE_CAT')!;
+    const transfer = root.querySelector<HTMLInputElement>('#transfer-rate')!;
+    expect(first.disabled).toBe(true);
+    expect(transfer.disabled).toBe(false);
+    transfer.focus();
+    transfer.value = '7000';
+    transfer.dispatchEvent(new Event('input'));
+    response.error(new HttpErrorResponse({ status: 400 }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(first.disabled).toBe(false);
+    expect(component.transferEntry()).toBe('7000');
+    expect(root.querySelector('#nightly-rate-error-ONE_CAT')?.textContent).toContain(
+      component.text().nightlyRates.errors.validation,
+    );
+    await new Promise<void>((resolve) => setTimeout(resolve));
+    expect(document.activeElement).toBe(transfer);
   });
 
   it('renders load failure and retries', async () => {

@@ -7,11 +7,13 @@ import {
   DestroyRef,
   inject,
   signal,
+  WritableSignal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { finalize, Observable } from 'rxjs';
 
@@ -19,8 +21,10 @@ import { API_BASE_URL } from '../../core/config/api.config';
 import { I18nService } from '../../core/i18n/i18n.service';
 import {
   catalogOptionKey,
+  catProfileOptionTextLimit,
   CatProfileOptionsService,
 } from '../../shared/cat-profile-options/cat-profile-options.service';
+import { fieldErrorMatcher } from '../../shared/forms/form-field-error';
 import { PermanentDeletionConfirmationDialog } from '../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
 
 const FIELDS = [
@@ -49,7 +53,9 @@ import { ContextHelp } from '../../shared/guidance/context-help';
     SectionHelp,
     ContextHelp,
     NgTemplateOutlet,
+    FormsModule,
     MatButton,
+    MatError,
     MatFormField,
     MatLabel,
     MatInput,
@@ -78,7 +84,23 @@ export class CatalogManagement {
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
   protected readonly loadError = signal(false);
-  protected readonly saveError = signal<'duplicate' | 'saveError' | 'deleteError' | null>(null);
+  protected readonly saveError = signal<'saveError' | 'deleteError' | null>(null);
+  private readonly duplicateKeys = signal(new Map<WritableSignal<string>, string>());
+  protected readonly nameFeedback = this.nameFieldFeedback(
+    this.name,
+    this.field,
+    () => this.copy().name,
+  );
+  protected readonly varietyFeedback = this.nameFieldFeedback(
+    this.varietyName,
+    () => 'foodDetail',
+    () => this.copy().varietyName,
+  );
+  protected readonly renameFeedback = this.nameFieldFeedback(
+    this.renameName,
+    () => this.items().find((option) => option.id === this.renameId())?.field ?? this.field(),
+    () => this.copy().name,
+  );
   protected readonly inUse = signal<ManagedOption | null>(null);
   protected readonly saved = signal(false);
   protected readonly options = computed(() =>
@@ -127,26 +149,36 @@ export class CatalogManagement {
   protected toggleBrand(option: ManagedOption): void {
     this.brandId.update((id) => (id === option.id ? '' : option.id));
     this.varietyName.set('');
+    this.setDuplicate(this.varietyName, null);
     this.cancelRename();
     this.inUse.set(null);
   }
 
-  protected add(brand?: ManagedOption): void {
-    const name = (brand ? this.varietyName() : this.name()).trim();
+  protected add(input: HTMLInputElement, brand?: ManagedOption): void {
+    const draft = brand ? this.varietyName : this.name;
+    const name = draft().trim();
     if (!name || this.disabled() || brand?.active === false) return;
+    const feedback = brand ? this.varietyFeedback : this.nameFeedback;
+    if (feedback.lengthError()) {
+      input.focus();
+      return;
+    }
     const options = brand ? this.varieties() : this.options();
     const key = catalogOptionKey(name);
     if (options.some((option) => key === catalogOptionKey(option.name))) {
       this.saved.set(false);
-      this.saveError.set('duplicate');
+      this.setDuplicate(draft, key);
+      input.focus();
       return;
     }
-    this.mutate(this.optionsService.publish(brand ? 'foodDetail' : this.field(), name, brand?.id));
+    this.mutate(this.optionsService.publish(brand ? 'foodDetail' : this.field(), name, brand?.id), {
+      draft,
+    });
   }
 
   protected beginRename(option: ManagedOption): void {
     this.saved.set(false);
-    this.saveError.set(null);
+    this.setDuplicate(this.renameName, null);
     this.renameId.set(option.id);
     this.renameName.set(option.name);
   }
@@ -154,12 +186,17 @@ export class CatalogManagement {
   protected cancelRename(): void {
     this.renameId.set(null);
     this.renameName.set('');
+    this.setDuplicate(this.renameName, null);
   }
 
-  protected rename(option: ManagedOption): void {
+  protected rename(option: ManagedOption, input: HTMLInputElement): void {
     const name = this.renameName().trim();
     if (!name || this.disabled()) return;
-    this.change(option, { name });
+    if (this.renameFeedback.lengthError()) {
+      input.focus();
+      return;
+    }
+    this.change(option, { name }, this.renameName);
   }
 
   protected toggleVisibility(option: ManagedOption): void {
@@ -185,7 +222,7 @@ export class CatalogManagement {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((confirmed) => {
         if (confirmed === true) {
-          this.mutate(this.http.delete(this.optionEndpoint(option)), option);
+          this.mutate(this.http.delete(this.optionEndpoint(option)), { deleting: option });
         }
       });
   }
@@ -194,14 +231,23 @@ export class CatalogManagement {
     return [this.endpoint, option.field, option.id].join('/');
   }
 
-  private change(option: ManagedOption, change: { name: string } | { active: boolean }): void {
-    this.mutate(this.http.patch(this.optionEndpoint(option), change));
+  private change(
+    option: ManagedOption,
+    change: { name: string } | { active: boolean },
+    draft?: WritableSignal<string>,
+  ): void {
+    this.mutate(this.http.patch(this.optionEndpoint(option), change), { draft });
   }
 
-  private mutate(request: Observable<unknown>, deleting?: ManagedOption): void {
+  private mutate(
+    request: Observable<unknown>,
+    { deleting, draft }: { deleting?: ManagedOption; draft?: WritableSignal<string> } = {},
+  ): void {
+    const submittedName = draft?.();
     this.saving.set(true);
     this.saved.set(false);
     this.saveError.set(null);
+    if (draft) this.setDuplicate(draft, null);
     this.inUse.set(null);
     request
       .pipe(
@@ -210,7 +256,10 @@ export class CatalogManagement {
       )
       .subscribe({
         next: () => {
-          this.resetForm();
+          if (draft && draft() === submittedName) {
+            if (draft === this.renameName) this.cancelRename();
+            else draft.set('');
+          }
           this.saved.set(true);
           this.load();
           this.optionsService.load();
@@ -223,13 +272,41 @@ export class CatalogManagement {
             error.error?.code === 'CAT_CATALOG_OPTION_IN_USE'
           ) {
             this.inUse.set(deleting);
+          } else if (error.status === 409 && draft && submittedName !== undefined) {
+            this.setDuplicate(draft, catalogOptionKey(submittedName.trim()));
           } else {
-            this.saveError.set(
-              deleting ? 'deleteError' : error.status === 409 ? 'duplicate' : 'saveError',
-            );
+            this.saveError.set(deleting ? 'deleteError' : 'saveError');
           }
         },
       });
+  }
+
+  private nameFieldFeedback(
+    draft: WritableSignal<string>,
+    field: () => ManagedOption['field'],
+    label: () => string,
+  ) {
+    const lengthError = computed(() => {
+      const limit = catProfileOptionTextLimit(field());
+      return draft().length > limit ? this.i18n.text().validation.maxLength(label(), limit) : null;
+    });
+    const error = computed(() => {
+      const duplicate = this.duplicateKeys().get(draft);
+      return (
+        lengthError() ??
+        (duplicate === catalogOptionKey(draft().trim()) ? this.copy().duplicate : null)
+      );
+    });
+    return { lengthError, error, matcher: fieldErrorMatcher(error) };
+  }
+
+  private setDuplicate(draft: WritableSignal<string>, nameKey: string | null): void {
+    this.duplicateKeys.update((keys) => {
+      const next = new Map(keys);
+      if (nameKey === null) next.delete(draft);
+      else next.set(draft, nameKey);
+      return next;
+    });
   }
 
   private resetForm(): void {
@@ -237,6 +314,7 @@ export class CatalogManagement {
     this.varietyName.set('');
     this.cancelRename();
     this.saveError.set(null);
+    this.duplicateKeys.set(new Map());
     this.inUse.set(null);
     this.saved.set(false);
   }

@@ -1,10 +1,9 @@
-import { FormFeedback } from '../../../../shared/forms/form-field-error';
+import { fieldErrorMatcher, FormFeedback } from '../../../../shared/forms/form-field-error';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
-import { ErrorStateMatcher } from '@angular/material/core';
 import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
@@ -65,17 +64,23 @@ export class OwnerEditor {
   readonly saveDisabled = computed(
     () => this.loading() || !this.ownerLoaded() || this.submitting(),
   );
-  readonly fullNameError = createLanguageResetError(this.i18n.language);
-  readonly primaryPhoneError = createLanguageResetError(this.i18n.language);
-  readonly notesError = createLanguageResetError(this.i18n.language);
-  readonly notesErrorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.notesError() !== null,
-  };
+  readonly fullNameError = computed(() =>
+    this.feedback.attempted() && !this.fullName().trim()
+      ? this.text().owners.edit.errors.fullNameRequired
+      : null,
+  );
+  readonly fullNameErrorStateMatcher = fieldErrorMatcher(this.fullNameError);
+  readonly primaryPhoneError = computed(() =>
+    this.feedback.attempted() && !this.primaryPhone().trim()
+      ? this.text().owners.edit.errors.primaryPhoneRequired
+      : null,
+  );
+  readonly primaryPhoneErrorStateMatcher = fieldErrorMatcher(this.primaryPhoneError);
+  readonly notesError = computed(() =>
+    this.notes().length > 10000 ? this.text().owners.edit.errors.notesTooLong : null,
+  );
+  readonly notesErrorStateMatcher = fieldErrorMatcher(this.notesError);
 
-  updateNotes(value: string): void {
-    this.notes.set(value);
-    this.notesError.set(value.length > 10000 ? this.text().owners.edit.errors.notesTooLong : null);
-  }
   constructor() {
     effect(() => {
       const entity = this.entity();
@@ -103,27 +108,15 @@ export class OwnerEditor {
   }
   submit(): void {
     if (this.submitting()) return;
-    this.error.set(null);
-    this.feedback.revealFirstError();
-    this.fullNameError.set(null);
-    this.primaryPhoneError.set(null);
-    this.notesError.set(null);
     if (!this.entityId()) {
       this.error.set(this.text().owners.edit.errors.ownerIdMissing);
+      this.feedback.revealFirstError();
       return;
     }
-    if (!this.fullName().trim()) {
-      this.fullNameError.set(this.text().owners.edit.errors.fullNameRequired);
+    if (!this.feedback.validate(this.fullNameError, this.primaryPhoneError, this.notesError))
       return;
-    }
-    if (!this.primaryPhone().trim()) {
-      this.primaryPhoneError.set(this.text().owners.edit.errors.primaryPhoneRequired);
-      return;
-    }
-    if (this.notes().length > 10000) {
-      this.notesError.set(this.text().owners.edit.errors.notesTooLong);
-      return;
-    }
+    this.error.set(null);
+
     const request: UpdateOwnerRequest = {
       fullName: this.fullName().trim(),
       deceased: this.deceased(),
@@ -153,6 +146,7 @@ export class OwnerEditor {
     this.submittingChanged.emit(value);
   }
   private setValues(o: Owner): void {
+    this.feedback.report(null);
     this.fullName.set(o.fullName);
     this.deceased.set(o.deceased ?? false);
     this.address.set(o.address ?? '');

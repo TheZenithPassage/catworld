@@ -105,17 +105,23 @@
 </section>
 
 <ng-template #addForm let-draft="draft" let-brand="brand">
-  <form class="entry-form" (submit)="$event.preventDefault(); add(brand)">
+  @let feedback = brand ? varietyFeedback : nameFeedback;
+  <form class="entry-form" (submit)="$event.preventDefault(); add(entryInput, brand)">
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ brand ? copy().varietyName : copy().name }}</mat-label>
       <input
         matInput
         required
-        [maxLength]="brand ? 255 : 100"
-        [value]="draft()"
+        #entryInput
+        [errorStateMatcher]="feedback.matcher"
+        [ngModel]="draft()"
+        [ngModelOptions]="{ standalone: true }"
         [disabled]="disabled()"
-        (input)="draft.set($event.target.value)"
+        (ngModelChange)="draft.set($event)"
       />
+      @if (feedback.error(); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
     </mat-form-field>
     <button mat-flat-button [disabled]="disabled() || !draft().trim()">
       {{ brand ? copy().addVariety : copy().add }}
@@ -125,17 +131,22 @@
 
 <ng-template #optionRow let-option let-brand="brand">
   @if (renameId() === option.id) {
-    <form class="entry-form" (submit)="$event.preventDefault(); rename(option)">
+    <form class="entry-form" (submit)="$event.preventDefault(); rename(option, renameInput)">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ copy().name }}</mat-label>
         <input
           matInput
           required
-          [maxLength]="brand ? 255 : 100"
-          [value]="renameName()"
+          #renameInput
+          [errorStateMatcher]="renameFeedback.matcher"
+          [ngModel]="renameName()"
+          [ngModelOptions]="{ standalone: true }"
           [disabled]="disabled()"
-          (input)="renameName.set($event.target.value)"
+          (ngModelChange)="renameName.set($event)"
         />
+        @if (renameFeedback.error(); as message) {
+          <mat-error>{{ message }}</mat-error>
+        }
       </mat-form-field>
       <button mat-flat-button [disabled]="disabled() || !renameName().trim()">
         {{ copy().save }}

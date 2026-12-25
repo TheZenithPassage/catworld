@@ -29,6 +29,7 @@
             name="name"
             required
             appTrimRequired
+            [errorStateMatcher]="nameErrorStateMatcher"
             [ngModel]="name()"
             (ngModelChange)="name.set($event)" />
           @if (nameError(); as message) {
@@ -83,7 +84,7 @@
             rows="5"
             [errorStateMatcher]="notesErrorStateMatcher"
             [ngModel]="notes()"
-            (ngModelChange)="updateNotes($event)"
+            (ngModelChange)="notes.set($event)"
           ></textarea>
           @if (notesError(); as message) {
             <mat-error>{{ message }}</mat-error>

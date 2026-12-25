@@ -1,10 +1,13 @@
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
-import { FormFeedback, formFieldError } from '../../../../shared/forms/form-field-error';
-import { Component, inject, signal } from '@angular/core';
+import {
+  fieldErrorMatcher,
+  FormFeedback,
+  formFieldError,
+} from '../../../../shared/forms/form-field-error';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
-import { ErrorStateMatcher } from '@angular/material/core';
 import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -62,38 +65,28 @@ export class OwnerCreatePage {
 
   readonly submitting = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
-  readonly fullNameError = createLanguageResetError(this.i18nService.language);
-  readonly primaryPhoneError = createLanguageResetError(this.i18nService.language);
-  readonly notesError = createLanguageResetError(this.i18nService.language);
-  readonly notesErrorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.notesError() !== null,
-  };
-
-  updateNotes(value: string): void {
-    this.notes.set(value);
-    this.notesError.set(
-      value.length > 10000 ? this.text().owners.create.errors.notesTooLong : null,
-    );
-  }
+  readonly fullNameError = computed(() =>
+    this.feedback.attempted() && !this.fullName().trim()
+      ? this.text().owners.create.errors.fullNameRequired
+      : null,
+  );
+  readonly fullNameErrorStateMatcher = fieldErrorMatcher(this.fullNameError);
+  readonly primaryPhoneError = computed(() =>
+    this.feedback.attempted() && !this.primaryPhone().trim()
+      ? this.text().owners.create.errors.primaryPhoneRequired
+      : null,
+  );
+  readonly primaryPhoneErrorStateMatcher = fieldErrorMatcher(this.primaryPhoneError);
+  readonly notesError = computed(() =>
+    this.notes().length > 10000 ? this.text().owners.create.errors.notesTooLong : null,
+  );
+  readonly notesErrorStateMatcher = fieldErrorMatcher(this.notesError);
 
   submit(): void {
+    if (this.submitting()) return;
+    if (!this.feedback.validate(this.fullNameError, this.primaryPhoneError, this.notesError))
+      return;
     this.error.set(null);
-    this.feedback.revealFirstError();
-    this.clearValidationErrors();
-
-    if (!this.fullName().trim()) {
-      this.fullNameError.set(this.text().owners.create.errors.fullNameRequired);
-      return;
-    }
-
-    if (!this.primaryPhone().trim()) {
-      this.primaryPhoneError.set(this.text().owners.create.errors.primaryPhoneRequired);
-      return;
-    }
-    if (this.notes().length > 10000) {
-      this.notesError.set(this.text().owners.create.errors.notesTooLong);
-      return;
-    }
 
     const request: CreateOwnerRequest = {
       fullName: this.fullName().trim(),
@@ -157,12 +150,6 @@ export class OwnerCreatePage {
     }
 
     this.router.navigate(['/owners']);
-  }
-
-  private clearValidationErrors(): void {
-    this.fullNameError.set(null);
-    this.primaryPhoneError.set(null);
-    this.notesError.set(null);
   }
 
   private toNullableString(value: string): string | null {

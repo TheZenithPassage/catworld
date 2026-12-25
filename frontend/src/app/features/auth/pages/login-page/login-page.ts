@@ -17,6 +17,7 @@ import { RuntimeConfigService } from '../../../../core/config/runtime-config.ser
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { TrimRequiredDirective } from '../../../../shared/forms/trim-required.directive';
+import { fieldErrorMatcher, FormFeedback } from '../../../../shared/forms/form-field-error';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 
 const DEMO_STATUS_INTERVAL = 5_000;
@@ -48,6 +49,7 @@ function isTemporaryDemoError(error: unknown): boolean {
   styleUrl: './login-page.scss',
 })
 export class LoginPage implements OnInit {
+  private readonly feedback = new FormFeedback();
   private readonly authApiService = inject(AuthApiService);
   private readonly authSessionService = inject(AuthSessionService);
   private readonly demoApiService = inject(DemoApiService);
@@ -66,8 +68,18 @@ export class LoginPage implements OnInit {
   readonly submitting = signal(false);
   readonly navigating = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
-  readonly usernameError = createLanguageResetError(this.i18nService.language);
-  readonly passwordError = createLanguageResetError(this.i18nService.language);
+  readonly usernameError = computed(() =>
+    this.feedback.attempted() && !this.username().trim()
+      ? this.text().auth.login.errors.usernameRequired
+      : null,
+  );
+  readonly usernameErrorStateMatcher = fieldErrorMatcher(this.usernameError);
+  readonly passwordError = computed(() =>
+    this.feedback.attempted() && !this.password()
+      ? this.text().auth.login.errors.passwordRequired
+      : null,
+  );
+  readonly passwordErrorStateMatcher = fieldErrorMatcher(this.passwordError);
   readonly demoStatus = signal<DemoStatus | null>(null);
   readonly demoStatusFailed = signal(false);
   readonly demoResetFailed = signal(false);
@@ -118,7 +130,7 @@ export class LoginPage implements OnInit {
     }
 
     this.error.set(null);
-    this.clearValidationErrors();
+    this.feedback.report(null);
     this.startLogin(
       this.authApiService
         .loginDemo()
@@ -132,18 +144,8 @@ export class LoginPage implements OnInit {
       return;
     }
 
+    if (!this.feedback.validate(this.usernameError, this.passwordError)) return;
     this.error.set(null);
-    this.clearValidationErrors();
-
-    if (!this.username().trim()) {
-      this.usernameError.set(this.text().auth.login.errors.usernameRequired);
-      return;
-    }
-
-    if (!this.password()) {
-      this.passwordError.set(this.text().auth.login.errors.passwordRequired);
-      return;
-    }
 
     const credentials = { username: this.username().trim(), password: this.password() };
     if (this.demoMode()) {
@@ -297,11 +299,6 @@ export class LoginPage implements OnInit {
 
   private getReturnUrl(): string {
     return this.route.snapshot.queryParamMap.get('returnUrl') || '/';
-  }
-
-  private clearValidationErrors(): void {
-    this.usernameError.set(null);
-    this.passwordError.set(null);
   }
 
   private recoverFromNavigationFailure(): void {

@@ -145,6 +145,7 @@
               {{ money(rate(key)) ?? text().nightlyRates.unavailable }}
             </p>
             @if (isAdmin()) {
+              @let error = validationError(key);
               <div class="rate-editor">
                 <mat-form-field appearance="outline">
                   <mat-label>{{ text().nightlyRates.form.rateLabel }}</mat-label>
@@ -157,12 +158,12 @@
                     [ngModel]="entry(key)"
                     (ngModelChange)="setEntry(key, $event)"
                     [disabled]="pending() !== null || newPeriod() !== null"
-                    [attr.aria-describedby]="'nightly-rate-error-' + key"
+                    [attr.aria-describedby]="error ? 'nightly-rate-error-' + key : null"
                   />
                 </mat-form-field>
-                @if (validationError(key)) {
+                @if (error) {
                   <p class="field-error" role="alert" [id]="'nightly-rate-error-' + key">
-                    {{ validationError(key) }}
+                    {{ error }}
                   </p>
                 }
                 <div class="rate-actions">
@@ -228,6 +229,7 @@
             </p>
             @if (isAdmin()) {
               <div class="rate-editor">
+                @let error = transferValidationError();
                 <mat-form-field appearance="outline"
                   ><mat-label>{{ text().nightlyRates.transfer.rateLabel }}</mat-label
                   ><input
@@ -236,12 +238,13 @@
                     name="transferRate"
                     inputmode="numeric"
                     [ngModel]="transferEntry()"
-                    (ngModelChange)="transferEntry.set($event); transferValidationError.set(null)"
+                    (ngModelChange)="transferEntry.set($event)"
                     [disabled]="transferPending() !== null || transferLoading()"
+                    [attr.aria-describedby]="error ? 'transfer-rate-error' : null"
                 /></mat-form-field>
-                @if (transferValidationError()) {
-                  <p class="field-error" role="alert">
-                    {{ text().nightlyRates.form.errors[transferValidationError()!] }}
+                @if (error) {
+                  <p id="transfer-rate-error" class="field-error" role="alert">
+                    {{ error }}
                   </p>
                 }
                 <div class="rate-actions">
@@ -309,14 +312,14 @@
                     inputmode="numeric"
                     autocomplete="off"
                     [ngModel]="litterEntry()"
-                    (ngModelChange)="setLitterEntry($event)"
+                    (ngModelChange)="litterEntry.set($event)"
                     [disabled]="litterPending() !== null"
                     [attr.aria-describedby]="litterValidationError() ? 'litter-rate-error' : null"
                   />
                 </mat-form-field>
                 @if (litterValidationError(); as error) {
                   <p id="litter-rate-error" class="field-error" role="alert">
-                    {{ copy.form.errors[error] }}
+                    {{ error }}
                   </p>
                 }
                 <div class="rate-actions">

@@ -23,9 +23,15 @@
         type="text"
         name="username"
         autocomplete="off"
+        [readonly]="creating()"
+        required
+        [errorStateMatcher]="usernameErrorStateMatcher"
         [ngModel]="username()"
         (ngModelChange)="username.set($event)"
       />
+      @if (usernameError(); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
     </mat-form-field>
 
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -35,9 +41,15 @@
         type="password"
         name="password"
         autocomplete="new-password"
+        [readonly]="creating()"
+        required
+        [errorStateMatcher]="passwordErrorStateMatcher"
         [ngModel]="password()"
         (ngModelChange)="password.set($event)"
       />
+      @if (passwordError(); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
     </mat-form-field>
 
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -46,6 +58,7 @@
         matNativeControl
         data-practice="accounts-role"
         name="newAccountRole"
+        [disabled]="creating()"
         [ngModel]="newAccountRole()"
         (ngModelChange)="newAccountRole.set($event)"
       >

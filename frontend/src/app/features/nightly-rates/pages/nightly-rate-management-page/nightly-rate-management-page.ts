@@ -27,6 +27,7 @@ import { LitterRateApiService } from '../../services/litter-rate-api.service';
 import { TransferRateApiService } from '../../services/transfer-rate-api.service';
 
 type PendingAction = 'save' | 'clear';
+type AmountField = 'transfer' | 'litter' | `${string}:${NightlyReferenceRateKey}`;
 type ValidationErrorCode = 'required' | 'positiveWhole' | 'tooLong';
 type PeriodErrorCode = 'invalidDate' | 'duplicateDate' | 'atLeastOneRate';
 type RateEntries = Partial<Record<NightlyReferenceRateKey, string>>;
@@ -71,15 +72,39 @@ export class NightlyRateManagementPage {
   readonly selectedPeriod = signal(INITIAL_NIGHTLY_RATE_PERIOD);
   readonly newPeriod = signal<{ effectiveFrom: string; entries: RateEntries } | null>(null);
   readonly periodPending = signal(false);
-  readonly periodError = signal<PeriodErrorCode | null>(null);
-  readonly newPeriodRateErrors = signal<
-    Partial<Record<NightlyReferenceRateKey, ValidationErrorCode>>
-  >({});
+  private readonly periodAttempted = signal(false);
+  private readonly conflictingDate = signal<string | null>(null);
+  private readonly periodValidationError = computed<PeriodErrorCode | null>(() => {
+    const draft = this.newPeriod();
+    if (!draft) return null;
+    const { effectiveFrom, entries } = draft;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom) || effectiveFrom <= INITIAL_NIGHTLY_RATE_PERIOD)
+      return 'invalidDate';
+    if (this.periods().some((period) => period.effectiveFrom === effectiveFrom))
+      return 'duplicateDate';
+    return this.keys.some((key) => entries[key]) ? null : 'atLeastOneRate';
+  });
+  readonly periodError = computed<PeriodErrorCode | null>(() => {
+    if (!this.periodAttempted()) return null;
+    const localError = this.periodValidationError();
+    if (localError) return localError;
+    return this.newPeriod()?.effectiveFrom === this.conflictingDate() ? 'duplicateDate' : null;
+  });
+  readonly newPeriodRateErrors = computed(() => {
+    const errors: Partial<Record<NightlyReferenceRateKey, ValidationErrorCode>> = {};
+    const draft = this.newPeriod();
+    if (!draft || !this.periodAttempted()) return errors;
+    for (const key of this.keys) {
+      const amount = draft.entries[key];
+      const error = amount ? this.validate(amount) : null;
+      if (error) errors[key] = error;
+    }
+    return errors;
+  });
   readonly rates = signal<Partial<Record<NightlyReferenceRateKey, string | null>>>({});
   private readonly editsByPeriod = signal<Record<string, RateEntries>>({});
-  readonly validationErrors = signal<Partial<Record<NightlyReferenceRateKey, ValidationErrorCode>>>(
-    {},
-  );
+  private readonly rateAttempts = signal<Partial<Record<NightlyReferenceRateKey, boolean>>>({});
+  private readonly rejectedAmounts = signal<Partial<Record<AmountField, string>>>({});
   readonly loading = signal(true);
   readonly loadError = createLanguageResetError(this.i18n.language);
   readonly actionError = createLanguageResetError(this.i18n.language);
@@ -89,13 +114,19 @@ export class NightlyRateManagementPage {
   readonly transferEntry = signal('');
   readonly transferLoading = signal(true);
   readonly transferPending = signal<PendingAction | null>(null);
-  readonly transferValidationError = signal<ValidationErrorCode | null>(null);
+  private readonly transferAttempted = signal(false);
+  readonly transferValidationError = computed(() =>
+    this.amountError('transfer', this.transferEntry(), this.transferAttempted()),
+  );
   readonly transferError = createLanguageResetError(this.i18n.language);
   readonly litterRate = signal<string | null>(null);
   readonly litterEntry = signal('');
   readonly litterLoading = signal(true);
   readonly litterPending = signal<PendingAction | null>(null);
-  readonly litterValidationError = signal<ValidationErrorCode | null>(null);
+  private readonly litterAttempted = signal(false);
+  readonly litterValidationError = computed(() =>
+    this.amountError('litter', this.litterEntry(), this.litterAttempted()),
+  );
   readonly litterLoadError = signal(false);
 
   constructor() {
@@ -116,29 +147,26 @@ export class NightlyRateManagementPage {
       });
   }
 
-  setLitterEntry(value: string): void {
-    this.litterEntry.set(value);
-    this.litterValidationError.set(null);
-    this.actionError.set(null);
-  }
-
   saveLitterRate(): void {
     if (!this.isAdmin() || this.litterPending()) return;
     const value = this.litterEntry();
     const error = this.validate(value);
     if (error) {
-      this.litterValidationError.set(error);
+      this.litterAttempted.set(true);
       this.focusLitterField();
       return;
     }
     this.actionError.set(null);
+    this.litterAttempted.set(false);
+    this.setRejectedAmount('litter', undefined);
     this.litterPending.set('save');
     this.litterApi
       .configureRate(value)
       .pipe(finalize(() => this.litterPending.set(null)))
       .subscribe({
         next: ({ litterRatePerKg }) => this.setLitterRate(litterRatePerKg),
-        error: (error: unknown) => this.handleMutationError(error),
+        error: (error: unknown) =>
+          this.handleAmountMutationError(error, 'litter', value, 'litter-rate', this.litterEntry),
       });
   }
 
@@ -161,7 +189,8 @@ export class NightlyRateManagementPage {
   private setLitterRate(value: string | null): void {
     this.litterRate.set(value);
     this.litterEntry.set(value ?? '');
-    this.litterValidationError.set(null);
+    this.litterAttempted.set(false);
+    this.setRejectedAmount('litter', undefined);
   }
 
   private focusLitterField(): void {
@@ -169,11 +198,13 @@ export class NightlyRateManagementPage {
   }
   loadTransferRate(): void {
     this.transferLoading.set(true);
+    this.transferAttempted.set(false);
     this.transferError.set(null);
     this.transferApi.getCurrentRate().subscribe({
       next: ({ transferRate }) => {
         this.transferRate.set(transferRate);
         this.transferEntry.set(transferRate ?? '');
+        this.setRejectedAmount('transfer', undefined);
         this.transferLoading.set(false);
       },
       error: () => {
@@ -183,24 +214,36 @@ export class NightlyRateManagementPage {
     });
   }
   saveTransferRate(): void {
-    const error = this.validate(this.transferEntry());
     if (!this.isAdmin() || this.transferPending()) return;
+    const value = this.transferEntry();
+    const error = this.validate(value);
     if (error) {
-      this.transferValidationError.set(error);
+      this.transferAttempted.set(true);
       setTimeout(() => document.getElementById('transfer-rate')?.focus());
       return;
     }
+    this.actionError.set(null);
+    this.transferAttempted.set(false);
+    this.setRejectedAmount('transfer', undefined);
     this.transferPending.set('save');
     this.transferApi
-      .configureRate(this.transferEntry())
+      .configureRate(value)
       .pipe(finalize(() => this.transferPending.set(null)))
       .subscribe({
         next: () => this.loadTransferRate(),
-        error: (e: unknown) => this.handleMutationError(e),
+        error: (error: unknown) =>
+          this.handleAmountMutationError(
+            error,
+            'transfer',
+            value,
+            'transfer-rate',
+            this.transferEntry,
+          ),
       });
   }
   clearTransferRate(): void {
     if (!this.isAdmin() || this.transferPending()) return;
+    this.actionError.set(null);
     this.transferPending.set('clear');
     this.transferApi
       .clearRate()
@@ -237,9 +280,9 @@ export class NightlyRateManagementPage {
     if (!period) return;
     const mapped = this.mapRates(period.rates);
     if (!mapped) return;
+    if (this.selectedPeriod() !== effectiveFrom) this.rateAttempts.set({});
     this.selectedPeriod.set(effectiveFrom);
     this.rates.set(mapped);
-    this.validationErrors.set({});
   }
 
   readonly selectedPeriodLabel = computed(() => {
@@ -271,21 +314,18 @@ export class NightlyRateManagementPage {
 
   setEffectiveFrom(effectiveFrom: string): void {
     this.newPeriod.update((draft) => draft && { ...draft, effectiveFrom });
-    this.periodError.set(null);
   }
 
   setNewPeriodRate(key: NightlyReferenceRateKey, amount: string): void {
     this.newPeriod.update(
       (draft) => draft && { ...draft, entries: { ...draft.entries, [key]: amount } },
     );
-    this.newPeriodRateErrors.update((errors) => ({ ...errors, [key]: undefined }));
-    this.periodError.set(null);
   }
 
   cancelPeriod(): void {
     this.newPeriod.set(null);
-    this.periodError.set(null);
-    this.newPeriodRateErrors.set({});
+    this.periodAttempted.set(false);
+    this.conflictingDate.set(null);
     setTimeout(() => document.getElementById('nightly-rate-add-period')?.focus());
   }
 
@@ -293,35 +333,15 @@ export class NightlyRateManagementPage {
     const draft = this.newPeriod();
     if (!draft || !this.isAdmin() || this.periodPending()) return;
     const { effectiveFrom, entries } = draft;
-    if (
-      !/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom) ||
-      effectiveFrom <= INITIAL_NIGHTLY_RATE_PERIOD
-    ) {
-      this.periodError.set('invalidDate');
-      return;
-    }
-    if (this.periods().some((period) => period.effectiveFrom === effectiveFrom)) {
-      this.periodError.set('duplicateDate');
-      return;
-    }
-    if (!this.keys.some((key) => entries[key])) {
-      this.periodError.set('atLeastOneRate');
-      return;
-    }
-    const errors: Partial<Record<NightlyReferenceRateKey, ValidationErrorCode>> = {};
-    for (const key of this.keys) {
-      const amount = entries[key];
-      const error = amount ? this.validate(amount) : null;
-      if (error) errors[key] = error;
-    }
-    this.newPeriodRateErrors.set(errors);
-    if (Object.keys(errors).length) return;
+    this.periodAttempted.set(true);
+    if (this.periodValidationError() || Object.keys(this.newPeriodRateErrors()).length) return;
 
     const rates = Object.fromEntries(this.keys.map((key) => [key, entries[key] || null])) as Record<
       NightlyReferenceRateKey,
       string | null
     >;
     this.actionError.set(null);
+    this.conflictingDate.set(null);
     this.periodPending.set(true);
     this.api
       .createPeriod(effectiveFrom, rates)
@@ -329,12 +349,13 @@ export class NightlyRateManagementPage {
       .subscribe({
         next: () => {
           this.cancelPeriod();
+          if (this.selectedPeriod() !== effectiveFrom) this.rateAttempts.set({});
           this.selectedPeriod.set(effectiveFrom);
           this.loadRates();
         },
         error: (error: unknown) => {
           if (error instanceof HttpErrorResponse && error.status === 409) {
-            this.periodError.set('duplicateDate');
+            this.conflictingDate.set(effectiveFrom);
           } else {
             this.handleMutationError(error);
           }
@@ -351,8 +372,6 @@ export class NightlyRateManagementPage {
       ...edits,
       [period]: { ...edits[period], [key]: value },
     }));
-    this.validationErrors.update((errors) => ({ ...errors, [key]: undefined }));
-    this.actionError.set(null);
   }
   rate(key: NightlyReferenceRateKey): string | null {
     return this.rates()[key] ?? null;
@@ -363,17 +382,23 @@ export class NightlyRateManagementPage {
     const value = this.entry(key);
     const error = this.validate(value);
     if (error) {
-      this.validationErrors.update((errors) => ({ ...errors, [key]: error }));
+      this.rateAttempts.update((attempts) => ({ ...attempts, [key]: true }));
       this.focusField(key);
       return;
     }
+    const period = this.selectedPeriod();
+    const field = `${period}:${key}` as const;
     this.startMutation(key, 'save');
+    this.setRejectedAmount(field, undefined);
     this.api
-      .configureRate(this.selectedPeriod(), key, value)
+      .configureRate(period, key, value)
       .pipe(finalize(() => this.pending.set(null)))
       .subscribe({
         next: () => this.refreshChangedRate(key),
-        error: (apiError: unknown) => this.handleMutationError(apiError),
+        error: (error: unknown) =>
+          this.handleAmountMutationError(error, field, value, `nightly-rate-${key}`, () =>
+            period === this.selectedPeriod() ? this.entry(key) : undefined,
+          ),
       });
   }
   clear(key: NightlyReferenceRateKey): void {
@@ -392,8 +417,27 @@ export class NightlyRateManagementPage {
     return pending?.key === key && (!action || pending.action === action);
   }
   validationError(key: NightlyReferenceRateKey): string | null {
-    const code = this.validationErrors()[key];
-    return code ? this.text().nightlyRates.form.errors[code] : null;
+    return this.amountError(
+      `${this.selectedPeriod()}:${key}`,
+      this.entry(key),
+      this.rateAttempts()[key] === true,
+    );
+  }
+
+  private amountError(field: AmountField, value: string, attempted: boolean): string | null {
+    const copy = this.text().nightlyRates;
+    const code = attempted ? this.validate(value) : null;
+    if (code) return copy.form.errors[code];
+    return this.rejectedAmounts()[field] === value ? copy.errors.validation : null;
+  }
+
+  private setRejectedAmount(field: AmountField, value: string | undefined): void {
+    this.rejectedAmounts.update((rejected) => {
+      const next = { ...rejected };
+      if (value === undefined) delete next[field];
+      else next[field] = value;
+      return next;
+    });
   }
 
   private validate(value: string): ValidationErrorCode | null {
@@ -414,6 +458,7 @@ export class NightlyRateManagementPage {
   }
   private refreshChangedRate(key: NightlyReferenceRateKey): void {
     const period = this.selectedPeriod();
+    this.setRejectedAmount(`${period}:${key}`, undefined);
     this.editsByPeriod.update((edits) => {
       const currentEdits = { ...edits[period] };
       delete currentEdits[key];
@@ -431,15 +476,35 @@ export class NightlyRateManagementPage {
   }
   private startMutation(key: NightlyReferenceRateKey, action: PendingAction): void {
     this.actionError.set(null);
-    this.validationErrors.update((errors) => ({ ...errors, [key]: undefined }));
+    this.rateAttempts.update((attempts) => ({ ...attempts, [key]: false }));
     this.pending.set({ key, action });
   }
+  private handleAmountMutationError(
+    error: unknown,
+    field: AmountField,
+    submitted: string,
+    inputId: string,
+    currentValue: () => string | undefined,
+  ): void {
+    // The single-amount PUT endpoints use 400 to reject their submitted amount.
+    if (!(error instanceof HttpErrorResponse) || error.status !== 400) {
+      this.handleMutationError(error);
+      return;
+    }
+    this.setRejectedAmount(field, submitted);
+    setTimeout(() => {
+      const input = document.getElementById(inputId);
+      const active = document.activeElement;
+      if (active !== input && active?.matches('input, textarea, select')) return;
+      if (currentValue() === submitted) input?.focus();
+    });
+  }
+
   private handleMutationError(error: unknown): void {
     const messages = this.text().nightlyRates.errors;
     let message = messages.mutation;
     if (error instanceof HttpErrorResponse) {
-      if (error.status === 400) message = messages.validation;
-      else if (error.status === 403) message = messages.forbidden;
+      if (error.status === 403) message = messages.forbidden;
       else if (error.status === 409) message = messages.conflict;
     }
     this.actionError.set(message);

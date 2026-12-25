@@ -93,6 +93,7 @@
               autocomplete="username"
               required
               appTrimRequired
+              [errorStateMatcher]="usernameErrorStateMatcher"
               [ngModel]="username()"
               (ngModelChange)="username.set($event)"
             />
@@ -109,6 +110,7 @@
               name="password"
               autocomplete="current-password"
               required
+              [errorStateMatcher]="passwordErrorStateMatcher"
               [ngModel]="password()"
               (ngModelChange)="password.set($event)"
             />

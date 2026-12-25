@@ -1,9 +1,8 @@
-import { FormFeedback } from '../../../../shared/forms/form-field-error';
+import { fieldErrorMatcher, FormFeedback } from '../../../../shared/forms/form-field-error';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
-import { ErrorStateMatcher } from '@angular/material/core';
 import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
@@ -57,20 +56,23 @@ export class VetEditor {
   readonly error = createLanguageResetError(this.i18n.language);
   readonly vetLoaded = signal(false);
   readonly saveDisabled = computed(() => this.loading() || !this.vetLoaded() || this.submitting());
-  readonly nameError = createLanguageResetError(this.i18n.language);
-  readonly registrationNumberError = createLanguageResetError(this.i18n.language);
-  readonly registrationNumberErrorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.registrationNumberError() !== null,
-  };
-  readonly notesError = createLanguageResetError(this.i18n.language);
-  readonly notesErrorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.notesError() !== null,
-  };
+  readonly nameError = computed(() =>
+    this.feedback.attempted() && !this.name().trim()
+      ? this.text().vets.edit.errors.nameRequired
+      : null,
+  );
+  readonly nameErrorStateMatcher = fieldErrorMatcher(this.nameError);
+  readonly registrationNumberError = computed(() =>
+    this.feedback.attempted() && this.registrationNumber().trim().length > 100
+      ? this.text().vets.edit.errors.registrationNumberTooLong
+      : null,
+  );
+  readonly registrationNumberErrorStateMatcher = fieldErrorMatcher(this.registrationNumberError);
+  readonly notesError = computed(() =>
+    this.notes().length > 10000 ? this.text().vets.edit.errors.notesTooLong : null,
+  );
+  readonly notesErrorStateMatcher = fieldErrorMatcher(this.notesError);
 
-  updateNotes(value: string): void {
-    this.notes.set(value);
-    this.notesError.set(value.length > 10000 ? this.text().vets.edit.errors.notesTooLong : null);
-  }
   constructor() {
     effect(() => {
       const entity = this.entity();
@@ -98,27 +100,15 @@ export class VetEditor {
   }
   submit(): void {
     if (this.submitting()) return;
-    this.error.set(null);
-    this.feedback.revealFirstError();
-    this.nameError.set(null);
-    this.registrationNumberError.set(null);
-    this.notesError.set(null);
     if (!this.entityId()) {
       this.error.set(this.text().vets.edit.errors.vetIdMissing);
+      this.feedback.revealFirstError();
       return;
     }
-    if (!this.name().trim()) {
-      this.nameError.set(this.text().vets.edit.errors.nameRequired);
+    if (!this.feedback.validate(this.nameError, this.registrationNumberError, this.notesError))
       return;
-    }
-    if (this.registrationNumber().trim().length > 100) {
-      this.registrationNumberError.set(this.text().vets.edit.errors.registrationNumberTooLong);
-      return;
-    }
-    if (this.notes().length > 10000) {
-      this.notesError.set(this.text().vets.edit.errors.notesTooLong);
-      return;
-    }
+    this.error.set(null);
+
     const request: UpdateVetRequest = {
       name: this.name().trim(),
       address: this.optional(this.address()),
@@ -144,6 +134,7 @@ export class VetEditor {
     this.submittingChanged.emit(value);
   }
   private setValues(v: Vet): void {
+    this.feedback.report(null);
     this.name.set(v.name);
     this.address.set(v.address ?? '');
     this.phoneNumber.set(v.phoneNumber ?? '');

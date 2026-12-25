@@ -100,6 +100,207 @@ describe('CatalogManagement', () => {
     http.verify();
   });
 
+  it.each([true, false])(
+    'keeps duplicate feedback tied to the edited name (local match: %s)',
+    (local) => {
+      const fixture = TestBed.createComponent(CatalogManagement);
+      const http = TestBed.inject(HttpTestingController);
+      const endpoint = API_BASE_URL + '/cat-profile-options';
+      const copy = TestBed.inject(I18nService).text().catalogs;
+      http.expectOne(endpoint + '/manage').flush([
+        { id: 'existing', field: 'breed', name: 'Siamese', brandId: null, active: true },
+        { id: 'other', field: 'breed', name: 'Siberian', brandId: null, active: true },
+      ]);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const add = root.querySelector<HTMLFormElement>('.entry-form')!;
+      const renameEndpoint = endpoint + '/manage/breed/existing';
+      const rename = () => {
+        root.querySelector<HTMLButtonElement>('[aria-label="Renombrar Siamese"]')!.click();
+        fixture.detectChanges();
+        return root.querySelector<HTMLFormElement>('.options .entry-form')!;
+      };
+      const edit = (input: HTMLInputElement, value: string) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+      const form = local ? add : rename();
+      const name = form.querySelector('input')!;
+      const submittedName = local ? 'Siamese' : 'Siberian';
+      edit(name, submittedName);
+      form.dispatchEvent(new Event('submit', { cancelable: true }));
+      if (local) {
+        http.expectNone(endpoint);
+      } else {
+        http.expectOne(renameEndpoint).flush(null, { status: 409, statusText: 'Conflict' });
+      }
+      fixture.detectChanges();
+      const feedback = () =>
+        Array.from(root.querySelectorAll('mat-error, p.error[role="alert"]'), (alert) =>
+          alert.textContent?.trim(),
+        );
+      expect(feedback()).toContain(copy.duplicate);
+
+      const unrelatedForm = local ? rename() : add;
+      edit(unrelatedForm.querySelector('input')!, 'Other breed');
+      expect(feedback()).toContain(copy.duplicate);
+      unrelatedForm.dispatchEvent(new Event('submit', { cancelable: true }));
+      http
+        .expectOne(local ? renameEndpoint : endpoint)
+        .flush(null, { status: 500, statusText: 'Server error' });
+      fixture.detectChanges();
+      expect(feedback()).toEqual([copy.saveError, copy.duplicate]);
+      edit(name, submittedName.toUpperCase());
+      expect(feedback()).toEqual([copy.saveError, copy.duplicate]);
+      edit(name, 'Persian');
+      expect(feedback()).toEqual([copy.saveError]);
+      form.dispatchEvent(new Event('submit', { cancelable: true }));
+      const retry = http.expectOne(local ? endpoint : renameEndpoint);
+      expect(retry.request.body.name).toBe('Persian');
+      retry.flush(null, { status: 500, statusText: 'Server error' });
+      fixture.detectChanges();
+      edit(name, 'Birman');
+      expect(feedback()).toEqual([copy.saveError]);
+      http.verify();
+    },
+  );
+
+  it('keeps duplicates for a brand and a variety until each name is corrected', () => {
+    const fixture = TestBed.createComponent(CatalogManagement);
+    const http = TestBed.inject(HttpTestingController);
+    const endpoint = API_BASE_URL + '/cat-profile-options';
+    const entries = [
+      { id: 'brand', name: 'Sample brand', field: 'foodBrand', brandId: null, active: true },
+      { id: 'first', name: 'Kitten', field: 'foodDetail', brandId: 'brand', active: true },
+    ];
+    http.expectOne(endpoint + '/manage').flush(entries);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const category = root.querySelector('select')!;
+    category.value = 'foodBrand';
+    category.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-practice="catalog-varieties-brand"]')!.click();
+    fixture.detectChanges();
+    const brandForm = root.querySelector<HTMLFormElement>('.entry-form')!;
+    const varietyForm = root.querySelector<HTMLFormElement>('.varieties .entry-form')!;
+    const edit = (form: HTMLFormElement, value: string) => {
+      const input = form.querySelector('input')!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const submit = (form: HTMLFormElement) => {
+      form.dispatchEvent(new Event('submit', { cancelable: true }));
+      fixture.detectChanges();
+    };
+    const copy = TestBed.inject(I18nService).text().catalogs;
+    edit(brandForm, 'Sample brand');
+    submit(brandForm);
+    edit(varietyForm, 'Kitten');
+    submit(varietyForm);
+    expect(brandForm.querySelector('mat-error')?.textContent).toContain(copy.duplicate);
+    expect(varietyForm.querySelector('mat-error')?.textContent).toContain(copy.duplicate);
+    http.expectNone(endpoint);
+
+    edit(varietyForm, 'x'.repeat(256));
+    expect(brandForm.querySelector('mat-error')?.textContent).toContain(copy.duplicate);
+    expect(varietyForm.querySelector('mat-error')?.textContent).toContain('255');
+    edit(varietyForm, 'Adult');
+    expect(varietyForm.querySelector('mat-error')).toBeNull();
+    expect(brandForm.querySelector('mat-error')?.textContent).toContain(copy.duplicate);
+    submit(varietyForm);
+    http.expectOne(endpoint).flush({ id: 'adult', name: 'Adult' });
+    http
+      .expectOne(endpoint + '/manage')
+      .flush([
+        ...entries,
+        { id: 'adult', name: 'Adult', field: 'foodDetail', brandId: 'brand', active: true },
+      ]);
+    http.expectOne(endpoint).flush({});
+    http.expectOne(API_BASE_URL + '/food-brands/varieties').flush([]);
+    fixture.detectChanges();
+    expect(brandForm.querySelector('mat-error')?.textContent).toContain(copy.duplicate);
+    http.verify();
+  });
+
+  it.each([
+    { variety: false, rename: false, limit: 100 },
+    { variety: false, rename: true, limit: 100 },
+    { variety: true, rename: false, limit: 255 },
+    { variety: true, rename: true, limit: 255 },
+  ])(
+    'keeps the complete input and applies the $limit limit for variety=$variety and rename=$rename',
+    ({ variety, rename, limit }) => {
+      const fixture = TestBed.createComponent(CatalogManagement);
+      const http = TestBed.inject(HttpTestingController);
+      const endpoint = API_BASE_URL + '/cat-profile-options';
+      http.expectOne(endpoint + '/manage').flush([
+        { id: 'breed', name: 'Siamese', field: 'breed', brandId: null, active: true },
+        { id: 'brand', name: 'Sample brand', field: 'foodBrand', brandId: null, active: true },
+        { id: 'first', name: 'Kitten', field: 'foodDetail', brandId: 'brand', active: true },
+      ]);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      if (variety) {
+        const category = root.querySelector('select')!;
+        category.value = 'foodBrand';
+        category.dispatchEvent(new Event('change'));
+        fixture.detectChanges();
+        root.querySelector<HTMLButtonElement>('[data-practice="catalog-varieties-brand"]')!.click();
+        fixture.detectChanges();
+      }
+      if (rename) {
+        const label = variety ? 'Renombrar Kitten' : 'Renombrar Siamese';
+        root.querySelector<HTMLButtonElement>('[aria-label="' + label + '"]')!.click();
+        fixture.detectChanges();
+      }
+      const area = variety ? root.querySelector('.varieties')! : root;
+      const form = area.querySelector<HTMLFormElement>(
+        rename ? ':scope .options .entry-form' : '.entry-form',
+      )!;
+      const input = form.querySelector('input')!;
+      const edit = (value: string) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+      const submit = () => {
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+        fixture.detectChanges();
+      };
+      expect(input.hasAttribute('maxlength')).toBe(false);
+      const atLimit = 'X'.repeat(limit);
+      const overLimit = atLimit + 'END';
+      edit(overLimit);
+      expect(input.value).toBe(overLimit);
+      expect(form.querySelector('mat-error')?.textContent).toContain(String(limit));
+      submit();
+      http.expectNone((request) => request.method === 'POST' || request.method === 'PATCH');
+      expect(input.value).toBe(overLimit);
+
+      edit(atLimit);
+      expect(form.querySelector('mat-error')).toBeNull();
+      submit();
+      const url = rename
+        ? endpoint + '/manage/' + (variety ? 'foodDetail/first' : 'breed/breed')
+        : endpoint;
+      const request = http.expectOne(url);
+      expect(request.request.body.name).toBe(atLimit);
+
+      edit('A different value');
+      request.flush(null, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+      expect(form.querySelector('mat-error')).toBeNull();
+      edit(atLimit);
+      expect(form.querySelector('mat-error')?.textContent).toContain(
+        TestBed.inject(I18nService).text().catalogs.duplicate,
+      );
+      http.verify();
+    },
+  );
+
   it('offers to hide an in-use brand after confirmed deletion is refused', async () => {
     const fixture = TestBed.createComponent(CatalogManagement);
     const http = TestBed.inject(HttpTestingController);

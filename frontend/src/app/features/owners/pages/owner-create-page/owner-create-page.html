@@ -39,6 +39,7 @@
         [readonly]="submitting()"
         required
         appTrimRequired
+        [errorStateMatcher]="fullNameErrorStateMatcher"
         [ngModel]="fullName()"
         (ngModelChange)="fullName.set($event)"
       />
@@ -56,6 +57,7 @@
         [readonly]="submitting()"
         required
         appTrimRequired
+        [errorStateMatcher]="primaryPhoneErrorStateMatcher"
         [ngModel]="primaryPhone()"
         (ngModelChange)="primaryPhone.set($event)" />
       @if (primaryPhoneError(); as message) {
@@ -135,7 +137,7 @@
         rows="5"
         [errorStateMatcher]="notesErrorStateMatcher"
         [ngModel]="notes()"
-        (ngModelChange)="updateNotes($event)"
+        (ngModelChange)="notes.set($event)"
       ></textarea>
       @if (notesError(); as message) {
         <mat-error>{{ message }}</mat-error>

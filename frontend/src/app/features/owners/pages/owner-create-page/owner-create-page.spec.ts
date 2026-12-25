@@ -174,19 +174,19 @@ describe('OwnerCreatePage', () => {
   });
 
   it('shows and clears the notes boundary error immediately without creating', async () => {
-    component.updateNotes('x'.repeat(10000));
+    component.notes.set('x'.repeat(10000));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(getMaterialErrorText()).not.toContain(
       component.text().owners.create.errors.notesTooLong,
     );
 
-    component.updateNotes('x'.repeat(10001));
+    component.notes.set('x'.repeat(10001));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(getMaterialErrorText()).toContain(component.text().owners.create.errors.notesTooLong);
 
-    component.updateNotes('x'.repeat(10000));
+    component.notes.set('x'.repeat(10000));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(getMaterialErrorText()).not.toContain(
