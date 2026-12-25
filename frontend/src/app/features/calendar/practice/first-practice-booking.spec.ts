@@ -109,6 +109,27 @@ describe('FirstPracticeBooking', () => {
     expect(checkpoint).not.toHaveBeenCalled();
   });
 
+  it('announces preparation before changing the first owner action to saving', async () => {
+    const copy = TestBed.inject(I18nService).text().owners.create;
+    show('create-owner');
+    fixture.componentRef.setInput('busy', true);
+    fixture.componentRef.setInput(
+      'preparationMessage',
+      'Estamos preparando los datos de práctica.',
+    );
+    await fixture.whenStable();
+    const action = element.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    expect(action.disabled).toBe(true);
+    expect(action.textContent?.trim()).toBe(copy.submit);
+    expect(element.querySelector('[role=status]')?.textContent).toContain('datos de práctica');
+
+    fixture.componentRef.setInput('preparationMessage', null);
+    await fixture.whenStable();
+    expect(element.querySelector('[role=status]')).toBeNull();
+    expect(action.disabled).toBe(true);
+    expect(action.textContent?.trim()).toBe(copy.submitting);
+  });
+
   it('keeps mistakes local and saves canonical records after the operator corrects them', async () => {
     const owner = vi.fn();
     const cat = vi.fn();

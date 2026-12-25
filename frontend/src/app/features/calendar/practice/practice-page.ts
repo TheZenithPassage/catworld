@@ -23,6 +23,7 @@ import {
   practiceChrome,
 } from '../../../shared/practice/practice-stage';
 import { PracticeWelcome, WelcomeMode } from '../../../shared/practice/practice-welcome';
+import { PRACTICE_WELCOME_COPY } from '../../../shared/practice/practice-welcome.translations';
 import { CreateCatRequest } from '../../cats/models/cat.model';
 import { CatApiService } from '../../cats/services/cat-api.service';
 import { CreateOwnerRequest } from '../../owners/models/owner.model';
@@ -132,6 +133,12 @@ export class PracticePage {
   readonly cover = computed(() => (this.confirming() ? 'exit' : this.mode()));
   readonly card = signal<PracticeCard | null>(null);
   readonly busy = signal(false);
+  private readonly awaitingPracticeData = signal(false);
+  protected readonly preparationMessage = computed(() =>
+    this.awaitingPracticeData()
+      ? PRACTICE_WELCOME_COPY[this.i18n.language()].preparing.message
+      : null,
+  );
   readonly problem = signal<string | null>(null);
   readonly run = signal<CalendarPracticeRun | null>(null);
   readonly ids = signal<PracticeIds | null>(null);
@@ -620,9 +627,12 @@ export class PracticePage {
   private async save<T>(operation: Observable<T>, onSuccess: (result: T) => void) {
     if (this.busy() || this.exiting || this.cover()) return;
     this.busy.set(true);
+    this.awaitingPracticeData.set(this.access.current === 'waiting');
     this.problem.set(null);
     try {
-      if (!(await this.allocation) || this.exiting || this.lifecycle.destroyed) return;
+      const allocated = await this.allocation;
+      this.awaitingPracticeData.set(false);
+      if (!allocated || this.exiting || this.lifecycle.destroyed) return;
       if (typeof this.access.current !== 'object') return this.failed();
       const result = await firstValueFrom(operation);
       if (!this.lifecycle.destroyed && !this.exiting) onSuccess(result);

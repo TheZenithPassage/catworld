@@ -51,6 +51,7 @@ export class FirstPracticeBooking {
   readonly ownerId = input.required<string | null>();
   readonly catId = input.required<string | null>();
   readonly busy = input.required<boolean>();
+  readonly preparationMessage = input<string | null>(null);
   readonly error = input.required<string | null>();
   readonly createOwner = output<CreateOwnerRequest>();
   readonly createCat = output<CreateCatRequest>();

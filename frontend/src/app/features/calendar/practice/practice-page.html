@@ -23,6 +23,7 @@
         <app-first-practice-booking
           [run]="current"
           [busy]="busy()"
+          [preparationMessage]="preparationMessage()"
           [error]="problem()"
           [ownerId]="ids()?.ownerId ?? null"
           [catId]="ids()?.catId ?? null"

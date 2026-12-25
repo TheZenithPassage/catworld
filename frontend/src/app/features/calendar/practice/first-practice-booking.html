@@ -50,9 +50,16 @@
           }
         </mat-form-field>
 
+        @let preparation = preparationMessage();
+        @if (preparation) {
+          <app-ui-state kind="loading" [message]="preparation" />
+        }
+
         <div class="booking-actions">
           <button mat-flat-button type="submit" [disabled]="busy()">
-            {{ busy() ? text().owners.create.submitting : text().owners.create.submit }}
+            {{
+              busy() && !preparation ? text().owners.create.submitting : text().owners.create.submit
+            }}
           </button>
         </div>
       </form>
