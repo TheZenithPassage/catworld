@@ -36,6 +36,7 @@
         matInput
         type="text"
         name="fullName"
+        [readonly]="submitting()"
         required
         appTrimRequired
         [ngModel]="fullName()"
@@ -52,6 +53,7 @@
         matInput
         type="text"
         name="primaryPhone"
+        [readonly]="submitting()"
         required
         appTrimRequired
         [ngModel]="primaryPhone()"
@@ -68,6 +70,7 @@
         matInput
         type="text"
         name="address"
+        [readonly]="submitting()"
         [ngModel]="address()"
         (ngModelChange)="address.set($event)"
       />
@@ -80,6 +83,7 @@
           matInput
           type="text"
           name="secondaryPhone"
+          [readonly]="submitting()"
           [ngModel]="secondaryPhone()"
           (ngModelChange)="secondaryPhone.set($event)"
         />
@@ -91,6 +95,7 @@
           matInput
           type="text"
           name="secondaryPhoneName"
+          [readonly]="submitting()"
           [ngModel]="secondaryPhoneName()"
           (ngModelChange)="secondaryPhoneName.set($event)"
         />
@@ -103,6 +108,7 @@
         matInput
         type="text"
         name="instagram"
+        [readonly]="submitting()"
         [ngModel]="instagram()"
         (ngModelChange)="instagram.set($event)"
       />
@@ -114,6 +120,7 @@
         matInput
         type="text"
         name="facebook"
+        [readonly]="submitting()"
         [ngModel]="facebook()"
         (ngModelChange)="facebook.set($event)"
       />
@@ -124,6 +131,7 @@
       <textarea
         matInput
         name="notes"
+        [readonly]="submitting()"
         rows="5"
         [errorStateMatcher]="notesErrorStateMatcher"
         [ngModel]="notes()"

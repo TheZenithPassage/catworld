@@ -25,6 +25,7 @@
         matInput
         type="text"
         name="name"
+        [readonly]="submitting()"
         required
         appTrimRequired
         [ngModel]="name()"
@@ -41,6 +42,7 @@
         matInput
         type="text"
         name="address"
+        [readonly]="submitting()"
         [ngModel]="address()"
         (ngModelChange)="address.set($event)"
       />
@@ -52,6 +54,7 @@
         matInput
         type="text"
         name="phoneNumber"
+        [readonly]="submitting()"
         [ngModel]="phoneNumber()"
         (ngModelChange)="phoneNumber.set($event)"
       />
@@ -63,6 +66,7 @@
         matInput
         type="text"
         name="registrationNumber"
+        [readonly]="submitting()"
         [errorStateMatcher]="registrationNumberErrorStateMatcher"
         [ngModel]="registrationNumber()"
         (ngModelChange)="registrationNumber.set($event)"
@@ -77,6 +81,7 @@
       <textarea
         matInput
         name="notes"
+        [readonly]="submitting()"
         rows="5"
         [errorStateMatcher]="notesErrorStateMatcher"
         [ngModel]="notes()"

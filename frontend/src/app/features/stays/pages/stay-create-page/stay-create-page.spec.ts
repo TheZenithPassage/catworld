@@ -705,6 +705,51 @@ describe('StayCreatePage', () => {
     );
   });
 
+  it('protects the submitted deposit and lets the operator correct it after a failed save', async () => {
+    const pending = new Subject<Stay>();
+    stayApiService.createStay.mockReturnValueOnce(pending).mockReturnValueOnce(of(createdStay));
+    createComponent();
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    component.startAt.set('2099-01-02T10:00');
+    component.endAt.set('2099-01-09T10:00');
+    component.depositAmount.set('15000');
+    component.depositDate.set('2099-01-01');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    component.submit();
+    fixture.detectChanges();
+
+    const amount = fixture.nativeElement.querySelector(
+      '[name="depositAmount"]',
+    ) as HTMLInputElement;
+    expect(amount.readOnly).toBe(true);
+    expect(amount.value).toBe('15000');
+    const date = fixture.nativeElement.querySelector('[name="depositDate"]').parentElement;
+    expect(date.querySelector('[data-part="day"]').readOnly).toBe(true);
+    expect(stayApiService.createStay).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        deposit: { amount: '15000', paymentDate: '2099-01-01', note: null },
+      }),
+    );
+
+    pending.error(new HttpErrorResponse({ status: 500 }));
+    fixture.detectChanges();
+    expect(amount.readOnly).toBe(false);
+    expect(date.querySelector('[data-part="day"]').readOnly).toBe(false);
+    expect(amount.value).toBe('15000');
+    amount.value = '18000';
+    amount.dispatchEvent(new Event('input'));
+    component.submit();
+    expect(stayApiService.createStay).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        deposit: { amount: '18000', paymentDate: '2099-01-01', note: null },
+      }),
+    );
+  });
+
   it('creates a direct stay without requesting or committing a rate', () => {
     createComponent();
     stayApiService.createStay.mockReturnValue(of(createdStay));

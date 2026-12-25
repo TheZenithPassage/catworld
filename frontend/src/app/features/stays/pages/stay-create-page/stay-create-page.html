@@ -47,7 +47,7 @@
           [adapter]="practice() ? practiceOwnerLookupAdapter : ownerLookupAdapter"
           [label]="text().stays.create.owner"
           [required]="true"
-          [attr.inert]="practiceOwnerLocked() ? '' : null"
+          [attr.inert]="submitting() || practiceOwnerLocked() ? '' : null"
           (input)="onOwnerLookupInput()"
           (valueChange)="onOwnerChange($event)"
         />
@@ -111,6 +111,7 @@
                   cwChoice
                   class="cat-option"
                   [attr.data-practice]="'stay-cat-option-' + cat.id"
+                  [disabled]="submitting()"
                   [checked]="isCatSelected(cat.id)"
                   (change)="onCatToggle(cat.id, $event.checked)"
                 >
@@ -168,7 +169,7 @@
                 [target]="correction()?.startAt"
                 guidance="navigate"
                 required
-                [readOnly]="!!practice() && submitting()"
+                [readOnly]="submitting()"
                 [ngModel]="startAt()"
                 (ngModelChange)="onStartAtChange($event)"
               />
@@ -186,7 +187,7 @@
                 guidance="navigate"
                 [reference]="startAt()"
                 required
-                [readOnly]="!!practice() && submitting()"
+                [readOnly]="submitting()"
                 [ngModel]="endAt()"
                 (ngModelChange)="onEndAtChange($event)"
               />
@@ -206,6 +207,7 @@
         <mat-checkbox
           cwChoice
           class="transfer-option"
+          [disabled]="submitting()"
           [checked]="transferAssistanceActive()"
           (change)="onTransferAssistanceChange($event.checked)"
         >
@@ -218,7 +220,7 @@
     </div>
 
     @if (transferAssistanceActive()) {
-      <fieldset class="transfer-options-container" cwTask="transfer">
+      <fieldset class="transfer-options-container" cwTask="transfer" [disabled]="submitting()">
         <legend>{{ text().stays.pricing.transferLegs }}</legend>
         <div class="transfer-options">
           <mat-checkbox
@@ -271,6 +273,7 @@
         }
         <div class="price-editor" [hidden]="!pricingBasis()">
           <app-stay-quote-pricing
+            [attr.inert]="submitting() ? '' : null"
             [basis]="pricingBasis()"
             [initialRequest]="seedQuote()?.request"
             [initialPreview]="seedQuote()?.preview"
@@ -325,6 +328,7 @@
               "
               name="depositAmount"
               inputmode="numeric"
+              [readonly]="submitting()"
               [ngModel]="depositAmount()"
               (ngModelChange)="depositAmount.set($event)"
             />
@@ -340,6 +344,7 @@
                 "
                 name="depositDate"
                 required
+                [readOnly]="submitting()"
                 [restoredDraft]="depositDateDraft()"
                 [ngModel]="depositDate()"
                 (ngModelChange)="depositDate.set($event); depositDateDraft.set(undefined)"
@@ -360,6 +365,7 @@
         matInput
         name="notes"
         rows="4"
+        [readonly]="submitting()"
         [errorStateMatcher]="notesErrorStateMatcher"
         [ngModel]="notes()"
         (ngModelChange)="notes.set($event)"
