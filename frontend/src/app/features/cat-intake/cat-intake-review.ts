@@ -2,6 +2,7 @@ import { SectionHelp } from '../../shared/guidance/section-help';
 import { HelpTarget } from '../../shared/guidance/guidance';
 import type { CatPhotoFrame } from '../cats/models/cat.model';
 import { HttpErrorResponse } from '@angular/common/http';
+import { PracticeAccess } from '../../core/practice/practice-access';
 import {
   afterNextRender,
   Component,
@@ -77,6 +78,11 @@ import {
 type Decision = 'apply' | 'keep' | 'unresolved';
 type ReviewAction = 'approve' | 'dismiss';
 type ActionError = 'approveFailed' | 'dismissFailed' | 'catalogChanged';
+type DecisionCheck =
+  | 'decisionUnconfirmed'
+  | 'decisionCheckFailed'
+  | 'decisionChanged'
+  | 'decisionPending';
 type CatalogRefresh = 'loading' | 'ready' | 'failed';
 type SaveFeedback = ReviewAction | 'catalog' | 'catalogReload';
 
@@ -151,6 +157,7 @@ import { ContextHelp } from '../../shared/guidance/context-help';
 })
 export class CatIntakeReview {
   private readonly api = inject(CatIntakeApi);
+  private readonly practice = inject(PracticeAccess, { optional: true });
   private readonly profileOptions = inject(CatProfileOptionsService);
   private readonly catalogTextConfirmation = inject(CatalogTextConfirmation);
   private readonly i18n = inject(I18nService);
@@ -227,7 +234,11 @@ export class CatIntakeReview {
   readonly detailFailed = signal(false);
   readonly notice = signal<'approved' | 'dismissed' | 'stale' | 'unavailable' | null>(null);
   readonly actionError = signal<ActionError | null>(null);
-  readonly saving = signal<ReviewAction | null>(null);
+  readonly saving = signal<ReviewAction | 'check' | null>(null);
+  readonly decisionCheck = signal<DecisionCheck | null>(null);
+  readonly requiresDecisionCheck = computed(
+    () => this.decisionCheck() !== null && this.decisionCheck() !== 'decisionPending',
+  );
   readonly adjusting = signal(false);
   readonly confirmingDismiss = signal(false);
   readonly fields = signal<ReviewField[]>([]);
@@ -332,6 +343,7 @@ export class CatIntakeReview {
     return (
       detail !== null &&
       !this.saving() &&
+      !this.requiresDecisionCheck() &&
       !this.confirmingDismiss() &&
       !this.emptyApproval() &&
       !this.foodDetailBrandMismatch() &&
@@ -1021,8 +1033,58 @@ export class CatIntakeReview {
 
   dismiss(): void {
     const detail = this.detail();
-    if (!detail || !this.confirmingDismiss() || this.saving()) return;
+    if (!detail || !this.confirmingDismiss() || this.saving() || this.requiresDecisionCheck())
+      return;
     this.save(detail.id, 'dismiss', this.api.dismiss(detail.id, this.version(detail)));
+  }
+
+  checkDecision(): void {
+    const detail = this.detail();
+    if (!detail || !this.requiresDecisionCheck() || this.saving()) return;
+    if (this.decisionCheck() === 'decisionChanged') {
+      this.open(detail.id, 'stale');
+      return;
+    }
+
+    this.saving.set('check');
+    this.api
+      .getReview(detail.id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.saving.set(null)),
+      )
+      .subscribe({
+        next: (current) => {
+          const sameVersion =
+            current.id === detail.id &&
+            current.revision === detail.revision &&
+            current.catUpdatedAt === detail.catUpdatedAt;
+          this.decisionCheck.set(sameVersion ? 'decisionPending' : 'decisionChanged');
+          this.focusAfterRender(
+            () =>
+              this.reviewForm()?.nativeElement.querySelector<HTMLElement>(
+                '[data-decision-status]',
+              ) ?? undefined,
+          );
+        },
+        error: (error: unknown) => {
+          this.saving.set(null);
+          if (
+            error instanceof HttpErrorResponse &&
+            (error.status === 404 || error.status === 409)
+          ) {
+            this.closeUnavailable();
+          } else {
+            this.decisionCheck.set('decisionCheckFailed');
+            this.focusAfterRender(
+              () =>
+                this.reviewForm()?.nativeElement.querySelector<HTMLElement>(
+                  '[data-check-decision]',
+                ) ?? undefined,
+            );
+          }
+        },
+      });
   }
 
   cancelDismiss(): void {
@@ -1127,6 +1189,7 @@ export class CatIntakeReview {
     this.saving.set(action);
     this.notice.set(null);
     this.actionError.set(null);
+    this.decisionCheck.set(null);
     request
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -1167,6 +1230,20 @@ export class CatIntakeReview {
           }
           if (error instanceof HttpErrorResponse && error.status === 404) {
             this.closeUnavailable();
+          } else if (
+            (this.practice?.current ?? 'ordinary') === 'ordinary' &&
+            (!(error instanceof HttpErrorResponse) ||
+              error.status < 400 ||
+              error.status === 408 ||
+              error.status >= 500)
+          ) {
+            this.decisionCheck.set('decisionUnconfirmed');
+            this.focusAfterRender(
+              () =>
+                this.reviewForm()?.nativeElement.querySelector<HTMLElement>(
+                  '[data-check-decision]',
+                ) ?? undefined,
+            );
           } else {
             this.actionError.set(action === 'approve' ? 'approveFailed' : 'dismissFailed');
             this.revealFeedback(action, action);
@@ -1192,6 +1269,7 @@ export class CatIntakeReview {
 
   private clearDetail(): void {
     this.actionError.set(null);
+    this.decisionCheck.set(null);
     this.catalogRejections.set({});
     this.catalogTextChoices.set([]);
     this.varietyBrandId.set(undefined);

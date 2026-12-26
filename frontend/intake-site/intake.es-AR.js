@@ -111,7 +111,13 @@ export const copy = {
     'La demo alcanzó su límite de cargas de fotos. Se pueden volver a cargar cuando se restablezca la demo.',
   invalidSubmission:
     'Revisá los datos y los comprobantes. Las fotos deben ser JPEG, PNG, WebP, HEIC o HEIF.',
-  submissionError: 'No se pudo confirmar el envío. Volvé a intentar.',
+  submissionError: 'No se pudo confirmar el envío. Comprobá la ficha antes de volver a enviarla.',
+  checkSubmission: 'Comprobar envío',
+  submissionCheckFailed: 'No se pudo consultar la ficha. Conservamos tus respuestas y fotos.',
+  submissionStillUnconfirmed:
+    'La ficha disponible no confirma el envío. Podés revisar este borrador antes de decidir si lo enviás otra vez.',
+  submissionChanged:
+    'La ficha recibida cambió. Cargá la versión actual para ver qué respuestas y fotos quedaron en revisión. Se reemplazará el borrador que ves en esta página.',
   send: 'Enviar ficha',
   breedExample: 'Por ejemplo, Común.',
   foodBrandExample: 'Por ejemplo, Royal Canin.',

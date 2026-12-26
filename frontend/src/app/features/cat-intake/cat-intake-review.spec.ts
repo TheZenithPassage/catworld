@@ -206,40 +206,55 @@ describe('CatIntakeReview', () => {
     expect(TestBed.inject(Router).url).toBe(calendarUrl);
   });
 
-  it('returns an approval from preparation to the same arrivals list and its calendar origin', async () => {
-    api.getReview.mockReturnValue(of({ ...conflicting, conflictFields: [] }));
-    api.approve.mockReturnValue(of(undefined));
-    const calendarUrl = '/calendar?month=2026-12&day=2026-12-10&status=CONFIRMED';
-    const params = new URLSearchParams({
-      reviewId: item.id,
-      preparationStayId: 'stay-1',
-      returnUrl: calendarUrl,
-    });
-    const router = TestBed.inject(Router);
-    const navigate = vi.spyOn(router, 'navigate');
-    const harness = await RouterTestingHarness.create();
-    const review = await harness.navigateByUrl('/cat-intake?' + params, CatIntakeReview);
+  it.each([false, true])(
+    'returns a review from preparation to its calendar origin (lost response: %s)',
+    async (lost) => {
+      api.getReview.mockReturnValue(of({ ...conflicting, conflictFields: [] }));
+      api.approve.mockReturnValue(
+        lost ? throwError(() => new HttpErrorResponse({ status: 0 })) : of(undefined),
+      );
+      const calendarUrl = '/calendar?month=2026-12&day=2026-12-10&status=CONFIRMED';
+      const params = new URLSearchParams({
+        reviewId: item.id,
+        preparationStayId: 'stay-1',
+        returnUrl: calendarUrl,
+      });
+      const router = TestBed.inject(Router);
+      const navigate = vi.spyOn(router, 'navigate');
+      const harness = await RouterTestingHarness.create();
+      const review = await harness.navigateByUrl('/cat-intake?' + params, CatIntakeReview);
 
-    expect(review.backLabel()).toBe(review.copy().backPreparation);
-    harness.routeNativeElement?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
-    await harness.fixture.whenStable();
+      expect(review.backLabel()).toBe(review.copy().backPreparation);
+      harness.routeNativeElement
+        ?.querySelector<HTMLButtonElement>('button[type="submit"]')
+        ?.click();
+      await harness.fixture.whenStable();
+      if (lost) {
+        api.getReview.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+        harness.routeNativeElement
+          ?.querySelector<HTMLButtonElement>('[data-check-decision]')
+          ?.click();
+        await harness.fixture.whenStable();
+      }
 
-    expect(navigate).toHaveBeenCalledWith(['/operations/arrivals'], {
-      queryParams: { returnUrl: calendarUrl },
-      info: {
-        preparationReview: {
-          stayId: 'stay-1',
-          reviewId: item.id,
-          catName: item.catName,
-          notice: 'approved',
+      expect(navigate).toHaveBeenCalledWith(['/operations/arrivals'], {
+        queryParams: { returnUrl: calendarUrl },
+        info: {
+          preparationReview: {
+            stayId: 'stay-1',
+            reviewId: item.id,
+            catName: item.catName,
+            notice: lost ? 'unavailable' : 'approved',
+          },
         },
-      },
-      replaceUrl: true,
-    });
-    const destination = new URL(router.url, location.origin);
-    expect(destination.pathname).toBe('/operations/arrivals');
-    expect(destination.searchParams.get('returnUrl')).toBe(calendarUrl);
-  });
+        replaceUrl: true,
+      });
+      const destination = new URL(router.url, location.origin);
+      expect(destination.pathname).toBe('/operations/arrivals');
+      expect(destination.searchParams.get('returnUrl')).toBe(calendarUrl);
+      expect(api.approve).toHaveBeenCalledOnce();
+    },
+  );
 
   it('approves a plain comparison without opening the adjustment controls', () => {
     api.getReview.mockReturnValue(
@@ -1605,11 +1620,44 @@ describe('CatIntakeReview', () => {
     expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
   });
 
-  it('shows save failures by their actions and keeps the review and retry choices', () => {
-    api.getReview.mockReturnValue(of({ ...conflicting, conflictFields: [] }));
-    api.approve.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
-    api.dismiss
+  it('checks a lost approval response without repeating it or removing another cat from the queue', () => {
+    const sibling = { ...item, id: 'proposal-2', catId: 'cat-2', catName: 'Nube' };
+    api.getReview
+      .mockReturnValueOnce(of({ ...conflicting, conflictFields: [] }))
       .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })))
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 404 })));
+    api.approve.mockImplementation(() => {
+      api.listReview.mockReturnValue(of([sibling]));
+      return throwError(() => new HttpErrorResponse({ status: 0 }));
+    });
+    const root = openReview();
+    const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    approve.click();
+    fixture.detectChanges();
+
+    expect(approve.disabled).toBe(true);
+    const check = () => root.querySelector<HTMLButtonElement>('[data-check-decision]')!;
+    check().click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.detail()?.id).toBe(item.id);
+    expect(approve.disabled).toBe(true);
+    expect(api.approve).toHaveBeenCalledOnce();
+
+    check().click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.detail()).toBeNull();
+    expect(fixture.componentInstance.notice()).toBe('unavailable');
+    expect(root.querySelector('[data-review-item="proposal-2"]')).not.toBeNull();
+    expect(root.querySelector('[data-review-item="' + item.id + '"]')).toBeNull();
+    expect(api.getReview).toHaveBeenCalledTimes(3);
+    expect(api.approve).toHaveBeenCalledOnce();
+  });
+
+  it('shows confirmed save failures by their actions and keeps the review and retry choices', () => {
+    api.getReview.mockReturnValue(of({ ...conflicting, conflictFields: [] }));
+    api.approve.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400 })));
+    api.dismiss
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400 })))
       .mockReturnValueOnce(of(undefined));
     const root = openReview();
     adjust();

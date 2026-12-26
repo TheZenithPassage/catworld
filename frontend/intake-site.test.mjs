@@ -517,6 +517,115 @@ test('reopening a partial submission shows both pending data and the submitted s
   assert.equal(pepa.querySelector('details'), null);
 });
 
+test('checks a partial submission after a lost response before sending again', async (t) => {
+  const first = {
+    ...existing,
+    requestedFields: ['careInstructions', 'foodBrand', 'vaccineEvidence'],
+  };
+  const other = {
+    catId: 'other-cat',
+    fields: { name: 'Pepa' },
+    requestedFields: ['careInstructions'],
+  };
+  let received = false;
+  let offline = false;
+  const portal = await openForm(
+    t,
+    () => {
+      if (offline) throw new TypeError('Connection lost');
+      return {
+        cats: [
+          received
+            ? {
+                ...first,
+                revision: 1,
+                status: 'SUBMITTED',
+                outstandingFields: ['foodBrand'],
+                proposedFields: { careInstructions: 'Separar el alimento' },
+                photos: [{ id: 'received-proof' }],
+              }
+            : first,
+          other,
+        ],
+      };
+    },
+    {
+      submit: () => {
+        received = true;
+        throw new TypeError('Response lost after saving');
+      },
+    },
+  );
+  const [mora] = portal.entries();
+  enter(portal.window, mora, 'careInstructions', 'Separar el alimento');
+  chooseFiles(portal.window, mora.querySelector('input[type="file"]'), [
+    new File(['proof'], 'proof.jpg', { type: 'image/jpeg' }),
+  ]);
+  await portal.submit();
+  assert.ok(await portal.confirmPartial());
+  const verify = portal.window.document.querySelector('#retry');
+  assert.equal(verify.hidden, false);
+  assert.match(verify.textContent, /Comprobar/);
+  assert.equal(portal.form.querySelector('#editable').disabled, true);
+
+  offline = true;
+  verify.click();
+  await tick();
+  assert.equal(verify.hidden, false);
+  assert.match(mora.textContent, /proof\.jpg/);
+  assert.equal(mora.querySelector('[name="careInstructions"]').value, 'Separar el alimento');
+  assert.equal(portal.requests.filter(({ path }) => path === '/api/intake/submissions').length, 1);
+
+  offline = false;
+  verify.click();
+  await tick();
+  assert.match(verify.textContent, /Cargar versión actual/);
+  verify.click();
+  await tick();
+  const [receivedMora, pendingPepa] = portal.entries();
+  assert.match(receivedMora.querySelector('summary').textContent, /En revisión/);
+  assert.equal(
+    receivedMora.querySelector('[name="careInstructions"]').value,
+    'Separar el alimento',
+  );
+  assert.ok(receivedMora.querySelector('.retained-photos'));
+  assert.match(pendingPepa.querySelector('summary').textContent, /Datos pendientes/);
+  assert.equal(portal.requests.filter(({ path }) => path === '/api/intake/submissions').length, 1);
+});
+
+test('preserves the same draft and attachment if a check cannot confirm its submission', async (t) => {
+  let attempts = 0;
+  const portal = await openForm(
+    t,
+    { cats: [{ ...existing, requestedFields: ['careInstructions', 'vaccineEvidence'] }] },
+    {
+      submit: () => {
+        attempts++;
+        if (attempts === 1) throw new TypeError('Response lost');
+        return new Response(null, { status: 204 });
+      },
+    },
+  );
+  const [mora] = portal.entries();
+  enter(portal.window, mora, 'careInstructions', 'Separar el alimento');
+  chooseFiles(portal.window, mora.querySelector('input[type="file"]'), [
+    new File(['proof'], 'proof.jpg', { type: 'image/jpeg' }),
+  ]);
+  const first = await portal.submit();
+  assert.ok(first);
+  portal.window.document.querySelector('#retry').click();
+  await tick();
+  assert.equal(attempts, 1);
+  assert.equal(portal.form.querySelector('#editable').disabled, false);
+  assert.equal(portal.entries()[0], mora);
+  assert.match(mora.textContent, /proof\.jpg/);
+
+  const next = await portal.submit();
+  assert.ok(next);
+  assert.equal(await first.body.get('submission').text(), await next.body.get('submission').text());
+  assert.equal(next.body.get('photo-0-0').name, 'proof.jpg');
+});
+
 test('confirms an incomplete household draft and returns to the first unanswered field', async (t) => {
   const portal = await openForm(
     t,
@@ -886,7 +995,10 @@ test('distinguishes a partial date refresh failure from an uncertain submission 
   assert.equal(await portal.submit(), undefined);
   assert.equal(dialog.open, true);
   assert.ok(await portal.confirmPartial());
-  assert.match(error.textContent, /No se pudo confirmar el envío/);
+  assert.match(
+    window.document.querySelector('#status').textContent,
+    /No se pudo confirmar el envío/,
+  );
   assert.equal(dose.value, serverRange.min);
   assert.match(cat.querySelector('.selected-photos').textContent, /proof.jpg/);
 });

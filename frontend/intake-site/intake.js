@@ -107,6 +107,7 @@ let allowNewCats = false;
 let newCatNumber = 0;
 let labelNumber = 0;
 let sending = false;
+let unconfirmedSubmission;
 let submitFeedbackTimer;
 let partialSubmission;
 let stale = false;
@@ -271,6 +272,7 @@ function clearCards() {
 }
 
 function closeForm(message, buttonText) {
+  unconfirmedSubmission = undefined;
   clearCards();
   form.hidden = true;
   showError('');
@@ -616,9 +618,9 @@ function createField([key, title, type, requiredForNew, textLimit, hint], initia
 function refreshActions() {
   addCat.hidden = !allowNewCats;
   addCat.textContent = cards.length ? copy.addAnotherCat : copy.addCat;
-  addCat.disabled = cards.length >= MAX_CATS || stale;
+  addCat.disabled = cards.length >= MAX_CATS || stale || Boolean(unconfirmedSubmission);
   send.hidden = cards.length === 0;
-  send.disabled = stale;
+  send.disabled = stale || Boolean(unconfirmedSubmission);
   draftNote.hidden = !cards.some(({ dirty }) => dirty);
 }
 
@@ -1573,6 +1575,8 @@ async function load() {
     expiresAt = Date.parse(invitation.expiresAt);
     showError('');
     stale = false;
+    unconfirmedSubmission = undefined;
+    editable.disabled = false;
     allowNewCats = invitation.allowNewCats === true;
     setCatalogOptions(invitation);
     setDateLimits(invitation.vaccineDateRange, invitation.dateLimitsRefreshAfterMs);
@@ -1840,19 +1844,54 @@ function unansweredFor(missing, invitation) {
 
 function hasStaleEdits(invitation, entries) {
   return entries.some(({ card }) => {
-    if (!hasRemoteCard(card)) return !invitation.allowNewCats;
     const current = currentCat(invitation, card);
+    if (!hasRemoteCard(card) && !current) return !invitation.allowNewCats;
     return !current || current.status === 'CLOSED' || (current.revision ?? 0) !== card.revision;
   });
 }
 
-function showStale() {
+function showStale(message = copy.stale) {
   stale = true;
-  showStatus(copy.stale);
+  showStatus(message);
   retry.textContent = copy.loadLatest;
   retry.hidden = false;
   retry.focus();
   refreshActions();
+}
+
+function showUnconfirmedSubmission(entries) {
+  unconfirmedSubmission = entries;
+  showStatus(copy.submissionError);
+  retry.textContent = copy.checkSubmission;
+  retry.hidden = false;
+  retry.focus();
+}
+
+async function checkUnconfirmedSubmission() {
+  if (sending || !unconfirmedSubmission) return;
+  sending = true;
+  retry.disabled = true;
+  showStatus(copy.checkingSubmission);
+  try {
+    const invitation = await refreshInvitation();
+    if (!invitation) return;
+    if (hasStaleEdits(invitation, unconfirmedSubmission)) {
+      showStale(copy.submissionChanged);
+      return;
+    }
+    unconfirmedSubmission = undefined;
+    retry.hidden = true;
+    showStatus(copy.submissionStillUnconfirmed);
+    status.focus();
+  } catch {
+    showStatus(copy.submissionCheckFailed);
+  } finally {
+    sending = false;
+    retry.disabled = false;
+    editable.disabled = Boolean(unconfirmedSubmission);
+    refreshActions();
+    if (!retry.hidden) retry.focus();
+  }
 }
 
 function multipart(entries) {
@@ -2046,13 +2085,22 @@ async function checkInvitationBeforeSend(errorMessage) {
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  if (sending || stale || partialDialog.open || photoViewer.open || cards.length === 0) return;
+  if (
+    sending ||
+    stale ||
+    unconfirmedSubmission ||
+    partialDialog.open ||
+    photoViewer.open ||
+    cards.length === 0
+  )
+    return;
   const active = document.activeElement;
   void prepareSubmission(form.contains(active) ? active : send).finally(clearSubmissionFeedback);
 });
 
 async function prepareSubmission(returnFocus) {
   showError('');
+  showStatus('');
   const drafts = cards.map(submissionCard);
   const entries = drafts.filter(({ changed }) => changed);
   const hasProposals = entries.some(hasProposal);
@@ -2117,7 +2165,12 @@ async function submitDraft(body, entries, { hasProposals, recheckDateLimits = fa
       editable.disabled = true;
     }
     announceSubmissionPhase(copy.sending);
-    const response = await request('/api/intake/submissions', { method: 'POST', body });
+    const response = await request('/api/intake/submissions', { method: 'POST', body }).catch(
+      () => {
+        showUnconfirmedSubmission(entries);
+      },
+    );
+    if (!response) return;
     if (response.ok) {
       closeForm(
         hasProposals
@@ -2165,22 +2218,24 @@ async function submitDraft(body, entries, { hasProposals, recheckDateLimits = fa
           editable.disabled = false;
           updateValidationErrors(validationIssues(cards.map(submissionCard)), true);
         } else {
-          showError(copy.submissionError);
+          showError(copy.invalidSubmission);
         }
       } else {
         showError(copy.invalidSubmission);
       }
     } else {
-      showError(copy.submissionError);
+      showUnconfirmedSubmission(entries);
     }
   } catch {
-    showError(copy.submissionError);
+    showError(copy.pendingRefreshError);
   } finally {
     sending = false;
-    editable.disabled = false;
+    editable.disabled = Boolean(unconfirmedSubmission);
     refreshActions();
   }
 }
 
-retry.addEventListener('click', load);
+retry.addEventListener('click', () =>
+  unconfirmedSubmission && !stale ? checkUnconfirmedSubmission() : load(),
+);
 void load();

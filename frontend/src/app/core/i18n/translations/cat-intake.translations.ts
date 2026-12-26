@@ -55,6 +55,13 @@ export const CAT_INTAKE_TRANSLATIONS = {
       approved: 'Ficha aprobada.',
       dismissed: 'Cerraste el envío sin aplicar los cambios.',
       dismissFailed: 'No se pudo cerrar la propuesta. Intentá de nuevo.',
+      decisionUnconfirmed:
+        'No pudimos confirmar el resultado. Comprobá la ficha antes de repetir la acción.',
+      decisionCheckFailed: 'No se pudo consultar la ficha. Tus cambios siguen aquí.',
+      decisionChanged: 'La propuesta cambió. Cargá la versión actual para revisarla de nuevo.',
+      decisionPending: 'La ficha sigue pendiente. Revisá tus decisiones antes de guardar.',
+      checkDecision: 'Comprobar ficha',
+      loadChangedDecision: 'Cargar versión actual',
       stale:
         'Los datos cambiaron mientras revisabas. Compará los valores actualizados antes de decidir qué guardar.',
       loading: 'Cargando ficha…',
@@ -181,6 +188,13 @@ export const CAT_INTAKE_TRANSLATIONS = {
       approved: 'Submission approved.',
       dismissed: 'You closed the submission without applying the changes.',
       dismissFailed: 'The submission could not be closed. Try again.',
+      decisionUnconfirmed:
+        'We couldn’t confirm the result. Check the submission before repeating the action.',
+      decisionCheckFailed: 'The submission could not be checked. Your changes are still here.',
+      decisionChanged: 'The submission has changed. Load the current version to review it again.',
+      decisionPending: 'The submission is still pending. Review your decisions before saving.',
+      checkDecision: 'Check submission',
+      loadChangedDecision: 'Load current version',
       stale:
         'The information changed while you were reviewing. Compare the updated values before deciding what to save.',
       loading: 'Loading submission…',

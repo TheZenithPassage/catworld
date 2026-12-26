@@ -492,6 +492,30 @@
                 </p>
               }
             }
+            @if (decisionCheck(); as decision) {
+              <p
+                [class.action-error]="decision !== 'decisionPending'"
+                [attr.role]="decision === 'decisionPending' ? 'status' : 'alert'"
+                data-decision-status
+                tabindex="-1"
+              >
+                {{ saving() === 'check' ? copy().loading : copy()[decision] }}
+              </p>
+              @if (requiresDecisionCheck()) {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  data-check-decision
+                  (click)="checkDecision()"
+                >
+                  {{
+                    decision === 'decisionChanged'
+                      ? copy().loadChangedDecision
+                      : copy().checkDecision
+                  }}
+                </button>
+              }
+            }
             @if (catalogIssueLabels(); as labels) {
               <div class="catalog-review review-actions">
                 <p class="action-error" role="alert" data-save-feedback="catalog">
@@ -536,6 +560,7 @@
                   class="dismiss"
                   data-dismiss-review
                   aria-describedby="review-decision-subject"
+                  [disabled]="requiresDecisionCheck()"
                   (click)="confirmingDismiss.set(true)"
                 >
                   {{ copy().dismiss }}
@@ -563,6 +588,7 @@
                     type="button"
                     class="dismiss"
                     data-confirm-dismiss
+                    [disabled]="requiresDecisionCheck()"
                     (click)="dismiss()"
                   >
                     {{ saving() === 'dismiss' ? copy().dismissing : copy().confirmDismiss }}
