@@ -62,6 +62,30 @@ npm run build
 npm run test:ci
 ```
 
+### Browser layout check
+
+From `frontend/` with Node.js 22, run:
+
+```bash
+npm ci
+npx playwright-core install chromium
+npm run build
+npm run test:layout
+```
+
+With Chrome already installed, set `CATWORLD_LAYOUT_BROWSER=chrome` in the
+environment to use it and skip the Chromium installation. Rebuild whenever the
+application under test changes.
+
+The check serves the built Angular files inside an isolated browser context and
+intercepts API calls with fictional data. It requires no server, open port or
+credentials and blocks requests to other origins. It signs in, declines the
+practice invitation, clicks the sidebar toggle and first menu destination in
+both desktop states, and checks the relative position of the booking dates and
+transfer checkbox. It checks fields inside the form and the payment dialog
+at desktop and phone widths, including the 195 CSS pixel stress case.
+Frontend CI runs the same check in Chrome after the build and unit tests.
+
 ## Structure
 
 ```text

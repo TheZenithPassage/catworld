@@ -45,47 +45,62 @@
       </div>
     }
     @if (data.mode !== 'annul') {
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" data-practice="payment-amount">
-        <mat-label>{{ text().stays.payments.amount }}</mat-label>
-        <input
-          matInput
-          name="paymentAmount"
-          inputmode="numeric"
-          required
-          pattern="^(?!0+$)\d{1,19}$"
-          [errorStateMatcher]="amountMatcher"
-          [disabled]="submitting()"
-          [ngModel]="amount()"
-          (ngModelChange)="amount.set($event)"
-        />
-        <mat-hint>{{ text().stays.payments.amountHint }}</mat-hint>
-        @if (attempted() && !amount()) {
-          <mat-error>{{ text().stays.payments.errors.amountRequired }}</mat-error>
-        } @else if (attempted() && !amountValid()) {
-          <mat-error>{{ text().stays.payments.errors.invalidAmount }}</mat-error>
-        } @else if (
-          attempted() && data.mode === 'edit' && data.payment && amountValid() && amountUnchanged()
-        ) {
-          <mat-error>{{ text().stays.payments.errors.amountUnchanged }}</mat-error>
+      <div class="payment-entry">
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          data-practice="payment-amount"
+        >
+          <mat-label>{{ text().stays.payments.amount }}</mat-label>
+          <input
+            matInput
+            name="paymentAmount"
+            inputmode="numeric"
+            required
+            pattern="^(?!0+$)\d{1,19}$"
+            [errorStateMatcher]="amountMatcher"
+            [disabled]="submitting()"
+            [ngModel]="amount()"
+            (ngModelChange)="amount.set($event)"
+          />
+          <mat-hint>{{ text().stays.payments.amountHint }}</mat-hint>
+          @if (attempted() && !amount()) {
+            <mat-error>{{ text().stays.payments.errors.amountRequired }}</mat-error>
+          } @else if (attempted() && !amountValid()) {
+            <mat-error>{{ text().stays.payments.errors.invalidAmount }}</mat-error>
+          } @else if (
+            attempted() &&
+            data.mode === 'edit' &&
+            data.payment &&
+            amountValid() &&
+            amountUnchanged()
+          ) {
+            <mat-error>{{ text().stays.payments.errors.amountUnchanged }}</mat-error>
+          }
+        </mat-form-field>
+        @if (data.mode === 'register') {
+          <mat-form-field
+            appearance="outline"
+            subscriptSizing="dynamic"
+            data-practice="payment-date"
+            ><mat-label>{{ text().stays.payments.paymentDate }}</mat-label
+            ><app-temporal-picker
+              type="date"
+              name="paymentDate"
+              required
+              [errorStateMatcher]="attemptedMatcher"
+              [disabled]="submitting()"
+              [ngModel]="paymentDate()"
+              (ngModelChange)="paymentDate.set($event)"
+            />
+            @if (attempted() && !paymentDate()) {
+              <mat-error>{{ text().stays.payments.errors.dateRequired }}</mat-error>
+            }
+          </mat-form-field>
         }
-      </mat-form-field>
+      </div>
     }
     @if (data.mode === 'register') {
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" data-practice="payment-date"
-        ><mat-label>{{ text().stays.payments.paymentDate }}</mat-label
-        ><app-temporal-picker
-          type="date"
-          name="paymentDate"
-          required
-          [errorStateMatcher]="attemptedMatcher"
-          [disabled]="submitting()"
-          [ngModel]="paymentDate()"
-          (ngModelChange)="paymentDate.set($event)"
-        />
-        @if (attempted() && !paymentDate()) {
-          <mat-error>{{ text().stays.payments.errors.dateRequired }}</mat-error>
-        }
-      </mat-form-field>
       <mat-form-field appearance="outline" subscriptSizing="dynamic"
         ><mat-label>{{ text().stays.payments.note }}</mat-label
         ><textarea

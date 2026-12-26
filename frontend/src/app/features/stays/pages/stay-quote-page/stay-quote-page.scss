@@ -19,32 +19,23 @@
 }
 
 .quote-schedule {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
   gap: 0.75rem;
 }
 
 .quote-schedule > mat-form-field {
-  width: min(100%, 12rem);
-}
-
-@container (min-width: 43rem) {
-  .quote-schedule {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@container (min-width: 57rem) {
-  .quote-schedule {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 11rem);
-  }
-
-  .quote-schedule > mat-form-field {
-    width: 100%;
-  }
+  flex: 0 1 9.5rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .quote-dates {
+  flex: 1 1 min(100%, 20rem);
+  min-inline-size: 0;
+  max-inline-size: 24rem;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -52,13 +43,19 @@
 }
 
 .quote-dates mat-form-field {
-  flex: 1 1 8.5rem;
+  flex: 1 1 7.5rem;
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
 
-.quote-dates mat-form-field:has(input[type='date']) {
-  flex: 1.4 1 12rem;
+.quote-dates mat-form-field:first-child {
+  flex: 1.4 1 11.5rem;
+}
+
+@container (width < 20rem) {
+  .quote-schedule > mat-form-field {
+    flex-basis: 100%;
+  }
 }
 
 .quote-warning {
@@ -68,6 +65,7 @@
 .quote-transfers {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0.25rem 0.75rem;
   min-width: 0;
   margin: 0;
@@ -77,6 +75,7 @@
 }
 
 .quote-transfers mat-checkbox {
+  flex: 0 1 min(100%, 12rem);
   min-width: 0;
 }
 

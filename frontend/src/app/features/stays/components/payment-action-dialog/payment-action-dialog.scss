@@ -13,6 +13,22 @@ mat-form-field {
   min-width: 0;
 }
 
+.payment-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+  min-inline-size: 0;
+}
+
+.payment-entry mat-form-field {
+  flex: 1 1 min(100%, 12rem);
+}
+
+.payment-entry mat-form-field:has(app-temporal-picker) {
+  flex-basis: min(100%, 15rem);
+}
+
 .payment-context {
   display: grid;
   gap: 0.75rem;

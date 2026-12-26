@@ -6,6 +6,7 @@
 }
 .stay-context div {
   display: grid;
+  align-content: start;
   gap: 0.25rem;
 }
 .page-header h2,
@@ -40,9 +41,26 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+@container (35rem <= width < 57rem) {
+  .stay-identity {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .stay-identity > div {
+    grid-column: span 2;
+  }
+
+  .stay-identity > .stay-period {
+    grid-column: span 3;
+  }
+}
 @container (min-width: 57rem) {
   .stay-context {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .stay-identity {
+    grid-template-columns: repeat(2, minmax(0, 1.3fr)) minmax(0, 0.7fr) repeat(2, minmax(0, 1fr));
   }
 }
 @container (18rem < width < 35rem) {

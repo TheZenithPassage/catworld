@@ -1,0 +1,240 @@
+import assert from 'node:assert/strict';
+import { access, stat } from 'node:fs/promises';
+import { join, resolve, sep } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const origin = 'https://catworld-layout.test';
+const build = fileURLToPath(new URL('./dist/catworld-frontend/browser', import.meta.url));
+const user = { accountId: 'layout-test', username: 'layout-operator', role: 'ADMIN' };
+const calendarPath = '/calendar';
+const bookingPath = '/stays/new';
+
+test('Navigation, booking fields and payment dialog reflow', { timeout: 60_000 }, async (t) => {
+  await access(join(build, 'index.html')).catch(() => {
+    assert.fail('Angular browser build is missing. Run npm run build first.');
+  });
+
+  const browser = await chromium.launch({ channel: process.env.CATWORLD_LAYOUT_BROWSER });
+  t.after(() => browser.close());
+  const context = await browser.newContext({
+    baseURL: origin,
+    viewport: { width: 1366, height: 320 },
+    reducedMotion: 'reduce',
+    colorScheme: 'light',
+    locale: 'es-AR',
+    timezoneId: 'America/Argentina/Buenos_Aires',
+    serviceWorkers: 'block',
+  });
+  const unexpectedApi = new Set();
+  await serveBuild(context, unexpectedApi);
+  const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
+  await page.clock.setFixedTime(new Date('2026-06-15T15:00:00Z'));
+
+  await signIn(page, calendarPath);
+  await page.getByRole('dialog').locator('button[aria-describedby="practice-work-data"]').click();
+  await page.waitForURL((url) => url.pathname === calendarPath);
+
+  const sidebar = page.locator('aside').filter({
+    has: page.locator(`[data-practice="nav:${calendarPath}"]`),
+  });
+  const toggle = sidebar.getByRole('button').and(page.locator('.collapse-button'));
+  const expandedSidebar = sidebar.and(page.locator('aside:not(.compact)'));
+  const compactSidebar = sidebar.and(page.locator('aside.compact'));
+  const firstItem = sidebar.getByRole('navigation').getByRole('link').first();
+  const newBooking = page.locator(`main a:is([href="${bookingPath}"], [href^="${bookingPath}?"])`);
+
+  for (const expanded of [true, false]) {
+    const state = expanded ? 'expanded' : 'compact';
+    await newBooking.click();
+    await page.waitForURL((url) => url.pathname === bookingPath);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const sidebarBeforeClick = expanded ? expandedSidebar : compactSidebar;
+    await sidebarBeforeClick.waitFor();
+    assert.equal(
+      await firstItem.getAttribute('href'),
+      calendarPath,
+      `${state}: first menu destination`,
+    );
+    await checkSidebar(toggle, firstItem, state);
+
+    await firstItem.click();
+    await page.waitForURL((url) => url.pathname === calendarPath);
+    assert.equal(
+      await firstItem.getAttribute('aria-current'),
+      'page',
+      `${state}: Calendar activated`,
+    );
+    await toggle.click();
+    const sidebarAfterClick = expanded ? compactSidebar : expandedSidebar;
+    await sidebarAfterClick.waitFor();
+    t.diagnostic(`${state}: Calendar and the sidebar toggle both responded to a click`);
+  }
+
+  await newBooking.click();
+  await page.waitForURL((url) => url.pathname === bookingPath);
+  const row = page.locator('.date-transfer-row');
+  await row.locator('mat-checkbox label').click();
+  assert.ok(await row.getByRole('checkbox').isChecked(), 'Transfer options expanded');
+  await page.locator('[name="depositAmount"]').fill('50000');
+  await page.locator('.deposit-fields app-temporal-picker').waitFor();
+  for (const width of [1366, 390, 195]) {
+    await page.setViewportSize({ width, height: 844 });
+    await row.scrollIntoViewIfNeeded();
+    await checkBookingRow(row, width);
+    await checkContents(page.locator('.stay-form'), width);
+  }
+
+  await signIn(page, '/stays/sample-stay/pricing');
+  await page.locator('[data-practice="register-payment"]').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('[name="paymentNote"]').fill('Transferencia de la familia');
+  for (const width of [195, 390, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    await checkContents(dialog.locator('mat-dialog-content'), width);
+  }
+  assert.deepEqual([...unexpectedApi], [], 'Unexpected API requests in the layout fixture');
+});
+
+async function signIn(page, destination) {
+  await page.goto('/login?returnUrl=' + encodeURIComponent(destination));
+  await page.locator('input[autocomplete="username"]').fill(user.username);
+  await page.locator('input[autocomplete="current-password"]').fill('fixture-password');
+  await page.locator('form button[type="submit"]').click();
+}
+
+async function checkContents(group, width) {
+  const problems = await group.evaluate((container) => {
+    const box = container.getBoundingClientRect();
+    const fields = container.querySelectorAll('mat-form-field, mat-checkbox, fieldset');
+    const issues = [];
+    if (container.scrollWidth > container.clientWidth + 1) {
+      issues.push(`Content width ${container.scrollWidth} exceeds ${container.clientWidth}`);
+    }
+    for (const field of fields) {
+      const { left, right, width } = field.getBoundingClientRect();
+      if (width && (left < box.left - 1 || right > box.right + 1)) {
+        const label = field.querySelector('mat-label, legend, label')?.textContent?.trim();
+        issues.push(`${label}: [${left}, ${right}] outside [${box.left}, ${box.right}]`);
+      }
+    }
+    return issues;
+  });
+  assert.deepEqual(problems, [], `${group} at ${width}px: ${problems.join(', ')}`);
+}
+
+async function checkBookingRow(row, width) {
+  const result = await row.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const items = [...element.children].map((child) => {
+      const { left, right, top, bottom } = child.getBoundingClientRect();
+      return { left, right, top, bottom, overflow: child.scrollWidth - child.clientWidth };
+    });
+    return { left: bounds.left, right: bounds.right, items };
+  });
+  const { left, right, items } = result;
+  const detail = `Booking at ${width}px: ${JSON.stringify(result)}`;
+  assert.equal(items.length, 2, detail);
+  assert.ok(left >= -1 && right <= width + 1, `Row outside viewport. ${detail}`);
+  for (const item of items) {
+    assert.ok(
+      item.left >= left - 1 && item.right <= right + 1 && item.overflow <= 1,
+      `Clipped dates or transfer. ${detail}`,
+    );
+  }
+  const [dates, transfer] = items;
+  if (width >= 1366) {
+    assert.ok(
+      dates.right <= transfer.left && dates.top < transfer.bottom && transfer.top < dates.bottom,
+      `Dates and transfer should fit side by side. ${detail}`,
+    );
+    assert.ok(
+      Math.abs(dates.left - left - (right - transfer.right)) <= 1,
+      `Unbalanced outer space. ${detail}`,
+    );
+  } else {
+    assert.ok(dates.bottom <= transfer.top, `Transfer should wrap below dates. ${detail}`);
+  }
+}
+
+async function checkSidebar(toggle, firstItem, state) {
+  const toggleBox = await toggle.boundingBox();
+  const firstBox = await firstItem.boundingBox();
+  assert.ok(toggleBox && firstBox, `${state}: sidebar toggle and Calendar must both be visible`);
+
+  const overlapWidth =
+    Math.min(toggleBox.x + toggleBox.width, firstBox.x + firstBox.width) -
+    Math.max(toggleBox.x, firstBox.x);
+  const overlapHeight =
+    Math.min(toggleBox.y + toggleBox.height, firstBox.y + firstBox.height) -
+    Math.max(toggleBox.y, firstBox.y);
+  assert.ok(
+    overlapWidth <= 0 || overlapHeight <= 0,
+    `${state}: sidebar toggle overlaps Calendar by ${overlapWidth} × ${overlapHeight} CSS pixels`,
+  );
+
+  for (const [control, name] of [
+    [toggle, 'sidebar toggle'],
+    [firstItem, 'Calendar'],
+  ]) {
+    const receivesPointer = await control.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    });
+    assert.ok(receivesPointer, `${state}: ${name} does not receive pointer input at its center`);
+  }
+}
+
+async function serveBuild(context, unexpectedApi) {
+  await context.route('**/*', async (route) => {
+    const request = route.request();
+    const { origin: requestOrigin, pathname } = new URL(request.url());
+    if (requestOrigin !== origin) return route.abort();
+
+    const method = request.method();
+    if (method === 'GET' && pathname === '/runtime-config.json') {
+      return route.fulfill({ json: {} });
+    }
+
+    if (pathname.startsWith('/api/')) {
+      switch (`${method} ${pathname}`) {
+        case 'POST /api/auth/login':
+          return route.fulfill({ json: user });
+        case 'GET /api/practice/status':
+          return route.fulfill({ json: { enabled: true } });
+        case 'GET /api/stays':
+        case 'GET /api/operations/preparation':
+          return route.fulfill({ json: [] });
+        case 'GET /api/stays/sample-stay':
+          return route.fulfill({
+            json: {
+              id: 'sample-stay',
+              status: 'RESERVED',
+              startAt: '2026-06-17T10:00:00',
+              endAt: '2026-06-21T18:00:00',
+              ownerName: 'Ana Ruiz',
+              cats: [{ id: 'sample-cat', name: 'Luna' }],
+              agreedAmount: '180000',
+              totalPaid: '50000',
+              remainingAmount: '130000',
+              payments: [],
+              pricePending: false,
+            },
+          });
+        default:
+          unexpectedApi.add(`${method} ${pathname}`);
+          return route.fulfill({ status: 501, body: 'Missing layout fixture' });
+      }
+    }
+
+    const file = request.isNavigationRequest()
+      ? join(build, 'index.html')
+      : resolve(build, '.' + decodeURIComponent(pathname));
+    if (file.startsWith(build + sep) && (await stat(file).catch(() => null))?.isFile()) {
+      return route.fulfill({ path: file });
+    }
+    return route.fulfill({ status: 404 });
+  });
+}

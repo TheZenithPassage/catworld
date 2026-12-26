@@ -89,27 +89,58 @@
 
 .booking-period,
 .dates,
-.deposit-fields,
-.deposit,
-.date-transfer-row {
-  min-width: 0;
+.deposit {
+  min-inline-size: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   align-items: start;
 }
 
-.date-transfer-row mat-form-field {
-  width: 100%;
+.date-transfer-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 1rem;
 }
 
-.dates,
-.deposit-fields {
-  flex: 1;
+.date-transfer-row > :is(.booking-period, .dates) {
+  flex: 1 1 min(100%, 36rem);
+  max-inline-size: 49rem;
 }
 
 .dates {
+  flex: 1;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+.deposit {
+  justify-self: center;
+  inline-size: min(100%, 36rem);
+}
+
+.deposit > .cw-control-help {
+  justify-content: center;
+}
+
+.deposit-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  inline-size: min(100%, 14rem);
+  min-inline-size: 0;
+}
+
+.deposit-fields:has(app-temporal-picker) {
+  inline-size: min(100%, 17rem);
+}
+
+@container (min-width: 32rem) {
+  .deposit-fields:has(app-temporal-picker) {
+    inline-size: 31rem;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 8fr);
+  }
 }
 
 .practice-date-error {
@@ -119,7 +150,10 @@
 .transfer-assistance-control {
   display: flex;
   min-width: 0;
+  min-height: 3.5rem;
+  max-inline-size: 100%;
   align-items: center;
+  justify-content: center;
   column-gap: 0.35rem;
 
   @container (max-width: 16rem) {
@@ -143,10 +177,16 @@
 }
 
 .transfer-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.75rem 1rem;
   min-width: 0;
+
+  > .transfer-option {
+    flex: 0 1 min(100%, 12rem);
+    min-inline-size: 0;
+  }
 }
 
 .transfer-option,
@@ -226,28 +266,6 @@
 @container stay-create (min-width: 33rem) {
   .stay-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@container (min-width: 29rem) {
-  .deposit,
-  .deposit-fields:has(> mat-form-field + mat-form-field) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .deposit > .cw-control-help:has(mat-form-field + mat-form-field) {
-    grid-column: 1 / -1;
-  }
-}
-
-@container (min-width: 45rem) {
-  .date-transfer-row {
-    grid-template-columns: minmax(0, 1fr) max-content;
-  }
-
-  .transfer-assistance-control {
-    grid-column: auto;
-    min-height: 3.5rem;
   }
 }
 
