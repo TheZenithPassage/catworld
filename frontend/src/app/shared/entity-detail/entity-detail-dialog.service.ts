@@ -44,7 +44,7 @@ export class EntityDetailDialogService {
       maxHeight: 'calc(100dvh - 2rem)',
       autoFocus: 'dialog',
       disableClose: practice,
-      // The Router guard must decide whether to discard a draft before closing on popstate.
+      // The Router guard handles popstate for a cat editor and its photo preview.
       closeOnNavigation: false,
       closePredicate: (_result, _config, component) =>
         this.destroyRef.destroyed ||
@@ -55,7 +55,7 @@ export class EntityDetailDialogService {
     const locationChanges = practice
       ? undefined
       : this.location.subscribe(() => {
-          if (ref.getState() === MatDialogState.OPEN && !ref.componentInstance.hasCatDraft()) {
+          if (ref.getState() === MatDialogState.OPEN && !ref.componentInstance.catEditor()) {
             ref.componentInstance.closeImmediately();
           }
         });
@@ -84,7 +84,7 @@ export class EntityDetailDialogService {
       if (
         ref.componentInstance instanceof EntityDetailDialog &&
         ref.getState() === MatDialogState.OPEN &&
-        ref.componentInstance.hasCatDraft()
+        ref.componentInstance.catEditor()
       ) {
         return ref.componentInstance.confirmCatNavigation(destination);
       }

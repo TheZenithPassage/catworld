@@ -134,6 +134,7 @@ export class EntityDetailDialog {
   readonly relationshipLoading = signal(false);
   readonly relationshipError = signal(false);
   readonly editing = signal(false);
+  readonly catEditor = computed(() => (this.editing() ? this.catDetail()?.editor() : undefined));
   readonly hasCatDraft = computed(
     () => this.editing() && this.catDetail()?.hasUnsavedChanges() === true,
   );
@@ -519,8 +520,14 @@ export class EntityDetailDialog {
     return false;
   }
   confirmCatNavigation(destination: string): boolean | Observable<boolean> {
-    if (!this.hasCatDraft()) return true;
     const navigation = this.router.currentNavigation();
+    if (navigation?.trigger === 'popstate' && this.catEditor()?.closeGalleryPreview()) {
+      return false;
+    }
+    if (!this.hasCatDraft()) {
+      if (navigation?.trigger === 'popstate') this.closeImmediately();
+      return true;
+    }
     const confirmation = this.openDiscardConfirmation();
     if (!confirmation) return false;
     const decision = confirmation.pipe(

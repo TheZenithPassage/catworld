@@ -1553,9 +1553,14 @@ describe('EntityDetailDialog', () => {
     }
   });
 
-  it.each([false, true])(
-    'restores browser history on Keep editing and completes the first Back action on discard (superseded=%s)',
-    async (superseded) => {
+  it.each([
+    { scenario: 'restores history and discards on Back', superseded: false },
+    { scenario: 'retains the first decision when Back is repeated', superseded: true },
+    { scenario: 'only closes a saved photo over a clean editor', preview: 'saved' },
+    { scenario: 'only closes a staged photo over a changed editor', preview: 'staged' },
+  ])(
+    'preserves the current action and route history when navigating Back from a cat detail dialog: $scenario',
+    async ({ superseded, preview }) => {
       catApi.getCatDetail.mockReturnValueOnce(of({ cat, stays: { totalElements: 0, items: [] } }));
       TestBed.configureTestingModule({
         providers: [
@@ -1572,7 +1577,13 @@ describe('EntityDetailDialog', () => {
             ],
             withRouterConfig({ canceledNavigationResolution: 'computed' }),
           ),
-          { provide: CatApiService, useValue: catApi },
+          {
+            provide: CatApiService,
+            useValue: {
+              ...catApi,
+              getInformationalPhoto: () => of(new Blob(['jpeg'], { type: 'image/jpeg' })),
+            },
+          },
           { provide: OwnerApiService, useValue: api },
           { provide: VetApiService, useValue: vetApi },
           { provide: StayApiService, useValue: stayApi },
@@ -1592,8 +1603,39 @@ describe('EntityDetailDialog', () => {
       TestBed.tick();
       document.querySelector<HTMLButtonElement>('.header-edit-button')!.click();
       TestBed.tick();
-      const editor = (getDebugNode(document.querySelector('app-cat-editor')!) as DebugElement)
-        .componentInstance as CatEditor;
+      const editorNode = getDebugNode(document.querySelector('app-cat-editor')!) as DebugElement;
+      const editor = editorNode.componentInstance as CatEditor;
+      if (preview) {
+        const gallery = editorNode.query(By.directive(CatInformationalPhotoGallery))
+          .componentInstance as CatInformationalPhotoGallery;
+        const stagedPhoto = new File(['jpeg'], 'staged.jpg', { type: 'image/jpeg' });
+        if (preview === 'staged') {
+          editor.name.set('Draft name');
+          gallery.stage(stagedPhoto);
+          TestBed.tick();
+          gallery.showDraft(gallery.drafts()[0]);
+        } else {
+          gallery.showSaved('photo-1');
+        }
+
+        expect(dialog.openDialogs).toHaveLength(2);
+        const closed = firstValueFrom(dialog.openDialogs[1].afterClosed());
+        location.back();
+        await closed;
+        await vi.waitFor(() => {
+          expect(location.path()).toBe('/cats');
+          expect(dialog.openDialogs).toHaveLength(1);
+        });
+        expect(router.url).toBe('/cats');
+        expect(document.querySelector('app-cat-editor')).not.toBeNull();
+        expect(document.querySelector('.keep-editing')).toBeNull();
+        if (preview === 'staged') {
+          expect(editor.name()).toBe('Draft name');
+          expect(gallery.files()).toEqual([stagedPhoto]);
+        }
+        return;
+      }
+
       editor.name.set('Draft name');
       TestBed.tick();
 

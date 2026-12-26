@@ -185,6 +185,10 @@ export class CatEditor {
   });
   readonly feedback = new CatFormFeedback(this, 'edit', () => this.initialCat?.birthYear ?? null);
 
+  closeGalleryPreview(): boolean {
+    return this.gallery()?.closePreview() ?? false;
+  }
+
   setCatalogSelection(field: CatCatalogSelectionField, id?: string): void {
     this.catalogSelection.update((current) => ({ ...current, [field]: id }));
   }
