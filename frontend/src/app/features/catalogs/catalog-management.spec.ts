@@ -261,6 +261,20 @@ describe('CatalogManagement', () => {
           fixture.detectChanges();
           await fixture.whenStable();
           expect(entry()?.value).toBe('');
+        } else {
+          expect(root.textContent).not.toContain(
+            TestBed.inject(I18nService).text().catalogs.hiddenBrandHelp,
+          );
+          root.querySelector<HTMLButtonElement>('[data-catalog-action="visibility"]')!.click();
+          http
+            .expectOne(manage + '/foodBrand/brand')
+            .flush({}, { status: 404, statusText: 'Not Found' });
+          http.expectOne(manage).flush([]);
+          fixture.detectChanges();
+          await fixture.whenStable();
+          expect(root.querySelector('[role="alert"]')?.textContent).toContain('Salmon');
+          expect(root.querySelector('[role="alert"]')?.textContent).toContain(brand.name);
+          expect(entry()).toBeNull();
         }
       }
       http.verify();

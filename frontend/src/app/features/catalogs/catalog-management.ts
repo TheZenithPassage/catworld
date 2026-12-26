@@ -153,7 +153,7 @@ export class CatalogManagement {
           const brand = items.find((item) => item.field === 'foodBrand' && item.id === selected);
           const previous = this.options().find((item) => item.id === selected);
           const variety = this.varietyName().trim();
-          if (previous?.active && !brand?.active && variety) {
+          if (previous && variety && (!brand || (previous.active && !brand.active))) {
             this.saveError.set({
               message: 'varietyBlocked',
               optionId: brand?.id,
@@ -365,6 +365,10 @@ export class CatalogManagement {
             this.restoreFocus(origin, () => input);
           } else if (error.status === 404 && option) {
             this.load(() => {
+              if (this.saveError()?.message === 'varietyBlocked') {
+                this.restoreFocus(origin, () => this.varietyError());
+                return;
+              }
               const optionId = [neighboringId, option.brandId ?? undefined].find((candidate) =>
                 this.items().some(({ id }) => id === candidate),
               );

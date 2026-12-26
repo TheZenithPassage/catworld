@@ -62,7 +62,7 @@
                   <ng-container
                     *ngTemplateOutlet="addForm; context: { draft: varietyName, brand: option }"
                   />
-                } @else {
+                } @else if (saveError()?.message !== 'varietyBlocked') {
                   <p class="feedback">{{ copy().hiddenBrandHelp }}</p>
                 }
                 @if (varieties().length) {
@@ -81,7 +81,7 @@
                       </li>
                     }
                   </ul>
-                } @else {
+                } @else if (option.active) {
                   <p>{{ copy().empty }}</p>
                 }
               </section>
