@@ -95,6 +95,8 @@ export interface StaysTranslations {
     back: string;
     loading: string;
     loadFailed: string;
+    refreshing: string;
+    refreshFailed: string;
     noEconomics: string;
   };
   payments: {
@@ -418,6 +420,10 @@ export const STAYS_TRANSLATIONS = {
       back: 'Volver',
       loading: 'Cargando el precio y los pagos...',
       loadFailed: 'No se pudieron cargar el precio y los pagos de la estadía.',
+      refreshing:
+        'Actualizando el precio y los pagos. Seguís viendo los datos de la última consulta.',
+      refreshFailed:
+        'No pudimos actualizar el precio y los pagos. Los importes y el estado son de la última consulta. Reintentá para recuperar las acciones disponibles.',
       noEconomics: 'No hay un precio acordado registrado para esta estadía.',
     },
     payments: {
@@ -765,6 +771,9 @@ export const STAYS_TRANSLATIONS = {
       back: 'Back',
       loading: 'Loading pricing and payments...',
       loadFailed: "The stay's pricing and payments could not be loaded.",
+      refreshing: 'Updating the price and payments. The last available details are still shown.',
+      refreshFailed:
+        'We couldn’t update the price and payments. The amounts and status are from the last successful check. Try again to see which actions are available.',
       noEconomics: 'This stay has no recorded agreed price.',
     },
     payments: {

@@ -60,6 +60,7 @@ export class StayPricingPage {
   readonly stay = signal<Stay | null>(null);
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
+  readonly practiceRefresh = signal<'loading' | 'failed' | null>(null);
   readonly correctionOpen = signal(false);
   readonly paymentMutationLocked = signal(false);
   readonly isAdmin = computed(() => this.authSession.hasRole('ADMIN'));
@@ -76,7 +77,7 @@ export class StayPricingPage {
           this.statusRefresh?.unsubscribe();
           clearTimeout(this.statusRefreshTimer);
         } else if (this.loading()) this.load();
-        else this.refreshStatus();
+        else if (this.stay()) this.refreshStatus(true);
       });
     const window = this.document.defaultView;
     if (window && this.authSession.hasRole('STAFF')) {
@@ -110,6 +111,7 @@ export class StayPricingPage {
       .subscribe({
         next: (stay) => {
           this.stay.set(stay);
+          this.practiceRefresh.set(null);
           this.loading.set(false);
           this.scheduleStatusRefresh(stay.statusRefreshDelay);
         },
@@ -133,29 +135,43 @@ export class StayPricingPage {
     }
   }
 
-  private refreshStatus(): void {
+  retryPracticeRefresh(): void {
+    if (this.practiceRefresh() === 'failed') this.refreshStatus();
+  }
+
+  private refreshStatus(returningFromPractice = false): void {
+    const confirmingData = returningFromPractice || this.practiceRefresh() !== null;
     const status = this.stay()?.status;
+    const staffHasOpenStay =
+      this.authSession.hasRole('STAFF') && (status === 'RESERVED' || status === 'CHECKED_IN');
     if (
       this.parked ||
       !this.stayId ||
       this.loading() ||
       this.statusRefresh?.closed === false ||
-      !this.authSession.hasRole('STAFF') ||
-      (status !== 'RESERVED' && status !== 'CHECKED_IN')
+      (!confirmingData && !staffHasOpenStay)
     )
       return;
 
+    if (confirmingData) this.practiceRefresh.set('loading');
     this.statusRefresh = this.api
       .getStayById(this.stayId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (refreshed) => {
-          const current = this.stay();
-          if (current && refreshed.status)
-            this.onStayChanged({ ...current, status: refreshed.status });
+          if (confirmingData) {
+            this.onStayChanged(refreshed);
+            this.practiceRefresh.set(null);
+          } else {
+            const current = this.stay();
+            if (current && refreshed.status)
+              this.onStayChanged({ ...current, status: refreshed.status });
+          }
           this.scheduleStatusRefresh(refreshed.statusRefreshDelay);
         },
-        error: () => undefined,
+        error: () => {
+          if (confirmingData) this.practiceRefresh.set('failed');
+        },
       });
   }
 
@@ -165,6 +181,7 @@ export class StayPricingPage {
       !stay ||
       (stay.agreedAmount === null && !stay.pricePending) ||
       !this.isAdmin() ||
+      this.practiceRefresh() !== null ||
       this.correctionOpen() ||
       this.paymentMutationLocked()
     )

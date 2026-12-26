@@ -28,6 +28,19 @@
       (actionTriggered)="load()"
     />
   } @else if (stay(); as currentStay) {
+    @switch (practiceRefresh()) {
+      @case ('loading') {
+        <app-ui-state kind="loading" [message]="text().stays.pricingPage.refreshing" />
+      }
+      @case ('failed') {
+        <app-ui-state
+          kind="error"
+          [message]="text().stays.pricingPage.refreshFailed"
+          [actionLabel]="text().entityDetail.retry"
+          (actionTriggered)="retryPracticeRefresh()"
+        />
+      }
+    }
     <dl class="stay-context stay-identity" data-practice="stay-pricing-identity">
       <div>
         <dt>{{ text().stays.detail.owner }}</dt>
@@ -92,7 +105,7 @@
             type="button"
             data-pricing-action="correct-agreement"
             [attr.data-practice]="currentStay.firstPricePending ? 'confirm-first-price' : null"
-            [disabled]="correctionOpen() || paymentMutationLocked()"
+            [disabled]="correctionOpen() || paymentMutationLocked() || practiceRefresh() !== null"
             (click)="correctAgreement($event.currentTarget)"
           >
             {{
@@ -106,7 +119,7 @@
       }
       <app-stay-payments
         [stay]="currentStay"
-        [externalMutationLocked]="correctionOpen()"
+        [externalMutationLocked]="correctionOpen() || practiceRefresh() !== null"
         (mutationLockChange)="paymentMutationLocked.set($event)"
         (stayChange)="onStayChanged($event)"
       />

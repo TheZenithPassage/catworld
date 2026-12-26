@@ -203,6 +203,75 @@ describe('StayPricingPage', () => {
     }
   });
 
+  it.each(['STAFF', 'ADMIN'] as const)(
+    'keeps the existing pricing read-only after a failed practice return and rechecks %s permissions on retry',
+    (returningRole) => {
+      role = returningRole;
+      const previous = { ...stay, agreedAmount: '20', status: 'CHECKED_IN' as const };
+      const rechecking = new Subject<Stay>();
+      const retrying = new Subject<Stay>();
+      api.getStayById
+        .mockReturnValueOnce(of(previous))
+        .mockReturnValueOnce(rechecking)
+        .mockReturnValueOnce(retrying);
+      const fixture = TestBed.createComponent(StayPricingPage);
+      fixture.detectChanges();
+      const register = () =>
+        fixture.nativeElement.querySelector(
+          '[data-payment-action="register"]',
+        ) as HTMLButtonElement | null;
+      const correction = () =>
+        fixture.nativeElement.querySelector(
+          '[data-pricing-action="correct-agreement"]',
+        ) as HTMLButtonElement | null;
+      const payments = () =>
+        fixture.debugElement.query(By.directive(StayPayments)).componentInstance as StayPayments;
+      const paymentEditor = payments();
+      paymentEditor.removalReason.set('An ordinary payment draft');
+
+      const practiceReturn = TestBed.inject(PracticeReturn);
+      practiceReturn.park();
+      practiceReturn.store(route.snapshot, {});
+      practiceReturn.restore();
+      practiceReturn.store(route.snapshot, null);
+      fixture.detectChanges();
+      expect(register()?.disabled).toBe(true);
+      expect(fixture.componentInstance.stay()).toBe(previous);
+
+      rechecking.error(new Error('Service unavailable'));
+      fixture.detectChanges();
+      const notice = fixture.nativeElement.querySelector('app-ui-state [role="alert"]');
+      expect(notice?.textContent).toContain(
+        fixture.componentInstance.text().stays.pricingPage.refreshFailed,
+      );
+      expect(register()?.disabled).toBe(true);
+      if (returningRole === 'ADMIN') expect(correction()?.disabled).toBe(true);
+      paymentEditor.startRegister();
+      fixture.componentInstance.correctAgreement();
+      expect(dialog.open).not.toHaveBeenCalled();
+
+      notice!.querySelector('button').click();
+      fixture.detectChanges();
+      expect(api.getStayById).toHaveBeenCalledTimes(3);
+      expect(register()?.disabled).toBe(true);
+      expect(fixture.componentInstance.stay()?.agreedAmount).toBe('20');
+      retrying.next({ ...previous, agreedAmount: '25', status: 'CHECKED_OUT' });
+      retrying.complete();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.stay()?.agreedAmount).toBe('25');
+      expect(fixture.componentInstance.stay()?.status).toBe('CHECKED_OUT');
+      expect(payments()).toBe(paymentEditor);
+      expect(paymentEditor.removalReason()).toBe('An ordinary payment draft');
+      if (returningRole === 'ADMIN') {
+        expect(register()?.disabled).toBe(false);
+        expect(correction()?.disabled).toBe(false);
+      } else {
+        expect(register()).toBeNull();
+      }
+    },
+  );
+
   it('shows context without notes and an explicit empty economic state for a null agreement', () => {
     const fixture = TestBed.createComponent(StayPricingPage);
     fixture.detectChanges();
