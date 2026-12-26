@@ -696,7 +696,7 @@ class PendingPriceMigrationMySqlIntegrationTest {
         Flyway.configure().dataSource(dataSource).target("39").load().migrate();
 
         var arrival = LocalDateTime.parse("2027-01-03T11:00");
-        for (int stay = 11; stay <= 15; stay++) {
+        for (int stay = 11; stay <= 19; stay++) {
             legacyStay(stay, arrival, arrival.plusDays(3), null);
             jdbc.update("update stays set retained_nightly_rate = 100, agreed_amount = 200 where id = ?", id(stay));
             recordedNights(100 + stay, stay, 2, "2026-12-01 10:00:00");
@@ -707,14 +707,27 @@ class PendingPriceMigrationMySqlIntegrationTest {
         jdbc.update("update stays set quote_price_captured = true where id = ?", id(14));
         jdbc.update("update stays set retained_nightly_rate = 150 where id = ?", id(15));
 
+        // A manual agreement can have no reference rate on either record.
+        jdbc.update("update stays set retained_nightly_rate = null where id in (?, ?)", id(16), id(17));
+        jdbc.update("update stay_pricing_decisions set retained_nightly_rate = null where stay_id = ?", id(16));
+        // Only a prior agreement distinguishes a reopened price from a first pending price.
+        jdbc.update("update stays set agreed_amount = null, price_pending = true where id in (?, ?)", id(18), id(19));
+        jdbc.update("""
+                insert into stay_agreed_amount_corrections
+                    (id, stay_id, previous_agreed_amount, new_agreed_amount, decided_by_id, decided_at, reason)
+                values (?, ?, 200, null, ?, '2026-12-03 10:00:00', 'Reopened')
+                """, id(218), id(18), id(1));
+
         var before = dataSnapshot();
+        var originalStays = snapshotRows("stays", Set.of("retained_pricing_nights"));
         var candidate = Flyway.configure().dataSource(dataSource).load();
         HistoricalMigrationConfig.migrate(candidate);
 
-        assertEquals(List.of("7:2", "11:4", "13:1"), jdbc.query("""
+        assertEquals(List.of("7:2", "11:4", "13:1", "16:2", "18:2"), jdbc.query("""
                 select id, retained_pricing_nights from stays where retained_pricing_nights is not null order by id
                 """, (row, index) -> ByteBuffer.wrap(row.getBytes("id")).getLong(8)
                         + ":" + row.getLong("retained_pricing_nights")));
+        assertEquals(originalStays, snapshotRows("stays", Set.of("retained_pricing_nights")));
         assertEquals(before, dataSnapshot());
         candidate.validate();
     }

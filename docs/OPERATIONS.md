@@ -262,10 +262,11 @@ offset or reopen a completed stay.
 
 Check the agreed amount, payments, balance and price breakdown separately.
 [V40](../src/main/resources/db/migration/V40__retain_documented_pricing_nights.sql)
-preserves a missing pricing night count when the unique latest pricing
-decision has the same recorded nightly rate and a different count from the
-schedule. It leaves existing counts, captured quotes and stays without a
-current agreement alone. It does not adjust dates, amounts or payment records.
+recovers a missing night count for a current agreement or one explicitly
+returned to pending. The unique latest pricing decision must differ from the
+schedule in nights and match the stored nightly rate. A manual agreement can
+have no rate on either record. Existing counts, captured quotes and stays
+awaiting their first agreement stay untouched, as do dates, amounts and payments.
 
 ## Enable administration practice
 

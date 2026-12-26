@@ -5,7 +5,8 @@ SET retained_pricing_nights = (
     SELECT d.new_number_of_nights
     FROM stay_pricing_decisions d
     WHERE d.stay_id = s.id
-      AND d.retained_nightly_rate = s.retained_nightly_rate
+      AND (d.retained_nightly_rate = s.retained_nightly_rate
+           OR (d.retained_nightly_rate IS NULL AND s.retained_nightly_rate IS NULL))
       AND d.new_number_of_nights <> TIMESTAMPDIFF(DAY, CAST(s.start_at AS DATE), CAST(s.end_at AS DATE))
       -- A later decision supersedes this one. A tie is ambiguous.
       AND NOT EXISTS (
@@ -17,5 +18,8 @@ SET retained_pricing_nights = (
 )
 WHERE s.retained_pricing_nights IS NULL
   AND NOT s.quote_price_captured
-  AND s.agreed_amount IS NOT NULL
-  AND s.retained_nightly_rate IS NOT NULL;
+  AND (s.agreed_amount IS NOT NULL
+       OR (s.price_pending AND EXISTS (
+           SELECT 1 FROM stay_agreed_amount_corrections c
+           WHERE c.stay_id = s.id AND c.previous_agreed_amount IS NOT NULL
+       )));
