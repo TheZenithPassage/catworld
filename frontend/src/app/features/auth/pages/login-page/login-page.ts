@@ -1,6 +1,17 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
@@ -60,8 +71,16 @@ export class LoginPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly i18nService = inject(I18nService);
-  private readonly browserWindow = inject(DOCUMENT).defaultView;
+  private readonly document = inject(DOCUMENT);
+  private readonly browserWindow = this.document.defaultView;
+  private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly signInError = viewChild<UiStateComponent, ElementRef<HTMLElement>>(
+    'signInError',
+    {
+      read: ElementRef,
+    },
+  );
   private readonly demoConnectionLostAt = signal<number | null>(null);
   private demoStatusRefresh?: Subscription;
 
@@ -337,6 +356,7 @@ export class LoginPage implements OnInit {
   }
 
   private startLogin(login: Observable<unknown>, quickLogin = false): void {
+    const submittedFrom = this.document.activeElement;
     this.submitting.set(true);
     login.subscribe({
       next: () => {
@@ -351,10 +371,36 @@ export class LoginPage implements OnInit {
           this.password.set('');
         } else {
           this.error.set(this.getLoginErrorMessage(error, quickLogin));
+          if (!this.demoMode()) this.revealSignInError(submittedFrom);
         }
         this.submitting.set(false);
       },
     });
+  }
+
+  private revealSignInError(submittedFrom: Element | null): void {
+    afterNextRender(
+      {
+        write: () => {
+          const notice = this.signInError()?.nativeElement;
+          if (!notice) return;
+
+          const { activeElement, body } = this.document;
+          if (
+            activeElement !== body &&
+            (activeElement !== submittedFrom || !activeElement?.closest('.login-form'))
+          ) {
+            return;
+          }
+
+          if (activeElement === body || activeElement?.matches('button[type="submit"]')) {
+            notice.querySelector<HTMLElement>('[role="alert"]')?.focus({ preventScroll: true });
+          }
+          notice.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+        },
+      },
+      { injector: this.injector },
+    );
   }
 
   private async resumeSession(restored: Promise<unknown>): Promise<void> {

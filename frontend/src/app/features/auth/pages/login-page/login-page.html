@@ -65,7 +65,12 @@
 
       @if (!demoLoginBlocked() && !accountChanged() && !existingSession()) {
         @if (error(); as errorMessage) {
-          <app-ui-state kind="error" [message]="errorMessage"></app-ui-state>
+          <app-ui-state
+            #signInError
+            class="sign-in-error"
+            kind="error"
+            [message]="errorMessage"
+          ></app-ui-state>
         }
       }
 

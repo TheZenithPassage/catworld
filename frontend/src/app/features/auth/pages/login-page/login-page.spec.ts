@@ -595,6 +595,31 @@ describe('LoginPage', () => {
       component.text().auth.login.errors.invalidCredentials,
     );
   });
+
+  it('restores a keyboard starting point when the sign-in button loses focus during submission', async () => {
+    const response = new Subject<AuthUser>();
+    signIn.mockReturnValue(response);
+    component.username.set('admin');
+    component.password.set('wrong-password');
+    fixture.detectChanges();
+
+    const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
+    const button = form.querySelector('button')!;
+    button.focus();
+    component.submit();
+    fixture.detectChanges();
+    expect(button.disabled).toBe(true);
+    button.blur();
+
+    response.error(new HttpErrorResponse({ status: 401 }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const notice = form.parentElement!.querySelector('app-ui-state [role="alert"]')!;
+    expect(notice).toBe(document.activeElement);
+    expect(notice.textContent).toContain(component.text().auth.login.errors.invalidCredentials);
+    expect(button.disabled).toBe(false);
+  });
 });
 
 describe('Session recovery on the sign-in page', () => {

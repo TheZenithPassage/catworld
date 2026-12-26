@@ -46,6 +46,9 @@
   gap: 1.4rem;
   padding: clamp(1.75rem, 4vw, 3rem);
 }
+.sign-in-error {
+  scroll-margin-block-start: 0.4rem;
+}
 .login-form {
   display: grid;
   gap: 1.15rem;
