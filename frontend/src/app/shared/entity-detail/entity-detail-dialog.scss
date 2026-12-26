@@ -26,11 +26,18 @@
 .dialog-header-actions {
   display: flex;
   min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
   flex: 0 0 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
+
+  // Count each action's minimum in the group's intrinsic width.
+  > button:not(.close-button) {
+    min-width: 64px;
+  }
 }
 
 .stay-header-buttons {
@@ -197,6 +204,17 @@ app-paginator-layout {
   visibility: hidden;
 }
 
+@container (width > 36rem) {
+  .dialog-header {
+    flex-wrap: wrap;
+  }
+
+  // Move the entire group to the next row before it squeezes the title.
+  h2[mat-dialog-title] {
+    flex-basis: 10rem;
+  }
+}
+
 @container (max-width: 36rem) {
   .dialog-header:has(
     .dialog-header-actions > :is(button:not(.close-button), .cat-draft-indicator)
@@ -227,10 +245,6 @@ app-paginator-layout {
       margin-inline-end: auto;
       text-align: start;
     }
-  }
-
-  .dialog-header-actions {
-    max-width: 100%;
   }
 }
 
