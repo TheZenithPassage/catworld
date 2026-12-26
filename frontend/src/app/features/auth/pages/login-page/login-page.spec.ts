@@ -184,6 +184,90 @@ describe('LoginPage', () => {
     expect(router.navigateByUrl).toHaveBeenCalledWith('/owners');
   });
 
+  it.each([
+    { resetState: 'COOLDOWN' as const, skew: -3_600_000, delay: 120_000 },
+    { resetState: 'CLEAN' as const, skew: 7_200_000, delay: 3_600_000 },
+  ])(
+    'refreshes $resetState on the server schedule with device skew of $skew ms',
+    ({ resetState, skew, delay }) => {
+      vi.useFakeTimers();
+      const serverTime = Date.parse('2026-11-25T22:00:00Z');
+      vi.setSystemTime(serverTime + skew);
+      demoApiService.getStatus
+        .mockReturnValueOnce(
+          of({
+            ...demoStatus,
+            resetState,
+            nextScheduledCheckAt: '2026-11-25T23:00:00Z',
+            resetAvailableAt: resetState === 'COOLDOWN' ? '2026-11-25T22:02:00Z' : null,
+            refreshAfterMs: delay,
+          }),
+        )
+        .mockReturnValueOnce(of({ ...demoStatus, resetState: 'AVAILABLE' }));
+      TestBed.inject(RuntimeConfigService).demoMode.set(true);
+      fixture.detectChanges();
+
+      vi.advanceTimersByTime(delay - 1);
+      expect(demoApiService.getStatus).toHaveBeenCalledOnce();
+      expect(component.canRequestDemoReset()).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(demoApiService.getStatus).toHaveBeenCalledTimes(2);
+      expect(component.canRequestDemoReset()).toBe(true);
+    },
+  );
+
+  it('uses the refresh delay from a rejected reset without repeating the request', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-25T21:00:00Z'));
+    const cooldown: DemoStatus = {
+      ...demoStatus,
+      resetState: 'COOLDOWN',
+      nextScheduledCheckAt: '2026-11-25T23:00:00Z',
+      resetAvailableAt: '2026-11-25T22:01:00Z',
+      refreshAfterMs: 60_000,
+    };
+    demoApiService.getStatus.mockReturnValue(of({ ...demoStatus, resetState: 'AVAILABLE' }));
+    demoApiService.requestReset.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 429, error: cooldown })),
+    );
+    TestBed.inject(RuntimeConfigService).demoMode.set(true);
+    fixture.detectChanges();
+
+    const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    component.requestDemoReset();
+    confirmation.mockRestore();
+    expect(component.demoStatus()?.resetState).toBe('COOLDOWN');
+    expect(component.canRequestDemoReset()).toBe(false);
+
+    vi.advanceTimersByTime(59_999);
+    expect(demoApiService.getStatus).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(1);
+    expect(demoApiService.getStatus).toHaveBeenCalledTimes(2);
+    expect(component.canRequestDemoReset()).toBe(true);
+    expect(demoApiService.requestReset).toHaveBeenCalledOnce();
+    expect(authApiService.loginDemo).not.toHaveBeenCalled();
+  });
+
+  it('uses the reported deadlines with an older demo API', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-25T22:00:00Z'));
+    demoApiService.getStatus.mockReturnValue(
+      of({
+        ...demoStatus,
+        resetState: 'COOLDOWN',
+        nextScheduledCheckAt: '2026-11-25T23:00:00Z',
+        resetAvailableAt: '2026-11-25T22:01:00Z',
+      }),
+    );
+    TestBed.inject(RuntimeConfigService).demoMode.set(true);
+    fixture.detectChanges();
+
+    vi.advanceTimersByTime(59_999);
+    expect(demoApiService.getStatus).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(1);
+    expect(demoApiService.getStatus).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps both demo sign-in methods blocked through a queued reset and recovers after a failed poll', () => {
     vi.useFakeTimers();
     const reset = new Subject<DemoStatus>();
@@ -205,7 +289,7 @@ describe('LoginPage', () => {
     confirmation.mockRestore();
     fixture.detectChanges();
     expect(signInButtons.map((button) => button.disabled)).toEqual([true, true]);
-    reset.next({ ...active, resetState: 'QUEUED' });
+    reset.next({ ...active, resetState: 'QUEUED', refreshAfterMs: 3_600_000 });
     reset.complete();
 
     vi.advanceTimersByTime(5_000);
@@ -240,7 +324,7 @@ describe('LoginPage', () => {
     expect(demoApiService.requestReset).toHaveBeenCalledOnce();
   });
 
-  it('reconnects after a demo sign-in hits an outage and slows the status checks after a minute', () => {
+  it.each([-3_600_000, 3_600_000])('waits a minute through a %i ms clock jump', (clockJump) => {
     vi.useFakeTimers();
     demoApiService.getStatus
       .mockReturnValueOnce(of(demoStatus))
@@ -262,7 +346,13 @@ describe('LoginPage', () => {
       component.text().auth.demo.reconnecting,
     );
 
-    vi.advanceTimersByTime(60_000);
+    vi.advanceTimersByTime(5_000);
+    vi.setSystemTime(Date.now() + clockJump);
+    vi.advanceTimersByTime(54_999);
+    fixture.detectChanges();
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+
+    vi.advanceTimersByTime(1);
     fixture.detectChanges();
 
     expect(page.querySelector('[role="alert"]')?.textContent).toContain(

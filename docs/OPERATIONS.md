@@ -479,6 +479,10 @@ the automatic reset once per hour. It skips a clean workspace and defers
 restoration when a save occurred during the previous hour or has an uncertain
 outcome. It checks for saves again after closing ingress and draining the API.
 The login page shows the next scheduled attempt in the visitor's time zone.
+The demo API includes `refreshAfterMs` on status and reset responses. Outside
+queued resets and reconnects, the login page uses this delay to check at the
+earlier of the next hourly attempt and the end of a reset restriction,
+independently of the visitor's clock.
 
 The task refreshes the baseline for Monday and Thursday at 05:00 Europe/Madrid
 using Buenos Aires business dates. It adopts the fresh baseline at the first

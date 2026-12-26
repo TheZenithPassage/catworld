@@ -243,19 +243,25 @@ export class LoginPage implements OnInit {
     this.demoConnectionLostAt.set(null);
     this.demoStatusFailed.set(false);
     this.demoResetFailed.set(false);
+    if (status.resetState === 'QUEUED') {
+      this.scheduleDemoStatusRefresh(DEMO_STATUS_INTERVAL);
+      return;
+    }
+
+    const delay = status.refreshAfterMs ?? this.legacyDemoStatusDelay(status);
+    this.scheduleDemoStatusRefresh(Math.max(DEMO_STATUS_INTERVAL, delay));
+  }
+
+  private legacyDemoStatusDelay(status: DemoStatus): number {
     const nextCheck = Date.parse(status.nextScheduledCheckAt);
     const nextAvailability = status.resetAvailableAt
       ? Date.parse(status.resetAvailableAt)
       : Infinity;
-    const delay =
-      status.resetState === 'QUEUED'
-        ? DEMO_STATUS_INTERVAL
-        : Math.max(DEMO_STATUS_INTERVAL, Math.min(nextCheck, nextAvailability) - Date.now());
-    this.scheduleDemoStatusRefresh(delay);
+    return Math.min(nextCheck, nextAvailability) - Date.now();
   }
 
   private reconnectToDemo(): void {
-    const now = Date.now();
+    const now = performance.now();
     const lostAt = this.demoConnectionLostAt() ?? now;
     const unavailable = now - lostAt >= DEMO_RECONNECT_WINDOW;
     this.demoConnectionLostAt.set(lostAt);

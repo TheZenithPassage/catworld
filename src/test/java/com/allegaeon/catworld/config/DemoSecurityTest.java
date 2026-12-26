@@ -185,7 +185,8 @@ class DemoSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasAdditionalAccounts").value(false))
                 .andExpect(jsonPath("$.resetState").value("CLEAN"))
-                .andExpect(jsonPath("$.nextScheduledCheckAt").value("2026-11-25T23:00:00Z"));
+                .andExpect(jsonPath("$.nextScheduledCheckAt").value("2026-11-25T23:00:00Z"))
+                .andExpect(jsonPath("$.refreshAfterMs").value(3_600_000));
 
         jdbc.update("UPDATE demo_activity SET pending_writes = 1 WHERE id = 1");
         mockMvc.perform(post("/api/demo/reset").with(httpBasic("demo", "internal-demo-password")))
@@ -203,7 +204,22 @@ class DemoSecurityTest {
         mockMvc.perform(post("/api/demo/reset").with(httpBasic("demo", "internal-demo-password")))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.resetState").value("COOLDOWN"))
-                .andExpect(jsonPath("$.resetAvailableAt").value("2026-11-25T22:02:00Z"));
+                .andExpect(jsonPath("$.resetAvailableAt").value("2026-11-25T22:02:00Z"))
+                .andExpect(jsonPath("$.refreshAfterMs").value(120_000));
+    }
+
+    @Test
+    void statusRefreshChecksTheHourlyBoundaryWhenItPrecedesCooldownExpiry() throws Exception {
+        when(clock.instant()).thenReturn(Instant.parse("2026-11-25T22:59:30.125Z"));
+        jdbc.update("UPDATE demo_activity SET pending_writes = 1 WHERE id = 1");
+        jdbc.update("UPDATE demo_reset_state SET accepted_at = TIMESTAMP '2026-11-25 22:58:30' WHERE id = 1");
+
+        mockMvc.perform(get("/api/demo/status").with(httpBasic("demo", "internal-demo-password")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resetState").value("COOLDOWN"))
+                .andExpect(jsonPath("$.nextScheduledCheckAt").value("2026-11-25T23:00:00Z"))
+                .andExpect(jsonPath("$.resetAvailableAt").value("2026-11-25T23:00:30Z"))
+                .andExpect(jsonPath("$.refreshAfterMs").value(29_875));
     }
 
     @Test
@@ -216,7 +232,8 @@ class DemoSecurityTest {
                         .header("X-CatWorld-Demo-Client-IP", "192.0.2.1"))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.resetState").value("LIMIT_REACHED"))
-                .andExpect(jsonPath("$.resetAvailableAt").value("2026-11-25T23:00:00Z"));
+                .andExpect(jsonPath("$.resetAvailableAt").value("2026-11-25T23:00:00Z"))
+                .andExpect(jsonPath("$.refreshAfterMs").value(3_600_000));
 
         mockMvc.perform(get("/api/demo/status").with(httpBasic("demo", "internal-demo-password"))
                         .header("X-CatWorld-Demo-Client-IP", "192.0.2.2"))
