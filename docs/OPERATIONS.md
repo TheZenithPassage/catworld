@@ -16,11 +16,30 @@ port. The frontend alone binds `127.0.0.1:${FRONTEND_PORT:-4200}`.
 
 A dedicated Cloudflare Tunnel sends `admin.catworld.com.ar` to
 `http://127.0.0.1:4200` on the host. Cloudflare Access limits entry to approved
-operator identities; CatWorld's own HTTP Basic login and backend `ADMIN`/`STAFF`
+operator identities. CatWorld's own staff login and backend `ADMIN`/`STAFF`
 rules remain necessary after that gate. Verify the actual Access policy,
 unauthorized rejection and authorized login before use. Keep EC2 inbound
 application ports closed. The apex `catworld.com.ar` is reserved for the
 [public boarding website](#public-boarding-website).
+
+Keep the administration and its API on the same origin. The production
+Compose file sets `CATWORLD_SECURITY_SESSION_COOKIE_SECURE=true` because
+the tunnel terminates HTTPS upstream. Verify a fresh login, a reload of
+a protected page and a logout through the actual HTTPS entry point.
+Confirm the cookie has Secure, HttpOnly, SameSite and path `/api` without
+recording its value. The local HTTP Compose setup uses a separate cookie
+name. When running multiple trusted previews on one host, give each a
+distinct `CATWORLD_SECURITY_SESSION_COOKIE_NAME`. Cookies are shared across
+ports, so use separate hosts or browser profiles for untrusted sites.
+
+Leave “Mantener la sesión iniciada” unchecked on shared computers. A
+browser can restore session cookies when it restores windows, so explicitly
+sign out before handing over a device. A normal session expires after one
+hour without activity and a server restart clears it. On a personal device
+the optional second cookie can restore access after a restart for up to
+30 days from sign-in. Test both cases and check that signing out prevents
+restoration in another tab. A successful reload restores access to saved
+records, not unsaved work. See the [authentication flow](ARCHITECTURE.md#authentication).
 
 The host's `.env.production` contains private database and first-admin
 bootstrap values and must remain outside Git with root-only access. The

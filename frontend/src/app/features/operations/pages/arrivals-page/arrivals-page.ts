@@ -83,12 +83,12 @@ export class ArrivalsPage {
       .subscribe(() => this.loadPreparation(false));
   }
 
-  loadPreparation(showLoading = true): void {
+  loadPreparation(showLoading = true, background = false): void {
     clearTimeout(this.refreshTimer);
     this.request?.unsubscribe();
     if (showLoading) this.state.set('loading');
     this.request = this.preparation
-      .load()
+      .load(undefined, background)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (response) => {
@@ -96,7 +96,7 @@ export class ArrivalsPage {
           this.state.set('ready');
           const delay = preparationRefreshDelay(response);
           if (delay !== undefined) {
-            this.refreshTimer = setTimeout(() => this.loadPreparation(false), delay);
+            this.refreshTimer = setTimeout(() => this.loadPreparation(false, true), delay);
           }
         },
         error: () => this.state.set('error'),

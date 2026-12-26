@@ -20,6 +20,7 @@ interface PracticeWelcomeCopy {
   restart: { title: string; message: string };
   section: { title: string; message: string; finished: string };
   capacity: { title: string; message: string };
+  restricted: { title: string; message: string };
   error: { title: string; message: string };
   actions: {
     resume: string;
@@ -91,6 +92,10 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
       title: 'La práctica está ocupada',
       message:
         'En este momento todos los espacios de práctica están en uso. Podés volver a intentar o usar CatWorld por tu cuenta.',
+    },
+    restricted: {
+      title: 'Esta práctica no está disponible para tu cuenta',
+      message: 'Este ejercicio requiere permisos de administrador.',
     },
     error: {
       title: 'No pudimos preparar la práctica',
@@ -165,6 +170,10 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
       title: 'Practice is busy right now',
       message:
         'All practice spaces are currently in use. You can try again or use CatWorld on your own.',
+    },
+    restricted: {
+      title: 'This practice is unavailable for your account',
+      message: 'This exercise requires administrator permissions.',
     },
     error: {
       title: 'We couldn’t prepare your practice',

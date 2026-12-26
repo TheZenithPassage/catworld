@@ -286,7 +286,6 @@ describe('EntityDetailDialog', () => {
     }).compileComponents();
     const fixture = TestBed.createComponent(EntityDetailDialog);
     const auth = TestBed.inject(AuthSessionService);
-    const credentials = { username: 'operator', password: 'test' };
     const root = fixture.nativeElement as HTMLElement;
     const buttons = () =>
       Array.from(root.querySelectorAll<HTMLButtonElement>('button')).filter(
@@ -295,11 +294,11 @@ describe('EntityDetailDialog', () => {
           fixture.componentInstance.text().owners.detail.requestIntake,
       );
 
-    auth.login({ accountId: 'operator', username: 'operator', role: 'STAFF' }, credentials);
+    auth.login({ accountId: 'operator', username: 'operator', role: 'STAFF' }, 'test-csrf');
     fixture.detectChanges();
     expect(buttons()).toHaveLength(0);
 
-    auth.login({ accountId: 'operator', username: 'operator', role: 'ADMIN' }, credentials);
+    auth.login({ accountId: 'operator', username: 'operator', role: 'ADMIN' }, 'test-csrf');
     fixture.detectChanges();
     expect(buttons()).toHaveLength(2);
     root.querySelector<HTMLButtonElement>('.header-intake-button')!.click();
@@ -809,6 +808,7 @@ describe('EntityDetailDialog', () => {
   });
 
   it('navigates rendered direct Owner/Cat/Stay previews with localized labels and Back history', async () => {
+    localStorage.setItem('catworld.language', 'en');
     const relationshipStay = {
       stayId: 'stay-1',
       startAt: '2030-01-01T10:00:00',
@@ -946,6 +946,7 @@ describe('EntityDetailDialog', () => {
   });
 
   it('drives rendered associated Stay/Cat lists through paginator, child and restored Back state', async () => {
+    localStorage.setItem('catworld.language', 'en');
     const stayPage = {
       items: [
         {
@@ -1237,10 +1238,7 @@ describe('EntityDetailDialog', () => {
     const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
     try {
       const auth = TestBed.inject(AuthSessionService);
-      auth.login(
-        { accountId: 'admin', username: 'admin', role: 'ADMIN' },
-        { username: 'admin', password: 'password' },
-      );
+      auth.login({ accountId: 'admin', username: 'admin', role: 'ADMIN' }, 'test-csrf');
       TestBed.inject(EntityDetailDialogService).open({ entityType: 'cat', entityId: cat.id });
       const dialog = TestBed.inject(MatDialog);
       const ref = dialog.openDialogs[0];
@@ -1420,10 +1418,7 @@ describe('EntityDetailDialog', () => {
       providers: [provideNoopAnimations(), { provide: CatApiService, useValue: catApi }],
     });
     const auth = TestBed.inject(AuthSessionService);
-    auth.login(
-      { accountId: 'admin', username: 'admin', role: 'ADMIN' },
-      { username: 'admin', password: 'password' },
-    );
+    auth.login({ accountId: 'admin', username: 'admin', role: 'ADMIN' }, 'test-csrf');
     TestBed.inject(EntityDetailDialogService).open({ entityType: 'cat', entityId: cat.id });
     const dialog = TestBed.inject(MatDialog);
     const ref = dialog.openDialogs[0];
@@ -1477,10 +1472,7 @@ describe('EntityDetailDialog', () => {
       ],
     });
     const auth = TestBed.inject(AuthSessionService);
-    auth.login(
-      { accountId: 'admin', username: 'admin', role: 'ADMIN' },
-      { username: 'admin', password: 'password' },
-    );
+    auth.login({ accountId: 'admin', username: 'admin', role: 'ADMIN' }, 'test-csrf');
     TestBed.inject(EntityDetailDialogService).open({ entityType: 'owner', entityId: owner.id });
     const dialog = TestBed.inject(MatDialog);
     const ref = dialog.openDialogs[0];
@@ -1585,10 +1577,7 @@ describe('EntityDetailDialog', () => {
       await harness.navigateByUrl(previous);
       await harness.navigateByUrl('/cats');
       const auth = TestBed.inject(AuthSessionService);
-      auth.login(
-        { accountId: 'admin', username: 'admin', role: 'ADMIN' },
-        { username: 'admin', password: 'password' },
-      );
+      auth.login({ accountId: 'admin', username: 'admin', role: 'ADMIN' }, 'test-csrf');
       const dialog = TestBed.inject(MatDialog);
       TestBed.inject(EntityDetailDialogService).open({ entityType: 'cat', entityId: cat.id });
       TestBed.tick();
@@ -1904,6 +1893,7 @@ describe('EntityDetailDialog', () => {
   );
 
   it('drives rendered Stay cancel, rejected draft retention and authoritative locked save', async () => {
+    localStorage.setItem('catworld.language', 'en');
     const relationshipStay = {
       stayId: 'stay-1',
       startAt: '2030-01-01T10:00:00',

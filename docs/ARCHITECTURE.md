@@ -61,13 +61,34 @@ on them for a later release.
 
 ## Authentication
 
-[Spring Security](../src/main/java/com/allegaeon/catworld/config/SecurityConfig.java) authenticates staff through
-HTTP Basic. Startup credentials bootstrap an empty account table. Changing
-them leaves populated installations alone. Angular keeps credentials in
-memory. The [interceptor](../frontend/src/app/core/auth/auth.interceptor.ts) distinguishes
-lost authentication from a refused business operation. A refusal on account
-management can invalidate a stale session. The demo also guards writes
-against a reset of the shared dataset.
+[Spring Security](../src/main/java/com/allegaeon/catworld/config/SecurityConfig.java)
+authenticates staff against the account table. Startup credentials bootstrap
+an empty table. Changing them leaves populated installations alone.
+
+Private administration uses a server session. On initial navigation Angular
+asks `GET /api/auth/session` for the current identity and a CSRF token before
+opening protected routes or restoring practice. The login form sends credentials
+once to `POST /api/auth/session`. The browser handles the HttpOnly cookie.
+The [interceptor](../frontend/src/app/core/auth/auth.interceptor.ts) attaches the
+expected account ID to private requests and the CSRF token to writes. The ID
+guards against switching accounts in another tab. The authenticated server
+identity remains authoritative. Signing out uses `DELETE /api/auth/session`.
+
+The default session has a one-hour idle limit. Status checks and passive
+refreshes do not count as operator activity. An explicit choice on a personal
+device adds a separate, revocable cookie. Its server record stores a digest
+of the random value and the account version. Its original 30-day deadline
+also limits any session it restores. Signing out revokes this device's
+grant. Disabling an account or changing its credentials or role invalidates
+access. Losing authentication never saves an unfinished form.
+
+Tabs share one account per browser profile. A new tab can restore that
+account. An existing tab with a different expected account asks the operator
+to reload before switching. Never replay a write to recover a session.
+
+The demo keeps its explicit credentials and generation check across shared
+dataset resets. Existing API clients that supply HTTP Basic explicitly do
+not need a browser session. Family invitations use their own bearer token.
 
 Route guards and response hints reflect access. Services recheck the
 persisted actor and applicable record state when writing. Removing an
@@ -429,11 +450,23 @@ Recovery depends on three distinct lifetimes.
   pauses for manual resumption. An interruption leaves an active checkpoint
   for a recovery offer after authentication. If local storage fails, progress
   can be limited to the running page.
+  An accepted entry keeps its scope and resume choice while the first
+  exercise is preparing. The recovery offer uses this choice until the
+  checkpoint can be saved.
 - **Practice records.** Resuming rebuilds the task in a fresh database.
   A tab's handle lets [PracticeRuns](../src/main/java/com/allegaeon/catworld/practice/PracticeRuns.java) replace
-  an earlier run without retrieving its rows. Completion and confirmed exit
-  release the run. Server cleanup handles abandonment. Resolve selections
-  against rebuilt IDs. Check old task identifiers when combining lessons.
+  an earlier run without retrieving its rows. Before requesting a run, the tab
+  remembers an account-scoped attempt ID so it can recover the same allocation
+  if the response is lost. Confirmed exit can request release while that
+  attempt is still preparing. Exercise requests require the server-issued run
+  handle. The server remembers up to 256 cancelled attempts for five minutes
+  to ignore out-of-order start requests. Completion and confirmed exit release
+  the run. Server cleanup handles abandonment. Resolve selections against
+  rebuilt IDs. Check old task identifiers when combining lessons.
+  Private staff practice also belongs to the authenticated browser's server
+  session. Ending that session releases its ready runs in the background.
+  If a database is still preparing, it is discarded before that start can
+  return a handle. Demo and Basic clients keep the account-and-handle boundary.
   [Calendar recovery](../frontend/src/app/features/calendar/practice/calendar-practice-progress.ts)
   restarts the episode on a later facility day. An uninterrupted run keeps
   its dates across midnight.

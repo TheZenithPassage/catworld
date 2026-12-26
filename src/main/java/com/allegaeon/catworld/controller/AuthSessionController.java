@@ -1,0 +1,69 @@
+package com.allegaeon.catworld.controller;
+
+import com.allegaeon.catworld.dto.AuthUserResponseDTO;
+import com.allegaeon.catworld.security.StaffSessions;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AccountStatusException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.web.authentication.session.SessionAuthenticationException;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping(StaffSessions.PATH)
+@ConditionalOnProperty(name = "catworld.demo.enabled", havingValue = "false", matchIfMissing = true)
+@RequiredArgsConstructor
+public class AuthSessionController {
+    private final StaffSessions sessions;
+
+    @GetMapping
+    public ResponseEntity<SessionState> status(Authentication authentication, HttpServletRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(state(authentication, request));
+    }
+
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> signIn(@RequestBody LoginRequest login, HttpServletRequest request,
+                                    HttpServletResponse response) {
+        try {
+            var authentication = sessions.signIn(login.username(), login.password(), login.rememberMe(),
+                    request, response);
+            return status(authentication, request);
+        } catch (SessionAuthenticationException conflictingSession) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).cacheControl(CacheControl.noStore())
+                    .body(Map.of("error", "SESSION_ALREADY_ACTIVE"));
+        } catch (BadCredentialsException | AccountStatusException invalidCredentials) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).cacheControl(CacheControl.noStore())
+                    .body(Map.of("error", "Unauthorized"));
+        }
+    }
+
+    @DeleteMapping
+    public ResponseEntity<Void> signOut(Authentication authentication, HttpServletRequest request,
+                                        HttpServletResponse response) {
+        sessions.signOut(request, response, authentication);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    private SessionState state(Authentication authentication, HttpServletRequest request) {
+        var user = authentication == null ? null : AuthController.authenticatedUser(authentication);
+        return new SessionState(user, sessions.csrfToken(request));
+    }
+
+    record SessionState(AuthUserResponseDTO user, String csrfToken) {}
+
+    record LoginRequest(String username, String password, boolean rememberMe) {}
+}

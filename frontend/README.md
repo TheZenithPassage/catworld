@@ -80,7 +80,8 @@ application under test changes.
 The check serves the built Angular files inside an isolated browser context and
 intercepts API calls with fictional data. It requires no server, open port or
 credentials and blocks requests to other origins. It signs in, declines the
-practice invitation, clicks the sidebar toggle and first menu destination in
+practice invitation, signs out and checks the next entrance in motion.
+It restores the session on a direct link and checks the sidebar controls in
 both desktop states, and checks the relative position of the booking dates and
 transfer checkbox. It checks fields inside the form and the payment dialog
 at desktop and phone widths, including the 195 CSS pixel stress case.

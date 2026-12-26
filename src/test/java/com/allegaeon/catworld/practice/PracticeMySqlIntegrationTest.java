@@ -81,6 +81,47 @@ class PracticeMySqlIntegrationTest {
     }
 
     @Test
+    void recoversAnUnacknowledgedStartAtCapacityAndReleasesOnlyItsOwnSlot() throws Exception {
+        String attempt = "{\"attemptId\":\"" + UUID.randomUUID() + "\"}";
+        String first = value(mvc.perform(auth(post("/api/practice/runs"))
+                        .contentType(APPLICATION_JSON).content(attempt))
+                .andExpect(status().isCreated()), "$.handle");
+        String second = allocate(null);
+        assertNotEquals(first, second);
+
+        String other = "practice-reload-test-" + UUID.randomUUID();
+        users.saveAndFlush(UserAccount.builder().username(other).role(UserRole.STAFF)
+                .passwordHash(encoder.encode(PASSWORD)).build());
+        try {
+            mvc.perform(post("/api/practice/runs").with(httpBasic(other, PASSWORD))
+                            .contentType(APPLICATION_JSON).content(attempt))
+                    .andExpect(status().isTooManyRequests());
+            mvc.perform(delete("/api/practice/runs/current").with(httpBasic(other, PASSWORD))
+                            .contentType(APPLICATION_JSON).content(attempt))
+                    .andExpect(status().isGone());
+            String resumed = value(mvc.perform(auth(post("/api/practice/runs"))
+                            .contentType(APPLICATION_JSON).content(attempt))
+                    .andExpect(status().isCreated()), "$.handle");
+            assertEquals(first, resumed);
+
+            mvc.perform(auth(delete("/api/practice/runs/current"))
+                            .contentType(APPLICATION_JSON).content(attempt))
+                    .andExpect(status().isNoContent());
+            mvc.perform(practice(get("/api/stays?practice=true"), first))
+                    .andExpect(status().isGone());
+            assertOwnerCount(second, "Practice Ana", 0);
+
+            String replacement = allocate(null);
+            assertNotEquals(first, replacement);
+            mvc.perform(practice(delete("/api/practice/runs/current"), replacement))
+                    .andExpect(status().isNoContent());
+        } finally {
+            mvc.perform(practice(delete("/api/practice/runs/current"), first));
+            mvc.perform(practice(delete("/api/practice/runs/current"), second));
+        }
+    }
+
+    @Test
     void routesTwoRunsForOneLoginWithoutTouchingOrdinaryDataOrDemoCounters() throws Exception {
         mvc.perform(get("/api/practice/status")).andExpect(status().isUnauthorized());
         mvc.perform(auth(get("/api/practice/status"))).andExpect(status().isOk())
@@ -421,7 +462,7 @@ class PracticeMySqlIntegrationTest {
         String replacement = allocate(null);
         assertNotEquals(handle, replacement);
         UUID accountId = users.findByUsername(ADMIN).orElseThrow().getId();
-        try (var lease = runs.acquire(accountId, replacement);
+        try (var lease = runs.acquire(new PracticeRuns.Owner(accountId, null), replacement);
              var connection = lease.dataSource().getConnection();
              var statement = connection.createStatement()) {
             String name = connection.getCatalog();

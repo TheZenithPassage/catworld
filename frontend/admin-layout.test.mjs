@@ -33,9 +33,25 @@ test('Navigation, booking fields and payment dialog reflow', { timeout: 60_000 }
   page.setDefaultTimeout(10_000);
   await page.clock.setFixedTime(new Date('2026-06-15T15:00:00Z'));
 
-  await signIn(page, calendarPath);
+  await page.goto('/login');
+  await signIn(page);
   await page.getByRole('dialog').locator('button[aria-describedby="practice-work-data"]').click();
   await page.waitForURL((url) => url.pathname === calendarPath);
+  await page.locator('.logout-button').click();
+  await page.waitForURL((url) => url.pathname === '/login');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // A declared duration alone does not guarantee a matching compiled keyframe.
+  await page.evaluate(() => {
+    document.addEventListener('animationstart', (event) => {
+      if (event.target.matches('main') && event.animationName.includes('administration-content')) {
+        window.calendarEntryStarted = true;
+      }
+    });
+  });
+  await signIn(page);
+  await page.waitForURL((url) => url.pathname === calendarPath);
+  await page.waitForFunction(() => window.calendarEntryStarted);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
 
   const sidebar = page.locator('aside').filter({
     has: page.locator(`[data-practice="nav:${calendarPath}"]`),
@@ -87,7 +103,7 @@ test('Navigation, booking fields and payment dialog reflow', { timeout: 60_000 }
     await checkContents(page.locator('.stay-form'), width);
   }
 
-  await signIn(page, '/stays/sample-stay/pricing');
+  await page.goto('/stays/sample-stay/pricing');
   await page.locator('[data-practice="register-payment"]').click();
   const dialog = page.getByRole('dialog');
   await dialog.locator('[name="paymentNote"]').fill('Transferencia de la familia');
@@ -98,8 +114,7 @@ test('Navigation, booking fields and payment dialog reflow', { timeout: 60_000 }
   assert.deepEqual([...unexpectedApi], [], 'Unexpected API requests in the layout fixture');
 });
 
-async function signIn(page, destination) {
-  await page.goto('/login?returnUrl=' + encodeURIComponent(destination));
+async function signIn(page) {
   await page.locator('input[autocomplete="username"]').fill(user.username);
   await page.locator('input[autocomplete="current-password"]').fill('fixture-password');
   await page.locator('form button[type="submit"]').click();
@@ -188,6 +203,7 @@ async function checkSidebar(toggle, firstItem, state) {
 }
 
 async function serveBuild(context, unexpectedApi) {
+  let activeUser = null;
   await context.route('**/*', async (route) => {
     const request = route.request();
     const { origin: requestOrigin, pathname } = new URL(request.url());
@@ -200,8 +216,14 @@ async function serveBuild(context, unexpectedApi) {
 
     if (pathname.startsWith('/api/')) {
       switch (`${method} ${pathname}`) {
-        case 'POST /api/auth/login':
-          return route.fulfill({ json: user });
+        case 'GET /api/auth/session':
+          return route.fulfill({ json: { user: activeUser, csrfToken: 'layout-token' } });
+        case 'POST /api/auth/session':
+          activeUser = user;
+          return route.fulfill({ json: { user: activeUser, csrfToken: 'layout-token' } });
+        case 'DELETE /api/auth/session':
+          activeUser = null;
+          return route.fulfill({ status: 204 });
         case 'GET /api/practice/status':
           return route.fulfill({ json: { enabled: true } });
         case 'GET /api/stays':

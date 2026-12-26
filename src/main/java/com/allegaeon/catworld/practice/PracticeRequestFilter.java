@@ -169,7 +169,7 @@ public class PracticeRequestFilter extends OncePerRequestFilter {
                 ? UserRole.ADMIN : UserRole.STAFF;
         PracticeRuns.Lease lease;
         try {
-            lease = runs.acquire(accountId, handles.getFirst());
+            lease = runs.acquire(PracticeBrowserSession.owner(request, runs, accountId), handles.getFirst());
         } catch (PracticeRuns.Failure failure) {
             reject(response, failure.error());
             return;

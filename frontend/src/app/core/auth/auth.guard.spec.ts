@@ -35,10 +35,7 @@ describe('authGuard', () => {
   });
 
   it('allows navigation when the user is authenticated', () => {
-    authSessionService.login(
-      { accountId: 'admin', username: 'admin', role: 'ADMIN' },
-      { username: 'admin', password: 'secret' },
-    );
+    authSessionService.login({ accountId: 'admin', username: 'admin', role: 'ADMIN' }, 'test-csrf');
 
     expect(executeGuard(route, state)).toBe(true);
   });

@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../../../core/config/api.config';
+import { backgroundReadContext } from '../../../core/auth/background-read';
 import {
   CatRelationshipPage,
   StayDetailResponse,
@@ -62,20 +63,23 @@ export class StayApiService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${API_BASE_URL}/stays`;
 
-  getStays(filters: StayDateFilters = {}): Observable<HttpResponse<Stay[]>> {
+  getStays(filters: StayDateFilters = {}, background = false): Observable<HttpResponse<Stay[]>> {
     return this.http.get<Stay[]>(this.baseUrl, {
       observe: 'response',
       params: dateParams(filters),
+      context: backgroundReadContext(background),
     });
   }
 
   getStayOverview(
     page: number,
     filters: StayOverviewFilters,
+    background = false,
   ): Observable<ScheduledResponse<OverviewPage<StayOverviewItem>>> {
     return this.http
       .get<OverviewPage<StayOverviewItem>>(`${this.baseUrl}/overview`, {
         observe: 'response',
+        context: backgroundReadContext(background),
         params: {
           page,
           ...dateParams(filters),
@@ -87,15 +91,21 @@ export class StayApiService {
       .pipe(map(withStayStatusRefresh));
   }
 
-  getStayById(id: string): Observable<ScheduledResponse<Stay>> {
+  getStayById(id: string, background = false): Observable<ScheduledResponse<Stay>> {
     return this.http
-      .get<Stay>(`${this.baseUrl}/${id}`, { observe: 'response' })
+      .get<Stay>(`${this.baseUrl}/${id}`, {
+        observe: 'response',
+        context: backgroundReadContext(background),
+      })
       .pipe(map(withStayStatusRefresh));
   }
 
-  getStayDetail(id: string): Observable<ScheduledStayDetail> {
+  getStayDetail(id: string, background = false): Observable<ScheduledStayDetail> {
     return this.http
-      .get<StayDetailResponse>(`${this.baseUrl}/${id}/detail`, { observe: 'response' })
+      .get<StayDetailResponse>(`${this.baseUrl}/${id}/detail`, {
+        observe: 'response',
+        context: backgroundReadContext(background),
+      })
       .pipe(map(withStayStatusRefresh));
   }
 

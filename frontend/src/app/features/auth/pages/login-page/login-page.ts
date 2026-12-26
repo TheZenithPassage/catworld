@@ -10,7 +10,10 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { finalize, Observable, Subscription, tap, timeout, TimeoutError, timer } from 'rxjs';
 
 import { AuthApiService } from '../../../../core/auth/auth-api.service';
-import { ACCOUNT_DELETION_FORBIDDEN_REASON } from '../../../../core/auth/auth-redirect-reason';
+import {
+  ACCOUNT_DELETION_FORBIDDEN_REASON,
+  isLoginRoute,
+} from '../../../../core/auth/auth-redirect-reason';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { DemoApiService, DemoStatus } from '../../../../core/auth/demo-api.service';
 import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
@@ -24,6 +27,7 @@ const DEMO_STATUS_INTERVAL = 5_000;
 const DEMO_STATUS_TIMEOUT = 8_000;
 const DEMO_RECONNECT_WINDOW = 60_000;
 const DEMO_UNAVAILABLE_INTERVAL = 15_000;
+const WORKSPACE_NAVIGATION_TIMEOUT = 30_000;
 
 function isTemporaryDemoError(error: unknown): boolean {
   return (
@@ -63,8 +67,29 @@ export class LoginPage implements OnInit {
 
   readonly text = this.i18nService.text;
   readonly demoMode = inject(RuntimeConfigService).demoMode;
+  readonly restoreState = this.authSessionService.restoreState;
+  readonly logoutState = this.authSessionService.logoutState;
+  readonly needsSignIn = this.authSessionService.needsSignIn;
+  readonly accountChanged = this.authSessionService.accountChanged;
+  readonly existingSession = this.authSessionService.existingSession;
+  readonly unconfirmedSignOut = computed(
+    () => this.logoutState() === 'failed' && !this.authSessionService.authenticated(),
+  );
+  private readonly destinationFailed = signal(false);
+  readonly workspaceRecovery = computed(
+    () => this.destinationFailed() && !!this.authSessionService.authenticated(),
+  );
+  readonly heading = computed(() => {
+    const text = this.text().auth;
+    if (this.demoMode()) return text.demo.title;
+    if (this.accountChanged()) return text.login.accountChangedTitle;
+    if (this.existingSession() || this.workspaceRecovery()) return text.login.sessionActiveTitle;
+    return text.login.title;
+  });
   readonly username = signal('');
   readonly password = signal('');
+  readonly rememberMe = signal(false);
+  readonly resuming = signal(false);
   readonly submitting = signal(false);
   readonly navigating = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
@@ -121,7 +146,33 @@ export class LoginPage implements OnInit {
   ngOnInit(): void {
     if (this.demoMode()) {
       this.loadDemoStatus();
+    } else if (this.logoutState() === 'idle') {
+      void this.resumeSession(this.authSessionService.ensureRestored());
     }
+  }
+
+  retrySession(): void {
+    void this.resumeSession(this.authSessionService.retryRestore());
+  }
+
+  retryLogout(): void {
+    void this.authSessionService.endSession();
+  }
+
+  refreshAccount(): void {
+    void this.resumeSession(this.authSessionService.acceptChangedAccount());
+  }
+
+  continueSession(): void {
+    void this.resumeSession(this.authSessionService.acceptExistingSession());
+  }
+
+  openHome(): void {
+    if (this.submitting() || this.logoutState() === 'pending') return;
+    this.authSessionService.keepSession();
+    this.error.set(null);
+    this.submitting.set(true);
+    void this.openWorkspace(false, '/');
   }
 
   enterDemo(): void {
@@ -140,7 +191,17 @@ export class LoginPage implements OnInit {
   }
 
   submit(): void {
-    if (this.submitting() || this.demoLoginBlocked()) {
+    if (
+      this.submitting() ||
+      this.demoLoginBlocked() ||
+      (!this.demoMode() &&
+        (this.restoreState() !== 'ready' ||
+          this.logoutState() !== 'idle' ||
+          this.accountChanged() ||
+          this.existingSession() ||
+          this.workspaceRecovery() ||
+          this.resuming()))
+    ) {
       return;
     }
 
@@ -154,7 +215,7 @@ export class LoginPage implements OnInit {
           .loginDemo(credentials)
           .pipe(
             tap(({ user, generation }) =>
-              this.authSessionService.login(user, credentials, generation),
+              this.authSessionService.loginDemo(user, generation, credentials),
             ),
           ),
       );
@@ -162,9 +223,7 @@ export class LoginPage implements OnInit {
     }
 
     this.startLogin(
-      this.authApiService
-        .login(credentials)
-        .pipe(tap((user) => this.authSessionService.login(user, credentials))),
+      this.authSessionService.signIn({ ...credentials, rememberMe: this.rememberMe() }),
     );
   }
 
@@ -281,20 +340,15 @@ export class LoginPage implements OnInit {
     this.submitting.set(true);
     login.subscribe({
       next: () => {
-        this.navigating.set(true);
-        void this.router
-          .navigateByUrl(this.getReturnUrl())
-          .then((navigated) => {
-            if (!navigated || this.isLoginUrl(this.router.url)) {
-              this.recoverFromNavigationFailure();
-            }
-          })
-          .catch(() => this.recoverFromNavigationFailure());
+        this.password.set('');
+        void this.openWorkspace(true);
       },
       error: (error: unknown) => {
-        this.authSessionService.logout();
+        if (this.destroyRef.destroyed) return;
         if (this.demoMode() && isTemporaryDemoError(error)) {
           this.reconnectToDemo();
+        } else if (this.accountChanged() || this.existingSession()) {
+          this.password.set('');
         } else {
           this.error.set(this.getLoginErrorMessage(error, quickLogin));
         }
@@ -303,19 +357,76 @@ export class LoginPage implements OnInit {
     });
   }
 
+  private async resumeSession(restored: Promise<unknown>): Promise<void> {
+    if (
+      this.submitting() ||
+      (this.restoreState() === 'ready' && !this.authSessionService.authenticated())
+    )
+      return;
+    this.resuming.set(true);
+    try {
+      await restored;
+      if (!this.destroyRef.destroyed && this.authSessionService.authenticated()) {
+        this.submitting.set(true);
+        await this.openWorkspace(false);
+      }
+    } finally {
+      if (!this.destroyRef.destroyed) this.resuming.set(false);
+    }
+  }
+
+  private async openWorkspace(
+    newSignIn: boolean,
+    destination = this.destinationFailed() && !this.demoMode() ? '/' : this.getReturnUrl(),
+  ): Promise<void> {
+    const session = this.authSessionService.authenticated();
+    if (this.destroyRef.destroyed) {
+      if (newSignIn && session) await this.authSessionService.cancelSignIn(session);
+      return;
+    }
+
+    this.navigating.set(true);
+    // Keep ownership of the same attempt if a guard redirects it to practice.
+    const attempt = {};
+    const deadline = setTimeout(() => {
+      const active = this.router.currentNavigation();
+      if (active?.extras.info === attempt) active.abort();
+    }, WORKSPACE_NAVIGATION_TIMEOUT);
+    const unregisterCleanup = this.destroyRef.onDestroy(() => clearTimeout(deadline));
+    try {
+      await this.router.navigateByUrl(destination, { replaceUrl: true, info: attempt });
+    } catch {
+      // Route details are irrelevant to the person signing in.
+    } finally {
+      clearTimeout(deadline);
+      unregisterCleanup();
+    }
+
+    if (!isLoginRoute(this.router.url)) return;
+    if (newSignIn && session) {
+      await this.authSessionService.cancelSignIn(session);
+    }
+    if (this.destroyRef.destroyed) return;
+    this.recoverFromNavigationFailure();
+  }
+
   private getReturnUrl(): string {
-    return this.route.snapshot.queryParamMap.get('returnUrl') || '/';
+    const url = this.route.snapshot.queryParamMap.get('returnUrl');
+    return url?.startsWith('/') && !url.startsWith('//') && !isLoginRoute(url) ? url : '/';
   }
 
   private recoverFromNavigationFailure(): void {
-    this.authSessionService.logout();
-    this.error.set(this.text().auth.login.errors.loginFailed);
+    this.destinationFailed.set(true);
+    if (
+      !this.workspaceRecovery() &&
+      !this.accountChanged() &&
+      !this.existingSession() &&
+      !this.unconfirmedSignOut()
+    ) {
+      this.error.set(this.text().auth.login.errors.loginFailed);
+    }
     this.navigating.set(false);
     this.submitting.set(false);
-  }
-
-  private isLoginUrl(url: string): boolean {
-    return url.split(/[?#]/, 1)[0] === '/login';
   }
 
   private getLoginErrorMessage(error: unknown, quickLogin: boolean): string {

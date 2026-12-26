@@ -39,6 +39,7 @@ describe('Administration practice boundary', () => {
 
   afterEach(() => {
     sessionStorage.removeItem('catworld.practice.run.account.' + accountId);
+    sessionStorage.removeItem('catworld.practice.attempt.account.' + accountId);
     localStorage.removeItem('catworld.practice.account.' + accountId);
     localStorage.removeItem('catworld.practice.' + name);
     backend.verify();
@@ -58,6 +59,23 @@ describe('Administration practice boundary', () => {
     access.enter();
     expect(await access.resolve('/owners')).toBe(false);
     await expect(firstValueFrom(http.post(bookings, {}))).rejects.toMatchObject({ status: 410 });
+  });
+
+  it('keeps an interrupted exercise out of real work even when practice is disabled', async () => {
+    TestBed.inject(PracticeHistory).save(accountId, {
+      scope: 'full',
+      episode: 'first-reservation',
+      pending: 'create-cat',
+      referenceDate: '2026-12-18',
+    });
+
+    const route = access.resolve('/calendar');
+    backend.expectOne(base + '/status').flush({ enabled: false });
+
+    expect((await route).toString()).toBe('/practice');
+    expect(await access.resolve('/practice')).toBe(true);
+    expect(access.enabled()).toBe(false);
+    backend.expectNone(bookings);
   });
 
   it('keeps Help progress for the same account and offers a fresh invitation after name reuse', async () => {
@@ -183,18 +201,53 @@ describe('Administration practice boundary', () => {
     await expect(firstValueFrom(http.post(bookings, {}))).rejects.toMatchObject({ status: 410 });
   });
 
+  it('resumes the same allocation after a reload before its first response', async () => {
+    access.enter();
+    const interrupted = access.allocate(accountId);
+    const first = backend.expectOne(base + '/runs');
+    const { attemptId } = first.request.body;
+    expect(attemptId).toBeTruthy();
+    expect(first.request.headers.has(header)).toBe(false);
+    const lostResponse = expect(interrupted).rejects.toMatchObject({ status: 0 });
+    first.error(new ProgressEvent('error'));
+    await lostResponse;
+
+    const reloaded = TestBed.runInInjectionContext(() => new PracticeAccess());
+    reloaded.enter();
+    const resumed = reloaded.allocate(accountId);
+    const retry = backend.expectOne(base + '/runs');
+    expect(retry.request.body).toEqual({ attemptId });
+    expect(retry.request.headers.has(header)).toBe(false);
+    retry.flush({ handle: 'recovered' });
+    await resumed;
+
+    const released = reloaded.release(accountId);
+    const discard = backend.expectOne(base + '/runs/current');
+    expect(discard.request.headers.get(header)).toBe('recovered');
+    discard.flush(null);
+    await released;
+  });
+
   it('discards a late allocation when leaving during preparation even if another run has begun', async () => {
     access.enter();
     const late = access.allocate(accountId);
     const first = backend.expectOne(base + '/runs');
-    await access.release(accountId);
+    const released = access.release(accountId);
+    const cancellation = backend.expectOne(base + '/runs/current');
+    expect(cancellation.request.method).toBe('DELETE');
+    expect(cancellation.request.body).toEqual(first.request.body);
+    expect(cancellation.request.headers.has(header)).toBe(false);
+    await released;
     access.reset();
     access.enter();
     const fresh = access.allocate(accountId);
-    backend.expectOne(base + '/runs').flush({ handle: 'two' });
+    const second = backend.expectOne(base + '/runs');
+    expect(second.request.body.attemptId).not.toBe(first.request.body.attemptId);
+    second.flush({ handle: 'two' });
     await fresh;
     first.flush({ handle: 'one' });
     await expect(late).rejects.toThrow();
+    cancellation.flush(null);
     const deletion = backend.expectOne(base + '/runs/current');
     expect(deletion.request.headers.get(header)).toBe('one');
     deletion.flush(null);

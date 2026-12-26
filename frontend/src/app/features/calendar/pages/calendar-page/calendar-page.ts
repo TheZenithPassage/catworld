@@ -987,7 +987,7 @@ export class CalendarPage implements OnDestroy {
     this.loadStays();
   }
 
-  loadStays(): void {
+  loadStays(background = false): void {
     const interval = this.viewInterval;
     if (!interval) return;
     const id = ++this.requestId;
@@ -1006,7 +1006,7 @@ export class CalendarPage implements OnDestroy {
     this.error.set(null);
 
     this.request = this.stayApiService
-      .getStays({ ...interval, dateMatchMode: 'OVERLAPS' })
+      .getStays({ ...interval, dateMatchMode: 'OVERLAPS' }, background)
       .subscribe({
         next: (response) => {
           if (id !== this.requestId) return;
@@ -1023,7 +1023,7 @@ export class CalendarPage implements OnDestroy {
           this.loading.set(false);
           const delay = stayStatusRefreshDelay(response.headers);
           if (delay !== undefined)
-            this.stayRefresh = timer(delay).subscribe(() => this.loadStays());
+            this.stayRefresh = timer(delay).subscribe(() => this.loadStays(true));
           const day = this.pendingDay;
           this.pendingDay = null;
           if (day?.startsWith(interval.dateFrom.slice(0, 7))) {
@@ -1041,22 +1041,24 @@ export class CalendarPage implements OnDestroy {
       });
   }
 
-  private loadPreparationCount(): void {
+  private loadPreparationCount(background = false): void {
     if (this.practice) return;
     this.preparationRequest?.unsubscribe();
     this.preparationRefresh?.unsubscribe();
     const preparationWindow = this.readPreparationWindow();
     this.preparationWindow.set(preparationWindow);
-    this.preparationRequest = this.preparation.load(preparationWindow.daysAhead).subscribe({
-      next: (response) => {
-        this.preparationCount.set(response.body?.length ?? 0);
-        const delay = preparationRefreshDelay(response);
-        if (delay !== undefined) {
-          this.preparationRefresh = timer(delay).subscribe(() => this.loadPreparationCount());
-        }
-      },
-      error: () => this.preparationCount.set(null),
-    });
+    this.preparationRequest = this.preparation
+      .load(preparationWindow.daysAhead, background)
+      .subscribe({
+        next: (response) => {
+          this.preparationCount.set(response.body?.length ?? 0);
+          const delay = preparationRefreshDelay(response);
+          if (delay !== undefined) {
+            this.preparationRefresh = timer(delay).subscribe(() => this.loadPreparationCount(true));
+          }
+        },
+        error: () => this.preparationCount.set(null),
+      });
   }
 
   private readPreparationWindow(): { date: string; daysAhead: string } {

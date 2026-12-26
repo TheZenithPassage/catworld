@@ -119,16 +119,16 @@ export class CalendarDailySummaryDialog implements OnDestroy {
     this.refresh?.unsubscribe();
   }
 
-  loadPreparation(): void {
+  loadPreparation(background = false): void {
     this.request?.unsubscribe();
     this.refresh?.unsubscribe();
     this.preparationError.set(false);
-    this.request = this.preparation.loadDay(this.data.date).subscribe({
+    this.request = this.preparation.loadDay(this.data.date, background).subscribe({
       next: (response) => {
         this.preparationRows.set(response.body ?? []);
         const delay = preparationRefreshDelay(response);
         if (delay !== undefined)
-          this.refresh = timer(delay).subscribe(() => this.loadPreparation());
+          this.refresh = timer(delay).subscribe(() => this.loadPreparation(true));
       },
       error: () => {
         this.preparationRows.set([]);

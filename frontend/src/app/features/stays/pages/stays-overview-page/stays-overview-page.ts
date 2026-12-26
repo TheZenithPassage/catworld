@@ -156,11 +156,13 @@ export class StaysOverviewPage {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         if ((practice?.current ?? 'ordinary') === 'ordinary')
-          this.loadStays(this.requestedPage, true);
+          this.loadStays(this.requestedPage, 'focus');
       });
   }
-  loadStays(page = this.requestedPage, background = false): void {
+  loadStays(page = this.requestedPage, refresh?: 'focus' | 'scheduled'): void {
     if (this.destroyed) return;
+    const background = refresh === 'focus';
+    const passive = refresh === 'scheduled';
     this.requestedPage = page;
     clearTimeout(this.statusRefreshTimer);
     if (!background) this.selectedStay.set(null);
@@ -179,32 +181,35 @@ export class StaysOverviewPage {
       this.page.set(0);
       this.requestedPage = 0;
       this.totalElements.set(0);
-      this.resolveGlobalEmptyState(id, background);
+      this.resolveGlobalEmptyState(id, background, passive);
       return;
     }
-    this.request = this.api.getStayOverview(page, { statuses, ...search }).subscribe({
+    this.request = this.api.getStayOverview(page, { statuses, ...search }, passive).subscribe({
       next: (r) => {
         if (this.destroyed || id !== this.requestId) return;
         const lastValidPage = Math.max(0, Math.ceil(r.totalElements / this.pageSize) - 1);
         if (page > lastValidPage) {
-          this.loadStays(lastValidPage, background);
+          this.loadStays(lastValidPage, refresh);
           return;
         }
         this.stays.set(r.items);
         this.page.set(r.page);
         this.totalElements.set(r.totalElements);
         if (r.statusRefreshDelay !== undefined) {
-          this.statusRefreshTimer = setTimeout(() => this.loadStays(), r.statusRefreshDelay);
+          this.statusRefreshTimer = setTimeout(
+            () => this.loadStays(this.requestedPage, 'scheduled'),
+            r.statusRefreshDelay,
+          );
         }
         if (r.totalElements === 0) {
-          this.resolveGlobalEmptyState(id, background);
+          this.resolveGlobalEmptyState(id, background, passive);
           return;
         }
         this.globallyEmpty.set(false);
         this.loading.set(false);
         // A late list response must not supersede a navigation the user started.
         if (!this.router.currentNavigation()) this.syncPage();
-        this.resolveSelectedStay(r.items, background);
+        this.resolveSelectedStay(r.items, background, passive);
       },
       error: () => {
         if (!this.destroyed && id === this.requestId) {
@@ -214,21 +219,25 @@ export class StaysOverviewPage {
       },
     });
   }
-  private resolveGlobalEmptyState(id: number, background: boolean): void {
+  private resolveGlobalEmptyState(id: number, background: boolean, passive: boolean): void {
     if (this.destroyed || id !== this.requestId) return;
     this.emptyStateRequest = this.api
-      .getStayOverview(0, {
-        statuses: this.statusFilterOptions.map(({ status }) => this.toBackendStatus(status)),
-        ownerId: null,
-        catId: null,
-      })
+      .getStayOverview(
+        0,
+        {
+          statuses: this.statusFilterOptions.map(({ status }) => this.toBackendStatus(status)),
+          ownerId: null,
+          catId: null,
+        },
+        passive,
+      )
       .subscribe({
         next: (r) => {
           if (this.destroyed || id !== this.requestId) return;
           this.globallyEmpty.set(r.totalElements === 0);
           this.loading.set(false);
           if (!this.router.currentNavigation()) this.syncPage();
-          this.resolveSelectedStay([], background);
+          this.resolveSelectedStay([], background, passive);
         },
         error: () => {
           if (!this.destroyed && id === this.requestId) {
@@ -357,7 +366,11 @@ export class StaysOverviewPage {
       });
     }
   }
-  private resolveSelectedStay(items: StayOverviewItem[], background: boolean): void {
+  private resolveSelectedStay(
+    items: StayOverviewItem[],
+    background: boolean,
+    passive: boolean,
+  ): void {
     if (this.destroyed) return;
     const selectedId = this.selectedStayId();
     this.selectedRequest?.unsubscribe();
@@ -368,8 +381,8 @@ export class StaysOverviewPage {
     }
     if (!background) this.selectedStay.set(null);
     this.selectedRequest = forkJoin({
-      detail: this.api.getStayDetail(selectedId),
-      stay: this.api.getStayById(selectedId),
+      detail: this.api.getStayDetail(selectedId, passive),
+      stay: this.api.getStayById(selectedId, passive),
     }).subscribe({
       next: ({ detail, stay }) => {
         if (this.destroyed || this.selectedStayId() !== selectedId) return;

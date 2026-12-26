@@ -20,8 +20,14 @@ import {
   timeout,
 } from 'rxjs';
 import { AuthSessionService } from '../auth/auth-session.service';
+import { isLoginRoute } from '../auth/auth-redirect-reason';
 import { API_BASE_URL } from '../config/api.config';
-import { PracticeCheckpoint, PracticeHistory, PracticeScope } from './practice-history';
+import {
+  PracticeCheckpoint,
+  PracticeHistory,
+  PracticePreparation,
+  PracticeScope,
+} from './practice-history';
 import { PracticeReturn } from './practice-return';
 import { CreationFlowService } from '../creation-flow/creation-flow.service';
 import { I18nService } from '../i18n/i18n.service';
@@ -83,6 +89,7 @@ export class PracticeAccess {
   readonly active = signal(false);
   readonly hint = signal(false);
   replay: PracticeScope | null = null;
+  recovery: PracticePreparation | null = null;
   private invited = false;
   private allocation = 0;
 
@@ -113,22 +120,29 @@ export class PracticeAccess {
       this.enabled.set(false);
       this.hint.set(false);
       this.replay = null;
+      this.recovery = null;
       this.invited = false;
       const status = await firstValueFrom(
-        this.http.get<{ enabled: boolean }>(API + '/status').pipe(catchError(() => of(null))),
+        this.http
+          .get<{ enabled: boolean }>(API + '/status', { timeout: 10_000 })
+          .pipe(catchError(() => of(null))),
       );
       if (this.auth.authenticated() !== session) return this.router.parseUrl('/login');
       const saved = this.history.read(session.accountId);
-      if (!status) {
-        // A temporary outage must not reveal ordinary records behind an unfinished exercise.
-        if (typeof saved !== 'string') {
-          this.enabled.set(true);
-        } else return onPractice ? this.router.parseUrl('/calendar') : true;
-      } else this.enabled.set(status.enabled);
+      const preparation = this.history.preparation(session.accountId);
+      if (!status && typeof saved !== 'object' && !preparation) {
+        return onPractice ? this.router.parseUrl('/calendar') : true;
+      }
+      // An interrupted exercise needs a decision even if its server is unavailable.
+      this.enabled.set(status?.enabled === true);
       this.checked = session;
-      if (this.enabled() && saved !== 'ordinary') {
+      if (preparation || typeof saved === 'object' || (this.enabled() && saved === 'invite')) {
+        this.recovery = preparation;
+        if (preparation?.replay) this.replay = preparation.scope;
+        this.afterCalendar = preparation?.afterCalendar ?? false;
         this.invited = true;
-        this.destination = onPractice || typeof saved === 'object' ? '/calendar' : url;
+        this.destination =
+          onPractice || preparation || typeof saved === 'object' ? '/calendar' : url;
         return onPractice ? true : this.router.parseUrl('/practice');
       }
     }
@@ -137,7 +151,7 @@ export class PracticeAccess {
         this.catalog.set(catalog),
       );
     }
-    if (onPractice && (!this.enabled() || (!this.replay && !this.invited)))
+    if (onPractice && !this.invited && (!this.enabled() || !this.replay))
       return this.router.parseUrl('/calendar');
     return true;
   }
@@ -147,7 +161,11 @@ export class PracticeAccess {
   }
 
   canPractice(scope: PracticeScope) {
-    return this.enabled() && !this.active() && canStudy(scope, this.auth.hasRole('ADMIN'));
+    return this.enabled() && !this.active() && this.canStudy(scope);
+  }
+
+  canStudy(scope: PracticeScope) {
+    return canStudy(scope, this.auth.hasRole('ADMIN'));
   }
 
   // A parked form needs the outcome of its loads and saves. Switching context
@@ -243,6 +261,7 @@ export class PracticeAccess {
   retryPractice(scope: PracticeScope, restart: boolean) {
     // Keep interception closed from the last exercise until the new run is ready.
     this.replay = scope;
+    this.recovery = null;
     this.restarting = false;
     this.afterCalendar = false;
     if (restart) this.history.forget(this.auth.getAccountId()!, scope);
@@ -266,32 +285,57 @@ export class PracticeAccess {
     return this.context;
   }
 
-  async allocate(accountId: string) {
+  async allocate(accountId: string, preparation?: PracticePreparation) {
     if (this.auth.getAccountId() !== accountId) throw new Error('Practice unavailable');
+    if (preparation)
+      this.history.rememberPreparation(accountId, {
+        ...preparation,
+        replay: this.replay !== null,
+      });
     this.block();
     const request = this.allocation;
     this.interrupted.set(false);
     const previous = this.previous(accountId);
-    const { handle } = await firstValueFrom(
-      this.http.post<{ handle: string }>(
-        RUNS,
-        {},
-        {
-          headers: previous ? new HttpHeaders({ [HANDLE]: previous }) : undefined,
-        },
-      ),
-    );
+    const attemptId = this.previous(accountId, 'attempt') ?? globalThis.crypto?.randomUUID?.();
+    if (attemptId) this.remember(accountId, attemptId, 'attempt');
+    let handle: string;
+    try {
+      ({ handle } = await firstValueFrom(
+        this.http.post<{ handle: string }>(
+          RUNS,
+          { attemptId },
+          {
+            headers: previous ? new HttpHeaders({ [HANDLE]: previous }) : undefined,
+          },
+        ),
+      ));
+    } catch (error) {
+      if (
+        request === this.allocation &&
+        error instanceof HttpErrorResponse &&
+        error.error?.code === 'PRACTICE_EXPIRED'
+      )
+        this.remember(accountId, null, 'attempt');
+      throw error;
+    }
     if (
       !handle ||
       !this.active() ||
       this.auth.getAccountId() !== accountId ||
       request !== this.allocation
     ) {
-      if (handle && this.auth.getAccountId() === accountId) void this.discard(handle);
+      if (
+        handle &&
+        this.auth.getAccountId() === accountId &&
+        (typeof this.context !== 'object' || this.context.handle !== handle) &&
+        (!attemptId || this.previous(accountId, 'attempt') !== attemptId)
+      )
+        void this.discard(handle);
       throw new Error('Practice unavailable');
     }
     this.context = { handle, accountId };
     this.remember(accountId, handle);
+    this.remember(accountId, null, 'attempt');
   }
 
   expire() {
@@ -305,15 +349,24 @@ export class PracticeAccess {
     if (this.auth.getAccountId() !== accountId) return;
     const handle =
       typeof this.context === 'object' ? this.context.handle : this.previous(accountId);
+    const attemptId = this.previous(accountId, 'attempt');
     this.block();
-    if (handle) await this.discard(handle);
     this.remember(accountId, null);
+    this.remember(accountId, null, 'attempt');
+    this.history.rememberPreparation(accountId, null);
+    if (attemptId) void this.discard(handle, attemptId);
+    else if (handle) await this.discard(handle);
   }
 
-  private async discard(handle: string) {
+  private async discard(handle: string | null, attemptId?: string | null) {
     try {
       await firstValueFrom(
-        this.http.delete(RUNS + '/current', { headers: { [HANDLE]: handle } }).pipe(timeout(5000)),
+        this.http
+          .delete(RUNS + '/current', {
+            headers: handle ? { [HANDLE]: handle } : undefined,
+            body: attemptId ? { attemptId } : undefined,
+          })
+          .pipe(timeout(5000)),
       );
     } catch {
       // The server also reaps abandoned runs. No action may fall back to ordinary data.
@@ -347,6 +400,7 @@ export class PracticeAccess {
     this.destination = '/calendar';
     this.invited = false;
     this.replay = null;
+    this.recovery = null;
     this.journey.set(null);
     this.restarting = this.afterCalendar = false;
     this.returning.set(false);
@@ -354,20 +408,20 @@ export class PracticeAccess {
     this.menuVersion.update((n) => n + 1);
   }
 
-  // A tab can replace its own interrupted allocation without owning a second database.
-  // This opaque locator is useless without authentication and is separate from study progress.
-  private previous(accountId: string) {
+  // Keep the attempt before sending it so the same tab can recover a lost response.
+  // Both locators require authentication and are separate from study progress.
+  private previous(accountId: string, key: 'run' | 'attempt' = 'run') {
     try {
       return sessionStorage.getItem(
-        'catworld.practice.run.account.' + encodeURIComponent(accountId),
+        `catworld.practice.${key}.account.` + encodeURIComponent(accountId),
       );
     } catch {
       return null;
     }
   }
 
-  private remember(accountId: string, handle: string | null) {
-    const key = 'catworld.practice.run.account.' + encodeURIComponent(accountId);
+  private remember(accountId: string, handle: string | null, kind: 'run' | 'attempt' = 'run') {
+    const key = `catworld.practice.${kind}.account.` + encodeURIComponent(accountId);
     try {
       if (handle) sessionStorage.setItem(key, handle);
       else sessionStorage.removeItem(key);
@@ -377,8 +431,12 @@ export class PracticeAccess {
   }
 }
 
-export const practiceGuard: CanActivateChildFn = (_route, state) =>
-  inject(PracticeAccess).resolve(state.url);
+export const practiceGuard: CanActivateChildFn = (_route, state) => {
+  if (isLoginRoute(state.url)) return true;
+  const auth = inject(AuthSessionService);
+  const practice = inject(PracticeAccess);
+  return auth.ensureRestored().then(() => practice.resolve(state.url));
+};
 
 export const practiceInterceptor: HttpInterceptorFn = (request, next) => {
   if (

@@ -116,12 +116,12 @@ export class OperationsTasksPage {
     this.loadTasks();
   }
 
-  loadTasks(): void {
+  loadTasks(background = false): void {
     clearTimeout(this.refreshTimer);
     this.listRequest?.unsubscribe();
     this.loading.set(true);
     this.listRequest = this.api
-      .list()
+      .list(background)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (tasks) => {
@@ -140,7 +140,7 @@ export class OperationsTasksPage {
   private scheduleRefresh(): void {
     this.loading.set(false);
     if (this.document.visibilityState === 'visible') {
-      this.refreshTimer = setTimeout(() => this.loadTasks(), REFRESH_INTERVAL_MS);
+      this.refreshTimer = setTimeout(() => this.loadTasks(true), REFRESH_INTERVAL_MS);
     }
   }
 

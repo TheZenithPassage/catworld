@@ -276,10 +276,7 @@ describe('CatEditor', () => {
 
   it('opens an enlarged attachment without replacing the editor and releases images on session loss', async () => {
     const auth = TestBed.inject(AuthSessionService);
-    auth.login(
-      { accountId: 'operator', username: 'operator', role: 'STAFF' },
-      { username: 'operator', password: 'pass' },
-    );
+    auth.login({ accountId: 'operator', username: 'operator', role: 'STAFF' }, 'test-csrf');
     createComponent();
     fixture.componentRef.setInput('routed', false);
     component.name.set('Milo draft');

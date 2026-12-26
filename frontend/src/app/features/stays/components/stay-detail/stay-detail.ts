@@ -190,7 +190,7 @@ export class StayDetail {
       },
     });
   }
-  private refreshStatus(): void {
+  private refreshStatus(background = false): void {
     this.statusReads.afterCurrent((queued) => {
       const id = this.entityId();
       if (this.loading()) return;
@@ -199,7 +199,7 @@ export class StayDetail {
         return;
       }
 
-      this.statusReads.replace(this.api.getStayDetail(id), {
+      this.statusReads.replace(this.api.getStayDetail(id, background), {
         next: (detail) => {
           if (id === this.entityId()) this.applyDetail(detail);
         },
@@ -213,7 +213,10 @@ export class StayDetail {
     this.error.set(false);
     clearTimeout(this.statusRefreshTimer);
     if (detail.statusRefreshDelay !== undefined) {
-      this.statusRefreshTimer = setTimeout(() => this.refreshStatus(), detail.statusRefreshDelay);
+      this.statusRefreshTimer = setTimeout(
+        () => this.refreshStatus(true),
+        detail.statusRefreshDelay,
+      );
     }
   }
   private loadPricingGate(id: string): void {

@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 
 import { API_BASE_URL } from '../../../core/config/api.config';
+import { backgroundReadContext } from '../../../core/auth/background-read';
 import type { StayRelationshipItem } from '../../../shared/entity-detail/relationship.models';
 import type { CatLookup } from '../../cats/models/cat.model';
 import type { OwnerLookup, OwnerLookupCat } from '../../owners/models/owner.model';
@@ -69,8 +70,10 @@ export class OperationsTaskApiService {
   private readonly http = inject(HttpClient);
   private readonly url = API_BASE_URL + '/operations/tasks';
 
-  list() {
-    return this.http.get<OperationsTask[]>(this.url);
+  list(background = false) {
+    return this.http.get<OperationsTask[]>(this.url, {
+      context: backgroundReadContext(background),
+    });
   }
 
   create(task: CreateOperationsTask) {

@@ -25,6 +25,8 @@ describe('PracticeHistory', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     localStorage.removeItem(key);
+    localStorage.removeItem(key + '.preparing');
+    sessionStorage.removeItem(key + '.preparing');
   });
 
   it('pauses without a recovery invitation and keeps saves for separate scopes after reload', () => {
@@ -90,6 +92,47 @@ describe('PracticeHistory', () => {
     });
   });
 
+  it('keeps an accepted start separate from the previous checkpoint and clears it after saving progress', () => {
+    history.save(account, calendar);
+    const preparation = { scope: 'quote' as const, resume: false, afterCalendar: false };
+    history.rememberPreparation(account, preparation);
+    const reloaded = new PracticeHistory();
+    expect(reloaded.preparation(account)).toEqual(preparation);
+    expect(reloaded.preparation('other account')).toBeNull();
+    expect(reloaded.read(account)).toEqual(calendar);
+    expect(reloaded.completed(account, 'quote')).toBe(false);
+    reloaded.save(account, quote);
+    expect(reloaded.preparation(account)).toBeNull();
+    expect(reloaded.saved(account, 'calendar')).toEqual(calendar);
+  });
+
+  it('retains the selected scope for this tab if its educational progress cannot be saved', () => {
+    const preparation = { scope: 'quote' as const, resume: true, afterCalendar: false };
+    history.rememberPreparation(account, preparation);
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (this === localStorage) throw new DOMException('Storage blocked', 'SecurityError');
+      setItem.call(this, key, value);
+    });
+    history.save(account, quote);
+    expect(history.persistent()).toBe(false);
+    expect(history.read(account)).toEqual(quote);
+    expect(new PracticeHistory().preparation(account)).toEqual(preparation);
+  });
+
+  it('can recover the educational choice when tab storage rejects writes', () => {
+    const preparation = { scope: 'quote' as const, resume: false, afterCalendar: false };
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (this === sessionStorage) throw new DOMException('Tab storage full', 'QuotaExceededError');
+      setItem.call(this, key, value);
+    });
+    history.rememberPreparation(account, preparation);
+    expect(new PracticeHistory().preparation(account)).toEqual(preparation);
+    history.save(account, quote);
+    expect(new PracticeHistory().preparation(account)).toBeNull();
+  });
+
   it('keeps progress in memory if a write fails and saves it when storage becomes available', () => {
     expect(history.persistent()).toBe(true);
     const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -115,6 +158,8 @@ describe('PracticeHistory', () => {
     expect(history.persistent()).toBe(false);
     history.save(account, calendar);
     expect(history.read(account)).toEqual(calendar);
+    history.rememberPreparation(account, { scope: 'calendar', resume: true, afterCalendar: false });
+    expect(history.preparation(account)).toBeNull();
     history.pause(account);
     expect(history.read(account)).toBe('ordinary');
     expect(history.saved(account, 'calendar')).toEqual(calendar);

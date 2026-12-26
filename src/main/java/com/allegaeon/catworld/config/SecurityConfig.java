@@ -1,17 +1,23 @@
 package com.allegaeon.catworld.config;
 
-import com.allegaeon.catworld.security.DemoRequestFilter;
 import com.allegaeon.catworld.practice.PracticeRequestFilter;
 import com.allegaeon.catworld.practice.PracticeRuns;
+import com.allegaeon.catworld.security.DatabaseUserDetailsService;
+import com.allegaeon.catworld.security.DemoRequestFilter;
+import com.allegaeon.catworld.security.StaffSessionRequestFilter;
+import com.allegaeon.catworld.security.StaffSessions;
 import com.allegaeon.catworld.service.DemoActivityService;
-import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -21,6 +27,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -39,21 +48,38 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<DemoActivityService> demoActivity,
-                                            ObjectProvider<PracticeRuns> practiceRuns)
+                                            ObjectProvider<PracticeRuns> practiceRuns,
+                                            StaffSessions staffSessions, DatabaseUserDetailsService accounts,
+                                            AuthenticationManager authenticationManager)
             throws Exception {
         DemoActivityService activity = demoActivity.getIfAvailable();
         DemoRequestFilter demoFilter = activity == null ? null : new DemoRequestFilter(activity);
+        AuthenticationEntryPoint entryPoint = authenticationEntryPoint(demoFilter);
         http.addFilterAfter(new PracticeRequestFilter(practiceRuns.getIfAvailable()), AuthorizationFilter.class);
         if (demoFilter != null) {
             http.addFilterAfter(demoFilter, PracticeRequestFilter.class);
+            http.csrf(AbstractHttpConfigurer::disable);
+            http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+        } else {
+            http.sessionManagement(session -> session.requireExplicitAuthenticationStrategy(true));
+            http.securityContext(context -> context.securityContextRepository(staffSessions.contexts()));
+            http.addFilterBefore(new StaffSessionRequestFilter(staffSessions, accounts), CsrfFilter.class);
+            http.csrf(csrf -> csrf.csrfTokenRepository(staffSessions.tokens())
+                    .csrfTokenRequestHandler(staffSessions.tokenHandler())
+                    .requireCsrfProtectionMatcher(StaffSessionRequestFilter::requiresCsrf));
         }
         return http
-                .csrf(AbstractHttpConfigurer::disable)
+                .authenticationManager(authenticationManager)
                 .cors(Customizer.withDefaults())
-                .sessionManagement(session ->
-                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-                )
-                .authorizeHttpRequests(auth -> auth
+                .requestCache(AbstractHttpConfigurer::disable)
+                .authorizeHttpRequests(auth -> {
+                    if (demoFilter == null) {
+                        auth.requestMatchers(HttpMethod.GET, StaffSessions.PATH).permitAll()
+                                .requestMatchers(HttpMethod.POST, StaffSessions.PATH).permitAll();
+                    } else {
+                        auth.requestMatchers(StaffSessions.PATH).denyAll();
+                    }
+                    auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/practice/**").hasAnyRole("ADMIN", "STAFF")
                         .requestMatchers(HttpMethod.GET, "/api/nightly-reference-rates",
@@ -80,19 +106,21 @@ public class SecurityConfig {
                         .requestMatchers("/api/operations/tasks", "/api/operations/tasks/**")
                         .hasAnyRole("ADMIN", "STAFF")
                         .requestMatchers("/api/**").authenticated()
-                        .anyRequest().permitAll()
-                )
+                        .anyRequest().permitAll();
+                })
                 .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler((request, response, accessDeniedException) -> {
-                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            response.setCharacterEncoding("UTF-8");
-                            response.getWriter().write("{\"error\":\"Forbidden\"}");
+                            if (accessDeniedException instanceof CsrfException) {
+                                StaffSessionRequestFilter.csrfInvalid(response);
+                            } else {
+                                StaffSessionRequestFilter.forbidden(response);
+                            }
                         })
                 )
-                .httpBasic(basic ->
-                        basic.authenticationEntryPoint(authenticationEntryPoint(demoFilter))
-                )
+                .httpBasic(basic -> basic
+                        .securityContextRepository(new RequestAttributeSecurityContextRepository())
+                        .authenticationEntryPoint(entryPoint))
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .build();
@@ -104,13 +132,22 @@ public class SecurityConfig {
     }
 
     @Bean
-    CorsConfigurationSource corsConfigurationSource() {
+    AuthenticationManager authenticationManager(DatabaseUserDetailsService accounts, PasswordEncoder passwordEncoder) {
+        var provider = new DaoAuthenticationProvider(accounts);
+        provider.setPasswordEncoder(passwordEncoder);
+        return new ProviderManager(provider);
+    }
+
+    @Bean
+    CorsConfigurationSource corsConfigurationSource(@Value("${catworld.demo.enabled:false}") boolean demoEnabled) {
         var configuration = new CorsConfiguration();
 
         configuration.setAllowedOrigins(securityProperties.corsAllowedOrigins());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept",
-                PracticeRequestFilter.HANDLE_HEADER));
+                PracticeRequestFilter.HANDLE_HEADER, StaffSessions.ACCOUNT_HEADER, StaffSessions.CSRF_HEADER,
+                StaffSessions.BACKGROUND_HEADER));
+        configuration.setAllowCredentials(!demoEnabled);
         configuration.setExposedHeaders(List.of("WWW-Authenticate", REFRESH_HEADER, STAYS_REFRESH_HEADER));
 
         var source = new UrlBasedCorsConfigurationSource();
@@ -124,12 +161,10 @@ public class SecurityConfig {
             if (demoFilter != null && demoFilter.rejectStaleWriteOnAuthenticationFailure(request, response)) {
                 return;
             }
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.setCharacterEncoding("UTF-8");
-            response.setHeader("WWW-Authenticate", "Basic");
-
-            response.getWriter().write("{\"error\":\"Unauthorized\"}");
+            if (demoFilter != null || request.getHeader(HttpHeaders.AUTHORIZATION) != null) {
+                response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Basic");
+            }
+            StaffSessionRequestFilter.unauthorized(response);
         };
     }
 }

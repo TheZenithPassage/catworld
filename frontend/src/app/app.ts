@@ -2,19 +2,29 @@ import { GuideLayer } from './shared/guidance/guide-layer';
 import { PracticeJourney } from './shared/practice/practice-journey';
 import { PracticeAccess } from './core/practice/practice-access';
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { filter } from 'rxjs';
+import {
+  NavigationEnd,
+  NavigationError,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+  RouterOutlet,
+} from '@angular/router';
+import { filter, fromEvent, merge } from 'rxjs';
 
 import { AuthSessionService } from './core/auth/auth-session.service';
+import { isLoginRoute } from './core/auth/auth-redirect-reason';
 import { RuntimeConfigService } from './core/config/runtime-config.service';
 import { I18nService } from './core/i18n/i18n.service';
 import { ThemeService } from './core/theme/theme.service';
 import { ReadingPreferencesService } from './core/reading-preferences/reading-preferences.service';
+import { UiStateComponent } from './shared/ui-state/ui-state';
 
 const SIDEBAR_PREFERENCE = 'catworld.navigation.collapsed';
 const MOBILE_DESTINATION_LIMIT = 4;
@@ -38,6 +48,7 @@ interface ShellNavigationItem {
     MatMenu,
     MatMenuItem,
     MatMenuTrigger,
+    UiStateComponent,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
@@ -59,8 +70,21 @@ export class App {
   readonly theme = this.themeService.theme;
 
   readonly authenticated = this.authSessionService.authenticated;
-  readonly loginRoute = signal(this.isLoginUrl(this.router.url));
-  readonly authenticatedShell = computed(() => !!this.authenticated() && !this.loginRoute());
+  readonly loginRoute = signal(isLoginRoute(this.router.url));
+  private readonly navigationCompleted = signal(this.router.navigated);
+  readonly authenticatedShell = computed(
+    () => this.navigationCompleted() && !!this.authenticated() && !this.loginRoute(),
+  );
+  protected readonly signingIn = signal(false);
+  protected readonly initialNavigationFailed = signal(false);
+  protected readonly restoringSession = computed(
+    () => !this.navigationCompleted() && this.authSessionService.restoreState() !== 'unchecked',
+  );
+  protected readonly authRedirecting = computed(
+    () => this.authSessionService.needsSignIn() && !this.loginRoute(),
+  );
+  protected readonly logoutState = this.authSessionService.logoutState;
+  protected readonly retryMutation = this.authSessionService.retryMutation;
   private readonly currentPath = signal(this.router.url);
   readonly practising = computed(() => this.currentPath().split(/[?#]/)[0] === '/practice');
   protected readonly access = inject(PracticeAccess, { optional: true });
@@ -223,23 +247,64 @@ export class App {
 
     this.router.events
       .pipe(
-        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        filter(
+          (event): event is NavigationEnd | NavigationError =>
+            event instanceof NavigationEnd || event instanceof NavigationError,
+        ),
         takeUntilDestroyed(),
       )
       .subscribe((event) => {
-        this.loginRoute.set(this.isLoginUrl(event.urlAfterRedirects));
+        if (event instanceof NavigationError) {
+          if (!this.navigationCompleted()) this.initialNavigationFailed.set(true);
+          return;
+        }
+        const isLogin = isLoginRoute(event.urlAfterRedirects);
+        this.signingIn.set(this.loginRoute() && !isLogin && !!this.authenticated());
+        this.loginRoute.set(isLogin);
+        this.navigationCompleted.set(true);
         this.currentPath.set(event.urlAfterRedirects);
       });
+
+    const dialog = inject(MatDialog);
+    this.authSessionService.sessionLost.pipe(takeUntilDestroyed()).subscribe(() => {
+      dialog.closeAll();
+      const returnUrl = this.router.currentNavigation()?.finalUrl?.toString() ?? this.router.url;
+      if (!isLoginRoute(returnUrl)) {
+        void this.router.navigate(['/login'], { queryParams: { returnUrl }, replaceUrl: true });
+      }
+    });
+
+    const document = inject(DOCUMENT);
+    const browserWindow = document.defaultView;
+    if (browserWindow) {
+      merge(
+        fromEvent(document, 'visibilitychange').pipe(
+          filter(() => document.visibilityState === 'visible'),
+        ),
+        fromEvent(browserWindow, 'focus'),
+        fromEvent<PageTransitionEvent>(browserWindow, 'pageshow').pipe(
+          filter((event) => event.persisted),
+        ),
+      )
+        .pipe(takeUntilDestroyed())
+        .subscribe(() => void this.authSessionService.checkOnReturn());
+    }
   }
 
   async logout(): Promise<void> {
-    // Let the editor confirm a pending draft while the administrator is still signed in.
-    if (this.router.url.split(/[?#]/, 1)[0] === '/web-publica') {
-      if (await this.router.navigate(['/login'])) this.authSessionService.logout();
-      return;
+    const inEditor = this.router.url.split(/[?#]/, 1)[0] === '/web-publica';
+    const ended = await this.authSessionService.endSession(
+      // The guide editor confirms a pending draft before the session is revoked.
+      inEditor ? () => this.router.navigate(['/login'], { replaceUrl: true }) : undefined,
+    );
+    const destination = this.router.currentNavigation()?.finalUrl?.toString() ?? this.router.url;
+    if (ended && !isLoginRoute(destination)) {
+      await this.router.navigate(['/login'], { replaceUrl: true });
     }
-    this.authSessionService.logout();
-    await this.router.navigate(['/login']);
+  }
+
+  protected retryInitialNavigation(): void {
+    window.location.reload();
   }
 
   toggleLanguage(): void {
@@ -267,9 +332,5 @@ export class App {
       /* Default to the available space. */
     }
     return window.innerWidth < 1080;
-  }
-
-  private isLoginUrl(url: string): boolean {
-    return url.split(/[?#]/, 1)[0] === '/login';
   }
 }

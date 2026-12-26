@@ -111,15 +111,18 @@ export class PracticePage {
   private readonly lifecycle = inject(DestroyRef);
   private readonly calendar = inject(CALENDAR_PRACTICE);
   protected readonly storage = inject(PracticeHistory);
+  private recovery = this.access.recovery;
   private readonly saved = this.access.replay
     ? this.storage.saved(this.accountId, this.access.replay)
     : this.storage.read(this.accountId);
   protected readonly quoteTitle = computed(() => this.i18n.text().calendar.actions.quote);
   private readonly interrupted = typeof this.saved === 'object' ? this.saved : null;
-  protected readonly scope = this.access.replay ?? this.interrupted?.scope ?? 'full';
+  protected readonly scope =
+    this.recovery?.scope ?? this.access.replay ?? this.interrupted?.scope ?? 'full';
   protected handingOff = false;
   private waitingForDecision = false;
   private restoreLater = false;
+  private restoreCalendar = false;
   private previous: WelcomeMode | null = null;
   private retryRun: CalendarPracticeRun | null = null;
   private allocation?: Promise<boolean>;
@@ -128,7 +131,13 @@ export class PracticePage {
   private exiting = false;
   private exploration?: CalendarExploration;
   readonly mode = signal<WelcomeMode | null>(
-    this.access.restarting ? 'restart' : this.interrupted ? 'resume' : 'welcome',
+    !this.access.canStudy(this.scope)
+      ? 'restricted'
+      : this.access.restarting
+        ? 'restart'
+        : this.recovery || this.interrupted
+          ? 'resume'
+          : 'welcome',
   );
   readonly cover = computed(() => (this.confirming() ? 'exit' : this.mode()));
   readonly card = signal<PracticeCard | null>(null);
@@ -171,28 +180,32 @@ export class PracticePage {
         this.mode.set('expired');
       }
     });
-    if (this.access.replay && !this.access.restarting) {
+    if (this.access.replay && !this.access.restarting && !this.recovery) {
       if (this.interrupted) void this.resume();
       else if (this.scope !== 'full' || this.access.afterCalendar) void this.begin();
     }
   }
 
   begin() {
+    this.recovery = null;
     if ((this.scope !== 'calendar' && this.scope !== 'full') || this.access.afterCalendar)
       return this.prepareJourney(false);
-    return this.prepare(this.history.begin(this.accountId, this.scope));
+    return this.prepare(this.history.begin(this.accountId, this.scope), false);
   }
 
   resume() {
+    if (this.recovery && !this.recovery.resume) return this.begin();
+    this.recovery = null;
     const saved = this.history.entry(this.accountId, this.scope);
-    return typeof saved === 'object' ? this.prepare(saved) : this.prepareJourney(true);
+    return typeof saved === 'object' ? this.prepare(saved, true) : this.prepareJourney(true);
   }
 
   retry() {
     // Provisioning holds its own attempt. Once the calendar is running,
     // recover its current task before considering the later sections.
-    const calendar = this.retryRun ?? this.run();
-    return calendar ? this.prepare(calendar) : this.prepareJourney(this.restoreLater);
+    if (this.retryRun) return this.prepare(this.retryRun, this.restoreCalendar);
+    const calendar = this.run();
+    return calendar ? this.prepare(calendar, true) : this.prepareJourney(this.restoreLater);
   }
 
   restart() {
@@ -209,12 +222,16 @@ export class PracticePage {
   }
 
   async prepareJourney(restore: boolean) {
-    if (this.busy() || this.exiting) return;
+    if (this.busy() || this.exiting || !this.access.canStudy(this.scope)) return;
     this.busy.set(true);
     this.restoreLater = restore;
     this.mode.set('preparing');
     try {
-      await this.access.allocate(this.accountId);
+      await this.access.allocate(this.accountId, {
+        scope: this.scope,
+        resume: restore,
+        afterCalendar: this.access.afterCalendar,
+      });
       if (this.exiting || this.lifecycle.destroyed) return;
       if (this.confirming()) {
         this.waitingForDecision = true;
@@ -257,8 +274,9 @@ export class PracticePage {
     } else this.handOff(false);
   }
 
-  private async prepare(run: CalendarPracticeRun) {
-    if (this.busy() || this.exiting) return;
+  private async prepare(run: CalendarPracticeRun, restore: boolean) {
+    if (this.busy() || this.exiting || !this.access.canStudy(this.scope)) return;
+    this.restoreCalendar = restore;
     this.stopExploration();
     this.retryRun = run;
     this.busy.set(true);
@@ -269,18 +287,24 @@ export class PracticePage {
     try {
       // The first task presents an empty month. Let the operator read the story
       // and enter a name while Flyway runs. Every data operation awaits the handle.
-      this.allocation = this.access.allocate(this.accountId).then(
-        () => true,
-        (error) => {
-          if (!this.lifecycle.destroyed && !this.exiting)
-            this.mode.set(
-              error instanceof HttpErrorResponse && error.error?.code === 'PRACTICE_CAPACITY'
-                ? 'capacity'
-                : 'error',
-            );
-          return false;
-        },
-      );
+      this.allocation = this.access
+        .allocate(this.accountId, {
+          scope: this.scope,
+          resume: restore,
+          afterCalendar: false,
+        })
+        .then(
+          () => true,
+          (error) => {
+            if (!this.lifecycle.destroyed && !this.exiting)
+              this.mode.set(
+                error instanceof HttpErrorResponse && error.error?.code === 'PRACTICE_CAPACITY'
+                  ? 'capacity'
+                  : 'error',
+              );
+            return false;
+          },
+        );
       if (run.pending !== 'introduce-calendar' && !(await this.allocation)) return;
       if (this.lifecycle.destroyed || this.exiting) return;
       const ids = await this.records.prepare(run);

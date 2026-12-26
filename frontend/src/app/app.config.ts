@@ -12,7 +12,7 @@ import {
   withRouterConfig,
 } from '@angular/router';
 import { PracticeReturn } from './core/practice/practice-return';
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { provideHttpClient, withInterceptors, withNoXsrfProtection } from '@angular/common/http';
 import { provideAnimations } from '@angular/platform-browser/animations';
 import { MAT_DIALOG_DEFAULT_OPTIONS, MatDialogConfig } from '@angular/material/dialog';
 import { MAT_FORM_FIELD_DEFAULT_OPTIONS } from '@angular/material/form-field';
@@ -42,7 +42,10 @@ export const appConfig: ApplicationConfig = {
         scrollPositionRestoration: 'top',
       }),
     ),
-    provideHttpClient(withInterceptors([practiceInterceptor, authInterceptor])),
+    provideHttpClient(
+      withNoXsrfProtection(),
+      withInterceptors([practiceInterceptor, authInterceptor]),
+    ),
     provideAnimations(),
     {
       provide: MAT_DIALOG_DEFAULT_OPTIONS,

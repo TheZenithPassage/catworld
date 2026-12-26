@@ -25,6 +25,7 @@ export type WelcomeMode =
   | 'resume'
   | 'preparing'
   | 'capacity'
+  | 'restricted'
   | 'error'
   | 'exit'
   | 'restart'

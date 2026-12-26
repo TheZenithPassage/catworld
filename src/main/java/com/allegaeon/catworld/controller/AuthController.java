@@ -14,6 +14,10 @@ public class AuthController {
 
     @PostMapping("/api/auth/login")
     public AuthUserResponseDTO login(Authentication authentication) {
+        return authenticatedUser(authentication);
+    }
+
+    static AuthUserResponseDTO authenticatedUser(Authentication authentication) {
         UserRole role = Arrays.stream(UserRole.values())
                 .filter(candidate -> authentication.getAuthorities().stream()
                         .anyMatch(authority -> authority.getAuthority().equals("ROLE_" + candidate.name())))

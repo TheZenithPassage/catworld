@@ -14,7 +14,7 @@ CatWorld is an administration system for cat boarding. Its Angular interface and
 - Quote a stay before selecting an owner or cats. The quote uses dated nightly reference rates and can include transfers, litter and an overall rounding adjustment. Convert it to a reservation with the agreed amount, or create a reservation directly with the price pending and an optional deposit.
 - Register, correct and annul individual stay payments; view payment history, derived paid totals, remaining balance and payment condition. Administrators can make the focused corrections and removals permitted by the backend.
 - Review durable sensitive economic activity with actor and stay context. The backend enforces role and status restrictions for economic changes and permanent deletion.
-- Sign in with database-backed HTTP Basic credentials. `ADMIN` manages accounts and rates; `STAFF` has operational access within the backend's role rules.
+- Sign in with a database-backed account. The private administration restores a valid [server session](docs/ARCHITECTURE.md#authentication) on reload. `ADMIN` manages accounts and rates. `STAFF` has operational access within the backend's role rules.
 - Store normalized cat photos in MySQL; serve them through an authenticated JPEG resource with a digest ETag.
 
 Use the [architecture map](docs/ARCHITECTURE.md#source-of-truth) to locate domain decisions, role boundaries and the code behind them.

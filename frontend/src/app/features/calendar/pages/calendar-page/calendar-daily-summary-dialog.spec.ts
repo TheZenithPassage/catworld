@@ -166,7 +166,7 @@ describe('CalendarDailySummaryDialog', () => {
   it('links visible notices to their resolution and prefills booking actions with the selected date', () => {
     const element = fixture.nativeElement as HTMLElement;
     const notices = element.querySelector('.daily-summary-notices')!;
-    expect(loadDay).toHaveBeenCalledWith(date);
+    expect(loadDay).toHaveBeenCalledWith(date, false);
     expect(notices.textContent).toContain('08/01/2099');
     expect(notices.textContent).not.toContain('Other');
     expect(notices.querySelector('a')?.href).toContain('/cat-intake?reviewId=review-1&returnUrl=');

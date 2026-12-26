@@ -4,6 +4,7 @@ import { Injectable, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { API_BASE_URL } from '../../../core/config/api.config';
+import { backgroundReadContext } from '../../../core/auth/background-read';
 import { PracticeAccess } from '../../../core/practice/practice-access';
 import type { VaccineConflictViolation } from '../../stays/models/stay.model';
 
@@ -58,17 +59,19 @@ export class UpcomingPreparationService {
     });
   }
 
-  load(daysAhead = this.readDaysAhead()) {
+  load(daysAhead = this.readDaysAhead(), background = false) {
     return this.http.get<UpcomingStay[]>(this.url, {
       observe: 'response',
       params: { daysAhead },
+      context: backgroundReadContext(background),
     });
   }
 
-  loadDay(date: string) {
+  loadDay(date: string, background = false) {
     return this.http.get<UpcomingStay[]>(this.url, {
       observe: 'response',
       params: { date },
+      context: backgroundReadContext(background),
     });
   }
 

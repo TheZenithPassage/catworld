@@ -184,11 +184,14 @@ describe('CalendarPage', () => {
     expect(targets.create.tagName).toBe('BUTTON');
     targets.create.click();
     expect(create).toHaveBeenCalledOnce();
-    expect(stayApiService.getStays).toHaveBeenCalledExactlyOnceWith({
-      dateFrom: '2099-01-01',
-      dateTo: '2099-01-31',
-      dateMatchMode: 'OVERLAPS',
-    });
+    expect(stayApiService.getStays).toHaveBeenCalledExactlyOnceWith(
+      {
+        dateFrom: '2099-01-01',
+        dateTo: '2099-01-31',
+        dateMatchMode: 'OVERLAPS',
+      },
+      false,
+    );
     expect(preparation.readDaysAhead).not.toHaveBeenCalled();
     expect(preparation.load).not.toHaveBeenCalled();
     expect(catLookupAdapter.resolve).not.toHaveBeenCalled();
@@ -208,7 +211,7 @@ describe('CalendarPage', () => {
     createComponent();
     fixture.detectChanges();
 
-    expect(preparation.load).toHaveBeenLastCalledWith(daysAhead);
+    expect(preparation.load).toHaveBeenLastCalledWith(daysAhead, false);
     expect(fixture.nativeElement.querySelector('.preparation-scope').textContent).toBe(scope);
   });
 
@@ -680,11 +683,14 @@ describe('CalendarPage', () => {
     expect(fixture.nativeElement.textContent).toContain(component.text().calendar.empty);
     expect(component.searchFilters()).toEqual(applied);
     expect(stayApiService.getStays).toHaveBeenCalledTimes(2);
-    expect(stayApiService.getStays).toHaveBeenLastCalledWith({
-      dateFrom: '2099-01-01',
-      dateTo: '2099-01-31',
-      dateMatchMode: 'OVERLAPS',
-    });
+    expect(stayApiService.getStays).toHaveBeenLastCalledWith(
+      {
+        dateFrom: '2099-01-01',
+        dateTo: '2099-01-31',
+        dateMatchMode: 'OVERLAPS',
+      },
+      false,
+    );
 
     stayApiService.getStays.mockReturnValue(of(stayResponse([updated])));
     const calendar = fixture.debugElement.query(By.directive(FullCalendarComponent))
@@ -695,11 +701,14 @@ describe('CalendarPage', () => {
     fixture.detectChanges();
     expect(component.filteredStays()).toEqual([updated]);
     expect(component.searchFilters()).toEqual(applied);
-    expect(stayApiService.getStays).toHaveBeenLastCalledWith({
-      dateFrom: '2099-02-01',
-      dateTo: '2099-02-28',
-      dateMatchMode: 'OVERLAPS',
-    });
+    expect(stayApiService.getStays).toHaveBeenLastCalledWith(
+      {
+        dateFrom: '2099-02-01',
+        dateTo: '2099-02-28',
+        dateMatchMode: 'OVERLAPS',
+      },
+      false,
+    );
 
     dialogUpdates.next({ entityType: 'stay', entityId: 'stay-1' });
     expect(stayApiService.getStays).toHaveBeenCalledTimes(4);
@@ -1448,11 +1457,14 @@ describe('CalendarPage', () => {
         currentEnd: new Date(Date.UTC(2030, 1, 1)),
       },
     } as never);
-    expect(stayApiService.getStays).toHaveBeenLastCalledWith({
-      dateFrom: '2030-01-01',
-      dateTo: '2030-01-31',
-      dateMatchMode: 'OVERLAPS',
-    });
+    expect(stayApiService.getStays).toHaveBeenLastCalledWith(
+      {
+        dateFrom: '2030-01-01',
+        dateTo: '2030-01-31',
+        dateMatchMode: 'OVERLAPS',
+      },
+      false,
+    );
     component.setSearchFilters({
       catId: null,
       ownerId: 'owner-1',
@@ -1466,11 +1478,14 @@ describe('CalendarPage', () => {
         currentEnd: new Date(Date.UTC(2030, 1, 8)),
       },
     } as never);
-    expect(stayApiService.getStays).toHaveBeenLastCalledWith({
-      dateFrom: '2030-02-01',
-      dateTo: '2030-02-07',
-      dateMatchMode: 'OVERLAPS',
-    });
+    expect(stayApiService.getStays).toHaveBeenLastCalledWith(
+      {
+        dateFrom: '2030-02-01',
+        dateTo: '2030-02-07',
+        dateMatchMode: 'OVERLAPS',
+      },
+      false,
+    );
     next.next(stayResponse([stay]));
     old.next(stayResponse([{ ...stay, stayId: 'old' }]));
     expect(component.filteredStays()).toEqual([stay]);
@@ -1503,6 +1518,8 @@ describe('CalendarPage', () => {
       vi.advanceTimersByTime(1);
       expect(component.stays()[0].status).toBe('CHECKED_OUT');
       expect(stayApiService.getStays).toHaveBeenCalledTimes(2);
+      expect(stayApiService.getStays.mock.calls[0][1]).toBe(false);
+      expect(stayApiService.getStays.mock.calls[1][1]).toBe(true);
     } finally {
       fixture?.destroy();
       vi.useRealTimers();
@@ -1569,11 +1586,14 @@ describe('CalendarPage', () => {
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('[data-date="2030-02-01"]')).toBeNull();
     }
-    expect(stayApiService.getStays).toHaveBeenLastCalledWith({
-      dateFrom: '2030-01-01',
-      dateTo: '2030-01-31',
-      dateMatchMode: 'OVERLAPS',
-    });
+    expect(stayApiService.getStays).toHaveBeenLastCalledWith(
+      {
+        dateFrom: '2030-01-01',
+        dateTo: '2030-01-31',
+        dateMatchMode: 'OVERLAPS',
+      },
+      false,
+    );
     component.setDisplayMode('daily-counts');
     const calendar = fixture.debugElement.query(By.directive(FullCalendarComponent))
       .componentInstance as FullCalendarComponent;
@@ -1581,11 +1601,14 @@ describe('CalendarPage', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(stayApiService.getStays).toHaveBeenLastCalledWith({
-      dateFrom: '2030-02-01',
-      dateTo: '2030-02-28',
-      dateMatchMode: 'OVERLAPS',
-    });
+    expect(stayApiService.getStays).toHaveBeenLastCalledWith(
+      {
+        dateFrom: '2030-02-01',
+        dateTo: '2030-02-28',
+        dateMatchMode: 'OVERLAPS',
+      },
+      false,
+    );
     const count = fixture.nativeElement.querySelector(
       '[data-date="2030-02-01"] .fc-event',
     ) as HTMLElement;
@@ -1634,8 +1657,8 @@ describe('CalendarPage', () => {
         component.text().calendar.emptyFiltered,
       );
       expect(stayApiService.getStays.mock.calls).toEqual([
-        [{ dateFrom: '2099-01-01', dateTo: '2099-01-31', dateMatchMode: 'OVERLAPS' }],
-        [{ dateFrom: '2099-02-01', dateTo: '2099-02-28', dateMatchMode: 'OVERLAPS' }],
+        [{ dateFrom: '2099-01-01', dateTo: '2099-01-31', dateMatchMode: 'OVERLAPS' }, false],
+        [{ dateFrom: '2099-02-01', dateTo: '2099-02-28', dateMatchMode: 'OVERLAPS' }, false],
       ]);
       calendar.getApi().prev();
       fixture.detectChanges();

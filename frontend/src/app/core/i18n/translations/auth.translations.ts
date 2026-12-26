@@ -27,9 +27,29 @@ export interface AuthTranslations {
     title: string;
     username: string;
     password: string;
+    rememberMe: string;
+    rememberMeHint: string;
     submit: string;
     submitting: string;
     navigating: string;
+    checkingSession: string;
+    sessionUnavailable: string;
+    sessionEnded: string;
+    accountChangedTitle: string;
+    accountChanged: string;
+    sessionActiveTitle: string;
+    sessionActive: string;
+    continueSession: string;
+    destinationUnavailable: string;
+    openHome: string;
+    refreshAccount: string;
+    sessionRestoredRetry: string;
+    dismissRetryNotice: string;
+    endingSession: string;
+    endSessionFailed: string;
+    signOutUnconfirmed: string;
+    finishSignOut: string;
+    retry: string;
     errors: {
       usernameRequired: string;
       passwordRequired: string;
@@ -70,9 +90,29 @@ export const AUTH_TRANSLATIONS = {
       title: 'Iniciar sesión',
       username: 'Usuario',
       password: 'Contraseña',
+      rememberMe: 'Mantener la sesión iniciada',
+      rememberMeHint: 'Solo en equipos personales, por hasta 30 días.',
       submit: 'Entrar',
       submitting: 'Entrando...',
       navigating: 'Abriendo CatWorld…',
+      checkingSession: 'Comprobando la sesión…',
+      sessionUnavailable: 'No pudimos comprobar tu sesión. Volvé a intentarlo.',
+      sessionEnded: 'La sesión de esta pestaña terminó. Iniciá sesión para continuar.',
+      accountChangedTitle: 'Cambió la cuenta',
+      accountChanged: 'Actualizá para continuar con la sesión iniciada en este navegador.',
+      sessionActiveTitle: 'Sesión iniciada',
+      sessionActive: 'Podés continuar con la sesión abierta en este navegador.',
+      continueSession: 'Continuar',
+      destinationUnavailable: 'No pudimos abrir la página solicitada.',
+      openHome: 'Ir al inicio',
+      refreshAccount: 'Actualizar',
+      sessionRestoredRetry: 'Se restableció tu sesión. Volvé a intentar el cambio.',
+      dismissRetryNotice: 'Entendido',
+      endingSession: 'Cerrando sesión…',
+      endSessionFailed: 'No pudimos cerrar tu sesión. Volvé a intentarlo.',
+      signOutUnconfirmed: 'No pudimos abrir CatWorld ni confirmar el cierre de sesión.',
+      finishSignOut: 'Completar cierre de sesión',
+      retry: 'Reintentar',
       errors: {
         usernameRequired: 'Ingresá tu usuario.',
         passwordRequired: 'Ingresá tu contraseña.',
@@ -112,9 +152,29 @@ export const AUTH_TRANSLATIONS = {
       title: 'Sign in',
       username: 'Username',
       password: 'Password',
+      rememberMe: 'Keep me signed in',
+      rememberMeHint: 'Only on a personal device, for up to 30 days.',
       submit: 'Sign in',
       submitting: 'Logging in...',
       navigating: 'Opening CatWorld…',
+      checkingSession: 'Checking your session…',
+      sessionUnavailable: 'We couldn’t check your session. Try again.',
+      sessionEnded: 'This tab’s session ended. Sign in to continue.',
+      accountChangedTitle: 'Account changed',
+      accountChanged: 'Refresh to continue with the session active in this browser.',
+      sessionActiveTitle: 'Signed in',
+      sessionActive: 'You can continue with the session active in this browser.',
+      continueSession: 'Continue',
+      destinationUnavailable: 'We couldn’t open the requested page.',
+      openHome: 'Go to home',
+      refreshAccount: 'Refresh',
+      sessionRestoredRetry: 'Your session was restored. Try the change again.',
+      dismissRetryNotice: 'Got it',
+      endingSession: 'Signing out…',
+      endSessionFailed: 'We couldn’t sign you out. Try again.',
+      signOutUnconfirmed: 'We couldn’t open CatWorld or confirm that you were signed out.',
+      finishSignOut: 'Finish signing out',
+      retry: 'Retry',
       errors: {
         usernameRequired: 'Enter your username.',
         passwordRequired: 'Enter your password.',

@@ -140,6 +140,11 @@
             @case ('expired') {
               <ng-container [ngTemplateOutlet]="recoveryActions" />
             }
+            @case ('restricted') {
+              <button type="button" mat-flat-button (click)="decline.emit()">
+                {{ text.actions.return }}
+              </button>
+            }
             @default {
               <button type="button" mat-flat-button (click)="retry.emit()">
                 {{ text.actions.retry }}

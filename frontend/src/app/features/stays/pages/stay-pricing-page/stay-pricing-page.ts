@@ -124,7 +124,7 @@ export class StayPricingPage {
   private scheduleStatusRefresh(delay?: number): void {
     clearTimeout(this.statusRefreshTimer);
     if (!this.parked && delay !== undefined && this.authSession.hasRole('STAFF')) {
-      this.statusRefreshTimer = setTimeout(() => this.refreshStatus(), delay);
+      this.statusRefreshTimer = setTimeout(() => this.refreshStatus('timer'), delay);
     }
   }
 
@@ -132,7 +132,7 @@ export class StayPricingPage {
     if (this.refreshPhase() === 'failed') this.refreshStatus();
   }
 
-  private refreshStatus(trigger?: 'foreground' | 'practice'): void {
+  private refreshStatus(trigger?: 'foreground' | 'practice' | 'timer'): void {
     this.statusReads.afterCurrent((queued) => {
       const currentCheck = this.recheck();
       const fromPractice = trigger === 'practice' || currentCheck?.fromPractice === true;
@@ -151,7 +151,7 @@ export class StayPricingPage {
         clearTimeout(this.statusRefreshTimer);
         this.recheck.set({ phase: 'loading', fromPractice });
       }
-      this.statusReads.replace(this.api.getStayById(this.stayId), {
+      this.statusReads.replace(this.api.getStayById(this.stayId, trigger === 'timer'), {
         next: (refreshed) => {
           if (fromPractice) {
             this.onStayChanged(refreshed);

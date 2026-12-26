@@ -1,9 +1,11 @@
 package com.allegaeon.catworld.config;
 
 import com.allegaeon.catworld.security.DemoRequestFilter;
+import com.allegaeon.catworld.security.StaffSessions;
 import com.allegaeon.catworld.service.DemoActivityService;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -66,6 +69,9 @@ class DemoSecurityTest {
     @Autowired
     private DemoActivityService demoActivity;
 
+    @Autowired
+    private StaffSessions staffSessions;
+
     @BeforeAll
     void applyDemoMigrations() {
         new ResourceDatabasePopulator(new ClassPathResource("db/demo/V32_1__add_demo_reset_controls.sql"),
@@ -88,6 +94,32 @@ class DemoSecurityTest {
                 """);
         jdbc.update("DELETE FROM demo_reset_ip_usage");
         jdbc.update("DELETE FROM user_accounts WHERE username IN ('demo-staff', 'another-admin')");
+    }
+
+    @Test
+    void browserSessionEndpointIsUnavailableInTheDemo() throws Exception {
+        var fixtureResponse = new MockHttpServletResponse();
+        try {
+            staffSessions.signIn("demo", "internal-demo-password", true,
+                    new MockHttpServletRequest(), fixtureResponse);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        String cookieName = "CATWORLD_SESSION_REMEMBER";
+        String setCookie = fixtureResponse.getHeaders(HttpHeaders.SET_COOKIE).stream()
+                .filter(cookie -> cookie.startsWith(cookieName + "=")).findFirst().orElseThrow();
+        var remembered = new Cookie(cookieName, setCookie.substring(cookieName.length() + 1, setCookie.indexOf(';')));
+
+        mockMvc.perform(get("/api/auth/session").cookie(remembered))
+                .andExpect(status().isUnauthorized())
+                .andExpect(result -> assertNull(result.getRequest().getSession(false)));
+        mockMvc.perform(get("/api/owners").cookie(remembered))
+                .andExpect(status().isUnauthorized())
+                .andExpect(result -> assertNull(result.getRequest().getSession(false)));
+        mockMvc.perform(post("/api/auth/login").cookie(remembered).with(httpBasic("demo", "internal-demo-password")))
+                .andExpect(status().isOk())
+                .andExpect(header().exists(GENERATION_HEADER))
+                .andExpect(result -> assertNull(result.getRequest().getSession(false)));
     }
 
     @Test

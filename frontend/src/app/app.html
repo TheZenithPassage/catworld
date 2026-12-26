@@ -2,6 +2,7 @@
   <aside
     class="sidebar"
     [class.compact]="compact()"
+    [class.sign-in-entrance]="signingIn()"
     [attr.inert]="practising() && !access?.journey() ? '' : null"
   >
     @if (!mobile()) {
@@ -105,7 +106,14 @@
           <button mat-menu-item type="button" (click)="toggleLanguage()">
             {{ languageSwitchLabel() }}
           </button>
-          <button mat-menu-item type="button" (click)="logout()">{{ text().app.logout }}</button>
+          <button
+            mat-menu-item
+            type="button"
+            [disabled]="logoutState() === 'pending'"
+            (click)="logout()"
+          >
+            {{ text().app.logout }}
+          </button>
         }
       </mat-menu>
       @if (!mobile()) {
@@ -120,6 +128,7 @@
             class="nav-item logout-button"
             [attr.aria-label]="text().app.logout"
             [title]="text().app.logout"
+            [disabled]="logoutState() === 'pending'"
             (click)="logout()"
           >
             <span class="nav-content"
@@ -140,13 +149,47 @@
   </div>
 }
 
-<main class="app-main" [class.public-main]="!authenticatedShell()"><router-outlet /></main>
+<main
+  class="app-main"
+  [class.public-main]="!authenticatedShell()"
+  [class.sign-in-entrance]="signingIn() && !practising()"
+  [class.auth-redirecting]="authRedirecting()"
+  [attr.inert]="authRedirecting() ? '' : null"
+>
+  @if (initialNavigationFailed()) {
+    <app-ui-state
+      kind="error"
+      [message]="text().auth.login.sessionUnavailable"
+      [actionLabel]="text().auth.login.retry"
+      (actionTriggered)="retryInitialNavigation()"
+    />
+  } @else if (restoringSession()) {
+    <app-ui-state kind="loading" [message]="text().auth.login.checkingSession" />
+  }
+  @if (authenticatedShell() && logoutState() === 'failed') {
+    <app-ui-state
+      kind="error"
+      [message]="text().auth.login.endSessionFailed"
+      [actionLabel]="text().auth.login.retry"
+      (actionTriggered)="logout()"
+    />
+  }
+  <router-outlet />
+</main>
 @defer (when practising()) {
-  @if (access?.journey(); as start) {
+  @if (authenticatedShell() && access?.journey(); as start) {
     <app-practice-journey [start]="start" />
   }
 }
 @if (authenticatedShell()) {
+  @if (retryMutation()) {
+    <div class="session-retry-notice">
+      <p role="status">{{ text().auth.login.sessionRestoredRetry }}</p>
+      <button mat-button type="button" (click)="retryMutation.set(false)">
+        {{ text().auth.login.dismissRetryNotice }}
+      </button>
+    </div>
+  }
   @defer (on immediate) {
     <app-guide-layer />
   }

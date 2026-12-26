@@ -274,7 +274,7 @@ describe('StayPricingPage', () => {
       route.snapshot = returningSnapshot;
       practiceReturn.store(returningSnapshot, null);
       expect(api.getStayById).toHaveBeenCalledTimes(3);
-      expect(api.getStayById).toHaveBeenLastCalledWith('stay-1');
+      expect(api.getStayById).toHaveBeenLastCalledWith('stay-1', false);
       expect(fixture.componentInstance.stay()?.status).toBe('CHECKED_OUT');
       fixture.destroy();
     } finally {

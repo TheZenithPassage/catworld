@@ -1,130 +1,214 @@
-<section class="login-page" [class.login-page--demo]="demoMode()">
-  <div class="brand-panel">
-    <span class="login-logo">
-      <img src="/catworld-logo.png?v=2" [alt]="text().auth.login.logoAlt" />
-    </span>
-    <svg
-      viewBox="0 0 400 170"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="4"
-      stroke-linecap="round"
-    >
-      <path d="M-15 143C52 85 115 135 181 131S294 52 251 39C201 24 226 119 419 62" />
-      <path
-        class="spark"
-        d="M118 33q0 17 17 17-17 0-17 17 0-17-17-17 17 0 17-17Zm32 37v11m-5.5-5.5h11"
-      />
-    </svg>
-  </div>
-  <div class="sign-in">
-    <header class="page-header">
-      <h2>{{ demoMode() ? text().auth.demo.title : text().auth.login.title }}</h2>
-    </header>
+@if (!demoMode() && resuming()) {
+  <app-ui-state
+    kind="loading"
+    [message]="navigating() ? text().auth.login.navigating : text().auth.login.checkingSession"
+  />
+} @else {
+  <section class="login-page" [class.login-page--demo]="demoMode()">
+    <div class="brand-panel">
+      <span class="login-logo">
+        <img src="/catworld-logo.png?v=2" [alt]="text().auth.login.logoAlt" />
+      </span>
+      <svg
+        viewBox="0 0 400 170"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="4"
+        stroke-linecap="round"
+      >
+        <path d="M-15 143C52 85 115 135 181 131S294 52 251 39C201 24 226 119 419 62" />
+        <path
+          class="spark"
+          d="M118 33q0 17 17 17-17 0-17 17 0-17-17-17 17 0 17-17Zm32 37v11m-5.5-5.5h11"
+        />
+      </svg>
+    </div>
+    <div class="sign-in">
+      <header class="page-header">
+        <h2>{{ heading() }}</h2>
+      </header>
 
-    @if (demoMode()) {
-      <aside class="demo-banner">
-        <p>{{ text().auth.demo.sharedData }}</p>
-        @if (demoStatus(); as status) {
-          <p class="demo-schedule">
-            <strong>{{ text().auth.demo.nextScheduledCheck }}</strong>
-            <time [attr.datetime]="status.nextScheduledCheckAt">
-              {{ formatDemoTime(status.nextScheduledCheckAt) }}
-            </time>
-          </p>
-        }
-        <button
-          mat-stroked-button
-          type="button"
-          (click)="requestDemoReset()"
-          [disabled]="!canRequestDemoReset()"
-        >
-          {{ resettingDemo() ? text().auth.demo.resetting : text().auth.demo.resetNow }}
-        </button>
-        @if (demoStatusFailed()) {
-          <app-ui-state
-            kind="error"
-            [message]="text().auth.demo.statusUnavailable"
-            [actionLabel]="text().auth.demo.retry"
-            (actionTriggered)="loadDemoStatus()"
-          ></app-ui-state>
-        } @else if (demoResetFailed()) {
-          <app-ui-state kind="error" [message]="text().auth.demo.resetFailed"></app-ui-state>
-        } @else if (demoStatusMessage(); as message) {
-          <p role="status">{{ message }}</p>
-        }
-      </aside>
-    }
-
-    @if (!demoLoginBlocked()) {
-      @if (error(); as errorMessage) {
-        <app-ui-state kind="error" [message]="errorMessage"></app-ui-state>
-      }
-    }
-
-    @if (navigating()) {
-      <app-ui-state kind="loading" [message]="text().auth.login.navigating"></app-ui-state>
-    } @else {
       @if (demoMode()) {
-        <div class="form-actions">
+        <aside class="demo-banner">
+          <p>{{ text().auth.demo.sharedData }}</p>
+          @if (demoStatus(); as status) {
+            <p class="demo-schedule">
+              <strong>{{ text().auth.demo.nextScheduledCheck }}</strong>
+              <time [attr.datetime]="status.nextScheduledCheckAt">
+                {{ formatDemoTime(status.nextScheduledCheckAt) }}
+              </time>
+            </p>
+          }
           <button
-            mat-flat-button
+            mat-stroked-button
             type="button"
-            (click)="enterDemo()"
-            [disabled]="submitting() || demoLoginBlocked()"
+            (click)="requestDemoReset()"
+            [disabled]="!canRequestDemoReset()"
           >
-            {{ submitting() ? text().auth.login.submitting : text().auth.demo.enter }}
+            {{ resettingDemo() ? text().auth.demo.resetting : text().auth.demo.resetNow }}
+          </button>
+          @if (demoStatusFailed()) {
+            <app-ui-state
+              kind="error"
+              [message]="text().auth.demo.statusUnavailable"
+              [actionLabel]="text().auth.demo.retry"
+              (actionTriggered)="loadDemoStatus()"
+            ></app-ui-state>
+          } @else if (demoResetFailed()) {
+            <app-ui-state kind="error" [message]="text().auth.demo.resetFailed"></app-ui-state>
+          } @else if (demoStatusMessage(); as message) {
+            <p role="status">{{ message }}</p>
+          }
+        </aside>
+      }
+
+      @if (!demoLoginBlocked() && !accountChanged() && !existingSession()) {
+        @if (error(); as errorMessage) {
+          <app-ui-state kind="error" [message]="errorMessage"></app-ui-state>
+        }
+      }
+
+      @if (accountChanged()) {
+        <app-ui-state
+          kind="error"
+          [message]="text().auth.login.accountChanged"
+          [actionLabel]="text().auth.login.refreshAccount"
+          (actionTriggered)="refreshAccount()"
+        />
+      } @else if (existingSession()) {
+        <app-ui-state
+          kind="empty"
+          [message]="text().auth.login.sessionActive"
+          [actionLabel]="text().auth.login.continueSession"
+          (actionTriggered)="continueSession()"
+        />
+      } @else if (logoutState() === 'pending') {
+        <app-ui-state kind="loading" [message]="text().auth.login.endingSession"></app-ui-state>
+      } @else if (navigating()) {
+        <app-ui-state kind="loading" [message]="text().auth.login.navigating"></app-ui-state>
+      } @else if (workspaceRecovery()) {
+        <app-ui-state
+          kind="error"
+          [message]="
+            logoutState() === 'failed'
+              ? text().auth.login.endSessionFailed
+              : text().auth.login.destinationUnavailable
+          "
+        />
+        <div class="form-actions recovery-actions">
+          <button mat-flat-button type="button" (click)="openHome()">
+            {{ text().auth.login.openHome }}
+          </button>
+          <button mat-stroked-button type="button" (click)="retryLogout()">
+            {{ text().app.logout }}
           </button>
         </div>
-      }
-
-      @if (!demoMode() || demoStatus()?.hasAdditionalAccounts) {
-        @if (demoMode()) {
-          <h3 class="account-sign-in-title">{{ text().auth.demo.signInWithAccount }}</h3>
+      } @else if (logoutState() === 'failed') {
+        <app-ui-state
+          kind="error"
+          [message]="
+            unconfirmedSignOut()
+              ? text().auth.login.signOutUnconfirmed
+              : text().auth.login.endSessionFailed
+          "
+          [actionLabel]="
+            unconfirmedSignOut() ? text().auth.login.finishSignOut : text().auth.login.retry
+          "
+          (actionTriggered)="retryLogout()"
+        />
+      } @else if (
+        !demoMode() && (restoreState() === 'unchecked' || restoreState() === 'checking')
+      ) {
+        <app-ui-state kind="loading" [message]="text().auth.login.checkingSession"></app-ui-state>
+      } @else if (!demoMode() && restoreState() === 'unavailable') {
+        <app-ui-state
+          kind="error"
+          [message]="text().auth.login.sessionUnavailable"
+          [actionLabel]="text().auth.login.retry"
+          (actionTriggered)="retrySession()"
+        />
+      } @else {
+        @if (needsSignIn() && !error()) {
+          <p role="status">{{ text().auth.login.sessionEnded }}</p>
         }
-        <form class="login-form" (ngSubmit)="submit()">
-          <mat-form-field appearance="outline">
-            <mat-label>{{ text().auth.login.username }}</mat-label>
-            <input
-              matInput
-              type="text"
-              name="username"
-              autocomplete="username"
-              required
-              appTrimRequired
-              [errorStateMatcher]="usernameErrorStateMatcher"
-              [ngModel]="username()"
-              (ngModelChange)="username.set($event)"
-            />
-            @if (usernameError(); as message) {
-              <mat-error>{{ message }}</mat-error>
-            }
-          </mat-form-field>
-
-          <mat-form-field appearance="outline">
-            <mat-label>{{ text().auth.login.password }}</mat-label>
-            <input
-              matInput
-              type="password"
-              name="password"
-              autocomplete="current-password"
-              required
-              [errorStateMatcher]="passwordErrorStateMatcher"
-              [ngModel]="password()"
-              (ngModelChange)="password.set($event)"
-            />
-            @if (passwordError(); as message) {
-              <mat-error>{{ message }}</mat-error>
-            }
-          </mat-form-field>
+        @if (demoMode()) {
           <div class="form-actions">
-            <button mat-flat-button type="submit" [disabled]="submitting() || demoLoginBlocked()">
-              {{ submitting() ? text().auth.login.submitting : text().auth.login.submit }}
+            <button
+              mat-flat-button
+              type="button"
+              (click)="enterDemo()"
+              [disabled]="submitting() || demoLoginBlocked()"
+            >
+              {{ submitting() ? text().auth.login.submitting : text().auth.demo.enter }}
             </button>
           </div>
-        </form>
+        }
+
+        @if (!demoMode() || demoStatus()?.hasAdditionalAccounts) {
+          @if (demoMode()) {
+            <h3 class="account-sign-in-title">{{ text().auth.demo.signInWithAccount }}</h3>
+          }
+          <form class="login-form" (ngSubmit)="submit()">
+            <mat-form-field appearance="outline">
+              <mat-label>{{ text().auth.login.username }}</mat-label>
+              <input
+                matInput
+                type="text"
+                name="username"
+                autocomplete="username"
+                required
+                appTrimRequired
+                [errorStateMatcher]="usernameErrorStateMatcher"
+                [ngModel]="username()"
+                (ngModelChange)="username.set($event)"
+              />
+              @if (usernameError(); as message) {
+                <mat-error>{{ message }}</mat-error>
+              }
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>{{ text().auth.login.password }}</mat-label>
+              <input
+                matInput
+                type="password"
+                name="password"
+                autocomplete="current-password"
+                required
+                [errorStateMatcher]="passwordErrorStateMatcher"
+                [ngModel]="password()"
+                (ngModelChange)="password.set($event)"
+              />
+              @if (passwordError(); as message) {
+                <mat-error>{{ message }}</mat-error>
+              }
+            </mat-form-field>
+            @if (!demoMode()) {
+              <div class="remember-session">
+                <label>
+                  <input
+                    #keepSession
+                    type="checkbox"
+                    name="rememberMe"
+                    [checked]="rememberMe()"
+                    [disabled]="submitting()"
+                    (change)="rememberMe.set(keepSession.checked)"
+                    aria-describedby="remember-session-hint"
+                  />
+                  {{ text().auth.login.rememberMe }}
+                </label>
+                <p id="remember-session-hint">{{ text().auth.login.rememberMeHint }}</p>
+              </div>
+            }
+            <div class="form-actions">
+              <button mat-flat-button type="submit" [disabled]="submitting() || demoLoginBlocked()">
+                {{ submitting() ? text().auth.login.submitting : text().auth.login.submit }}
+              </button>
+            </div>
+          </form>
+        }
       }
-    }
-  </div>
-</section>
+    </div>
+  </section>
+}

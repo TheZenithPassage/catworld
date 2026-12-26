@@ -27,7 +27,18 @@ public class CurrentUserAccountService {
             throw new AuthenticationCredentialsNotFoundException("Authenticated user is required");
         }
 
-        String username = PracticeContext.active() ? PracticeContext.actorUsername() : resolveUsername(authentication);
+        String username;
+        if (PracticeContext.active()) {
+            username = PracticeContext.actorUsername();
+        } else {
+            var accountId = DatabaseUserDetailsService.authenticatedAccountId(authentication);
+            if (accountId != null) {
+                return userAccountRepository.findById(accountId)
+                        .filter(UserAccount::isEnabled)
+                        .orElseThrow(() -> new AuthenticationCredentialsNotFoundException("Authenticated account is inactive"));
+            }
+            username = resolveUsername(authentication);
+        }
 
         return userAccountRepository.findByUsername(username)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));

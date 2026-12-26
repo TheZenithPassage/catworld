@@ -484,7 +484,7 @@ describe('CatCreatePage', () => {
     const credentials = { username: 'operator', password: 'password' };
     session.login(
       { accountId: credentials.username, username: credentials.username, role: 'STAFF' },
-      credentials,
+      'test-csrf',
     );
     createComponent();
     fixture.detectChanges();
@@ -507,7 +507,7 @@ describe('CatCreatePage', () => {
 
     session.login(
       { accountId: credentials.username, username: credentials.username, role: 'ADMIN' },
-      credentials,
+      'test-csrf',
     );
     fixture.detectChanges();
     const form = component.text().cats.form;

@@ -35,19 +35,13 @@ describe('adminGuard', () => {
   });
 
   it('allows an authenticated ADMIN', () => {
-    authSessionService.login(
-      { accountId: 'admin', username: 'admin', role: 'ADMIN' },
-      { username: 'admin', password: 'secret' },
-    );
+    authSessionService.login({ accountId: 'admin', username: 'admin', role: 'ADMIN' }, 'test-csrf');
 
     expect(executeGuard(route, state)).toBe(true);
   });
 
   it('redirects an authenticated STAFF user to the dashboard', () => {
-    authSessionService.login(
-      { accountId: 'staff', username: 'staff', role: 'STAFF' },
-      { username: 'staff', password: 'secret' },
-    );
+    authSessionService.login({ accountId: 'staff', username: 'staff', role: 'STAFF' }, 'test-csrf');
 
     const result = executeGuard(route, state);
 

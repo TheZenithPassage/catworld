@@ -80,10 +80,7 @@ describe('NightlyRateManagementPage', () => {
       ],
     }).compileComponents();
     auth = TestBed.inject(AuthSessionService);
-    auth.login(
-      { accountId: role, username: role.toLowerCase(), role },
-      { username: role, password: 'secret' },
-    );
+    auth.login({ accountId: role, username: role.toLowerCase(), role }, 'test-csrf');
     fixture = TestBed.createComponent(NightlyRateManagementPage);
     component = fixture.componentInstance;
     fixture.detectChanges();

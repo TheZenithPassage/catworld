@@ -31,6 +31,13 @@ export interface PracticeCheckpoint {
   continuing?: boolean;
 }
 
+export interface PracticePreparation {
+  scope: PracticeScope;
+  resume: boolean;
+  afterCalendar: boolean;
+  replay?: boolean;
+}
+
 interface HistoryRecord {
   status: PracticeEnd | 'active' | 'paused';
   active: PracticeCheckpoint | null;
@@ -75,6 +82,48 @@ export class PracticeHistory {
   read(accountId: string): 'invite' | 'ordinary' | PracticeCheckpoint {
     const record = this.load(this.key(accountId));
     return record ? (record.active ?? 'ordinary') : 'invite';
+  }
+
+  preparation(accountId: string): PracticePreparation | null {
+    try {
+      const key = this.key(accountId) + '.preparing';
+      let raw: string | null = null;
+      try {
+        raw = sessionStorage.getItem(key);
+      } catch {
+        // Learning progress can still use the account's browser record.
+      }
+      raw ??= localStorage.getItem(key);
+      if (!raw) return null;
+      const { version, scope, resume, afterCalendar, replay } = JSON.parse(raw);
+      if (version === EDUCATIONAL_VERSION && isScope(scope))
+        return {
+          scope,
+          resume: resume === true,
+          afterCalendar: afterCalendar === true,
+          ...(replay === true ? { replay: true } : {}),
+        };
+    } catch {
+      // The selected entry is still kept by the running page.
+    }
+    return null;
+  }
+
+  rememberPreparation(accountId: string, preparation: PracticePreparation | null) {
+    const key = this.key(accountId) + '.preparing';
+    const value = preparation && JSON.stringify({ version: EDUCATIONAL_VERSION, ...preparation });
+    const store = (storage: Storage) =>
+      value ? storage.setItem(key, value) : storage.removeItem(key);
+    try {
+      store(sessionStorage);
+      if (!value) store(localStorage);
+    } catch {
+      try {
+        store(localStorage);
+      } catch {
+        this.storageAvailable.set(false);
+      }
+    }
   }
 
   saved(accountId: string, scope: PracticeScope): PracticeCheckpoint | null {
@@ -132,7 +181,8 @@ export class PracticeHistory {
       record.active = active;
       record.status = 'active';
     }
-    this.store(key, record);
+    if (this.store(key, record) && typeof outcome !== 'string')
+      this.rememberPreparation(accountId, null);
   }
 
   pause(accountId: string): void {
@@ -205,7 +255,7 @@ export class PracticeHistory {
     }
   }
 
-  private store(key: string, record: HistoryRecord): void {
+  private store(key: string, record: HistoryRecord): boolean {
     const value = JSON.stringify({
       version: EDUCATIONAL_VERSION,
       status: record.status,
@@ -220,9 +270,11 @@ export class PracticeHistory {
       localStorage.setItem(key, value);
       this.memory.delete(key);
       this.storageAvailable.set(this.memory.size === 0);
+      return true;
     } catch {
       this.memory.set(key, value);
       this.storageAvailable.set(false);
+      return false;
     }
   }
 

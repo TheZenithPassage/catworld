@@ -141,9 +141,11 @@ class SecurityConfigTest {
         mockMvc.perform(options("/api/owners")
                         .header("Origin", "http://localhost:4200")
                         .header("Access-Control-Request-Method", "GET")
-                        .header("Access-Control-Request-Headers", "Authorization"))
+                        .header("Access-Control-Request-Headers",
+                                "Authorization, X-CatWorld-Account, X-CSRF-TOKEN, X-CatWorld-Background"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:4200"));
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:4200"))
+                .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
     }
 
     private void saveUser(String username, String password, UserRole role, boolean enabled) {

@@ -119,6 +119,7 @@ describe('StaysOverviewPage server paging', () => {
       expect(api.getStayOverview).toHaveBeenLastCalledWith(
         2,
         expect.objectContaining({ statuses: ['CHECKED_IN'], ownerId: 'o' }),
+        false,
       );
       expect(old.observed).toBe(false);
       expect(component.page()).toBe(2);
@@ -149,6 +150,7 @@ describe('StaysOverviewPage server paging', () => {
     expect(api.getStayOverview).toHaveBeenLastCalledWith(
       0,
       expect.objectContaining({ statuses: ['CHECKED_OUT'] }),
+      false,
     );
     expect(fixture.componentInstance.stays()).toEqual([completed]);
   });
@@ -205,7 +207,7 @@ describe('StaysOverviewPage server paging', () => {
     const f = TestBed.createComponent(StaysOverviewPage);
     f.detectChanges();
     expect(api.getStayOverview.mock.calls[0][0]).toBe(2);
-    expect(api.getStayOverview).toHaveBeenLastCalledWith(0, expect.any(Object));
+    expect(api.getStayOverview).toHaveBeenLastCalledWith(0, expect.any(Object), false);
     expect(f.componentInstance.page()).toBe(0);
     expect(f.componentInstance.totalElements()).toBe(0);
     expect(navigate).toHaveBeenLastCalledWith(
@@ -217,11 +219,15 @@ describe('StaysOverviewPage server paging', () => {
     queryParams.next(convertToParamMap({}));
     const f = TestBed.createComponent(StaysOverviewPage);
     f.detectChanges();
-    expect(api.getStayOverview).toHaveBeenCalledWith(0, {
-      statuses: ['RESERVED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED'],
-      ownerId: null,
-      catId: null,
-    });
+    expect(api.getStayOverview).toHaveBeenCalledWith(
+      0,
+      {
+        statuses: ['RESERVED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED'],
+        ownerId: null,
+        catId: null,
+      },
+      false,
+    );
     expect(f.nativeElement.textContent).toContain(f.componentInstance.text().stays.overview.empty);
     expect(f.nativeElement.textContent).not.toContain(
       f.componentInstance.text().stays.overview.emptyFiltered,
@@ -276,6 +282,7 @@ describe('StaysOverviewPage server paging', () => {
       expect(api.getStayOverview).toHaveBeenLastCalledWith(
         0,
         expect.objectContaining({ statuses: ['CHECKED_IN'], catId: 'c' }),
+        true,
       );
       expect(fixture.componentInstance.stays()).toEqual([item]);
 
@@ -386,8 +393,8 @@ describe('StaysOverviewPage server paging', () => {
     const contextual = f.nativeElement.querySelector('.contextual-selection');
     expect(api.getStayOverview.mock.calls[0][1]).not.toHaveProperty('paymentConditions');
     expect(api.getStayOverview.mock.calls[0][1]).not.toHaveProperty('outstandingOnly');
-    expect(api.getStayDetail).toHaveBeenCalledWith('s');
-    expect(api.getStayById).toHaveBeenCalledWith('s');
+    expect(api.getStayDetail).toHaveBeenCalledWith('s', false);
+    expect(api.getStayById).toHaveBeenCalledWith('s', false);
     expect(f.componentInstance.page()).toBe(2);
     for (let index = 1; index <= 5; index++)
       expect(contextual.textContent).toContain(`Stay Cat ${index}`);
@@ -448,7 +455,7 @@ describe('StaysOverviewPage server paging', () => {
     );
     const f = TestBed.createComponent(StaysOverviewPage);
     f.detectChanges();
-    expect(api.getStayDetail).toHaveBeenCalledWith('s');
+    expect(api.getStayDetail).toHaveBeenCalledWith('s', false);
     expect(f.componentInstance.selectedStay()).toBeNull();
     expect(f.nativeElement.querySelector('.contextual-selection')).toBeNull();
   });
@@ -594,6 +601,7 @@ describe('StaysOverviewPage server paging', () => {
         dateFrom: null,
         statuses: ['RESERVED', 'CHECKED_IN'],
       }),
+      false,
     );
   });
 
@@ -663,6 +671,7 @@ describe('StaysOverviewPage server paging', () => {
         ...applied,
         statuses: ['RESERVED'],
       }),
+      false,
     );
     expect(navigate).toHaveBeenLastCalledWith(
       [],
@@ -724,6 +733,7 @@ describe('StaysOverviewPage server paging', () => {
         dateTo: '2099-01-02',
         dateMatchMode: 'STAY_WITHIN_RANGE',
       }),
+      false,
     ]);
     expect(navigate).toHaveBeenCalledWith(
       [],
@@ -802,7 +812,7 @@ describe('StaysOverviewPage server paging', () => {
     expect(queryParams.value.get('paymentFilter')).toBeNull();
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(api.getStayOverview).toHaveBeenCalledTimes(1);
-    expect(api.getStayOverview).toHaveBeenCalledWith(0, expect.objectContaining(draft));
+    expect(api.getStayOverview).toHaveBeenCalledWith(0, expect.objectContaining(draft), false);
     expect(f.nativeElement.textContent).toContain(
       f.componentInstance.text().stays.overview.errorLoading,
     );

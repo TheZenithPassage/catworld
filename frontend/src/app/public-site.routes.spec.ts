@@ -16,7 +16,7 @@ class TestPage {}
 
 function signIn(role: 'ADMIN' | 'STAFF') {
   const operator = { accountId: 'operator', username: 'operator', role };
-  TestBed.inject(AuthSessionService).login(operator, { username: 'operator', password: 'secret' });
+  TestBed.inject(AuthSessionService).login(operator, 'test-csrf');
 }
 
 const siteEndpoint = '/api/admin/public-site';

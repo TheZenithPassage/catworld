@@ -189,6 +189,10 @@
   overflow-wrap: anywhere;
 }
 
+.practice-decision .practice-actions button {
+  flex: 1 1 max-content;
+}
+
 .practice-actions button:focus-visible {
   outline: 2px solid var(--color-plum);
   outline-offset: 3px;
@@ -393,10 +397,8 @@
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .practice-overlay--welcome[open] {
-    animation: welcome-enter 240ms ease-out;
-  }
+.practice-overlay--welcome[open] {
+  animation: welcome-enter 240ms ease-out;
 }
 
 @keyframes welcome-enter {
@@ -407,6 +409,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .practice-overlay--welcome[open],
   .preparation-mark,
   .preparation-mark--opening::before,
   .preparation-mark--opening::after,

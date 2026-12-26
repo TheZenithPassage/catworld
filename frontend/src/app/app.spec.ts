@@ -1,11 +1,12 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 
 import { App } from './app';
+import { AuthApiService } from './core/auth/auth-api.service';
 import { AuthSessionService } from './core/auth/auth-session.service';
 import { RuntimeConfigService } from './core/config/runtime-config.service';
 import { I18nService } from './core/i18n/i18n.service';
@@ -27,6 +28,16 @@ describe('App', () => {
           { path: 'stays', component: TestRouteComponent },
         ]),
         provideNoopAnimations(),
+        {
+          provide: AuthApiService,
+          useFactory: () => {
+            const auth = inject(AuthSessionService);
+            return {
+              getSession: () => of({ user: auth.authenticated(), csrfToken: 'test-csrf' }),
+              deleteSession: () => of(undefined),
+            };
+          },
+        },
       ],
     }).compileComponents();
   });
@@ -107,10 +118,7 @@ describe('App', () => {
       const fixture = TestBed.createComponent(App);
       service.setTheme('dark');
       await router.navigateByUrl('/login');
-      auth.login(
-        { accountId: 'user', username: 'user', role },
-        { username: 'user', password: 'secret' },
-      );
+      auth.login({ accountId: 'user', username: 'user', role }, 'test-csrf');
       await router.navigateByUrl('/stays');
       fixture.detectChanges();
       const button = fixture.nativeElement.querySelector(
@@ -142,7 +150,7 @@ describe('App', () => {
       { path: 'web-publica', component: TestRouteComponent, canDeactivate: [() => false] },
     ]);
     const admin = { accountId: 'admin', username: 'admin', role: 'ADMIN' } as const;
-    auth.login(admin, { username: 'admin', password: 'secret' });
+    auth.login(admin, 'test-csrf');
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     await router.navigateByUrl('/web-publica');
@@ -153,14 +161,11 @@ describe('App', () => {
     expect(auth.hasRole('ADMIN')).toBe(true);
   });
 
-  it('shows account management navigation to ADMIN', () => {
+  it('shows account management navigation to ADMIN', async () => {
     const authSessionService = TestBed.inject(AuthSessionService);
-    authSessionService.login(
-      { accountId: 'admin', username: 'admin', role: 'ADMIN' },
-      { username: 'admin', password: 'secret' },
-    );
+    authSessionService.login({ accountId: 'admin', username: 'admin', role: 'ADMIN' }, 'test-csrf');
     const fixture = TestBed.createComponent(App);
-
+    await TestBed.inject(Router).navigateByUrl('/calendar');
     fixture.detectChanges();
 
     const links = Array.from(
@@ -176,14 +181,11 @@ describe('App', () => {
     ]);
   });
 
-  it('hides account management navigation from STAFF', () => {
+  it('hides account management navigation from STAFF', async () => {
     const authSessionService = TestBed.inject(AuthSessionService);
-    authSessionService.login(
-      { accountId: 'staff', username: 'staff', role: 'STAFF' },
-      { username: 'staff', password: 'secret' },
-    );
+    authSessionService.login({ accountId: 'staff', username: 'staff', role: 'STAFF' }, 'test-csrf');
     const fixture = TestBed.createComponent(App);
-
+    await TestBed.inject(Router).navigateByUrl('/calendar');
     fixture.detectChanges();
 
     const links = Array.from(
@@ -199,7 +201,7 @@ describe('App', () => {
     ]);
   });
 
-  it('moves complete mobile destinations into More as available width changes', () => {
+  it('moves complete mobile destinations into More as available width changes', async () => {
     TestBed.overrideProvider(BreakpointObserver, {
       useValue: { observe: () => of({ matches: true }) },
     });
@@ -216,9 +218,10 @@ describe('App', () => {
     );
     TestBed.inject(AuthSessionService).login(
       { accountId: 'staff', username: 'staff', role: 'STAFF' },
-      { username: 'staff', password: 'secret' },
+      'test-csrf',
     );
     const fixture = TestBed.createComponent(App);
+    await TestBed.inject(Router).navigateByUrl('/calendar');
     fixture.detectChanges();
 
     const shell: HTMLElement = fixture.nativeElement;
@@ -269,10 +272,7 @@ describe('App', () => {
       );
       await TestBed.inject(RuntimeConfigService).load();
       const operator = { accountId: 'operator', username: 'operator', role };
-      TestBed.inject(AuthSessionService).login(operator, {
-        username: 'operator',
-        password: 'secret',
-      });
+      TestBed.inject(AuthSessionService).login(operator, 'test-csrf');
       const fixture = TestBed.createComponent(App);
       fixture.detectChanges();
       const editor = fixture.componentInstance
@@ -288,10 +288,7 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
 
     await router.navigateByUrl('/login?returnUrl=%2Fstays');
-    authSessionService.login(
-      { accountId: 'staff', username: 'staff', role: 'STAFF' },
-      { username: 'staff', password: 'secret' },
-    );
+    authSessionService.login({ accountId: 'staff', username: 'staff', role: 'STAFF' }, 'test-csrf');
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('.sidebar')).toBeNull();
@@ -302,15 +299,35 @@ describe('App', () => {
 
     expect(fixture.nativeElement.querySelector('.sidebar')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('main.public-main')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.sidebar.sign-in-entrance')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('main.sign-in-entrance')).not.toBeNull();
+
+    await router.navigateByUrl('/calendar');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.sign-in-entrance')).toBeNull();
+  });
+
+  it('returns to login without keeping the private route visible after loss of the cookie', async () => {
+    const auth = TestBed.inject(AuthSessionService);
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    auth.login({ accountId: 'staff', username: 'staff', role: 'STAFF' }, 'test-csrf');
+    await router.navigateByUrl('/stays');
+    fixture.detectChanges();
+
+    auth.loseSession(auth.authenticated()!);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(router.url).toBe('/login?returnUrl=%2Fstays');
+    expect(fixture.nativeElement.querySelector('.sidebar')).toBeNull();
   });
 
   it('remembers the desktop sidebar preference without changing the route or availability of links', async () => {
     const auth = TestBed.inject(AuthSessionService);
     const router = TestBed.inject(Router);
-    auth.login(
-      { accountId: 'staff', username: 'staff', role: 'STAFF' },
-      { username: 'staff', password: 'secret' },
-    );
+    auth.login({ accountId: 'staff', username: 'staff', role: 'STAFF' }, 'test-csrf');
     await router.navigateByUrl('/calendar?month=2099-01');
     localStorage.setItem('catworld.navigation.collapsed', 'false');
     const fixture = TestBed.createComponent(App);
