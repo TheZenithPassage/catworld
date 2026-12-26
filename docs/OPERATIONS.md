@@ -253,6 +253,40 @@ day. Identical rows can therefore produce different schedules. Check both
 boundaries against the booking, especially near midnight or a status change.
 An empty installation needs no historical reconciliation.
 
+For 1.2.0, use two isolated restores of the **same backup**. Run the old
+images with their original time settings against one and the candidate
+against the other. Before editing either, get the expected count with
+`SELECT COUNT(*) FROM stays;` on the old restore. Obtain the complete
+`GET /api/stays` response from each. A date filter or an overview page
+can hide the boundary you need to check.
+
+For example, from a private shell on the rehearsal host, use the actual
+loopback administration ports and a fresh restricted directory outside
+the repository. Let curl prompt for the password. Keep the responses
+private like the backup. They contain customer data.
+
+```sh
+umask 077
+checks=$(mktemp -d) || exit 1
+curl -q --noproxy '*' -fsS --user "$operator" "http://127.0.0.1:$old_port/api/stays" -o "$checks/before.json" &&
+curl -q --noproxy '*' -fsS --user "$operator" "http://127.0.0.1:$new_port/api/stays" -o "$checks/after.json" &&
+python3 scripts/compare_stays.py "$checks/before.json" "$checks/after.json" --expected "$count"
+```
+
+Set `operator` to the rehearsal account name, `old_port` and `new_port` to
+the two local ports and `count` to the original row count. The comparison
+is offline. Exit 2 means the input could not be used. Exit 1 means a count,
+booking or field differs. Repeat the Python command with `--details` in
+private for stay IDs, current status, changed fields and old and new times.
+Remove the temporary responses when the comparison is complete.
+
+Exit 0 covers the compared fields only. Check both the missing and unexpected
+counts before interpreting the financial count, which covers matched stays.
+The comparison uses cat, owner, stay and payment IDs, considers payment date,
+amount and state, and checks transfers, pricing and balances separately from
+the schedule. It does not validate names, notes, photos or the accuracy of
+the original bookings. Keep the [restore checks](#restore-and-verify).
+
 Correct confirmed differences individually. An open stay can be edited in
 Administration subject to its normal restrictions. An arrival already in
 progress can be restricted to the same day. If an affected stay would be
