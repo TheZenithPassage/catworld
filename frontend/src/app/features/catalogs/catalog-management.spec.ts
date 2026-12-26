@@ -7,6 +7,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 
 import { API_BASE_URL } from '../../core/config/api.config';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { CatProfileOptionsService } from '../../shared/cat-profile-options/cat-profile-options.service';
 import { CatalogManagement } from './catalog-management';
 
 describe('CatalogManagement', () => {
@@ -15,6 +16,49 @@ describe('CatalogManagement', () => {
       providers: [provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations()],
     });
     TestBed.inject(I18nService).language.set('es');
+  });
+
+  it('refreshes both suggestion lists after a second change while earlier reads are pending', () => {
+    const fixture = TestBed.createComponent(CatalogManagement);
+    const http = TestBed.inject(HttpTestingController);
+    const options = TestBed.inject(CatProfileOptionsService);
+    const endpoint = `${API_BASE_URL}/cat-profile-options`;
+    const visible = {
+      id: 'breed',
+      field: 'breed',
+      name: 'Test breed',
+      brandId: null,
+      active: true,
+    };
+    http.expectOne(`${endpoint}/manage`).flush([]);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const form = root.querySelector<HTMLFormElement>('.entry-form')!;
+    const input = form.querySelector('input')!;
+    input.value = visible.name;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    http.expectOne(endpoint).flush({ id: visible.id, name: visible.name });
+    http.expectOne(`${endpoint}/manage`).flush([visible]);
+    const oldCatalog = http.expectOne(endpoint);
+    const oldVarieties = http.expectOne(`${API_BASE_URL}/food-brands/varieties`);
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[aria-label="Ocultar Test breed"]')!.click();
+    const hide = http.expectOne(`${endpoint}/manage/breed/breed`);
+    expect(hide.request.body).toEqual({ active: false });
+    hide.flush(null);
+    http.expectOne(`${endpoint}/manage`).flush([{ ...visible, active: false }]);
+
+    expect(oldCatalog.cancelled).toBe(true);
+    expect(oldVarieties.cancelled).toBe(true);
+    const currentBreed = { id: 'other', name: 'Current breed' };
+    const currentVariety = { id: 'variety', name: 'Current variety', brandId: 'brand' };
+    http.expectOne(endpoint).flush({ breed: [currentBreed] });
+    http.expectOne(`${API_BASE_URL}/food-brands/varieties`).flush([currentVariety]);
+    expect(options.catalog()?.breed).toEqual([currentBreed]);
+    expect(options.varieties()).toEqual([currentVariety]);
+    http.verify();
   });
 
   it('expands only the requested brand and keeps hidden entries restorable', () => {

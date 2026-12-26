@@ -262,8 +262,8 @@ export class CatalogManagement {
           }
           this.saved.set(true);
           this.load();
-          this.optionsService.load();
-          this.optionsService.loadVarieties();
+          this.optionsService.refreshOptions();
+          this.optionsService.refreshVarieties();
         },
         error: (error: HttpErrorResponse) => {
           if (
