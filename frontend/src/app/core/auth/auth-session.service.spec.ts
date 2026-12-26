@@ -133,6 +133,7 @@ describe('Staff sessions', () => {
         await returning;
         expect(auth.authenticated()).toBeNull();
         expect(auth.needsSignIn()).toBe(true);
+        expect(auth.existingSession()).toBe(!!response.user);
         backend.expectNone({ method: 'DELETE', url: STAFF_SESSION_URL });
       },
     );

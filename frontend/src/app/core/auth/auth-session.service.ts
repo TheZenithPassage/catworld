@@ -358,7 +358,7 @@ export class AuthSessionService {
     this.clearSession();
     this.needsSignIn.set(true);
     this.accountChanged.set(!!observedAccount && observedAccount !== current.accountId);
-    this.existingSession.set(false);
+    this.existingSession.set(!!observedAccount && observedAccount === current.accountId);
     this.restoring.set(observedAccount === undefined ? 'unchecked' : 'ready');
     this.lost.next();
   }
