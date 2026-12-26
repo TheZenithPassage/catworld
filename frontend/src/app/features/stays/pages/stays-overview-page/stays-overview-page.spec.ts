@@ -725,6 +725,69 @@ describe('StaysOverviewPage server paging', () => {
     );
   });
 
+  it('identifies the applied cat and period while a replacement is being typed', async () => {
+    const cat = { id: 'luna-ruiz', name: 'Luna', ownerId: 'ruiz', ownerName: 'Ana Ruiz' };
+    api.getStayOverview.mockReturnValue(
+      of({
+        items: [
+          {
+            id: 'stay-ruiz',
+            startAt: '2030-01-03T10:00:00',
+            endAt: '2030-01-06T10:00:00',
+            status: 'RESERVED',
+            ownerId: cat.ownerId,
+            ownerName: cat.ownerName,
+            cats: [{ id: cat.id, name: cat.name }],
+          },
+        ],
+        page: 0,
+        pageSize: 10,
+        totalElements: 1,
+      }),
+    );
+    TestBed.overrideProvider(CatLookupAdapter, {
+      useValue: {
+        id: () => cat.id,
+        present: () => ({ primary: cat.name, selected: 'Luna — Ana Ruiz' }),
+        resolve: () => of(cat),
+        search: () => of({ items: [], page: 0, pageSize: 5, totalElements: 0 }),
+      },
+    });
+    queryParams.next(convertToParamMap({ catId: cat.id, dateFrom: '2030-01-01' }));
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const f = TestBed.createComponent(StaysOverviewPage);
+    f.detectChanges();
+    await f.whenStable();
+    const summary = f.nativeElement.querySelector('.applied-search-summary') as HTMLElement;
+    expect(summary.textContent).toContain('Luna — Ana Ruiz');
+    expect(summary.textContent).toContain('01/01/2030');
+
+    const input = f.nativeElement.querySelector(
+      '[data-stay-search="cat"] input',
+    ) as HTMLInputElement;
+    input.value = 'Rojas';
+    input.dispatchEvent(new Event('input'));
+    const from = f.nativeElement.querySelector('input[type="date"]') as HTMLInputElement;
+    from.value = '2031-02-02';
+    from.dispatchEvent(new Event('input'));
+    f.componentInstance.setStatusVisibility('checked-in', false);
+    f.detectChanges();
+
+    expect(summary.textContent).toContain('Luna — Ana Ruiz');
+    expect(summary.textContent).toContain('01/01/2030');
+    expect(summary.textContent).not.toContain('Rojas');
+    expect(summary.textContent).not.toContain('02/02/2031');
+    expect(api.getStayOverview).toHaveBeenLastCalledWith(
+      0,
+      expect.objectContaining({ catId: cat.id, dateFrom: '2030-01-01', statuses: ['RESERVED'] }),
+      false,
+    );
+
+    f.componentInstance.clearFilters();
+    f.detectChanges();
+    expect(summary.textContent?.trim()).toBe('');
+  });
+
   it.each(['1999-12-31', '2201-01-01'])(
     'does not apply any draft or route change for the out-of-range date %s',
     async (date) => {

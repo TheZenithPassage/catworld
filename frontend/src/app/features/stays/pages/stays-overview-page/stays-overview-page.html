@@ -50,6 +50,16 @@
       {{ text().stays.filters.apply }}
     </button>
   </app-stay-search-filters>
+  <p
+    class="applied-search-summary"
+    [class.cdk-visually-hidden]="!appliedSearchSummary()"
+    role="status"
+  >
+    @if (appliedSearchSummary(); as summary) {
+      <strong>{{ text().stays.filters.appliedSearch }}</strong>
+      <span>{{ ' · ' + summary }}</span>
+    }
+  </p>
   @if (loading()) {
     <app-ui-state kind="loading" [message]="text().stays.overview.loading"></app-ui-state>
   } @else if (error()) {

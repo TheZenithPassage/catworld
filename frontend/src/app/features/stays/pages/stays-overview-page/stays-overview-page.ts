@@ -10,6 +10,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  linkedSignal,
   signal,
   viewChild,
 } from '@angular/core';
@@ -23,8 +24,10 @@ import { BusinessTimeService } from '../../../../core/time/business-time.service
 import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
+import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { StayDetailResponse } from '../../../../shared/entity-detail/relationship.models';
+import { describeStayDates } from '../../../../shared/stay-date-filters/stay-date-description';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { StayStatusFilters } from '../../components/stay-status-filters/stay-status-filters';
 import { StaySearchFiltersComponent } from '../../components/stay-search-filters/stay-search-filters';
@@ -48,6 +51,7 @@ import {
 import { ContextHelp } from '../../../../shared/guidance/context-help';
 
 type StayListRefresh = 'focus' | 'scheduled' | 'detail-update';
+type AppliedLookup = { id: string | null; kind: 'cat' | 'owner'; label: string | null };
 
 @Component({
   selector: 'app-stays-overview-page',
@@ -101,6 +105,44 @@ export class StaysOverviewPage {
   readonly searchFilters = signal<StaySearchFilters>(getDefaultStaySearchFilters());
   readonly draftSearchFilters = signal(this.searchFilters());
   readonly searchControls = viewChild(StaySearchFiltersComponent);
+  private readonly appliedLookup = linkedSignal<AppliedLookup, AppliedLookup>({
+    source: () => {
+      const { catId, ownerId } = this.searchFilters();
+      const id = catId ?? ownerId;
+      const kind = catId ? 'cat' : 'owner';
+      const controls = this.searchControls();
+      const selector = catId ? controls?.catSelector() : controls?.ownerSelector();
+      const label = id && selector?.selectedId() === id ? selector.query() : null;
+      return { id, kind, label };
+    },
+    computation: (next, previous) => ({
+      ...next,
+      // Editing clears the selection in the input, but results still use its applied identity.
+      label:
+        next.label ??
+        (previous?.value.id === next.id && previous.value.kind === next.kind
+          ? previous.value.label
+          : null),
+    }),
+  });
+  readonly appliedSearchSummary = computed(() => {
+    const copy = this.text().stays.filters;
+    const { id, kind, label } = this.appliedLookup();
+    const dates = describeStayDates(this.searchFilters(), copy.dateHelp, (value) => {
+      const date = new Date(value + 'T00:00:00Z');
+      return date.toJSON()?.slice(0, 10) === value
+        ? formatLocalDate(value, this.dateLocale())
+        : value;
+    });
+    const entity = id ? [copy[kind], label].filter(Boolean).join(' ') : null;
+    if (entity || dates) return [entity, dates].filter(Boolean).join(' · ');
+    const controls = this.searchControls();
+    const editing =
+      controls?.catSelector()?.awaitingSelection() ||
+      controls?.ownerSelector()?.awaitingSelection() ||
+      controls?.searchChangesPending();
+    return editing ? copy.noAppliedSearch : null;
+  });
   private syncingQuery = false;
   readonly stays = signal<StayOverviewItem[]>([]);
   readonly loading = signal(false);

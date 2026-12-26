@@ -172,6 +172,8 @@ export interface StaysTranslations {
     apply: string;
     clear: string;
     searchAriaLabel: string;
+    appliedSearch: string;
+    noAppliedSearch: string;
     cat: string;
     searchCat: string;
     noCatsMatch: string;
@@ -532,6 +534,8 @@ export const STAYS_TRANSLATIONS = {
       apply: 'Aplicar filtros',
       clear: 'Limpiar filtros',
       searchAriaLabel: 'Filtros de búsqueda de estadías',
+      appliedSearch: 'Búsqueda aplicada',
+      noAppliedSearch: 'Sin filtro por gato, dueño ni fecha',
       cat: 'Gato',
       searchCat: 'Buscar gato',
       noCatsMatch: 'Ningún gato coincide con esta búsqueda.',
@@ -892,6 +896,8 @@ export const STAYS_TRANSLATIONS = {
       apply: 'Apply filters',
       clear: 'Clear filters',
       searchAriaLabel: 'Stay search filters',
+      appliedSearch: 'Applied search',
+      noAppliedSearch: 'No cat, owner, or date filter',
       cat: 'Cat',
       searchCat: 'Search cat',
       noCatsMatch: 'No cats match this search.',
