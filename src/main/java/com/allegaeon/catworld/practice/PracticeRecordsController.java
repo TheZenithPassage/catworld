@@ -56,7 +56,7 @@ class PracticeRecordsController {
             UUID ownerId = owners.createOwner(family.owner()).getId();
             var catIds = family.cats().stream().map(cat -> {
                 cat.setOwnerId(ownerId);
-                validate(cat, Default.class, CatRequestDTO.Create.class);
+                validate(cat, Default.class, CatRequestDTO.Create.class, CatRequestDTO.DateLimits.class);
                 return cats.createCat(cat).getId();
             }).toList();
             ids.put(key, new FamilyIds(ownerId, catIds));
