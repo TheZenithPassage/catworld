@@ -28,6 +28,10 @@ export const CATALOGS_TRANSLATIONS = {
       'Podés eliminar la marca y sus variedades si ninguna se usa en fichas o envíos pendientes.',
     deleteError: 'No se pudo eliminar la opción. Volvé a intentar.',
     optionUnavailable: (name: string) => '«' + name + '» ya no está disponible.',
+    brandHidden: (brand: string, variety: string) =>
+      '«' + brand + '» está oculta. Restaurá la marca para volver a editar «' + variety + '».',
+    brandRemoved: (brand: string, variety: string) =>
+      'Se eliminó «' + brand + '». Podés copiar el nombre de la variedad «' + variety + '».',
     fields: {
       breed: 'Razas',
       foodBrand: 'Marcas de comida',
@@ -84,6 +88,10 @@ export const CATALOGS_TRANSLATIONS = {
       'Deleting the brand also deletes its varieties, as long as no profile or pending submission uses any of them.',
     deleteError: 'The option could not be deleted. Try again.',
     optionUnavailable: (name: string) => '“' + name + '” is no longer available.',
+    brandHidden: (brand: string, variety: string) =>
+      '“' + brand + '” is hidden. Restore the brand to continue editing “' + variety + '”.',
+    brandRemoved: (brand: string, variety: string) =>
+      '“' + brand + '” was removed. You can copy the variety name “' + variety + '”.',
     fields: {
       breed: 'Breeds',
       foodBrand: 'Food brands',

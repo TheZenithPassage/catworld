@@ -56,6 +56,7 @@ interface CatalogMutation {
 
 type CatalogError =
   | { message: 'saveError' | 'deleteError'; optionId?: string }
+  | { message: 'varietyBlocked'; optionId?: string; brand: string; variety: string }
   | { message: 'optionUnavailable'; optionId?: string; name: string };
 
 import { SectionHelp } from '../../shared/guidance/section-help';
@@ -148,12 +149,24 @@ export class CatalogManagement {
       )
       .subscribe({
         next: (items) => {
+          const selected = this.brandId();
+          const brand = items.find((item) => item.field === 'foodBrand' && item.id === selected);
+          const previous = this.options().find((item) => item.id === selected);
+          const variety = this.varietyName().trim();
+          if (previous?.active && !brand?.active && variety) {
+            this.saveError.set({
+              message: 'varietyBlocked',
+              optionId: brand?.id,
+              brand: brand?.name ?? previous.name,
+              variety,
+            });
+          }
           this.items.set(items);
           this.loaded.set(true);
-          if (
-            !items.some((option) => option.field === 'foodBrand' && option.id === this.brandId())
-          ) {
+          if (!brand) {
             this.brandId.set('');
+            this.varietyName.set('');
+            this.setDuplicate(this.varietyName, null);
           }
           if (this.renameId() && !items.some((option) => option.id === this.renameId())) {
             this.cancelRename();
@@ -165,10 +178,28 @@ export class CatalogManagement {
 
   protected retryLoad(): void {
     const origin = this.element.ownerDocument.activeElement;
-    this.load(() => this.restoreFocus(origin, () => this.rowAction(this.inUse(), 'in-use')));
+    this.load(() =>
+      this.restoreFocus(
+        origin,
+        () => this.varietyError() ?? this.rowAction(this.inUse(), 'in-use'),
+      ),
+    );
+  }
+
+  private varietyError(): HTMLElement | null {
+    const error = this.saveError();
+    if (error?.message !== 'varietyBlocked') return null;
+    return error.optionId
+      ? this.rowAction(error.optionId, 'error')
+      : this.element.querySelector<HTMLElement>('.catalog-error');
   }
 
   protected errorText(error: CatalogError): string {
+    if (error.message === 'varietyBlocked') {
+      return error.optionId
+        ? this.copy().brandHidden(error.brand, error.variety)
+        : this.copy().brandRemoved(error.brand, error.variety);
+    }
     return error.message === 'optionUnavailable'
       ? this.copy().optionUnavailable(error.name)
       : this.copy()[error.message];
@@ -182,6 +213,7 @@ export class CatalogManagement {
   }
 
   protected toggleBrand(option: ManagedOption): void {
+    if (this.saveError()?.message === 'varietyBlocked') this.saveError.set(null);
     this.brandId.update((id) => (id === option.id ? '' : option.id));
     this.varietyName.set('');
     this.setDuplicate(this.varietyName, null);
@@ -321,6 +353,13 @@ export class CatalogManagement {
             this.load(() =>
               this.restoreFocus(origin, () => this.rowAction(option.id, 'in-use') ?? nearOption()),
             );
+          } else if (error.status === 400 && draft === this.varietyName) {
+            // Only a fresh catalog can tell whether the parent is still available.
+            this.load(() => {
+              if (!this.loadError() && !this.saveError())
+                this.saveError.set({ message: 'saveError' });
+              this.restoreFocus(origin, () => this.varietyError() ?? input);
+            });
           } else if (error.status === 409 && draft && submittedName !== undefined) {
             this.setDuplicate(draft, catalogOptionKey(submittedName.trim()));
             this.restoreFocus(origin, () => input);

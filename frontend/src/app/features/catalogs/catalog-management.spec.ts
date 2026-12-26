@@ -212,6 +212,61 @@ describe('CatalogManagement', () => {
     },
   );
 
+  it.each(['hidden', 'replaced', 'active'])(
+    'checks the original brand after a rejected variety when the brand is %s',
+    async (state) => {
+      const fixture = TestBed.createComponent(CatalogManagement);
+      const http = TestBed.inject(HttpTestingController);
+      const post = API_BASE_URL + '/cat-profile-options';
+      const manage = post + '/manage';
+      const brand = { id: 'brand', name: 'Sample', field: 'foodBrand', active: true };
+      http.expectOne(manage).flush([brand]);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const category = root.querySelector('select')!;
+      category.value = 'foodBrand';
+      category.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      root.querySelector<HTMLButtonElement>('[data-practice="catalog-varieties-brand"]')!.click();
+      fixture.detectChanges();
+      const entry = () => root.querySelector<HTMLInputElement>('.varieties .entry-form input');
+      await fixture.whenStable();
+      const input = entry()!;
+      input.value = 'Salmon';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      input.form!.dispatchEvent(new Event('submit', { cancelable: true }));
+      http.expectOne(post).flush({}, { status: 400, statusText: 'Bad Request' });
+      http
+        .expectOne(manage)
+        .flush([
+          { ...brand, id: state === 'replaced' ? 'other' : brand.id, active: state !== 'hidden' },
+        ]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const notice = root.querySelector('[role="alert"]');
+      if (state === 'active') {
+        expect(notice?.textContent).toContain(
+          TestBed.inject(I18nService).text().catalogs.saveError,
+        );
+        expect(entry()?.value).toBe('Salmon');
+      } else {
+        expect(notice?.textContent).toContain('Salmon');
+        expect(notice?.textContent).toContain(brand.name);
+        expect(entry()).toBeNull();
+        if (state === 'replaced') {
+          root
+            .querySelector<HTMLButtonElement>('[data-practice="catalog-varieties-other"]')!
+            .click();
+          fixture.detectChanges();
+          await fixture.whenStable();
+          expect(entry()?.value).toBe('');
+        }
+      }
+      http.verify();
+    },
+  );
+
   it('keeps duplicates for a brand and a variety until each name is corrected', () => {
     const fixture = TestBed.createComponent(CatalogManagement);
     const http = TestBed.inject(HttpTestingController);
