@@ -686,6 +686,47 @@ class PendingPriceMigrationMySqlIntegrationTest {
         assertEquals(applied, history());
     }
 
+    @Test
+    void retainsOnlyDocumentedPricingNightsAcrossAnUpgrade() {
+        Flyway.configure().dataSource(dataSource).target("13").load().migrate();
+        populate(false, false);
+        // The tagged writer could store a late departure on the next day. Its
+        // price decision still has the two nights agreed before a correction.
+        jdbc.update("update stays set end_at = '2026-11-14 00:45:00' where id = ?", id(7));
+        Flyway.configure().dataSource(dataSource).target("39").load().migrate();
+
+        var arrival = LocalDateTime.parse("2027-01-03T11:00");
+        for (int stay = 11; stay <= 15; stay++) {
+            legacyStay(stay, arrival, arrival.plusDays(3), null);
+            jdbc.update("update stays set retained_nightly_rate = 100, agreed_amount = 200 where id = ?", id(stay));
+            recordedNights(100 + stay, stay, 2, "2026-12-01 10:00:00");
+        }
+        recordedNights(211, 11, 4, "2026-12-02 10:00:00");
+        recordedNights(212, 12, 4, "2026-12-01 10:00:00"); // No unique latest decision.
+        jdbc.update("update stays set retained_pricing_nights = 1 where id = ?", id(13));
+        jdbc.update("update stays set quote_price_captured = true where id = ?", id(14));
+        jdbc.update("update stays set retained_nightly_rate = 150 where id = ?", id(15));
+
+        var before = dataSnapshot();
+        var candidate = Flyway.configure().dataSource(dataSource).load();
+        HistoricalMigrationConfig.migrate(candidate);
+
+        assertEquals(List.of("7:2", "11:4", "13:1"), jdbc.query("""
+                select id, retained_pricing_nights from stays where retained_pricing_nights is not null order by id
+                """, (row, index) -> ByteBuffer.wrap(row.getBytes("id")).getLong(8)
+                        + ":" + row.getLong("retained_pricing_nights")));
+        assertEquals(before, dataSnapshot());
+        candidate.validate();
+    }
+
+    private void recordedNights(int decision, int stay, long nights, String time) {
+        jdbc.update("""
+                insert into stay_pricing_decisions
+                    (id, stay_id, retained_nightly_rate, new_number_of_nights, new_agreed_amount, decided_by_id, decided_at)
+                values (?, ?, 100, ?, 200, ?, ?)
+                """, id(decision), id(stay), nights, id(1), time);
+    }
+
     private void legacyStay(int number, LocalDateTime start, LocalDateTime end, LocalDateTime cancelled) {
         jdbc.update("""
                 insert into stays(id, owner_id, created_by_id, start_at, end_at,

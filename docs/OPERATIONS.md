@@ -243,6 +243,30 @@ the old schema, stop writes, preserve the current database, and reconcile
 post-upgrade changes before switching to a verified restore with the matching
 application pair.
 
+### Rehearse an upgrade with older bookings
+
+Before switching a populated installation written by 1.2.0 or earlier,
+compare arrival and departure in the old application with a restored copy
+running the candidate. Keep the matching backup and original image references.
+The old JDBC conversion could store a different local hour or even a different
+day. Identical rows can therefore produce different schedules. Check both
+boundaries against the booking, especially near midnight or a status change.
+An empty installation needs no historical reconciliation.
+
+Correct confirmed differences individually. An open stay can be edited in
+Administration subject to its normal restrictions. An arrival already in
+progress can be restricted to the same day. If an affected stay would be
+closed or uneditable after migration, resolve the discrepancy with the
+operator before relying on the upgraded schedule. Never apply a blanket time
+offset or reopen a completed stay.
+
+Check the agreed amount, payments, balance and price breakdown separately.
+[V40](../src/main/resources/db/migration/V40__retain_documented_pricing_nights.sql)
+preserves a missing pricing night count when the unique latest pricing
+decision has the same recorded nightly rate and a different count from the
+schedule. It leaves existing counts, captured quotes and stays without a
+current agreement alone. It does not adjust dates, amounts or payment records.
+
 ## Enable administration practice
 
 In local and production Compose, practice is optional. With the ordinary `db`
