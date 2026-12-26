@@ -1,0 +1,67 @@
+name: MySQL integration
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "pom.xml"
+      - ".mvn/**"
+      - "mvnw"
+      - ".github/workflows/mysql-integration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mysql:
+    name: Verify family, operations and financial workflows on MySQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Prepare disposable databases on the hosted runner
+        run: |
+          set -euo pipefail
+          sudo systemctl start mysql.service
+          fixture_password=$(openssl rand -hex 24)
+          echo "::add-mask::$fixture_password"
+          echo "CATWORLD_NATIVE_MYSQL_PASSWORD=$fixture_password" >> "$GITHUB_ENV"
+          # The hosted Ubuntu image provides a local-only administrator for setup.
+          MYSQL_PWD=root mysql --user=root --protocol=socket <<SQL
+          CREATE DATABASE cwforms CHARACTER SET utf8mb4;
+          CREATE DATABASE cwrecords CHARACTER SET utf8mb4;
+          CREATE USER 'cw_checks'@'127.0.0.1' IDENTIFIED BY '$fixture_password';
+          GRANT ALL ON cwforms.* TO 'cw_checks'@'127.0.0.1';
+          GRANT ALL ON cwrecords.* TO 'cw_checks'@'127.0.0.1';
+          GRANT SELECT ON performance_schema.data_locks TO 'cw_checks'@'127.0.0.1';
+          GRANT SELECT ON performance_schema.data_lock_waits TO 'cw_checks'@'127.0.0.1';
+          SQL
+          chmod +x mvnw
+
+      - name: Check family submissions and operational tasks
+        env:
+          CATWORLD_NATIVE_MYSQL_USERNAME: cw_checks
+          CATWORLD_NATIVE_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/cwforms?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC
+        run: ./mvnw -B -ntp -Dtest=CatIntakeControllerTest,OperationsTaskControllerTest test
+
+      # Financial fixtures reset accounts. They must not determine which user
+      # the controller tests see on an already bootstrapped database.
+      - name: Check records, pricing, payments and activity
+        env:
+          CATWORLD_NATIVE_MYSQL_USERNAME: cw_checks
+          CATWORLD_NATIVE_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/cwrecords?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=CatPhotoMySqlIntegrationTest,EntityLookupMySqlIntegrationTest,SensitiveEconomicActivityMySqlIntegrationTest,StayPaymentMySqlIntegrationTest,StayPricingMySqlIntegrationTest
+          test
