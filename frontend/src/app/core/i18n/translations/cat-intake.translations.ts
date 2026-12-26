@@ -90,6 +90,8 @@ export const CAT_INTAKE_TRANSLATIONS = {
       skipField: 'Omitir este dato',
       adjust: 'Ajustar cambios',
       cancelAdjustments: 'Cancelar ajustes',
+      discardAdjustmentsTitle: '¿Descartar los ajustes?',
+      discardAdjustmentsMessage: 'La propuesta seguirá pendiente.',
       noRecordedValue: 'Sin dato registrado',
       fillField: (field: string) => `Ingresá un valor para «${field}» para poder aprobar.`,
       fillOrKeep: (field: string, alternative: string) =>
@@ -214,6 +216,8 @@ export const CAT_INTAKE_TRANSLATIONS = {
       skipField: 'Skip this value',
       adjust: 'Adjust changes',
       cancelAdjustments: 'Cancel adjustments',
+      discardAdjustmentsTitle: 'Discard the adjustments?',
+      discardAdjustmentsMessage: 'The proposal will remain pending.',
       noRecordedValue: 'No recorded value',
       fillField: (field: string) => `Enter a value for “${field}” to approve.`,
       fillOrKeep: (field: string, alternative: string) =>

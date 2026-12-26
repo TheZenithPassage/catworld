@@ -6,6 +6,30 @@
   text-wrap: balance;
 }
 
+.photo-dialog .photo-stage img {
+  max-height: 100%;
+}
+
+@media (max-height: 23rem) {
+  .photo-dialog h2 {
+    padding: 0.6rem 1rem;
+    font-size: 1.15rem;
+    line-height: 1.2;
+  }
+
+  .photo-dialog h2::before {
+    display: none;
+  }
+
+  .photo-dialog .photo-stage {
+    padding-block: 0.35rem;
+  }
+
+  .photo-dialog mat-dialog-actions {
+    min-height: 0;
+    padding: 0.4rem 1rem;
+  }
+}
 .review-page {
   padding-block-end: 1.5rem;
   > .page-header {
@@ -208,6 +232,16 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
+}
+
+.review-subject {
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+  line-height: 1.22;
+  overflow-wrap: anywhere;
 }
 
 .dismiss-confirmation {

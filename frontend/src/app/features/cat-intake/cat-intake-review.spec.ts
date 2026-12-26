@@ -1089,6 +1089,14 @@ describe('CatIntakeReview', () => {
     const toggle = root.querySelector<HTMLButtonElement>('[data-cancel-adjustments]')!;
     expect(toggle.textContent).toContain('Cancelar ajustes');
     toggle.click();
+    fixture.detectChanges();
+    const subject = `${item.catName} · ${item.ownerName}`;
+    const approval = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const description = root.querySelector('#' + approval.getAttribute('aria-describedby'));
+    expect(description?.textContent?.trim()).toBe(subject);
+    expect(
+      document.querySelector('app-discard-changes-dialog mat-dialog-content')?.textContent,
+    ).toContain(subject);
     await chooseDiscardAction('Seguir editando');
     expect(root.querySelector<HTMLInputElement>('[name="color"]')?.value).toBe('   ');
     expect(root.querySelector<HTMLInputElement>('[name="birthYear"]')?.value).toBe('2020');

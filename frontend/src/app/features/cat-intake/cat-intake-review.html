@@ -513,9 +513,11 @@
               </div>
             }
             <div class="review-actions">
+              <p id="review-decision-subject" class="review-subject">{{ reviewSubject() }}</p>
               <button
                 mat-flat-button
                 type="submit"
+                aria-describedby="review-decision-subject"
                 [attr.data-practice]="'family-approve:' + id"
                 [disabled]="!canApprove()"
               >
@@ -533,6 +535,7 @@
                   type="button"
                   class="dismiss"
                   data-dismiss-review
+                  aria-describedby="review-decision-subject"
                   (click)="confirmingDismiss.set(true)"
                 >
                   {{ copy().dismiss }}
@@ -541,7 +544,11 @@
             </div>
 
             @if (confirmingDismiss()) {
-              <section class="dismiss-confirmation" [attr.aria-label]="copy().dismiss">
+              <section
+                class="dismiss-confirmation"
+                [attr.aria-label]="copy().dismiss"
+                aria-describedby="review-decision-subject"
+              >
                 <p role="status">
                   {{ detail.catId ? copy().confirmDismissExisting : copy().confirmDismissNew }}
                 </p>

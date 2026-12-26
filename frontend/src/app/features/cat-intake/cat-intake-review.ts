@@ -219,6 +219,10 @@ export class CatIntakeReview {
   readonly listFailed = signal(false);
   readonly selectedId = signal<string | null>(null);
   readonly detail = signal<CatIntakeReviewDetail | null>(null);
+  readonly reviewSubject = computed(() => {
+    const detail = this.detail();
+    return detail ? `${detail.catName} · ${detail.ownerName}` : undefined;
+  });
   readonly loadingDetail = signal(false);
   readonly detailFailed = signal(false);
   readonly notice = signal<'approved' | 'dismissed' | 'stale' | 'unavailable' | null>(null);
@@ -483,7 +487,7 @@ export class CatIntakeReview {
       this.returnToOrigin();
       return;
     }
-    const dialog = openDiscardChangesDialog(this.dialog);
+    const dialog = this.confirmDiscardAdjustments();
     this.discardDialog = dialog;
     dialog
       .afterClosed()
@@ -554,7 +558,7 @@ export class CatIntakeReview {
       this.restoreSummary(snapshot);
       return;
     }
-    const dialog = openDiscardChangesDialog(this.dialog);
+    const dialog = this.confirmDiscardAdjustments();
     this.discardDialog = dialog;
     dialog
       .afterClosed()
@@ -563,6 +567,20 @@ export class CatIntakeReview {
         if (this.discardDialog === dialog) this.discardDialog = undefined;
         if (discard && this.adjustment === snapshot) this.restoreSummary(snapshot);
       });
+  }
+
+  private confirmDiscardAdjustments() {
+    const subject = this.reviewSubject();
+    return openDiscardChangesDialog(
+      this.dialog,
+      subject
+        ? {
+            subject,
+            title: this.copy().discardAdjustmentsTitle,
+            message: this.copy().discardAdjustmentsMessage,
+          }
+        : undefined,
+    );
   }
 
   private hasAdjustmentChanges(snapshot: AdjustmentSnapshot): boolean {
