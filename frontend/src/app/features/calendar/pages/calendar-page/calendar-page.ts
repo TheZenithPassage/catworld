@@ -36,7 +36,10 @@ import enGbLocale from '@fullcalendar/core/locales/en-gb';
 
 import { Stay } from '../../../stays/models/stay.model';
 import { StayApiService } from '../../../stays/services/stay-api.service';
-import { stayForegroundReturns } from '../../../stays/services/stay-status-reads';
+import {
+  stayForegroundReturns,
+  staySessionResumes,
+} from '../../../stays/services/stay-status-reads';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import {
   preparationRefreshDelay,
@@ -716,6 +719,14 @@ export class CalendarPage implements OnDestroy {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         if ((this.practiceAccess?.current ?? 'ordinary') === 'ordinary') this.loadStays();
+      });
+    staySessionResumes()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if ((this.practiceAccess?.current ?? 'ordinary') !== 'ordinary') return;
+        this.loadStays(true);
+        this.loadPreparationCount(true);
+        this.dayDialog?.componentInstance?.loadPreparation(true);
       });
     afterNextRender(() => this.loadPreparationCount());
     effect(() => {

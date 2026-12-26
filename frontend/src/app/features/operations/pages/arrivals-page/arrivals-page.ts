@@ -34,6 +34,7 @@ import {
 } from '../../../cat-intake/cat-intake-invitation-dialog';
 import type { CatIntakePreparationReturn } from '../../../cat-intake/cat-intake-models';
 import { vaccineConflictLabels } from '../../../stays/models/vaccine-conflict-label';
+import { staySessionResumes } from '../../../stays/services/stay-status-reads';
 import { calendarReturnUrl } from '../../../stays/utils/stay-return-url';
 import {
   isPreparationHorizon,
@@ -117,6 +118,9 @@ export class ArrivalsPage {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(() => this.loadPreparation(false));
+    staySessionResumes()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.loadPreparation(false, true));
   }
 
   loadPreparation(showLoading = true, background = false): void {

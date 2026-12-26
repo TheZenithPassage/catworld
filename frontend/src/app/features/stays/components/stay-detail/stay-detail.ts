@@ -23,7 +23,11 @@ import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { ScheduledStayDetail, StayApiService } from '../../services/stay-api.service';
-import { stayForegroundReturns, StayStatusReads } from '../../services/stay-status-reads';
+import {
+  stayForegroundReturns,
+  staySessionResumes,
+  StayStatusReads,
+} from '../../services/stay-status-reads';
 import { Stay } from '../../models/stay.model';
 import type { StayMovementType } from '../../models/stay-movement.model';
 import { StayEditor } from '../stay-editor/stay-editor';
@@ -150,6 +154,12 @@ export class StayDetail {
     stayForegroundReturns(this.document)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.refreshStatus());
+    staySessionResumes()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (this.editing()) this.refreshStatus(true);
+        else this.load(this.entityId(), true);
+      });
     effect(() => {
       const id = this.entityId();
       this.invalidateOperational();
@@ -163,14 +173,14 @@ export class StayDetail {
       else this.invalidateOperational();
     });
   }
-  load(id = this.entityId()): void {
+  load(id = this.entityId(), background = false): void {
     clearTimeout(this.statusRefreshTimer);
     const generation = ++this.detailGeneration;
     const refreshing = this.loadedEntityId === id && this.detail() !== null;
     this.loading.set(true);
     this.refreshingChanged.emit(refreshing);
     this.error.set(false);
-    this.statusReads.replace(this.api.getStayDetail(id), {
+    this.statusReads.replace(this.api.getStayDetail(id, background), {
       next: (detail) => {
         if (generation !== this.detailGeneration || id !== this.entityId()) return;
         this.applyDetail(detail);
@@ -178,7 +188,7 @@ export class StayDetail {
         this.loading.set(false);
         this.refreshingChanged.emit(false);
         this.contentSettled.emit();
-        this.loadPricingGate(id);
+        this.loadPricingGate(id, background);
       },
       error: () => {
         if (generation === this.detailGeneration && id === this.entityId()) {
@@ -219,10 +229,10 @@ export class StayDetail {
       );
     }
   }
-  private loadPricingGate(id: string): void {
+  private loadPricingGate(id: string, background = false): void {
     const generation = ++this.pricingGeneration;
     this.pricingStay.set(null);
-    this.api.getStayById(id).subscribe({
+    this.api.getStayById(id, background).subscribe({
       next: (stay) => {
         if (generation === this.pricingGeneration && id === this.entityId())
           this.pricingStay.set(stay);

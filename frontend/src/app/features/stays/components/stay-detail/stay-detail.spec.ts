@@ -3,6 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { BACKGROUND_READ } from '../../../../core/auth/background-read';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import type { StayDetailResponse } from '../../../../shared/entity-detail/relationship.models';
 import type { StayActualMovements } from '../../models/stay-movement.model';
@@ -127,6 +129,39 @@ describe('StayDetail scheduled dates and recorded movements', () => {
     expect(button(detail, 'Precio y pagos')).toBeDefined();
     vi.advanceTimersByTime(10000);
     http.expectNone(url + '/detail');
+  });
+
+  it('passively rechecks an open stay after unlocking when its scheduled refresh was blocked', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const detail = respondWithStay('RESERVED', movements, '1500');
+    const auth = TestBed.inject(AuthSessionService);
+    const user = { accountId: 'operator-1', username: 'operator', role: 'ADMIN' } as const;
+    vi.spyOn(auth, 'authenticated').mockReturnValue(user);
+
+    auth.idle.update({ user, csrfToken: 'token', idleRemainingMillis: 0 });
+    TestBed.tick();
+    vi.advanceTimersByTime(1500);
+    http.expectOne(url + '/detail').flush(null, { status: 401, statusText: 'Locked' });
+    expect(button(detail, 'Cancelar estadía')).toBeDefined();
+
+    auth.idle.update({ user, csrfToken: 'token', idleRemainingMillis: null });
+    TestBed.tick();
+    const refresh = http.expectOne(url + '/detail');
+    expect(refresh.request.context.get(BACKGROUND_READ)).toBe(true);
+    expect(detail.hasAttribute('inert')).toBe(true);
+    refresh.flush({
+      ...fixture.componentInstance.detail(),
+      status: 'CHECKED_IN',
+      canCancel: false,
+    });
+    const pricing = http.expectOne(url);
+    expect(pricing.request.context.get(BACKGROUND_READ)).toBe(true);
+    pricing.flush({ stayId, agreedAmount: '30000' });
+    fixture.detectChanges();
+
+    expect(detail.textContent).toContain('En curso');
+    expect(button(detail, 'Cancelar estadía')).toBeUndefined();
+    expect(detail.hasAttribute('inert')).toBe(false);
   });
 
   it('rechecks after a held refresh, keeps the active draft and disables saving when the stay closes', () => {
