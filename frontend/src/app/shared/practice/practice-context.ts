@@ -79,12 +79,11 @@ export function avoidContext(
   regions: DOMRect[],
 ) {
   const gap = 12;
-  function overlap(x: number, y: number, box: DOMRect) {
-    const width = Math.min(x + card.width, box.right + gap) - Math.max(x, box.left - gap);
-    const height = Math.min(y + card.height, box.bottom + gap) - Math.max(y, box.top - gap);
-    return (
-      (Math.max(0, width) * Math.max(0, height)) / ((box.width + gap * 2) * (box.height + gap * 2))
-    );
+  function overlap(x: number, y: number, box: DOMRect, margin = gap) {
+    const width = Math.min(x + card.width, box.right + margin) - Math.max(x, box.left - margin);
+    const height = Math.min(y + card.height, box.bottom + margin) - Math.max(y, box.top - margin);
+    if (width <= 0 || height <= 0) return 0;
+    return (width * height) / ((box.width + margin * 2) * (box.height + margin * 2));
   }
   let best = { x: card.x, y: card.y, cost: Infinity };
   function consider(left: number, top: number) {
@@ -96,8 +95,9 @@ export function avoidContext(
     const covered = regions.reduce((sum, box) => sum + overlap(x, y, box), 0);
     // Even a single record can take up most of a short screen. Prefer a
     // slight loss of margin to covering that record with the instruction.
-    const obscured = overlap(x, y, target);
-    const cost = (obscured ? (1 + obscured) * (regions.length + 1) : 0) + covered;
+    const obscured = overlap(x, y, target, 0);
+    const cost =
+      (obscured ? (1 + obscured) * (regions.length + 1) : 0) + covered + overlap(x, y, target);
     if (cost < best.cost) best = { x, y, cost };
   }
   consider(card.x, card.y);

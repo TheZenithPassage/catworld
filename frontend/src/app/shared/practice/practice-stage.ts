@@ -740,6 +740,7 @@ export class PracticeStage {
       // When the whole form cannot fit beside the guide, protect the active
       // field first and prefer covering empty space over the submit action.
       let priority = target;
+      let obstacles = regions;
       if (
         dock &&
         this.target instanceof HTMLFormElement &&
@@ -758,13 +759,15 @@ export class PracticeStage {
         const controls = this.target.querySelectorAll<HTMLElement>(
           'mat-form-field, button[type=submit]',
         );
-        for (const control of controls) regions.push(...visibleContext([control], viewport));
+        // A previous step's summary can move out of sight before a field
+        // the current instruction still asks the operator to complete.
+        obstacles = Array.from(controls).flatMap((control) => visibleContext([control], viewport));
       }
       ({ x, y } = avoidContext(
         new DOMRect(x, y, bounds.width, bounds.height),
         viewport,
         priority,
-        regions,
+        obstacles,
       ));
     }
     const left = this.clamp(x, viewport.left, viewport.width, bounds.width);
@@ -883,7 +886,7 @@ export class PracticeStage {
     const bar = compact
       ? wrapper.querySelector<HTMLElement>('.practice-stage-bar')?.offsetHeight
       : 0;
-    const limit = dock ? Math.max((bar ?? 0) + 2.5 * unit, room) : viewport.height;
+    const limit = dock ? Math.max((bar ?? 0) + 2 * unit, room) : viewport.height;
     wrapper.style.setProperty(
       '--practice-viewport-height',
       Math.min(viewport.height - 16, limit) + 'px',
