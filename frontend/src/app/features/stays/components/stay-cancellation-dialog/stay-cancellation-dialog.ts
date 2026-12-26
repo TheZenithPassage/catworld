@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
@@ -9,9 +10,12 @@ import {
 } from '@angular/material/dialog';
 import { finalize } from 'rxjs';
 
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { StayApiService } from '../../services/stay-api.service';
+
+export type StayCancellationResult = boolean | 'recheck';
 
 export interface StayCancellationDialogData {
   stayId: string;
@@ -31,11 +35,21 @@ export class StayCancellationDialog {
   private readonly api = inject(StayApiService);
   private readonly businessTime = inject(BusinessTimeService);
   private readonly i18n = inject(I18nService);
-  private readonly dialogRef = inject(MatDialogRef<StayCancellationDialog, boolean>);
+  private readonly dialogRef = inject(MatDialogRef<StayCancellationDialog, StayCancellationResult>);
+  private expired = false;
   readonly data = inject<StayCancellationDialogData>(MAT_DIALOG_DATA);
   readonly text = this.i18n.text;
   readonly submitting = signal(false);
   readonly failed = signal(false);
+
+  constructor() {
+    inject(AuthSessionService)
+      .sessionResumed.pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        this.expired = true;
+        if (!this.submitting()) this.dismiss();
+      });
+  }
 
   date(value: string): string {
     return this.businessTime.formatLocalDateTime(value, this.i18n.dateLocale());
@@ -50,7 +64,7 @@ export class StayCancellationDialog {
   }
 
   confirm(): void {
-    if (this.submitting()) return;
+    if (this.expired || this.submitting()) return;
     this.submitting.set(true);
     this.failed.set(false);
     this.dialogRef.disableClose = true;
@@ -64,7 +78,11 @@ export class StayCancellationDialog {
       )
       .subscribe({
         next: () => this.dialogRef.close(true),
-        error: () => this.failed.set(true),
+        error: () => {
+          // A lost response after a lock cannot authorize retrying old dates.
+          if (this.expired) this.dialogRef.close('recheck');
+          else this.failed.set(true);
+        },
       });
   }
 }

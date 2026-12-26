@@ -44,6 +44,7 @@ import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import {
   StayCancellationDialog,
   StayCancellationDialogData,
+  type StayCancellationResult,
 } from '../stay-cancellation-dialog/stay-cancellation-dialog';
 import {
   PermanentDeletionConfirmationDialog,
@@ -348,17 +349,19 @@ export class StayDetail {
     const confirmation = this.dialog.open<
       StayCancellationDialog,
       StayCancellationDialogData,
-      boolean
+      StayCancellationResult
     >(StayCancellationDialog, {
       data,
       width: '34rem',
       maxWidth: 'calc(100vw - 2rem)',
     });
-    stayConfirmationResult(confirmation, this.auth.sessionResumed, this.destroyRef)
-      .pipe(filter((cancelled): cancelled is true => cancelled === true))
-      .subscribe(() => {
-        this.load();
-        this.updated.emit({ entityType: 'stay', entityId: detail.stayId });
+    confirmation
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((result) => {
+        if (result !== true && result !== 'recheck') return;
+        this.load(detail.stayId, result === 'recheck');
+        if (result === true) this.updated.emit({ entityType: 'stay', entityId: detail.stayId });
       });
   }
   private invalidateCancellationContext(): void {

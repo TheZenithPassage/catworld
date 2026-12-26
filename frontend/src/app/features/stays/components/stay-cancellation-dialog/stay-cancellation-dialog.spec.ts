@@ -4,6 +4,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { StayApiService } from '../../services/stay-api.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { StayCancellationDialog, StayCancellationDialogData } from './stay-cancellation-dialog';
@@ -17,6 +18,7 @@ describe('StayCancellationDialog', () => {
     endAt: '2030-01-03T10:00:00',
   };
   const api = { cancelStay: vi.fn() };
+  const resumed = new Subject<void>();
   const dialogRef = { close: vi.fn(), disableClose: false };
 
   beforeEach(() => {
@@ -34,6 +36,7 @@ describe('StayCancellationDialog', () => {
         { provide: MAT_DIALOG_DATA, useValue: data },
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: StayApiService, useValue: api },
+        { provide: AuthSessionService, useValue: { sessionResumed: resumed } },
       ],
     }).compileComponents();
     TestBed.inject(I18nService).language.set('en');
@@ -84,6 +87,19 @@ describe('StayCancellationDialog', () => {
     pending.complete();
 
     expect(dialogRef.close).toHaveBeenCalledWith(true);
+  });
+
+  it('lets a pending cancellation finish but requires a fresh check for an ambiguous result after unlocking', async () => {
+    const pending = new Subject<void>();
+    api.cancelStay.mockReturnValue(pending);
+    const fixture = await render();
+    action(fixture, 'Cancel stay').click();
+    resumed.next();
+    expect(dialogRef.close).not.toHaveBeenCalled();
+    pending.error(new Error('Lost reply'));
+    fixture.componentInstance.confirm();
+    expect(api.cancelStay).toHaveBeenCalledTimes(1);
+    expect(dialogRef.close).toHaveBeenCalledWith('recheck');
   });
 
   it('keeps a failed cancellation open and retryable', async () => {
