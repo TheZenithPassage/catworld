@@ -10,6 +10,7 @@
 !public/**
 !nginx.conf
 !nginx-server.conf
+!nginx-admin-api.conf
 !nginx-demo.conf
 !nginx-demo-api.conf
 !nginx-demo-real-ip.conf

@@ -243,6 +243,14 @@ to the private environment file. Generate a password with
 `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. The default
 capacity is two concurrent runs. `PRACTICE_MAX_RUNS` accepts 1 through 10.
 
+The app prepares up to two practice databases at once. The administration
+proxy waits up to 120 seconds between upstream reads for the allocation
+endpoint (`/api/practice/runs`) only. Check the time to the first usable
+activity through the full ingress path when sizing a shared demo. Increasing
+capacity adds slots, not migration workers. A shorter outer timeout can
+still interrupt a start. Retry in the same tab so the browser can reuse
+the pending attempt when session storage and secure UUIDs are available.
+
 On production, use the same release commit, validated delivery record and
 project selected above. Download the matching provisioning script and resolve
 the pinned Compose image references from that record.
