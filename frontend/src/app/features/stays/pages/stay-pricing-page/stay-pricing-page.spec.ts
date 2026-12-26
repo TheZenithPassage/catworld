@@ -191,6 +191,10 @@ describe('StayPricingPage', () => {
       window.dispatchEvent(new Event('focus'));
       window.dispatchEvent(new Event('blur'));
       window.dispatchEvent(new Event('focus'));
+      fixture.detectChanges();
+      expect(oldRead.observed).toBe(true);
+      expect(dialogData.availability?.()).toBe('loading');
+      expect(payments.mutationLocked()).toBe(true);
       oldRead.next({ ...current, statusRefreshDelay: 40 } as Stay);
       oldRead.complete();
       fixture.detectChanges();

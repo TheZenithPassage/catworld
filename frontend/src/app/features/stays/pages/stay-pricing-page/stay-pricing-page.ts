@@ -81,12 +81,12 @@ export class StayPricingPage {
           this.statusReads.cancel();
           clearTimeout(this.statusRefreshTimer);
         } else if (this.loading()) this.load();
-        else if (this.stay()) this.refreshStatus(true);
+        else if (this.stay()) this.refreshStatus('practice');
       });
     if (this.authSession.hasRole('STAFF')) {
       stayForegroundReturns(this.document)
         .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe(() => this.refreshStatus());
+        .subscribe(() => this.refreshStatus('foreground'));
     }
     this.load();
   }
@@ -132,10 +132,10 @@ export class StayPricingPage {
     if (this.refreshPhase() === 'failed') this.refreshStatus();
   }
 
-  private refreshStatus(returningFromPractice = false): void {
+  private refreshStatus(trigger?: 'foreground' | 'practice'): void {
     this.statusReads.afterCurrent((queued) => {
       const currentCheck = this.recheck();
-      const fromPractice = returningFromPractice || currentCheck?.fromPractice === true;
+      const fromPractice = trigger === 'practice' || currentCheck?.fromPractice === true;
       const confirmingData = fromPractice || queued || currentCheck !== null;
       if (this.parked || !this.stayId || this.loading()) return;
       if (queued && this.loadFailed()) {
@@ -160,14 +160,22 @@ export class StayPricingPage {
             if (current && refreshed.status)
               this.onStayChanged({ ...current, status: refreshed.status });
           }
-          if (confirmingData) this.recheck.set(null);
+          if (confirmingData && !this.statusReads.refreshQueued) this.recheck.set(null);
           this.scheduleStatusRefresh(refreshed.statusRefreshDelay);
         },
         error: () => {
-          if (confirmingData) this.recheck.set({ phase: 'failed', fromPractice });
+          if (confirmingData && !this.statusReads.refreshQueued)
+            this.recheck.set({ phase: 'failed', fromPractice });
         },
       });
     });
+    if (trigger === 'foreground' && this.statusReads.refreshQueued && this.stay() && !this.parked) {
+      clearTimeout(this.statusRefreshTimer);
+      this.recheck.update((current) => ({
+        phase: 'loading',
+        fromPractice: current?.fromPractice ?? false,
+      }));
+    }
   }
 
   correctAgreement(trigger?: EventTarget | null): void {

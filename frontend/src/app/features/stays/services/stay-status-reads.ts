@@ -28,6 +28,10 @@ export class StayStatusReads {
   private active?: Subscription;
   private pendingRefresh?: (queued: boolean) => void;
 
+  get refreshQueued(): boolean {
+    return this.pendingRefresh !== undefined;
+  }
+
   afterCurrent(refresh: (queued: boolean) => void): void {
     if (this.active) this.pendingRefresh = refresh;
     else refresh(false);
