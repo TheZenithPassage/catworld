@@ -77,6 +77,13 @@ With Chrome already installed, set `CATWORLD_LAYOUT_BROWSER=chrome` in the
 environment to use it and skip the Chromium installation. Rebuild whenever the
 application under test changes.
 
+For browser-specific changes such as replacing a populated date segment,
+run the same checks with a second engine. Install the selected test browser
+with `npx playwright-core install webkit` or `npx playwright-core install firefox`.
+Set `CATWORLD_LAYOUT_BROWSER` to `webkit` or `firefox` for `npm run test:layout`.
+Firefox uses a narrow viewport and touch input without mobile emulation.
+These checks do not exercise a physical phone keyboard.
+
 The check serves the built Angular files inside an isolated browser context and
 intercepts API calls with fictional data. It requires no server, open port or
 credentials and blocks requests to other origins. It signs in, declines the

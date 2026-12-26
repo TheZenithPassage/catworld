@@ -3,7 +3,10 @@ import { access, stat } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { chromium, firefox, webkit } from 'playwright-core';
+
+const browserName = process.env.CATWORLD_LAYOUT_BROWSER;
+const engine = browserName === 'webkit' ? webkit : browserName === 'firefox' ? firefox : chromium;
 
 const origin = 'https://catworld-layout.test';
 const build = fileURLToPath(new URL('./dist/catworld-frontend/browser', import.meta.url));
@@ -38,6 +41,7 @@ test('Navigation, booking fields and payment dialog reflow', { timeout: 60_000 }
   }
   const desktop = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 270 });
+  await page.locator('.sidebar .app-brand').waitFor({ state: 'detached' });
   const dismiss = page.getByRole('button', { name: 'Entendido', exact: true });
   await dismiss.scrollIntoViewIfNeeded();
   await dismiss.press('Enter');
@@ -140,7 +144,7 @@ test('Booking date segments receive clicks and taps below the floating label', a
   const context = await browser.newContext({
     baseURL: origin,
     viewport: { width: 390, height: 844 },
-    isMobile: true,
+    isMobile: engine !== firefox,
     hasTouch: true,
     reducedMotion: 'reduce',
     locale: 'es-AR',
@@ -180,6 +184,7 @@ test('Booking date segments receive clicks and taps below the floating label', a
     await page.keyboard.type('07');
     assert.equal(await month.inputValue(), '07');
     assert.equal(await day.inputValue(), initialDay);
+    assert.match(await field.locator('input[hidden]').inputValue(), /^\d{4}-07-\d{2}T/);
   }
   assert.deepEqual([...unexpectedApi], []);
 });
@@ -189,7 +194,7 @@ test('Calendar markers keep the transfer direction and similar cat names visible
   const context = await browser.newContext({
     baseURL: origin,
     viewport: { width: 390, height: 844 },
-    isMobile: true,
+    isMobile: engine !== firefox,
     hasTouch: true,
     reducedMotion: 'reduce',
     locale: 'es-AR',
@@ -346,7 +351,7 @@ test('Owner list paging and deletion help keep adjacent actions separate on a ph
   const page = await browser.newPage({
     baseURL: origin,
     viewport: { width: 390, height: 844 },
-    isMobile: true,
+    isMobile: engine !== firefox,
     hasTouch: true,
     reducedMotion: 'reduce',
     colorScheme: 'dark',
@@ -397,7 +402,10 @@ test('Owner list paging and deletion help keep adjacent actions separate on a ph
   await action.scrollIntoViewIfNeeded();
   const actionBox = await action.boundingBox();
   const helpBox = await help.boundingBox();
-  assert.ok(actionBox && helpBox && helpBox.width >= 44 && helpBox.height >= 44);
+  assert.ok(actionBox && helpBox);
+  // Playwright can report 43.999998 for a 44 CSS pixel target in Firefox.
+  const size = await help.evaluate((button) => button.getBoundingClientRect().toJSON());
+  assert.ok(size.width >= 44 && size.height >= 44);
   const gap = actionBox.x - (helpBox.x + helpBox.width);
   const centerDifference = helpBox.y + helpBox.height / 2 - (actionBox.y + actionBox.height / 2);
   assert.ok(
@@ -441,7 +449,7 @@ test('Retrying practice opens a readable first lesson on a short phone', async (
   const context = await browser.newContext({
     baseURL: origin,
     viewport: { width: 390, height: 844 },
-    isMobile: true,
+    isMobile: engine !== firefox,
     hasTouch: true,
     colorScheme: 'dark',
     locale: 'es-AR',
@@ -521,7 +529,9 @@ async function launchLayoutBrowser(t) {
   await access(join(build, 'index.html')).catch(() => {
     assert.fail('Angular browser build is missing. Run npm run build first.');
   });
-  const browser = await chromium.launch({ channel: process.env.CATWORLD_LAYOUT_BROWSER });
+  const browser = await engine.launch({
+    channel: engine === chromium && browserName !== 'chromium' ? browserName : undefined,
+  });
   t.after(() => browser.close());
   return browser;
 }

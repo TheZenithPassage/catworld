@@ -302,6 +302,24 @@ export class TemporalPicker
     this.parts.update((parts) => ({ ...parts, [part]: value }));
     this.publish();
   }
+  protected focusForReplacement(event: MouseEvent, field: HTMLInputElement) {
+    if (
+      event.button !== 0 ||
+      event.shiftKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      !field.value ||
+      field.disabled ||
+      field.readOnly
+    )
+      return;
+    // WebKit can place a caret after click has selected the segment. Keep
+    // the focus and click handlers in charge of whole-part replacement.
+    event.preventDefault();
+    field.focus();
+  }
+
   protected selectPart(field: HTMLInputElement) {
     this.autoAdvance = undefined;
     this.compactEdit = undefined;

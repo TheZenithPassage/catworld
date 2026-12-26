@@ -46,6 +46,7 @@
             [placeholder]="labels[part][0].toLowerCase().repeat(width(part))"
             [disabled]="disabled"
             [readOnly]="readOnly"
+            (mousedown)="focusForReplacement($event, segment)"
             (focus)="selectPart(segment)"
             (click)="selectPart(segment)"
             (input)="typePart(part, segment, $event)"
