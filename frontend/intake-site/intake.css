@@ -738,6 +738,33 @@ button:disabled {
   margin-top: 1rem;
 }
 
+#submit {
+  display: inline-grid;
+  place-items: center;
+}
+
+#submit > span {
+  grid-area: 1 / 1;
+}
+
+.submit-sizing {
+  visibility: hidden;
+}
+
+#submit[data-pending] {
+  opacity: 1;
+}
+
+#submit-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 #partial-submission {
   width: min(100% - 2rem, 32rem);
   max-inline-size: none;

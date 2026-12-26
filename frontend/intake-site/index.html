@@ -30,9 +30,13 @@
           <p id="draft-note" class="hint" data-copy="unsentHelp" hidden></p>
           <div class="actions">
             <button id="add-cat" type="button" class="secondary" data-copy="addCat" hidden></button>
-            <button id="submit" type="submit" data-copy="send"></button>
+            <button id="submit" type="submit" data-copy-aria="send">
+              <span class="submit-sizing" data-copy="checkingSubmission" aria-hidden="true"></span>
+              <span id="submit-label" data-copy="send" aria-hidden="true"></span>
+            </button>
           </div>
         </fieldset>
+        <p id="submit-status" role="status" aria-atomic="true"></p>
         <p id="error" class="notice error" role="alert" tabindex="-1" hidden></p>
       </form>
       <dialog class="photo-viewer" aria-labelledby="photo-viewer-title">
@@ -50,7 +54,7 @@
         aria-labelledby="partial-title"
         aria-describedby="partial-hint"
       >
-        <h2 id="partial-title" data-copy="partialTitle"></h2>
+        <h2 id="partial-title" data-copy="partialTitle" tabindex="-1" autofocus></h2>
         <p id="partial-hint" data-copy="partialHint"></p>
         <ul id="partial-cats" data-copy-aria="partialCats" tabindex="0"></ul>
         <div class="actions">
@@ -59,7 +63,6 @@
             type="button"
             class="secondary"
             data-copy="completePartial"
-            autofocus
           ></button>
           <button id="send-partial" type="button" data-copy="sendPartial"></button>
         </div>

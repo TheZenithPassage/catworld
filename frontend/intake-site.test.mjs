@@ -557,7 +557,7 @@ test('confirms an incomplete household draft and returns to the first unanswered
   assert.match(cats[0], /Mora.*antirrábica/);
   assert.match(cats[1], /Pipa.*Variedad del alimento/);
   assert.doesNotMatch(dialog.textContent, /Marca de comida/);
-  assert.equal(window.document.activeElement.id, 'complete-partial');
+  assert.equal(window.document.activeElement.id, 'partial-title');
 
   const focusOptions = [];
   const firstPending = mora.querySelector('[name="lastRabiesDate"]');

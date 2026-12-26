@@ -94,7 +94,8 @@ export const copy = {
   pendingRefreshError:
     'No pudimos comprobar qué datos siguen pendientes. Tus cambios siguen en la ficha. Volvé a intentar.',
   noNewData: 'No hay datos nuevos para enviar.',
-  sending: 'Enviando…',
+  checkingSubmission: 'Comprobando ficha…',
+  sending: 'Enviando ficha…',
   receipt: 'Recibimos la ficha. Vamos a revisar los datos.',
   catReceipt: (name) => `Recibimos la ficha de ${name}. Vamos a revisar los datos.`,
   withdrawn: 'Se retiraron los cambios de la ficha.',

@@ -11,6 +11,7 @@ for (const item of document.querySelectorAll('[data-copy-aria]')) {
 const MAX_CATS = 20;
 const MAX_PHOTOS_PER_CAT = 5;
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+const SUBMISSION_FEEDBACK_DELAY_MS = 250;
 const MAX_TOTAL_MIB = document.querySelector('#demo-data-notice')?.hidden === false ? 8 : 32;
 const MAX_TOTAL_BYTES = MAX_TOTAL_MIB * 1024 * 1024;
 const TOTAL_PHOTO_ERROR = copy.totalPhotoLimit(MAX_TOTAL_MIB);
@@ -85,6 +86,8 @@ fieldError.setAttribute('role', 'alert');
 const retry = document.querySelector('#retry');
 const addCat = document.querySelector('#add-cat');
 const send = document.querySelector('#submit');
+const sendLabel = document.querySelector('#submit-label');
+const submitStatus = document.querySelector('#submit-status');
 const photoViewer = document.querySelector('.photo-viewer');
 const photoViewerTitle = photoViewer.querySelector('h2');
 const photoViewerImage = photoViewer.querySelector('img');
@@ -104,6 +107,7 @@ let allowNewCats = false;
 let newCatNumber = 0;
 let labelNumber = 0;
 let sending = false;
+let submitFeedbackTimer;
 let partialSubmission;
 let stale = false;
 let errorInput;
@@ -195,6 +199,21 @@ function openField(input, options) {
   input.focus(options);
 }
 
+function revealFieldError(input, error) {
+  openField(input, { preventScroll: true });
+
+  const control = input.classList.contains('file-picker-input') ? input.nextElementSibling : input;
+  const viewportTop = window.visualViewport?.offsetTop ?? 0;
+  const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+  const { top: errorTop, bottom: errorBottom } = error.getBoundingClientRect();
+  const bottom = Math.max(errorBottom, control.getBoundingClientRect().bottom);
+  if (errorTop >= viewportTop && bottom <= viewportTop + viewportHeight) return;
+
+  const field = input.closest('.field');
+  const fieldFits = field && bottom - field.getBoundingClientRect().top <= viewportHeight;
+  (fieldFits ? field : error).scrollIntoView?.({ block: 'start', behavior: 'instant' });
+}
+
 function removeFieldError(input, error) {
   input.removeAttribute('aria-invalid');
   const description = input
@@ -226,7 +245,7 @@ function showError(message, input) {
     clearValidationError(input);
     fieldError.textContent = message;
     attachFieldError(input, fieldError);
-    openField(input);
+    revealFieldError(input, fieldError);
   } else if (message) {
     errorMessage.focus();
   }
@@ -1745,8 +1764,9 @@ function updateValidationErrors(issues, markAll = false) {
   const first = [...form.querySelectorAll('[aria-invalid="true"]')].find((input) =>
     validationErrors.has(input),
   );
-  validationErrors.get(first).prepend(validationAdvisory);
-  openField(first);
+  const error = validationErrors.get(first);
+  error.prepend(validationAdvisory);
+  revealFieldError(first, error);
 }
 
 function refreshMarkedFields() {
@@ -1875,6 +1895,7 @@ function markSubmittedPhoto(entries, photo, reason) {
 async function refreshCatalogConflict(response, entries) {
   const conflict = await response.json().catch(() => null);
   if (conflict?.code !== 'CAT_INTAKE_CATALOG_CHANGED') return false;
+  announceSubmissionPhase(copy.checkingSubmission);
   try {
     const latest = await request('/api/intake/request');
     if (unavailableStatus(latest.status)) {
@@ -1948,12 +1969,32 @@ document.querySelector('#send-partial').addEventListener('click', () => {
   if (!partialSubmission) return;
   const { body, entries } = partialSubmission;
   closePartialSubmission();
-  void submitDraft(body, entries, { hasProposals: true, recheckDateLimits: true });
+  void submitDraft(body, entries, { hasProposals: true, recheckDateLimits: true }).finally(
+    clearSubmissionFeedback,
+  );
 });
+
+function announceSubmissionPhase(message) {
+  clearTimeout(submitFeedbackTimer);
+  if (submitStatus.textContent === message) return;
+  submitFeedbackTimer = setTimeout(() => {
+    sendLabel.textContent = message;
+    submitStatus.textContent = message;
+    send.dataset.pending = '';
+  }, SUBMISSION_FEEDBACK_DELAY_MS);
+}
+
+function clearSubmissionFeedback() {
+  clearTimeout(submitFeedbackTimer);
+  sendLabel.textContent = copy.send;
+  submitStatus.textContent = '';
+  delete send.dataset.pending;
+}
 
 async function checkInvitationBeforeSend(errorMessage) {
   sending = true;
   editable.disabled = true;
+  announceSubmissionPhase(copy.checkingSubmission);
   try {
     return await refreshInvitation();
   } catch {
@@ -1964,9 +2005,13 @@ async function checkInvitationBeforeSend(errorMessage) {
   }
 }
 
-form.addEventListener('submit', async (event) => {
+form.addEventListener('submit', (event) => {
   event.preventDefault();
   if (sending || stale || partialDialog.open || photoViewer.open || cards.length === 0) return;
+  void prepareSubmission().finally(clearSubmissionFeedback);
+});
+
+async function prepareSubmission() {
   showError('');
   const drafts = cards.map(submissionCard);
   const entries = drafts.filter(({ changed }) => changed);
@@ -2006,15 +2051,15 @@ form.addEventListener('submit', async (event) => {
     showPartialSubmission(unanswered, body, entries);
     return;
   }
-  void submitDraft(body, entries, { hasProposals });
-});
+  await submitDraft(body, entries, { hasProposals });
+}
 
 async function submitDraft(body, entries, { hasProposals, recheckDateLimits = false }) {
   sending = true;
   editable.disabled = true;
-  send.textContent = copy.sending;
   try {
     if (recheckDateLimits && includesDateChange(entries)) {
+      announceSubmissionPhase(copy.checkingSubmission);
       const invitation = await refreshInvitation().catch(() => {
         showError(copy.dateLimitsRefreshError);
       });
@@ -2031,6 +2076,7 @@ async function submitDraft(body, entries, { hasProposals, recheckDateLimits = fa
       }
       editable.disabled = true;
     }
+    announceSubmissionPhase(copy.sending);
     const response = await request('/api/intake/submissions', { method: 'POST', body });
     if (response.ok) {
       closeForm(
@@ -2092,7 +2138,6 @@ async function submitDraft(body, entries, { hasProposals, recheckDateLimits = fa
   } finally {
     sending = false;
     editable.disabled = false;
-    send.textContent = copy.send;
     refreshActions();
   }
 }
