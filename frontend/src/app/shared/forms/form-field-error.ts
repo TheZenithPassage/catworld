@@ -24,7 +24,7 @@ export class FormFeedback {
 
   // A submit action can sit far from the field, including outside a scrollable dialog.
   revealFirstError(): void {
-    this.report(`${INVALID_MATERIAL_FIELD}, app-ui-state[kind="error"], [role="alert"]`);
+    this.report(`${INVALID_MATERIAL_FIELD}, [role="alert"]`);
   }
 
   report(selector: string | null, current = () => true): void {

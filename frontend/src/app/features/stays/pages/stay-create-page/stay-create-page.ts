@@ -829,7 +829,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
           this.clearVaccineOverrideRecovery();
         }
         this.error.set(this.getCreateStayErrorMessage(error));
-        this.feedback.report('.stay-form > app-ui-state');
+        this.feedback.report('.stay-form > app-ui-state [role="alert"]');
       },
     });
   }

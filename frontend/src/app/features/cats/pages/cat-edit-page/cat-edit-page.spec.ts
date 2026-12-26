@@ -537,6 +537,7 @@ describe('CatEditor', () => {
     expect(catApiService.getCatById).not.toHaveBeenCalled();
     const reload = () =>
       fixture.nativeElement.querySelector('[role="alert"] button') as HTMLButtonElement;
+    expect(document.activeElement).toBe(reload().closest('[role="alert"]'));
     expect(reload().textContent?.trim()).toBe(component.text().cats.edit.reload);
     expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
 
@@ -549,6 +550,10 @@ describe('CatEditor', () => {
     expect(photoInput.mutation().photo).toBe(draftPhoto);
     expect(ownerSelector().selectedId()).toBe('draft-owner');
     expect(reload().textContent?.trim()).toBe(component.text().cats.edit.reload);
+    expect(document.activeElement).toBe(reload().closest('[role="alert"]'));
+    expect(document.activeElement?.textContent).toContain(
+      component.text().cats.edit.errors.staleReloadFailed,
+    );
 
     reload().click();
     fixture.detectChanges();

@@ -19,6 +19,7 @@ import { createLanguageResetError } from '../../../../core/i18n/language-reset-e
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { Stay, StayPayment } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
+import { stayCatMembership } from '../../utils/stay-cat-membership';
 import { formatPesos, sameWholeMoney } from '../../utils/stay-money.util';
 
 export type PaymentActionDialogMode = 'register' | 'edit' | 'annul';
@@ -145,7 +146,7 @@ export class PaymentActionDialog {
   }
 
   private stayDetails(stay: Stay): string {
-    return JSON.stringify([stay.ownerId, stay.catIds, stay.startAt, stay.endAt]);
+    return JSON.stringify([stay.ownerId, stayCatMembership(stay.catIds), stay.startAt, stay.endAt]);
   }
 
   private contextKey(stay: Stay, payment?: StayPayment): string {

@@ -246,8 +246,12 @@ export class CatEditor {
         },
         error: (e) => {
           if (id !== this.entityId()) return;
-          this.error.set(this.apiMessage(e, this.text().cats.edit.errors.loadFormDataFailed));
+          const errors = this.text().cats.edit.errors;
+          this.error.set(
+            reload ? errors.staleReloadFailed : this.apiMessage(e, errors.loadFormDataFailed),
+          );
           this.loadingData.set(false);
+          if (reload) this.feedback.revealFirstError();
         },
       });
   }

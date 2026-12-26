@@ -60,6 +60,44 @@ describe('AgreedAmountCorrectionDialog', () => {
     });
   });
 
+  it('keeps the price draft available across reordering but blocks a same-name replacement', () => {
+    api.correctAgreedAmount.mockReturnValue(of(stay));
+    const opening = {
+      ...stay,
+      catIds: ['cat-1', 'cat-2'],
+      cats: [
+        { catId: 'cat-1', name: 'Luna' },
+        { catId: 'cat-2', name: 'Tilo' },
+      ],
+    };
+    const currentStay = signal<Stay>(opening);
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: { ...opening, currentStay } });
+    const component = TestBed.createComponent(AgreedAmountCorrectionDialog).componentInstance;
+    component.setAmount('30');
+    component.reason.set('Signed adjustment');
+
+    const reordered = { ...opening, catIds: ['cat-2', 'cat-1'], cats: [...opening.cats].reverse() };
+    currentStay.set(reordered);
+    expect(component.confirmationBlocked()).toBe(false);
+
+    currentStay.set({
+      ...opening,
+      catIds: ['cat-3', 'cat-2'],
+      cats: [{ catId: 'cat-3', name: 'Luna' }, opening.cats[1]],
+    });
+    expect(component.confirmationBlocked()).toBe(true);
+    component.submit();
+    expect(api.correctAgreedAmount).not.toHaveBeenCalled();
+    expect(component.amount()).toBe('30');
+
+    currentStay.set(reordered);
+    component.submit();
+    expect(api.correctAgreedAmount).toHaveBeenCalledExactlyOnceWith('s1', {
+      agreedAmount: '30',
+      reason: 'Signed adjustment',
+    });
+  });
+
   it('retains the correction draft through a failed refresh and an updated payment floor', () => {
     api.correctAgreedAmount.mockReturnValue(of(stay));
     const currentStay = signal<Stay>(stay);

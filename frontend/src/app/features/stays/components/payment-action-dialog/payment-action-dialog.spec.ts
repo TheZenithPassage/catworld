@@ -123,6 +123,37 @@ describe('PaymentActionDialog', () => {
     ).toEqual(['Ada', 'Luna, Mora', '$\u00a0400.000', '$\u00a050.000', '$\u00a0350.000']);
   });
 
+  it('accepts reordered cat IDs and blocks a different cat with the same name', async () => {
+    api.registerPayment.mockReturnValue(of(stay));
+    const opening = { ...stay, catIds: ['c1', 'c2'], payments: [] };
+    const currentStay = signal<Stay>(opening);
+    const component = await create({ stay: opening, mode: 'register', currentStay });
+    component.setAmount('15000');
+    component.paymentDate.set('2026-08-23');
+
+    const reordered = { ...opening, catIds: ['c2', 'c1'], cats: [...opening.cats].reverse() };
+    currentStay.set(reordered);
+    expect(component.submitDisabled()).toBe(false);
+
+    currentStay.set({
+      ...opening,
+      catIds: ['c3', 'c2'],
+      cats: [{ catId: 'c3', name: 'Luna' }, opening.cats[1]],
+    });
+    expect(component.submitDisabled()).toBe(true);
+    component.submit();
+    expect(api.registerPayment).not.toHaveBeenCalled();
+    expect(component.amount()).toBe('15000');
+
+    currentStay.set(reordered);
+    component.submit();
+    expect(api.registerPayment).toHaveBeenCalledExactlyOnceWith('s1', {
+      amount: '15000',
+      paymentDate: '2026-08-23',
+      note: null,
+    });
+  });
+
   it('keeps the payment draft and requires review of each new balance before submitting', async () => {
     api.registerPayment.mockReturnValue(of(stay));
     const opening = { ...stay, payments: [] };

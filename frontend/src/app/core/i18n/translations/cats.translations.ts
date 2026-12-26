@@ -146,6 +146,7 @@ export interface CatsTranslations {
       loadFormDataFailed: string;
       dataNotLoaded: string;
       staleEdit: string;
+      staleReloadFailed: string;
       nameRequired: string;
       birthDateRequired: string;
       sexRequired: string;
@@ -341,7 +342,7 @@ export const CATS_TRANSLATIONS = {
     edit: {
       title: 'Editar gato',
       backToCats: 'Volver',
-      reload: 'Recargar ficha',
+      reload: 'Descartar cambios y recargar',
       loading: 'Cargando gato...',
       submit: 'Guardar cambios',
       submitting: 'Guardando...',
@@ -351,6 +352,8 @@ export const CATS_TRANSLATIONS = {
         dataNotLoaded: 'Volvé a abrir la ficha antes de editarla.',
         staleEdit:
           'La ficha cambió mientras la editabas. Si la recargás, se perderán los cambios sin guardar.',
+        staleReloadFailed:
+          'No pudimos recargar la ficha. Tu borrador sigue acá. Al recargar se perderán los cambios sin guardar.',
         nameRequired: 'Ingresá el nombre del gato.',
         birthDateRequired: 'Ingresá la fecha de nacimiento o elegí «Solo sé el año».',
         sexRequired: 'Elegí el sexo.',
@@ -543,7 +546,7 @@ export const CATS_TRANSLATIONS = {
     edit: {
       title: 'Edit cat',
       backToCats: 'Back to cats',
-      reload: 'Reload profile',
+      reload: 'Discard changes and reload',
       loading: 'Loading cat...',
       submit: 'Save changes',
       submitting: 'Saving...',
@@ -553,6 +556,8 @@ export const CATS_TRANSLATIONS = {
         dataNotLoaded: 'Reopen the cat’s profile before editing.',
         staleEdit:
           'This profile changed while you were editing. Reloading discards unsaved changes.',
+        staleReloadFailed:
+          'We couldn’t reload the profile. Your draft is still here. Reloading discards unsaved changes.',
         nameRequired: 'Enter the cat’s name.',
         birthDateRequired: 'Enter the birth date or choose “I only know the year.”',
         sexRequired: 'Choose the sex.',

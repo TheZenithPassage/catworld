@@ -42,6 +42,7 @@ import {
   StayLitterChoices,
 } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
+import { stayCatMembership } from '../../utils/stay-cat-membership';
 import { formatPesos, sameWholeMoney } from '../../utils/stay-money.util';
 import { quoteWithCapturedLitter, stayQuoteBasis } from '../../utils/stay-pricing-preview.util';
 
@@ -240,7 +241,7 @@ export class AgreedAmountCorrectionDialog {
   private contextBasis(stay: Stay): string {
     return JSON.stringify([
       stay.ownerId,
-      stay.catIds,
+      stayCatMembership(stay.catIds),
       stayQuoteBasis(stay),
       stay.pricePending === true,
       stay.firstPricePending === true,

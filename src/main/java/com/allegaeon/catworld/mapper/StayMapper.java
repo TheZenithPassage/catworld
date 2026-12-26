@@ -6,7 +6,9 @@ import com.allegaeon.catworld.dto.StayRequestDTO;
 import com.allegaeon.catworld.dto.StayPaymentResponseDTO;
 import com.allegaeon.catworld.dto.StayResponseDTO;
 import com.allegaeon.catworld.dto.StayUpdateDTO;
+import com.allegaeon.catworld.model.Cat;
 import com.allegaeon.catworld.model.Stay;
+import com.allegaeon.catworld.model.StayCat;
 import com.allegaeon.catworld.model.StayEditRevision;
 import com.allegaeon.catworld.model.StayPayment;
 import com.allegaeon.catworld.model.StayPaymentAnnulment;
@@ -14,8 +16,12 @@ import com.allegaeon.catworld.service.StayLitterPricing;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.text.Collator;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -32,6 +38,7 @@ public class StayMapper {
         var litter = StayLitterPricing.retained(stay, pricingNights);
         BigDecimal transfer = stay.getRetainedTransferContribution() == null
                 ? calculateTransferSuggestedAmount(stay) : stay.getRetainedTransferContribution();
+        var cats = toCatSummaries(stay);
 
         return StayResponseDTO.builder()
                 .stayId(stay.getId())
@@ -42,10 +49,12 @@ public class StayMapper {
                 .createdAt(stay.getCreatedAt())
                 .updatedAt(stay.getUpdatedAt())
                 .notes(stay.getNotes())
-                .catIds(stay.getStayCats().stream().map(stayCat -> stayCat.getCat().getId()).collect(Collectors.toSet()))
+                .catIds(cats.stream()
+                        .map(StayCatSummaryDTO::getCatId)
+                        .collect(Collectors.toCollection(LinkedHashSet::new)))
                 .ownerId(stay.getOwner().getId())
                 .ownerName(stay.getOwner().getFullName())
-                .cats(toCatSummaries(stay))
+                .cats(cats)
                 .numberOfNights(nights)
                 .pricingNumberOfNights(pricingNights)
                 .retainedNightlyRate(stay.getRetainedNightlyRate())
@@ -132,14 +141,17 @@ public class StayMapper {
     public BigDecimal calculateTransferSuggestedAmount(Stay stay) { if (stay.isTransferWaived() || stay.getRetainedTransferRate() == null) return BigDecimal.ZERO; long legs = (stay.isArrivalTransferRequired()?1:0) + (stay.isDepartureTransferRequired()?1:0); return stay.getRetainedTransferRate().multiply(BigDecimal.valueOf(legs)); }
 
     private Set<StayCatSummaryDTO> toCatSummaries(Stay stay) {
-
+        Collator nameOrder = Collator.getInstance(Locale.ROOT);
+        nameOrder.setStrength(Collator.PRIMARY);
         return stay.getStayCats().stream()
-                .map(stayCat -> StayCatSummaryDTO.builder()
-                        .catId(stayCat.getCat().getId())
-                        .name(stayCat.getCat().getName())
+                .map(StayCat::getCat)
+                .sorted(Comparator.comparing(Cat::getName, nameOrder)
+                        .thenComparing(cat -> cat.getId().toString()))
+                .map(cat -> StayCatSummaryDTO.builder()
+                        .catId(cat.getId())
+                        .name(cat.getName())
                         .build())
-                .collect(Collectors.toSet());
-
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
 }
