@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -25,6 +26,7 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
     private static final RequestMatcher API = PATH.matcher("/api/**");
     private static final RequestMatcher STATUS = PATH.matcher(HttpMethod.GET, StaffSessions.PATH);
     private static final RequestMatcher SIGN_IN = PATH.matcher(HttpMethod.POST, StaffSessions.PATH);
+    private static final RequestMatcher ACTIVITY = PATH.matcher(HttpMethod.PUT, StaffSessions.PATH);
     private static final RequestMatcher SIGN_OUT = PATH.matcher(HttpMethod.DELETE, StaffSessions.PATH);
 
     private final StaffSessions sessions;
@@ -43,12 +45,13 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
         var expectedAccount = Collections.list(request.getHeaders(StaffSessions.ACCOUNT_HEADER));
         boolean status = STATUS.matches(request);
         boolean signIn = SIGN_IN.matches(request);
+        boolean activity = ACTIVITY.matches(request);
         boolean signOut = SIGN_OUT.matches(request);
         boolean hasSession = accountId != null || sessions.hasCookie(request);
 
         // Basic clients and browser sessions use distinct credentials and authorization paths.
         if (request.getHeader(HttpHeaders.AUTHORIZATION) != null
-                && (status || signIn || signOut || hasSession || !expectedAccount.isEmpty())) {
+                && (status || signIn || activity || signOut || hasSession || !expectedAccount.isEmpty())) {
             unauthorized(response);
             return;
         }
@@ -56,12 +59,12 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
             filterSignIn(request, response, chain);
             return;
         }
-        if (!status && (hasSession || signOut || !expectedAccount.isEmpty())
+        if (!status && (hasSession || activity || signOut || !expectedAccount.isEmpty())
                 && (accountId == null || !expectedAccount.equals(List.of(accountId.toString())))) {
             unauthorized(response);
             return;
         }
-        boolean recordActivity = false;
+        HttpSession activeSession = null;
         if (accountId != null) {
             if (!sessions.isCurrent(request, accountId) || !accounts.isCurrent(authentication)) {
                 sessions.invalidate(request, response, authentication);
@@ -69,15 +72,15 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
                     unauthorized(response);
                     return;
                 }
-            } else {
-                recordActivity = !status && !signOut && !isBackgroundRead(request);
+            } else if (!status && !activity && !signOut && !isBackgroundRead(request)) {
+                activeSession = request.getSession(false);
             }
         } else if (status) {
             sessions.restore(request, response);
         }
         chain.doFilter(request, response);
-        if (recordActivity && response.getStatus() != 401 && response.getStatus() != 403) {
-            sessions.recordActivity(request);
+        if (activeSession != null && response.getStatus() != 401 && response.getStatus() != 403) {
+            sessions.recordActivity(activeSession);
         }
     }
 

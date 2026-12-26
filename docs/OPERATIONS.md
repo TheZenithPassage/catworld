@@ -35,7 +35,10 @@ ports, so use separate hosts or browser profiles for untrusted sites.
 Leave “Mantener la sesión iniciada” unchecked on shared computers. A
 browser can restore session cookies when it restores windows, so explicitly
 sign out before handing over a device. A normal session expires after one
-hour without activity and a server restart clears it. On a personal device
+hour without activity and a server restart clears it. Five minutes before
+idle expiry, choose “Seguir trabajando” to continue. If the screen locks,
+keep the tab open and sign in again with the same account to resume. Test
+this with an unfinished edit before relying on recovery. On a personal device
 the optional second cookie can restore access after a restart for up to
 30 days from sign-in. Test both cases and check that signing out prevents
 restoration in another tab. A successful reload restores access to saved

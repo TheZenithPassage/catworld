@@ -78,8 +78,23 @@ expected account ID to private requests and the CSRF token to writes. The ID
 guards against switching accounts in another tab. The authenticated server
 identity remains authoritative. Signing out uses `DELETE /api/auth/session`.
 
-The default session has a one-hour idle limit. Status checks and passive
-refreshes do not count as operator activity. An explicit choice on a personal
+The default session has a one-hour idle limit. The server reports the
+remaining time and configured limit on session responses. Status checks
+and passive refreshes cannot extend the deadline. The browser limits how
+often it reports activity such as editing an unsaved form. The server
+checks the account and CSRF token on `PUT /api/auth/session`. This lets staff
+continue from the five-minute warning. An expired session cannot renew.
+
+The browser covers the administration screen at its last known deadline
+even without a network connection. The open tab keeps the editor in
+memory and blocks private requests. Reopening it requires the server to
+confirm the same account identifier and role. A signed-out operator enters
+their password again. A different identity closes the editor. Closing or
+reloading the tab discards its unfinished work. Practice databases end
+with their original session. Returning staff can resume the saved lesson
+in a fresh environment.
+
+An explicit choice on a personal
 device adds a separate, revocable cookie. Its server record stores a digest
 of the random value and the account version. Its original 30-day deadline
 also limits any session it restores. Signing out revokes this device's

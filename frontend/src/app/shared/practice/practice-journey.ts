@@ -368,6 +368,11 @@ export class PracticeJourney {
   };
 
   private render(step: Instruction) {
+    if (this.auth.idle.state() === 'locked') {
+      window.clearTimeout(this.missingTimer);
+      this.missingTimer = undefined;
+      return;
+    }
     if (step.skipIf?.() || (this.presented && step.done?.())) {
       this.completeStep?.();
       return;

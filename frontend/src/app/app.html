@@ -1,3 +1,12 @@
+<app-session-lock
+  [state]="authSessionService.idle.state()"
+  [remainingSeconds]="authSessionService.idle.remainingSeconds()"
+  [pending]="authSessionService.idleActionPending()"
+  [problem]="authSessionService.idleProblem()"
+  (continueWorking)="authSessionService.continueWorking()"
+  (unlock)="authSessionService.unlock($event)"
+  (signOut)="authSessionService.discardLockedDraft()"
+/>
 @if (authenticatedShell()) {
   <aside
     class="sidebar"

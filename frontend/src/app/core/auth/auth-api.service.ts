@@ -37,6 +37,13 @@ export class AuthApiService {
     });
   }
 
+  recordActivity(accountId: string, csrfToken: string): Observable<StaffSessionResponse> {
+    return this.http.put<StaffSessionResponse>(STAFF_SESSION_URL, null, {
+      headers: { [STAFF_ACCOUNT_HEADER]: accountId, [CSRF_HEADER]: csrfToken },
+      timeout: SESSION_TIMEOUT_MS,
+    });
+  }
+
   deleteSession(accountId: string, csrfToken: string): Observable<void> {
     return this.http.delete<void>(STAFF_SESSION_URL, {
       headers: { [STAFF_ACCOUNT_HEADER]: accountId, [CSRF_HEADER]: csrfToken },

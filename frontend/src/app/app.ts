@@ -25,6 +25,7 @@ import { I18nService } from './core/i18n/i18n.service';
 import { ThemeService } from './core/theme/theme.service';
 import { ReadingPreferencesService } from './core/reading-preferences/reading-preferences.service';
 import { UiStateComponent } from './shared/ui-state/ui-state';
+import { SessionLockComponent } from './shared/session-lock/session-lock';
 
 const SIDEBAR_PREFERENCE = 'catworld.navigation.collapsed';
 const MOBILE_DESTINATION_LIMIT = 4;
@@ -37,7 +38,11 @@ interface ShellNavigationItem {
 
 @Component({
   selector: 'app-root',
+  host: {
+    '[class.private-hidden]': "authSessionService.idle.state() === 'locked' || authRedirecting()",
+  },
   imports: [
+    SessionLockComponent,
     GuideLayer,
     PracticeJourney,
     NgTemplateOutlet,
@@ -54,7 +59,7 @@ interface ShellNavigationItem {
   styleUrl: './app.scss',
 })
 export class App {
-  private readonly authSessionService = inject(AuthSessionService);
+  protected readonly authSessionService = inject(AuthSessionService);
   private readonly router = inject(Router);
   private readonly i18nService = inject(I18nService);
   private readonly themeService = inject(ThemeService);
@@ -277,6 +282,19 @@ export class App {
     const document = inject(DOCUMENT);
     const browserWindow = document.defaultView;
     if (browserWindow) {
+      // Typing in a draft may be the only activity for a long time. Passive
+      // refreshes, focus changes and synthetic events never extend a session.
+      merge(
+        ...['keydown', 'pointerdown', 'input', 'wheel'].map((type) =>
+          fromEvent<Event>(document, type, { capture: true, passive: true }),
+        ),
+      )
+        .pipe(
+          filter((event) => event.isTrusted && document.visibilityState === 'visible'),
+          takeUntilDestroyed(),
+        )
+        .subscribe(() => this.authSessionService.recordActivity());
+
       merge(
         fromEvent(document, 'visibilitychange').pipe(
           filter(() => document.visibilityState === 'visible'),

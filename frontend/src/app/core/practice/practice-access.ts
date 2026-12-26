@@ -6,6 +6,7 @@ import {
   HttpHeaders,
 } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CanActivateChildFn, Router } from '@angular/router';
 import {
   Observable,
@@ -94,6 +95,13 @@ export class PracticeAccess {
   private allocation = 0;
 
   constructor() {
+    this.auth.sessionExpired.pipe(takeUntilDestroyed()).subscribe(() => {
+      // The practice database belongs to the old servlet session. Keep the
+      // checkpoint and any parked ordinary draft, never its expired handle.
+      if (typeof this.context !== 'object') return;
+      this.remember(this.context.accountId, null);
+      this.expire();
+    });
     effect(() => {
       if (!this.auth.authenticated()) {
         this.restoreFlow = undefined;

@@ -1,5 +1,6 @@
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { effect } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -56,6 +57,25 @@ describe('authInterceptor', () => {
       request.flush([]);
     },
   );
+
+  it('does not reload an open record when the session warning appears', () => {
+    auth.login(admin, 'active');
+    TestBed.runInInjectionContext(() => effect(() => http.get(owners).subscribe()));
+    TestBed.tick();
+    backend.expectOne(owners).flush([]);
+
+    auth.idle.update({ user: admin, csrfToken: 'active', idleRemainingMillis: 120_000 });
+    TestBed.tick();
+    expect(auth.idle.state()).toBe('warning');
+    backend.expectNone(owners);
+  });
+
+  it('prevents a private write when a suspended tab missed its idle deadline', async () => {
+    auth.login(admin, 'expired', { user: admin, csrfToken: 'expired', idleRemainingMillis: 0 });
+    await expect(firstValueFrom(http.post(owners, {}))).rejects.toMatchObject({ status: 401 });
+    backend.expectNone(owners);
+    expect(auth.idle.state()).toBe('locked');
+  });
 
   it('does not send an implicit private request with a browser cookie before identity is known', async () => {
     await expect(firstValueFrom(http.post(owners, {}))).rejects.toMatchObject({ status: 401 });

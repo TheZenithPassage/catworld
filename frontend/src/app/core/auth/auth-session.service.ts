@@ -15,6 +15,7 @@ import {
   StaffSessionResponse,
   UserRole,
 } from './auth.model';
+import { StaffInactivity } from './staff-inactivity';
 
 const EXPECTED_ACCOUNT = 'catworld.auth.expected-account';
 const SIGNED_OUT = 'signed-out';
@@ -38,6 +39,7 @@ export class AuthSessionService {
   private readonly restoring = signal<RestoreState>('unchecked');
   private readonly closing = signal<LogoutState>('idle');
   private readonly lost = new Subject<void>();
+  private readonly expired = new Subject<void>();
   private expectedTabAccount: string | null | undefined;
   private csrfToken: string | null = null;
   private checkInFlight?: {
@@ -50,10 +52,14 @@ export class AuthSessionService {
   readonly restoreState = this.restoring.asReadonly();
   readonly logoutState = this.closing.asReadonly();
   readonly sessionLost = this.lost.asObservable();
+  readonly sessionExpired = this.expired.asObservable();
   readonly needsSignIn = signal(false);
   readonly accountChanged = signal(false);
   readonly existingSession = signal(false);
   readonly retryMutation = signal(false);
+  readonly idle = new StaffInactivity(() => this.revalidate());
+  readonly idleActionPending = signal(false);
+  readonly idleProblem = signal<'invalid' | 'unavailable' | null>(null);
 
   ensureRestored(): Promise<boolean> {
     if (
@@ -93,6 +99,7 @@ export class AuthSessionService {
   }
 
   checkOnReturn(): Promise<boolean> {
+    this.idle.locked();
     const restored = this.restoring() === 'ready';
     if (
       !this.session() &&
@@ -110,7 +117,7 @@ export class AuthSessionService {
     return defer(() => from(this.withSessionLock(() => this.submitCredentials(request)))).pipe(
       map((response) => {
         if (!response.user) throw new Error('Staff login response is missing the user');
-        this.login(response.user, this.readCsrf(response));
+        this.login(response.user, this.readCsrf(response), response);
         return this.session()!;
       }),
     );
@@ -124,7 +131,7 @@ export class AuthSessionService {
     }
 
     try {
-      return await firstValueFrom(this.api.createSession(request, response.csrfToken));
+      return await this.readSessionResponse(this.api.createSession(request, response.csrfToken));
     } catch (error) {
       if (
         error instanceof HttpErrorResponse &&
@@ -138,14 +145,84 @@ export class AuthSessionService {
     }
   }
 
-  login(user: AuthUser, csrfToken: string): void {
+  login(user: AuthUser, csrfToken: string, response?: StaffSessionResponse): void {
     this.rememberAccount(user.accountId);
     this.csrfToken = csrfToken;
     this.session.set({ ...user });
+    this.idle.update(response);
     this.needsSignIn.set(false);
     this.accountChanged.set(false);
     this.existingSession.set(false);
     this.restoring.set('ready');
+  }
+
+  recordActivity(): void {
+    if (this.idle.takeActivity()) void this.continueWorking();
+  }
+
+  async continueWorking(): Promise<void> {
+    const current = this.session();
+    if (!current || this.idle.locked() || this.closing() === 'pending' || this.idleActionPending())
+      return;
+    this.idleActionPending.set(true);
+    this.idleProblem.set(null);
+    try {
+      const state = await this.withSessionLock(() => {
+        if (this.session() !== current || !this.csrfToken || this.idle.locked())
+          return Promise.resolve(null);
+        return this.readSessionResponse(this.api.recordActivity(current.accountId, this.csrfToken));
+      });
+      if (state) this.verifyCurrent(current, state);
+    } catch (error) {
+      if (this.session() !== current) return;
+      if (error instanceof HttpErrorResponse && [401, 403].includes(error.status)) {
+        await this.revalidate();
+      }
+      if (this.session() === current && this.idle.state() === 'warning')
+        this.idleProblem.set('unavailable');
+    } finally {
+      this.idleActionPending.set(false);
+    }
+  }
+
+  async unlock(password: string): Promise<void> {
+    const current = this.session();
+    if (!current || !this.idle.locked() || this.idleActionPending()) return;
+    this.idleActionPending.set(true);
+    this.idleProblem.set(null);
+    try {
+      const state = await this.withSessionLock(async () => {
+        const status = await this.readServerSession();
+        if (this.session() !== current || status.user) return status;
+        this.markExpired();
+        const credentials = { username: current.username, password, rememberMe: false };
+        return this.readSessionResponse(this.api.createSession(credentials, status.csrfToken));
+      });
+      this.verifyCurrent(current, state);
+    } catch (error) {
+      if (this.session() !== current || !this.idle.locked()) return;
+      const invalid = error instanceof HttpErrorResponse && error.status === 401;
+      this.idleProblem.set(invalid ? 'invalid' : 'unavailable');
+    } finally {
+      this.idleActionPending.set(false);
+    }
+  }
+
+  async discardLockedDraft(): Promise<void> {
+    if (!this.idle.locked() || this.idleActionPending()) return;
+    this.idleActionPending.set(true);
+    try {
+      if (await this.endSession()) {
+        if (!this.accountChanged()) {
+          this.needsSignIn.set(true);
+          this.lost.next();
+        }
+      } else {
+        this.idleProblem.set('unavailable');
+      }
+    } finally {
+      this.idleActionPending.set(false);
+    }
   }
 
   loginDemo(user: AuthUser, demoGeneration: string, credentials?: LoginRequest): void {
@@ -299,18 +376,15 @@ export class AuthSessionService {
     }
     if (!current && !quiet) this.restoring.set('checking');
     const result = this.withSessionLock(() => this.readServerSession())
-      .then(({ user, csrfToken }) => {
+      .then((response) => {
         if (this.session() !== current || this.expectedAccount !== marker) return false;
 
         if (current) {
-          if (user?.accountId !== current.accountId || user?.role !== current.role) {
-            this.loseSession(current, user?.accountId ?? null);
-          } else {
-            this.csrfToken = csrfToken;
-          }
+          this.verifyCurrent(current, response);
           return true;
         }
 
+        const { user, csrfToken } = response;
         const failedSignIn = this.failedSignInAccount();
         if (failedSignIn) {
           if (user?.accountId === failedSignIn) {
@@ -325,7 +399,7 @@ export class AuthSessionService {
         const expected = this.previousAccountId();
         const canRestore = !this.signedOut() && !this.needsSignIn();
         if (user && (!expected || expected === user.accountId) && canRestore) {
-          this.login(user, csrfToken);
+          this.login(user, csrfToken, response);
         } else {
           this.needsSignIn.set(this.needsSignIn() || (!!expected && !this.signedOut()));
           if (user) this.showExistingSession(user);
@@ -355,10 +429,48 @@ export class AuthSessionService {
     return result;
   }
 
-  private async readServerSession(): Promise<StaffSessionResponse> {
-    const response = await firstValueFrom(this.api.getSession());
+  private markExpired(): void {
+    if (!this.csrfToken) return;
+    this.csrfToken = null;
+    this.expired.next();
+  }
+
+  private verifyCurrent(current: AuthSession, response: StaffSessionResponse): void {
+    if (this.session() !== current) return;
+    const user = response.user;
+    if (!user && this.idle.locked()) {
+      // An expired session cannot authorize a request. Keep the mounted editor
+      // private until the same account signs back in or discards the draft.
+      this.markExpired();
+      return;
+    }
+    if (user?.accountId !== current.accountId || user.role !== current.role) {
+      this.loseSession(current, user?.accountId ?? null);
+      return;
+    }
+    this.csrfToken = response.csrfToken;
+    this.idle.update(response);
+    if (this.idle.state() === 'active') this.idleProblem.set(null);
+  }
+
+  private readServerSession(): Promise<StaffSessionResponse> {
+    return this.readSessionResponse(this.api.getSession());
+  }
+
+  private async readSessionResponse(
+    request: Observable<StaffSessionResponse>,
+  ): Promise<StaffSessionResponse> {
+    const started = Date.now();
+    const response = await firstValueFrom(request);
     this.readCsrf(response);
     if (response.user === undefined) throw new Error('Staff session response is missing the user');
+    if (response.idleRemainingMillis != null) {
+      const elapsed = Math.max(0, Date.now() - started);
+      return {
+        ...response,
+        idleRemainingMillis: Math.max(0, response.idleRemainingMillis - elapsed),
+      };
+    }
     return response;
   }
 
@@ -401,6 +513,8 @@ export class AuthSessionService {
   private clearSession(): void {
     this.csrfToken = null;
     this.session.set(null);
+    this.idle.update();
+    this.idleProblem.set(null);
     this.retryMutation.set(false);
   }
 

@@ -28,6 +28,103 @@ describe('Staff sessions', () => {
     sessionStorage.removeItem(accountKey);
   });
 
+  describe('idle work in the open tab', () => {
+    const hour = 3_600_000;
+    const ordinary = {
+      user: admin,
+      csrfToken: 'original',
+      idleRemainingMillis: hour,
+      idleTimeoutMillis: hour,
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      auth.login(admin, ordinary.csrfToken, ordinary);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('warns five minutes before expiry, reconciles passive checks and renews only on action', async () => {
+      const session = auth.authenticated();
+      await vi.advanceTimersByTimeAsync(55 * 60_000);
+      const passive = auth.revalidate();
+      backend
+        .expectOne({ method: 'GET', url: STAFF_SESSION_URL })
+        .flush({ ...ordinary, idleRemainingMillis: 300_000 });
+      await passive;
+      expect(auth.idle.state()).toBe('warning');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(auth.idle.remainingSeconds()).toBe(270);
+
+      const renewal = auth.continueWorking();
+      const request = backend.expectOne({ method: 'PUT', url: STAFF_SESSION_URL });
+      expect(request.request.headers.get('X-CatWorld-Account')).toBe(admin.accountId);
+      expect(request.request.headers.get('X-CSRF-TOKEN')).toBe(ordinary.csrfToken);
+      request.flush({ ...ordinary, csrfToken: 'renewed' });
+      await renewal;
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(auth.idle.state()).toBe('active');
+      expect(auth.authenticated()).toBe(session);
+      expect(auth.getCsrfToken()).toBe('renewed');
+    });
+
+    it('locks locally through an outage and resumes the same draft only on a verified login', async () => {
+      const session = auth.authenticated();
+      vi.setSystemTime(Date.now() + hour);
+      const returning = auth.checkOnReturn();
+      expect(auth.idle.locked()).toBe(true);
+      backend.expectOne(STAFF_SESSION_URL).error(new ProgressEvent('network-error'));
+      expect(await returning).toBe(false);
+      expect(auth.idle.state()).toBe('locked');
+      const unlock = auth.unlock('new attempt');
+      backend
+        .expectOne({ method: 'GET', url: STAFF_SESSION_URL })
+        .flush({ user: null, csrfToken: 'fresh' });
+      await vi.advanceTimersByTimeAsync(0);
+      const request = backend.expectOne({ method: 'POST', url: STAFF_SESSION_URL });
+      expect(request.request.body).toEqual({
+        username: admin.username,
+        password: 'new attempt',
+        rememberMe: false,
+      });
+      expect(request.request.headers.get('X-CSRF-TOKEN')).toBe('fresh');
+      request.flush({ ...ordinary, csrfToken: 'after-lock' });
+      await unlock;
+      expect(auth.authenticated()).toBe(session);
+      expect(auth.idle.state()).toBe('active');
+      expect(auth.getCsrfToken()).toBe('after-lock');
+    });
+
+    it.each([
+      { ...admin, accountId: 'replacement' },
+      { ...admin, role: 'STAFF' },
+    ])('drops the work on a changed server identity or role (%o)', async (user) => {
+      vi.setSystemTime(Date.now() + hour);
+      const lost = firstValueFrom(auth.sessionLost);
+      const returning = auth.checkOnReturn();
+      backend.expectOne(STAFF_SESSION_URL).flush({ ...ordinary, user });
+      await returning;
+      await lost;
+      expect(auth.authenticated()).toBeNull();
+      expect(auth.needsSignIn()).toBe(true);
+      expect(auth.getCsrfToken()).toBeNull();
+    });
+
+    it('keeps a second tab in step with activity elsewhere without counting status checks as activity', async () => {
+      await vi.advanceTimersByTimeAsync(55 * 60_000);
+      const sync = auth.revalidate();
+      backend.expectOne(STAFF_SESSION_URL).flush({ ...ordinary, idleRemainingMillis: 15 * 60_000 });
+      await sync;
+      await vi.advanceTimersByTimeAsync(6 * 60_000);
+      expect(auth.idle.state()).toBe('active');
+      auth.recordActivity();
+      auth.recordActivity();
+      backend.expectOne({ method: 'PUT', url: STAFF_SESSION_URL }).flush(ordinary);
+      await vi.advanceTimersByTimeAsync(1);
+      auth.recordActivity();
+      backend.expectNone(STAFF_SESSION_URL);
+    });
+  });
+
   it('restores the server account and its role after a reload', async () => {
     sessionStorage.setItem(accountKey, admin.accountId);
     const restoring = auth.ensureRestored();

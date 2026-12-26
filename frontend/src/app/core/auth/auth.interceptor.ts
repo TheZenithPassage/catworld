@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
-import { inject } from '@angular/core';
+import { inject, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, EMPTY, filter, from, switchMap, throwError } from 'rxjs';
 
@@ -27,7 +27,9 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
 
   const auth = inject(AuthSessionService);
   const session = auth.authenticated();
-  if (!session) {
+  // A request made by a component effect must not subscribe that effect to
+  // the warning. Reloading its record would count as fresh staff activity.
+  if (!session || untracked(() => auth.idle.locked())) {
     return throwError(() => new HttpErrorResponse({ status: 401, url: request.url }));
   }
 

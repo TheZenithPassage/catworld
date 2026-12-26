@@ -1,6 +1,20 @@
 import { AppLanguage } from '../app-language';
 
 export interface AuthTranslations {
+  sessionLock: {
+    warningTitle: string;
+    warningMessage: string;
+    continueWorking: string;
+    continuing: string;
+    lockedTitle: string;
+    lockedMessage: string;
+    resume: string;
+    resuming: string;
+    discard: string;
+    discardWarning: string;
+    invalid: string;
+    unavailable: string;
+  };
   demo: {
     title: string;
     enter: string;
@@ -62,6 +76,21 @@ export interface AuthTranslations {
 
 export const AUTH_TRANSLATIONS = {
   es: {
+    sessionLock: {
+      warningTitle: 'Bloqueo por inactividad',
+      warningMessage: 'La pantalla se bloqueará en',
+      continueWorking: 'Seguir trabajando',
+      continuing: 'Renovando sesión…',
+      lockedTitle: 'Pantalla bloqueada',
+      lockedMessage:
+        'Ingresá la contraseña de la misma cuenta. Tu trabajo se conserva solo en esta pestaña.',
+      resume: 'Retomar mi trabajo',
+      resuming: 'Verificando…',
+      discard: 'Descartar y cerrar sesión',
+      discardWarning: 'Si cerrás sesión, perderás los cambios sin guardar.',
+      invalid: 'Revisá la contraseña de la cuenta que estaba abierta.',
+      unavailable: 'No pudimos completar la acción. Volvé a intentarlo.',
+    },
     demo: {
       title: 'Demo de CatWorld',
       enter: 'Entrar a la demo',
@@ -124,6 +153,20 @@ export const AUTH_TRANSLATIONS = {
     },
   },
   en: {
+    sessionLock: {
+      warningTitle: 'Inactivity lock',
+      warningMessage: 'Your screen will lock in',
+      continueWorking: 'Keep working',
+      continuing: 'Renewing your session…',
+      lockedTitle: 'Screen locked',
+      lockedMessage: 'Enter the password for the same account. Your work is kept only in this tab.',
+      resume: 'Resume my work',
+      resuming: 'Verifying…',
+      discard: 'Discard and sign out',
+      discardWarning: 'Signing out will discard any unsaved changes.',
+      invalid: 'Check the password for the account that was signed in.',
+      unavailable: 'We couldn’t complete the action. Try again.',
+    },
     demo: {
       title: 'CatWorld demo',
       enter: 'Enter demo',

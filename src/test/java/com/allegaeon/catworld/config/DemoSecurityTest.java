@@ -113,6 +113,10 @@ class DemoSecurityTest {
         mockMvc.perform(get("/api/auth/session").cookie(remembered))
                 .andExpect(status().isUnauthorized())
                 .andExpect(result -> assertNull(result.getRequest().getSession(false)));
+        mockMvc.perform(put("/api/auth/session").cookie(remembered)
+                        .with(httpBasic("demo", "internal-demo-password")))
+                .andExpect(status().isForbidden())
+                .andExpect(result -> assertNull(result.getRequest().getSession(false)));
         mockMvc.perform(get("/api/owners").cookie(remembered))
                 .andExpect(status().isUnauthorized())
                 .andExpect(result -> assertNull(result.getRequest().getSession(false)));

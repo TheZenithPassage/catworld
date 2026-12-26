@@ -3,6 +3,7 @@ package com.allegaeon.catworld.security;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.convert.DurationStyle;
 import org.springframework.http.HttpHeaders;
@@ -21,6 +22,7 @@ import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.WebUtils;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -128,6 +130,15 @@ public class StaffSessions {
     }
 
     public boolean isCurrent(HttpServletRequest request, UUID accountId) {
+        return isCurrent(request, accountId, false);
+    }
+
+    public boolean renewActivity(HttpServletRequest request, Authentication authentication) {
+        var accountId = DatabaseUserDetailsService.authenticatedAccountId(authentication);
+        return accountId != null && isCurrent(request, accountId, true);
+    }
+
+    private boolean isCurrent(HttpServletRequest request, UUID accountId, boolean renewActivity) {
         var session = request.getSession(false);
         if (session == null) {
             return false;
@@ -137,23 +148,45 @@ public class StaffSessions {
             if (tokenHash != null) {
                 return remembered.isCurrent(tokenHash, accountId);
             }
-            var lastActive = (Instant) session.getAttribute(LAST_ACTIVE);
-            return lastActive != null && clock.instant().isBefore(lastActive.plus(inactivityLimit));
+            var remaining = remainingIdleTime(session, renewActivity);
+            return remaining != null && remaining.isPositive();
         } catch (IllegalStateException endedSession) {
             return false;
         }
     }
 
-    public void recordActivity(HttpServletRequest request) {
+    public Long idleRemainingMillis(HttpServletRequest request) {
         var session = request.getSession(false);
-        if (session != null) {
-            try {
-                if (session.getAttribute(LAST_ACTIVE) != null) {
-                    session.setAttribute(LAST_ACTIVE, clock.instant());
+        var remaining = session == null ? null : remainingIdleTime(session, false);
+        return remaining == null ? null : Math.max(0, remaining.toMillis());
+    }
+
+    public long idleTimeoutMillis() {
+        return inactivityLimit.toMillis();
+    }
+
+    void recordActivity(HttpSession session) {
+        remainingIdleTime(session, true);
+    }
+
+    private Duration remainingIdleTime(HttpSession session, boolean renewActivity) {
+        try {
+            synchronized (WebUtils.getSessionMutex(session)) {
+                var lastActive = (Instant) session.getAttribute(LAST_ACTIVE);
+                if (lastActive == null) {
+                    return null;
                 }
-            } catch (IllegalStateException endedSession) {
-                // Another request closed the session during this operation.
+                var now = clock.instant();
+                var remaining = Duration.between(now, lastActive.plus(inactivityLimit));
+                // A request may have started before the idle deadline and completed after it.
+                if (renewActivity && remaining.isPositive()) {
+                    session.setAttribute(LAST_ACTIVE, now);
+                    return inactivityLimit;
+                }
+                return remaining;
             }
+        } catch (IllegalStateException endedSession) {
+            return null;
         }
     }
 

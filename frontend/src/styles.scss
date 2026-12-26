@@ -18,6 +18,18 @@
 
 $body-family: Inter, system-ui, sans-serif;
 $display-family: Fraunces, Georgia, serif;
+
+// Keep unsaved work mounted, including overlays outside the app root.
+// The native session dialog makes the rest of the document inert.
+app-root.private-hidden > :not(app-session-lock),
+body:has(> app-root.private-hidden) > :not(app-root) {
+  &,
+  * {
+    visibility: hidden !important;
+    transition: none !important;
+  }
+}
+
 $catworld-material-theme: (
   color: (
     primary: mat.$orange-palette,

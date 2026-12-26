@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 
+import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { RuntimeConfigService } from '../../core/config/runtime-config.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { practiceMotion } from './practice-motion';
@@ -108,8 +109,10 @@ export class PracticeWelcome {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    const auth = inject(AuthSessionService);
     afterRenderEffect({
       write: () => {
+        if (auth.idle.state() !== 'active') return;
         this.mode();
         const dialog = this.dialog().nativeElement;
         if (!dialog.open) {

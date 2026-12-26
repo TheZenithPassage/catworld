@@ -5,6 +5,8 @@ import com.allegaeon.catworld.model.UserRole;
 import com.allegaeon.catworld.repository.OwnerRepository;
 import com.allegaeon.catworld.repository.StaffRememberedSessionRepository;
 import com.allegaeon.catworld.repository.UserAccountRepository;
+import com.allegaeon.catworld.security.DatabaseUserDetailsService;
+import com.allegaeon.catworld.security.StaffSessionRequestFilter;
 import com.allegaeon.catworld.security.StaffSessions;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +20,9 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -74,6 +79,10 @@ class StaffSessionsHttpTest {
     @Autowired
     private StaffRememberedSessionRepository rememberedSessions;
     @Autowired
+    private StaffSessions staffSessions;
+    @Autowired
+    private DatabaseUserDetailsService accountDetails;
+    @Autowired
     private SessionClock clock;
 
     private final HttpClient http = HttpClient.newHttpClient();
@@ -89,6 +98,8 @@ class StaffSessionsHttpTest {
         var anonymous = send("GET", SESSION, null, null);
         assertEquals(200, anonymous.statusCode());
         assertNull(JsonPath.read(anonymous.body(), "$.user"));
+        assertNull(idleRemainingMillis(anonymous));
+        assertNull(idleTimeoutMillis(anonymous));
         assertEquals("no-store", header(anonymous, "Cache-Control"));
         var sessionCookie = sessionCookie(anonymous);
         var attributes = sessionCookie.toLowerCase(Locale.ROOT);
@@ -110,6 +121,8 @@ class StaffSessionsHttpTest {
         var cookie = cookieValue(sessionCookie(signedIn));
         assertNotEquals(anonymousCookie, cookie);
         assertEquals(admin.getId().toString(), accountId(signedIn));
+        assertEquals(Duration.ofHours(1).toMillis(), idleRemainingMillis(signedIn));
+        assertEquals(Duration.ofHours(1).toMillis(), idleTimeoutMillis(signedIn));
         assertEquals(admin.getId().toString(), accountId(send("GET", SESSION, cookie, null)));
         assertEquals(401, send("GET", "/api/owners", anonymousCookie, null, ACCOUNT,
                 admin.getId().toString()).statusCode());
@@ -189,12 +202,81 @@ class StaffSessionsHttpTest {
         clock.advance(Duration.ofMinutes(50));
         assertEquals(200, send("GET", "/api/owners", session.cookie(), null, ACCOUNT, session.id(),
                 StaffSessions.BACKGROUND_HEADER, "true").statusCode());
-        assertEquals(session.id(), accountId(send("GET", SESSION, session.cookie(), null)));
+        var status = send("GET", SESSION, session.cookie(), null);
+        assertEquals(session.id(), accountId(status));
+        assertEquals(Duration.ofMinutes(10).toMillis(), idleRemainingMillis(status));
 
         clock.advance(Duration.ofMinutes(10));
         assertError(401, "Unauthorized", send("GET", "/api/owners", session.cookie(), null, ACCOUNT, session.id(),
                 StaffSessions.BACKGROUND_HEADER, "true"));
         assertNull(JsonPath.read(send("GET", SESSION, session.cookie(), null).body(), "$.user"));
+    }
+
+    @Test
+    void explicitActivityRequiresTheCurrentBrowserSessionAccountAndCsrfToken() throws Exception {
+        var admin = createAccount(UserRole.ADMIN);
+        var session = openSession(admin);
+        clock.advance(Duration.ofMinutes(55));
+
+        assertError(401, "Unauthorized", send("PUT", SESSION, null, null));
+        assertError(401, "Unauthorized", send("PUT", SESSION, null, null, "Authorization", basic(admin)));
+        assertError(401, "Unauthorized", send("PUT", SESSION, session.cookie(), null,
+                ACCOUNT, session.id(), CSRF, session.csrf(), "Authorization", basic(admin)));
+        assertError(401, "Unauthorized", send("PUT", SESSION, session.cookie(), null, CSRF, session.csrf()));
+        assertError(401, "Unauthorized", send("PUT", SESSION, session.cookie(), null,
+                ACCOUNT, UUID.randomUUID().toString(), CSRF, session.csrf()));
+        assertError(403, "CSRF_INVALID", send("PUT", SESSION, session.cookie(), null, ACCOUNT, session.id()));
+        assertError(403, "CSRF_INVALID", send("PUT", SESSION, session.cookie(), null,
+                ACCOUNT, session.id(), CSRF, "invalid"));
+        assertEquals(Duration.ofMinutes(5).toMillis(), idleRemainingMillis(send("GET", SESSION, session.cookie(), null)));
+
+        var renewed = send("PUT", SESSION, session.cookie(), null, ACCOUNT, session.id(), CSRF, session.csrf());
+        assertEquals(200, renewed.statusCode(), renewed.body());
+        assertEquals("no-store", header(renewed, "Cache-Control"));
+        assertEquals(session.id(), accountId(renewed));
+        assertEquals(Duration.ofHours(1).toMillis(), idleRemainingMillis(renewed));
+        assertEquals(Duration.ofHours(1).toMillis(), idleTimeoutMillis(renewed));
+        assertTrue(renewed.headers().allValues("Set-Cookie").isEmpty());
+
+        clock.advance(Duration.ofMinutes(5));
+        var status = send("GET", SESSION, session.cookie(), null);
+        assertEquals(session.id(), accountId(status));
+        assertEquals(Duration.ofMinutes(55).toMillis(), idleRemainingMillis(status));
+        assertEquals(Duration.ofHours(1).toMillis(), idleTimeoutMillis(status));
+
+        clock.advance(Duration.ofMinutes(55));
+        assertError(401, "Unauthorized", send("PUT", SESSION, session.cookie(), null,
+                ACCOUNT, session.id(), CSRF, csrf(renewed)));
+        var locked = send("GET", SESSION, session.cookie(), null);
+        assertNull(JsonPath.read(locked.body(), "$.user"));
+        assertNull(idleRemainingMillis(locked));
+        var signedIn = send("POST", SESSION, cookieValue(sessionCookie(locked)), login(admin, PASSWORD),
+                CSRF, csrf(locked));
+        assertEquals(session.id(), accountId(signedIn));
+        assertEquals(Duration.ofHours(1).toMillis(), idleRemainingMillis(signedIn));
+    }
+
+    @Test
+    void anOrdinaryRequestCompletingAtTheDeadlineDoesNotRenewTheSession() throws Exception {
+        var admin = createAccount(UserRole.ADMIN);
+        var request = new MockHttpServletRequest("GET", "/api/owners");
+        request.addHeader(ACCOUNT, admin.getId().toString());
+        var response = new MockHttpServletResponse();
+        try {
+            staffSessions.signIn(admin.getUsername(), PASSWORD, false, request, response);
+            clock.advance(Duration.ofMinutes(59));
+
+            var filter = new StaffSessionRequestFilter(staffSessions, accountDetails);
+            filter.doFilter(request, response, (incoming, outgoing) -> {
+                assertTrue(staffSessions.isCurrent(request, admin.getId()));
+                clock.advance(Duration.ofMinutes(1));
+            });
+
+            assertEquals(200, response.getStatus());
+            assertFalse(staffSessions.isCurrent(request, admin.getId()));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
@@ -212,9 +294,19 @@ class StaffSessionsHttpTest {
         var restored = send("GET", SESSION, original.rememberCookie(), null);
         assertEquals(200, restored.statusCode(), restored.body());
         assertEquals(original.id(), accountId(restored));
+        assertNull(idleRemainingMillis(restored));
+        assertNull(idleTimeoutMillis(restored));
         assertTrue(restored.headers().allValues("Set-Cookie").stream()
                 .noneMatch(cookie -> cookie.startsWith(REMEMBER_COOKIE + "=")));
         var restoredCookie = cookieValue(sessionCookie(restored)) + "; " + original.rememberCookie();
+        assertError(401, "Unauthorized", send("PUT", SESSION, original.rememberCookie(), null,
+                ACCOUNT, original.id(), CSRF, csrf(restored)));
+        var activity = send("PUT", SESSION, restoredCookie, null, ACCOUNT, original.id(), CSRF, csrf(restored));
+        assertEquals(200, activity.statusCode(), activity.body());
+        assertEquals(original.id(), accountId(activity));
+        assertNull(idleRemainingMillis(activity));
+        assertNull(idleTimeoutMillis(activity));
+        assertTrue(activity.headers().allValues("Set-Cookie").isEmpty());
         assertError(403, "CSRF_INVALID", send("POST", "/api/owners", restoredCookie, OWNER,
                 ACCOUNT, original.id(), CSRF, original.csrf()));
         assertEquals(201, send("POST", "/api/owners", restoredCookie, OWNER,
@@ -309,6 +401,7 @@ class StaffSessionsHttpTest {
         assertEquals(200, signIn.statusCode(), signIn.body());
         String rememberedCookie = null;
         if (remember) {
+            assertNull(idleRemainingMillis(signIn));
             var issued = cookieHeader(signIn, REMEMBER_COOKIE);
             assertTrue(issued.contains("Max-Age=2592000"));
             assertTrue(issued.contains("HttpOnly"));
@@ -382,6 +475,16 @@ class StaffSessionsHttpTest {
 
     private static String accountId(HttpResponse<String> response) {
         return JsonPath.read(response.body(), "$.user.accountId");
+    }
+
+    private static Long idleRemainingMillis(HttpResponse<String> response) {
+        Number value = JsonPath.read(response.body(), "$.idleRemainingMillis");
+        return value == null ? null : value.longValue();
+    }
+
+    private static Long idleTimeoutMillis(HttpResponse<String> response) {
+        Number value = JsonPath.read(response.body(), "$.idleTimeoutMillis");
+        return value == null ? null : value.longValue();
     }
 
     private static void assertError(int status, String code, HttpResponse<String> response) {

@@ -17,6 +17,7 @@ import org.springframework.security.web.authentication.session.SessionAuthentica
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,9 +47,13 @@ public class AuthSessionController {
             return ResponseEntity.status(HttpStatus.CONFLICT).cacheControl(CacheControl.noStore())
                     .body(Map.of("error", "SESSION_ALREADY_ACTIVE"));
         } catch (BadCredentialsException | AccountStatusException invalidCredentials) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).cacheControl(CacheControl.noStore())
-                    .body(Map.of("error", "Unauthorized"));
+            return unauthorized();
         }
+    }
+
+    @PutMapping
+    public ResponseEntity<?> renewActivity(Authentication authentication, HttpServletRequest request) {
+        return sessions.renewActivity(request, authentication) ? status(authentication, request) : unauthorized();
     }
 
     @DeleteMapping
@@ -60,10 +65,17 @@ public class AuthSessionController {
 
     private SessionState state(Authentication authentication, HttpServletRequest request) {
         var user = authentication == null ? null : AuthController.authenticatedUser(authentication);
-        return new SessionState(user, sessions.csrfToken(request));
+        var idleRemainingMillis = user == null ? null : sessions.idleRemainingMillis(request);
+        var idleTimeoutMillis = idleRemainingMillis == null ? null : sessions.idleTimeoutMillis();
+        return new SessionState(user, sessions.csrfToken(request), idleRemainingMillis, idleTimeoutMillis);
     }
 
-    record SessionState(AuthUserResponseDTO user, String csrfToken) {}
+    private ResponseEntity<Map<String, String>> unauthorized() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).cacheControl(CacheControl.noStore())
+                .body(Map.of("error", "Unauthorized"));
+    }
+
+    record SessionState(AuthUserResponseDTO user, String csrfToken, Long idleRemainingMillis, Long idleTimeoutMillis) {}
 
     record LoginRequest(String username, String password, boolean rememberMe) {}
 }

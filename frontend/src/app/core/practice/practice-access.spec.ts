@@ -38,6 +38,7 @@ describe('Administration practice boundary', () => {
   });
 
   afterEach(() => {
+    sessionStorage.removeItem('catworld.auth.expected-account');
     sessionStorage.removeItem('catworld.practice.run.account.' + accountId);
     sessionStorage.removeItem('catworld.practice.attempt.account.' + accountId);
     localStorage.removeItem('catworld.practice.account.' + accountId);
@@ -186,6 +187,28 @@ describe('Administration practice boundary', () => {
       backend.expectNone(base + '/runs/current');
     },
   );
+
+  it('keeps the ordinary tab but interrupts the practice bound to an expired staff session', async () => {
+    const expected = { accountId, username: name, role: 'STAFF' as const };
+    auth.login(expected, 'staff-token', {
+      user: expected,
+      csrfToken: 'staff-token',
+      idleRemainingMillis: 0,
+    });
+    const original = auth.authenticated();
+    access.enter();
+    const opening = access.allocate(accountId);
+    backend.expectOne(base + '/runs').flush({ handle: 'one' });
+    await opening;
+    const check = auth.revalidate();
+    backend.expectOne(API_BASE_URL + '/auth/session').flush({ user: null, csrfToken: 'guest' });
+    await check;
+    expect(auth.authenticated()).toBe(original);
+    expect(access.interrupted()).toBe(true);
+    await expect(firstValueFrom(http.post(bookings, {}))).rejects.toMatchObject({ status: 410 });
+    await access.release(accountId);
+    backend.expectNone(base + '/runs/current');
+  });
 
   it('blocks subsequent saves after an expired run instead of retrying against the ordinary database', async () => {
     access.enter();

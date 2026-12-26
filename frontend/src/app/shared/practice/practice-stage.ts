@@ -874,6 +874,7 @@ export class PracticeStage {
   }
 
   private raiseAboveDialog(): void {
+    if (this.document.querySelector('app-session-lock dialog[open]')) return;
     const path = this.document.querySelector('.driver-overlay path');
     if (path && path.id !== cutoutId) {
       path.id = cutoutId;
@@ -960,6 +961,7 @@ export class PracticeStage {
 
   private isInScope(node: EventTarget | null): boolean {
     if (!(node instanceof Node)) return false;
+    if (node instanceof Element && node.closest('app-session-lock dialog[open]')) return true;
     if (this.popover?.wrapper.contains(node)) return true;
     if (this.previewTimer !== undefined) return false;
     return (
@@ -1033,6 +1035,8 @@ export class PracticeStage {
   };
 
   private readonly guardKey = (event: KeyboardEvent) => {
+    if (event.target instanceof Element && event.target.closest('app-session-lock dialog[open]'))
+      return;
     if (
       this.readingArea &&
       ['PageDown', 'PageUp'].includes(event.key) &&

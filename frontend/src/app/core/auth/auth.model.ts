@@ -25,6 +25,8 @@ export interface StaffLoginRequest extends LoginRequest {
 export interface StaffSessionResponse {
   user: AuthUser | null;
   csrfToken: string;
+  idleRemainingMillis?: number | null;
+  idleTimeoutMillis?: number | null;
 }
 
 export function basicAuthorization({ username, password }: LoginRequest): string {
