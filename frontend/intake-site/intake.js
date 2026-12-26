@@ -423,7 +423,7 @@ function createCatalogField(
       if (errorInput === input) showError('');
       renderSuggestions();
     },
-    refreshOptions() {
+    refreshOptions(fallback) {
       const previousId = selected?.id;
       const available =
         selected &&
@@ -434,7 +434,11 @@ function createCatalogField(
         storedChoice &&
         selected?.id === storedChoice.id &&
         catalogKey(input.value) === catalogKey(storedChoice.name);
-      updateSelection(retained ? storedChoice : available);
+      if (fallback && previousId && !retained && !available) {
+        restoreChoice(fallback.value, fallback.id);
+      } else {
+        updateSelection(retained ? storedChoice : available);
+      }
       renderSuggestions();
       if (previousId !== selected?.id) input.dispatchEvent(new Event('change', { bubbles: true }));
     },
@@ -1281,12 +1285,16 @@ function addCard(
   }
   const brand = inputs.get('foodBrand');
   const variety = inputs.get('foodDetail');
+  const initialBrand = { name: initial.foodBrand ?? '', id: optionIds.foodBrand };
+  const readBrand = () => (brand ? { name: brand.read(), id: brand.option?.id } : initialBrand);
+  const initialVariety = { value: initial.foodDetail ?? '', id: optionIds.foodDetail };
+  let brandWasCleared = false;
+  const varietyFallback = () =>
+    !brandWasCleared && sameCatalogIdentity(readBrand(), initialBrand)
+      ? initialVariety
+      : { value: '' };
   if (brand && variety) {
-    const readBrand = () => ({ name: brand.read(), id: brand.option?.id });
-    const initialBrand = readBrand();
-    const initialVariety = { value: variety.read(), id: variety.option?.id };
     let lastBrand = initialBrand;
-    let brandWasCleared = false;
     brand.clearButton.addEventListener('click', () => {
       brandWasCleared = true;
     });
@@ -1298,15 +1306,12 @@ function addCard(
       }
       const nextBrand = readBrand();
       if (sameCatalogIdentity(lastBrand, nextBrand)) {
-        variety.refreshOptions();
+        variety.refreshOptions(varietyFallback());
         return;
       }
       lastBrand = nextBrand;
-      if (!brandWasCleared && sameCatalogIdentity(nextBrand, initialBrand)) {
-        variety.restore(initialVariety.value, initialVariety.id);
-      } else {
-        variety.restore('');
-      }
+      const { value, id } = varietyFallback();
+      variety.restore(value, id);
     }
     brand.input.addEventListener('input', updateVariety);
     brand.input.addEventListener('change', updateVariety);
@@ -1374,6 +1379,11 @@ function addCard(
     rejectedFiles: evidence?.rejectedFiles ?? (() => []),
     rejectEvidence: evidence?.rejectFile,
     portrait,
+    refreshCatalogOptions() {
+      for (const [key, field] of inputs) {
+        field.refreshOptions?.(key === 'foodDetail' ? varietyFallback() : undefined);
+      }
+    },
     releasePhotos: () => {
       evidence?.releasePhotos();
       portrait?.release();
@@ -1810,9 +1820,7 @@ async function refreshCatalogConflict(response, entries) {
     }
     if (!latest.ok) throw new Error('Request failed');
     setCatalogOptions(await latest.json());
-    for (const card of cards) {
-      for (const field of card.inputs.values()) field.refreshOptions?.();
-    }
+    for (const card of cards) card.refreshCatalogOptions();
     const fieldKey = conflict.field;
     const affected = entries.filter(({ fields }) => Object.hasOwn(fields, fieldKey));
     const entry =

@@ -1181,6 +1181,78 @@ test('a removed brand in a refreshed catalog invalidates its draft variety', asy
   );
 });
 
+for (const hideBrand of [true, false]) {
+  test(`a catalog refresh discards a newly selected variety when ${hideBrand ? 'its stored brand' : 'the variety alone'} is hidden`, async (t) => {
+    let refreshed = false;
+    const brand = { id: 'brand-royal', name: 'Royal Canin' };
+    const kitten = { id: 'royal-kitten', brandId: brand.id, name: 'Kitten' };
+    const adult = { id: 'royal-adult', brandId: brand.id, name: 'Adulto' };
+    const priorText = 'Dieta indicada';
+    const portal = await openForm(
+      t,
+      () => ({
+        cats: [
+          {
+            ...existing,
+            fields: { ...existing.fields, foodBrand: brand.name, foodDetail: kitten.name },
+            requestedFields: [],
+            optionalFields: ['foodDetail', 'careInstructions', ...(hideBrand ? ['foodBrand'] : [])],
+            optionIds: { foodBrand: brand.id, ...(hideBrand && { foodDetail: kitten.id }) },
+            ...(!hideBrand && { revision: 1, proposedFields: { foodDetail: priorText } }),
+          },
+        ],
+        catalogOptions: { foodBrand: refreshed && hideBrand ? [] : [brand] },
+        foodVarieties: refreshed ? (hideBrand ? [] : [kitten]) : [kitten, adult],
+      }),
+      {
+        submit() {
+          if (refreshed) return new Response(null, { status: 204 });
+          refreshed = true;
+          return Response.json(
+            { code: 'CAT_INTAKE_CATALOG_CHANGED', field: 'foodDetail' },
+            { status: 409 },
+          );
+        },
+      },
+    );
+    const [cat] = portal.entries();
+    const variety = enter(portal.window, cat, 'foodDetail', 'Adulto');
+    variety.closest('.catalog-field').querySelector('.catalog-suggestions button').click();
+    if (!hideBrand) enter(portal.window, cat, 'careInstructions', 'Mantener su horario');
+    const first = await portal.submit();
+    assert.ok(first);
+    const submitted = JSON.parse(await first.body.get('submission').text());
+    assert.equal(submitted.cats[0].fields.foodDetail, 'Adulto');
+    assert.deepEqual(submitted.cats[0].optionIds, { foodDetail: adult.id });
+    assert.equal(portal.window.document.activeElement, variety);
+    assert.equal(variety.value, hideBrand ? kitten.name : priorText);
+    assert.equal(variety.classList.contains('catalog-input--selected'), hideBrand);
+
+    if (hideBrand) {
+      assert.ok(
+        cat.querySelector('[name="foodBrand"]').classList.contains('catalog-input--selected'),
+      );
+      assert.equal(await portal.submit(), undefined);
+      assert.equal(
+        portal.requests.filter(({ path }) => path === '/api/intake/submissions').length,
+        1,
+      );
+      enter(portal.window, cat, 'careInstructions', 'Mantener su horario');
+    } else {
+      assert.equal(cat.querySelector('[name="foodBrand"]'), null);
+      assert.equal(cat.querySelector('[name="careInstructions"]').value, 'Mantener su horario');
+    }
+    const retry = await portal.submit();
+    assert.ok(retry);
+    const { cats } = JSON.parse(await retry.body.get('submission').text());
+    assert.deepEqual(cats[0].fields, {
+      ...(!hideBrand && { foodDetail: priorText }),
+      careInstructions: 'Mantener su horario',
+    });
+    assert.equal(cats[0].optionIds, undefined);
+  });
+}
+
 test('retains the saved selection of a renamed option that is no longer offered', async (t) => {
   const portal = await openForm(t, {
     allowNewCats: false,
