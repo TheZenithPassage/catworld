@@ -11,8 +11,19 @@ app-operations-task-link-picker label {
   font-weight: 500;
 }
 
-app-operations-task-link-picker input[readonly] {
-  text-overflow: ellipsis;
+app-operations-task-link-picker mat-form-field[hidden] {
+  display: none;
+}
+
+app-operations-task-link-picker .selected-task-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
 }
 
 app-operations-task-link-picker .link-searching {

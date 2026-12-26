@@ -6,6 +6,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { EMPTY } from 'rxjs';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { BACKGROUND_READ } from '../../../../core/auth/background-read';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import {
   OperationsTask,
@@ -29,6 +30,7 @@ describe('OperationsTasksPage', () => {
     ownerDeceased: false,
     cats: owner.currentCats,
   };
+  const stayLookupUrl = '/api/stays/' + stay.id + '/lookup';
   const task: OperationsTask = {
     id: '00000000-0000-0000-0000-000000000014',
     description: 'Prepare a clean carrier',
@@ -168,9 +170,10 @@ describe('OperationsTasksPage', () => {
     expect(overlay.querySelector('.operations-task-link-options')).toBe(panel);
     overlay.querySelector<HTMLElement>('mat-optgroup:last-of-type [role="option"]')!.click();
     TestBed.tick();
-    expect(dialog.querySelector<HTMLInputElement>('input[name="taskLinkLookup"]')!.value).toContain(
-      'Stay ·',
-    );
+    await fixture.whenStable();
+    expect(dialog.querySelector('.selected-task-link')?.textContent).toContain('Stay ·');
+    expect(dialog.querySelector('.selected-task-link')?.textContent).toContain('Example Owner');
+    expect(document.activeElement).toBe(dialog.querySelector('.selected-task-link'));
 
     input(dialog, 'textarea', '  Prepare a clean carrier  ');
     input(dialog, 'input[name="dueDate"]', '2026-11-14');
@@ -190,6 +193,9 @@ describe('OperationsTasksPage', () => {
 
     expect(activeTab()).toBe('All');
     expect(host.textContent).toContain(task.description);
+    expect(host.querySelector('.task-stay-link')?.textContent).toContain(
+      'Stay · Clementine · Example Owner',
+    );
     clickAction('View stay');
     expect(openDetail).toHaveBeenCalledWith({ entityType: 'stay', entityId: stay.id });
   });
@@ -327,15 +333,69 @@ describe('OperationsTasksPage', () => {
     expect(activeTab()).toBe('Today');
   });
 
-  it('refreshes the task after a stale resolution', () => {
+  it('blocks the stale action until a failed refresh can be retried', () => {
     expectList([task]);
     clickAction('Resolve');
-    http.expectOne({ method: 'PUT', url: url + '/' + task.id + '/resolution' }).flush(null, {
+    const resolutionUrl = url + '/' + task.id + '/resolution';
+    http.expectOne({ method: 'PUT', url: resolutionUrl }).flush(null, {
       status: 409,
       statusText: 'Conflict',
     });
+    const action = host.querySelector<HTMLButtonElement>(`[data-task-id="${task.id}"]`)!;
+    fixture.detectChanges();
+    expect(action.getAttribute('aria-disabled')).toBe('true');
+    http.expectOne({ method: 'GET', url }).flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(action.getAttribute('aria-disabled')).toBe('true');
+    expect(host.textContent).toContain('Could not confirm its status.');
+    action.click();
+    http.expectNone({ method: 'PUT', url: resolutionUrl });
+
+    Array.from(host.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Retry')!
+      .click();
     expectList([{ ...task, revision: 2, lastTransition: task.created }]);
     expect(host.textContent).toContain('The task changed. Review the updated list.');
+    action.click();
+    const resolve = http.expectOne({ method: 'PUT', url: resolutionUrl });
+    expect(resolve.request.body).toEqual({ resolved: true, revision: 2 });
+    resolve.flush({ ...task, revision: 3, bucket: 'RESOLVED' });
+    expectList([{ ...task, revision: 3, bucket: 'RESOLVED' }]);
+  });
+
+  it('recovers linked stay details after failure and refreshes the dates on return', () => {
+    const sameStay = { ...task, id: 'another-task' };
+    const listed = [task, sameStay];
+    http.expectOne({ method: 'GET', url }).flush(listed);
+    fixture.detectChanges();
+    http.expectOne(stayLookupUrl).flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+
+    const retry = host.querySelector<HTMLButtonElement>('.task-stay-unavailable button')!;
+    expect(retry.closest('li')?.textContent).toContain('Could not load the stay details.');
+    retry.focus();
+    retry.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(host.querySelector('.task-open-link'));
+    http.expectNone(url);
+    flushLinkedStay(stay.startAt);
+    expect(host.querySelectorAll('.task-stay-link')).toHaveLength(2);
+    expect(host.querySelector('.task-stay-link')?.textContent).toContain('12:00');
+    expect(host.querySelector('.task-stay-unavailable')).toBeNull();
+
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.expectOne({ method: 'GET', url }).flush(listed);
+    fixture.detectChanges();
+    flushLinkedStay('2026-11-14T13:00');
+    expect(host.querySelector('.task-stay-link')?.textContent).toContain('13:00');
+
+    function flushLinkedStay(startAt: string): void {
+      const request = http.expectOne(stayLookupUrl);
+      expect(request.request.context.get(BACKGROUND_READ)).toBe(true);
+      request.flush({ stayId: stay.id, startAt, endAt: stay.endAt, owner, cats: stay.cats });
+      fixture.detectChanges();
+    }
   });
 
   it('shows the description error only on submission and clears it while editing', async () => {
@@ -430,6 +490,21 @@ describe('OperationsTasksPage', () => {
   function expectList(tasks: OperationsTask[]): void {
     http.expectOne({ method: 'GET', url }).flush(tasks);
     fixture.detectChanges();
+    flushStaySummary();
+  }
+
+  function flushStaySummary(): void {
+    for (const lookup of http.match({ method: 'GET', url: stayLookupUrl })) {
+      expect(lookup.request.context.get(BACKGROUND_READ)).toBe(true);
+      lookup.flush({
+        stayId: stay.id,
+        startAt: stay.startAt,
+        endAt: stay.endAt,
+        owner,
+        cats: stay.cats,
+      });
+    }
+    fixture.detectChanges();
   }
 
   function tabs(): HTMLButtonElement[] {
@@ -447,6 +522,7 @@ describe('OperationsTasksPage', () => {
       .find((tab) => tab.textContent?.trim() === label)!
       .click();
     fixture.detectChanges();
+    flushStaySummary();
   }
 
   function clickAction(action: string): void {

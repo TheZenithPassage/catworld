@@ -59,7 +59,9 @@ Backend:
 
 The [MySQL check](.github/workflows/mysql-integration.yml) runs on backend
 pull requests and can also be started manually. It exercises the real
-schema and locks alongside the usual Maven verification.
+schema and locks, historical upgrades, and practice isolation and recovery
+alongside the usual Maven verification. It uses disposable databases and separate
+ephemeral credentials on the hosted runner.
 
 To repeat either group locally, set `CATWORLD_NATIVE_MYSQL_URL`,
 `CATWORLD_NATIVE_MYSQL_USERNAME` and `CATWORLD_NATIVE_MYSQL_PASSWORD` and
@@ -69,12 +71,20 @@ accounts and records. Family approval tests also read
 `performance_schema.data_locks` and `performance_schema.data_lock_waits`
 to verify that concurrent changes actually waited for each other.
 
-Upgrade regression is a separate opt-in through
+For local upgrade regression, opt in through
 `CATWORLD_MIGRATION_MYSQL_URL`, `CATWORLD_MIGRATION_MYSQL_USERNAME` and
 `CATWORLD_MIGRATION_MYSQL_PASSWORD`. Use a MySQL 8 server URL without a database
 and an account permitted to create, migrate and drop only databases matching
 `cw453_migration_<UUID>`. Run it with
 `./mvnw -Dtest=PendingPriceMigrationMySqlIntegrationTest test`.
+
+For local practice integration, use a disposable MySQL 8 server. Set
+`CATWORLD_PRACTICE_TEST_MYSQL_URL`, `CATWORLD_PRACTICE_TEST_MYSQL_USER` and
+`CATWORLD_PRACTICE_TEST_MYSQL_PASSWORD` for a fresh ordinary database, and
+`CATWORLD_PRACTICE_TEST_DB_USER` and `CATWORLD_PRACTICE_TEST_DB_PASSWORD` for a
+separate account with access only to `catworld_practice_01` through
+`catworld_practice_10`. The test reclaims those ten databases; never run it
+against existing data. Run `./mvnw -Dtest=PracticeMySqlIntegrationTest test`.
 
 Frontend:
 

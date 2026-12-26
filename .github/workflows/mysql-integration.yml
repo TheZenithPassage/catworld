@@ -15,9 +15,9 @@ permissions:
 
 jobs:
   mysql:
-    name: Verify family, operations and financial workflows on MySQL
+    name: Verify backend workflows, upgrades and practice on MySQL
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v4
@@ -35,18 +35,36 @@ jobs:
           set -euo pipefail
           sudo systemctl start mysql.service
           fixture_password=$(openssl rand -hex 24)
-          echo "::add-mask::$fixture_password"
+          migration_password=$(openssl rand -hex 24)
+          ordinary_password=$(openssl rand -hex 24)
+          practice_password=$(openssl rand -hex 24)
+          for password in "$fixture_password" "$migration_password" "$ordinary_password" "$practice_password"; do
+            echo "::add-mask::$password"
+          done
           echo "CATWORLD_NATIVE_MYSQL_PASSWORD=$fixture_password" >> "$GITHUB_ENV"
+          echo "CATWORLD_MIGRATION_MYSQL_PASSWORD=$migration_password" >> "$GITHUB_ENV"
+          echo "CATWORLD_PRACTICE_TEST_MYSQL_PASSWORD=$ordinary_password" >> "$GITHUB_ENV"
+          echo "CATWORLD_PRACTICE_TEST_DB_PASSWORD=$practice_password" >> "$GITHUB_ENV"
           # The hosted Ubuntu image provides a local-only administrator for setup.
           MYSQL_PWD=root mysql --user=root --protocol=socket <<SQL
           CREATE DATABASE cwforms CHARACTER SET utf8mb4;
           CREATE DATABASE cwrecords CHARACTER SET utf8mb4;
+          CREATE DATABASE cwordinary CHARACTER SET utf8mb4;
           CREATE USER 'cw_checks'@'127.0.0.1' IDENTIFIED BY '$fixture_password';
+          CREATE USER 'cw_migration'@'127.0.0.1' IDENTIFIED BY '$migration_password';
+          CREATE USER 'cw_ordinary'@'127.0.0.1' IDENTIFIED BY '$ordinary_password';
+          CREATE USER 'cw_practice'@'127.0.0.1' IDENTIFIED BY '$practice_password';
           GRANT ALL ON cwforms.* TO 'cw_checks'@'127.0.0.1';
           GRANT ALL ON cwrecords.* TO 'cw_checks'@'127.0.0.1';
+          GRANT ALL ON \`cw453\\_migration\\_%\`.* TO 'cw_migration'@'127.0.0.1';
+          GRANT ALL ON cwordinary.* TO 'cw_ordinary'@'127.0.0.1';
           GRANT SELECT ON performance_schema.data_locks TO 'cw_checks'@'127.0.0.1';
           GRANT SELECT ON performance_schema.data_lock_waits TO 'cw_checks'@'127.0.0.1';
           SQL
+          for index in $(seq -w 1 10); do
+            printf "GRANT ALL ON \`catworld\\_practice\\_%s\`.* TO 'cw_practice'@'127.0.0.1';\n" "$index" |
+              MYSQL_PWD=root mysql --user=root --protocol=socket
+          done
           chmod +x mvnw
 
       - name: Check family submissions and operational tasks
@@ -65,3 +83,16 @@ jobs:
           ./mvnw -B -ntp
           -Dtest=CatPhotoMySqlIntegrationTest,EntityLookupMySqlIntegrationTest,SensitiveEconomicActivityMySqlIntegrationTest,StayPaymentMySqlIntegrationTest,StayPricingMySqlIntegrationTest
           test
+
+      - name: Check upgrades from historical schemas
+        env:
+          CATWORLD_MIGRATION_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC
+          CATWORLD_MIGRATION_MYSQL_USERNAME: cw_migration
+        run: ./mvnw -B -ntp -Dtest=PendingPriceMigrationMySqlIntegrationTest test
+
+      - name: Check practice isolation and recovery
+        env:
+          CATWORLD_PRACTICE_TEST_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/cwordinary?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC
+          CATWORLD_PRACTICE_TEST_MYSQL_USER: cw_ordinary
+          CATWORLD_PRACTICE_TEST_DB_USER: cw_practice
+        run: ./mvnw -B -ntp -Dtest=PracticeMySqlIntegrationTest test

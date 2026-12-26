@@ -81,6 +81,21 @@ p {
   color: var(--color-text-muted);
 }
 
+.task-stay-link {
+  display: grid;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.task-stay-unavailable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
 .task-meta time {
   font-weight: 600;
   font-variant-numeric: tabular-nums;

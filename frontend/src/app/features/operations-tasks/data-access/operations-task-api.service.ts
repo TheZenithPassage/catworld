@@ -53,6 +53,13 @@ export interface OperationsTaskStayLink extends Pick<
   cats: OwnerLookupCat[];
 }
 
+export interface OperationsTaskStaySummary extends Pick<
+  OperationsTaskStayLink,
+  'startAt' | 'endAt' | 'cats'
+> {
+  owner: { fullName: string };
+}
+
 export interface OperationsTaskLinkResults<T> {
   items: T[];
   hasMore: boolean;
@@ -83,6 +90,12 @@ export class OperationsTaskApiService {
   searchLinks(q: string, group?: OperationsTaskLinkKind, page = 0) {
     return this.http.get<OperationsTaskLinkOptions>(this.url + '/link-options', {
       params: group ? { q, group, page } : { q },
+    });
+  }
+
+  staySummary(id: string) {
+    return this.http.get<OperationsTaskStaySummary>(`${API_BASE_URL}/stays/${id}/lookup`, {
+      context: backgroundReadContext(true),
     });
   }
 
