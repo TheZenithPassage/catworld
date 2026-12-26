@@ -212,7 +212,7 @@ describe('CatalogManagement', () => {
     },
   );
 
-  it.each(['hidden', 'replaced', 'active'])(
+  it.each(['hidden', 'replaced', 'active', 'active after retry'])(
     'checks the original brand after a rejected variety when the brand is %s',
     async (state) => {
       const fixture = TestBed.createComponent(CatalogManagement);
@@ -237,6 +237,12 @@ describe('CatalogManagement', () => {
       fixture.detectChanges();
       input.form!.dispatchEvent(new Event('submit', { cancelable: true }));
       http.expectOne(post).flush({}, { status: 400, statusText: 'Bad Request' });
+      if (state === 'active after retry') {
+        http.expectOne(manage).flush({}, { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+        await fixture.whenStable();
+        root.querySelector<HTMLButtonElement>('.catalog-load-retry')!.click();
+      }
       http
         .expectOne(manage)
         .flush([
@@ -245,9 +251,12 @@ describe('CatalogManagement', () => {
       fixture.detectChanges();
       await fixture.whenStable();
       const notice = root.querySelector('[role="alert"]');
-      if (state === 'active') {
+      if (state === 'active' || state === 'active after retry') {
         expect(notice?.textContent).toContain(
           TestBed.inject(I18nService).text().catalogs.saveError,
+        );
+        expect(notice?.closest('[data-catalog-option]')?.getAttribute('data-catalog-option')).toBe(
+          brand.id,
         );
         expect(entry()?.value).toBe('Salmon');
       } else {

@@ -188,6 +188,8 @@ export class CatalogManagement {
 
   private varietyError(): HTMLElement | null {
     const error = this.saveError();
+    if (error?.message === 'saveError' && error.optionId === this.brandId())
+      return this.rowAction(error.optionId, 'error');
     if (error?.message !== 'varietyBlocked') return null;
     return error.optionId
       ? this.rowAction(error.optionId, 'error')
@@ -356,8 +358,8 @@ export class CatalogManagement {
           } else if (error.status === 400 && draft === this.varietyName) {
             // Only a fresh catalog can tell whether the parent is still available.
             this.load(() => {
-              if (!this.loadError() && !this.saveError())
-                this.saveError.set({ message: 'saveError' });
+              if (!this.saveError())
+                this.saveError.set({ message: 'saveError', optionId: this.brandId() });
               this.restoreFocus(origin, () => this.varietyError() ?? input);
             });
           } else if (error.status === 409 && draft && submittedName !== undefined) {
