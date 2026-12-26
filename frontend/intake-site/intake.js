@@ -279,6 +279,12 @@ function sameFieldValue(key, left, right) {
   return CATALOG_FIELDS.has(key) ? catalogKey(left) === catalogKey(right) : left === right;
 }
 
+function sameCatalogIdentity(left, right) {
+  return left.id || right.id
+    ? left.id === right.id
+    : catalogKey(left.name) === catalogKey(right.name);
+}
+
 function createCatalogField(
   title,
   labelText,
@@ -405,6 +411,7 @@ function createCatalogField(
   return {
     control: field,
     input,
+    clearButton: clear,
     textLimit,
     read: () => input.value,
     get option() {
@@ -417,6 +424,7 @@ function createCatalogField(
       renderSuggestions();
     },
     refreshOptions() {
+      const previousId = selected?.id;
       const available =
         selected &&
         options().find(
@@ -428,6 +436,7 @@ function createCatalogField(
         catalogKey(input.value) === catalogKey(storedChoice.name);
       updateSelection(retained ? storedChoice : available);
       renderSuggestions();
+      if (previousId !== selected?.id) input.dispatchEvent(new Event('change', { bubbles: true }));
     },
   };
 }
@@ -1162,6 +1171,8 @@ function addCard(
   const initial = { ...fields, ...proposedFields };
   if (proposedFields.birthDate) delete initial.birthYear;
   if (proposedFields.birthYear) delete initial.birthDate;
+  // An unanswered variety belongs to the stored diet, not the proposed brand.
+  if (proposedFields.foodBrand && !proposedFields.foodDetail) delete initial.foodDetail;
   const card = element('div', 'cat-card');
   const requested = new Set(
     requestedFields.map((key) => (key === 'birthYear' ? 'birthDate' : key)),
@@ -1271,26 +1282,27 @@ function addCard(
   const brand = inputs.get('foodBrand');
   const variety = inputs.get('foodDetail');
   if (brand && variety) {
-    const initialBrand = catalogKey(brand.read());
-    const initialBrandId = brand.option?.id;
+    const readBrand = () => ({ name: brand.read(), id: brand.option?.id });
+    const initialBrand = readBrand();
     const initialVariety = { value: variety.read(), id: variety.option?.id };
     let lastBrand = initialBrand;
-    let lastBrandId = initialBrandId;
+    let brandWasCleared = false;
+    brand.clearButton.addEventListener('click', () => {
+      brandWasCleared = true;
+    });
     function updateVariety() {
       if (foodBrandContext) {
         const name = brand.read().trim() || fields.foodBrand || '';
         foodBrandContext.textContent = name;
         foodBrandContext.parentElement.hidden = !name;
       }
-      const nextBrand = catalogKey(brand.read());
-      const nextBrandId = brand.option?.id;
-      if (lastBrand === nextBrand && lastBrandId === nextBrandId) {
+      const nextBrand = readBrand();
+      if (sameCatalogIdentity(lastBrand, nextBrand)) {
         variety.refreshOptions();
         return;
       }
       lastBrand = nextBrand;
-      lastBrandId = nextBrandId;
-      if (nextBrand === initialBrand && (!initialBrandId || initialBrandId === nextBrandId)) {
+      if (!brandWasCleared && sameCatalogIdentity(nextBrand, initialBrand)) {
         variety.restore(initialVariety.value, initialVariety.id);
       } else {
         variety.restore('');
@@ -1352,6 +1364,7 @@ function addCard(
     proofRequested,
     fields,
     initial,
+    proposedFields,
     optionIds,
     title,
     inputs,
@@ -1536,20 +1549,22 @@ function submissionCard(card) {
     }
     const original = card.fields[key]?.trim() ?? '';
     const entered = field.read().trim();
-    const value = entered || original;
+    const newVarietyBrand = key === 'foodDetail' && Boolean(fields.foodBrand);
+    const value = entered || (newVarietyBrand ? '' : original);
     const initial = card.initial[key]?.trim() ?? '';
     const unchanged = sameFieldValue(key, value, initial);
     const option = field.option;
-    if (!unchanged) changed = true;
-    if (
-      !sameFieldValue(key, value, original) ||
-      (key === 'foodDetail' && entered && fields.foodBrand)
-    ) {
+    const initialId = card.optionIds[key];
+    // The invitation shows the proposed selection in place of the stored one.
+    const originalId = Object.hasOwn(card.proposedFields, key) ? undefined : initialId;
+    const choiceChanged = option
+      ? option.id !== initialId
+      : initialId && (entered ? field.requiresChoice?.() : initialId !== originalId);
+    if (!unchanged || choiceChanged) changed = true;
+    const newSelection = option && option.id !== originalId;
+    if (value && (!sameFieldValue(key, value, original) || newSelection || newVarietyBrand)) {
       fields[key] = option?.name ?? (unchanged ? initial : value);
-      if (option) {
-        optionIds[key] = option.id;
-        if (option.id !== card.optionIds[key]) changed = true;
-      }
+      if (option) optionIds[key] = option.id;
     }
   }
   const files = card.newFiles();
@@ -1580,6 +1595,13 @@ function validationIssues(drafts) {
     const { card, fields, files, retainedPhotoIds, changed } = draft;
     const required = card.catId === null && (changed || card.revision === 0);
     const vaccines = changedVaccines(draft);
+    const foodBrand = card.inputs.get('foodBrand');
+    const varietyBrandChanged =
+      foodBrand &&
+      !sameCatalogIdentity(
+        { name: foodBrand.read(), id: foodBrand.option?.id },
+        { name: card.initial.foodBrand ?? '', id: card.optionIds.foodBrand },
+      );
     for (const [key, field] of card.inputs) {
       const { input } = field;
       const value = field.read().trim();
@@ -1619,22 +1641,17 @@ function validationIssues(drafts) {
         issues.set(input, message);
         continue;
       }
-      const varietyBrandChanged =
-        key === 'foodDetail' &&
-        !sameFieldValue(
-          'foodBrand',
-          card.inputs.get('foodBrand')?.read() || card.fields.foodBrand || '',
-          card.initial.foodBrand || '',
-        );
       if (
-        fields[key] &&
         field.requiresChoice?.() &&
-        (varietyBrandChanged || !sameFieldValue(key, value, card.initial[key] ?? ''))
+        (card.optionIds[key] ||
+          (fields[key] &&
+            ((key === 'foodDetail' && varietyBrandChanged) ||
+              !sameFieldValue(key, value, card.initial[key] ?? ''))))
       ) {
         issues.set(input, copy.selectMatchingOption);
       }
     }
-    const brand = card.inputs.get('foodBrand')?.input;
+    const brand = foodBrand?.input;
     if (
       brand &&
       (changed || required) &&

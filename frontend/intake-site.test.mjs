@@ -904,6 +904,220 @@ test('variety is shown with its brand and selecting a different brand clears the
   assert.deepEqual(cats[0].optionIds, { foodBrand: 'brand-purina', foodDetail: 'purina-kitten' });
 });
 
+test('selecting catalog IDs for a historical diet with the same names is a new answer', async (t) => {
+  const portal = await openForm(t, {
+    cats: [
+      {
+        ...existing,
+        fields: { name: 'Mora', foodBrand: 'Royal Canin', foodDetail: 'Kitten' },
+      },
+    ],
+    catalogOptions: { foodBrand: [{ id: 'brand-royal', name: 'Royal Canin' }] },
+    foodVarieties: [{ id: 'royal-kitten', brandId: 'brand-royal', name: 'Kitten' }],
+  });
+  const [cat] = portal.entries();
+  const choose = (input) =>
+    input.closest('.catalog-field').querySelector('.catalog-suggestions button').click();
+  const brand = enter(portal.window, cat, 'foodBrand', 'royal  canin');
+  choose(brand);
+  const variety = enter(portal.window, cat, 'foodDetail', 'kitten');
+  assert.equal(await portal.submit(), undefined);
+  assert.equal(portal.window.document.activeElement, variety);
+  assert.equal(portal.window.document.querySelector('#partial-submission').open, false);
+  choose(variety);
+  assert.ok(cat.querySelector('.cat-state--dirty'));
+
+  const post = await portal.submit();
+  assert.ok(post);
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.deepEqual(cats[0].fields, { foodBrand: 'Royal Canin', foodDetail: 'Kitten' });
+  assert.deepEqual(cats[0].optionIds, { foodBrand: 'brand-royal', foodDetail: 'royal-kitten' });
+  assert.equal(portal.requests.filter(({ path }) => path === '/api/intake/submissions').length, 1);
+});
+
+test('choosing a pending text diet’s newly published brand does not revive its variety', async (t) => {
+  const portal = await openForm(t, {
+    cats: [
+      {
+        ...existing,
+        revision: 1,
+        proposedFields: { foodBrand: 'Royal Canin', foodDetail: 'Kitten' },
+      },
+    ],
+    catalogOptions: {
+      foodBrand: [
+        { id: 'brand-royal', name: 'Royal Canin' },
+        { id: 'brand-purina', name: 'Purina' },
+      ],
+    },
+    foodVarieties: [{ id: 'royal-kitten', brandId: 'brand-royal', name: 'Kitten' }],
+  });
+  const [cat] = portal.entries();
+  const choose = (input) =>
+    input.closest('.catalog-field').querySelector('.catalog-suggestions button').click();
+  const brand = enter(portal.window, cat, 'foodBrand', 'Puri');
+  choose(brand);
+  assert.equal(cat.querySelector('[name="foodDetail"]').value, '');
+  enter(portal.window, cat, 'foodBrand', 'Royal');
+  choose(brand);
+  assert.equal(cat.querySelector('[name="foodDetail"]').value, '');
+  const variety = enter(portal.window, cat, 'foodDetail', 'Kitten');
+  assert.equal(await portal.submit(), undefined);
+  assert.equal(portal.window.document.activeElement, variety);
+  choose(variety);
+
+  const post = await portal.submit();
+  assert.ok(post);
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.deepEqual(cats[0].fields, { foodBrand: 'Royal Canin', foodDetail: 'Kitten' });
+  assert.deepEqual(cats[0].optionIds, { foodBrand: 'brand-royal', foodDetail: 'royal-kitten' });
+  assert.equal(portal.requests.filter(({ path }) => path === '/api/intake/submissions').length, 1);
+});
+
+test('choosing catalog IDs with unchanged names applies to other catalog fields', async (t) => {
+  const portal = await openForm(t, {
+    cats: [
+      {
+        ...existing,
+        fields: { name: 'Mora', breed: 'Siamés', lastInternalDewormerName: 'Producto A' },
+        requestedFields: ['breed', 'lastInternalDewormerName'],
+      },
+    ],
+    catalogOptions: {
+      breed: [{ id: 'breed-siamese', name: 'Siamés' }],
+      lastInternalDewormerName: [{ id: 'dewormer-a', name: 'Producto A' }],
+    },
+  });
+  const [cat] = portal.entries();
+  for (const [field, text] of [
+    ['breed', 'siamés'],
+    ['lastInternalDewormerName', 'Producto A'],
+  ]) {
+    enter(portal.window, cat, field, text)
+      .closest('.catalog-field')
+      .querySelector('.catalog-suggestions button')
+      .click();
+  }
+  assert.ok(cat.querySelector('.cat-state--dirty'));
+
+  const post = await portal.submit();
+  assert.ok(post);
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.deepEqual(cats[0].fields, { breed: 'Siamés', lastInternalDewormerName: 'Producto A' });
+  assert.deepEqual(cats[0].optionIds, {
+    breed: 'breed-siamese',
+    lastInternalDewormerName: 'dewormer-a',
+  });
+});
+
+test('explicitly clearing a brand discards the variety when the same brand is selected again', async (t) => {
+  const portal = await openForm(t, {
+    cats: [
+      {
+        ...existing,
+        fields: { name: 'Mora', foodBrand: 'Royal Canin', foodDetail: 'Kitten' },
+        requestedFields: ['personality'],
+        optionalFields: ['foodBrand', 'foodDetail'],
+        optionIds: { foodBrand: 'brand-royal', foodDetail: 'royal-kitten' },
+      },
+    ],
+    catalogOptions: { foodBrand: [{ id: 'brand-royal', name: 'Royal Canin' }] },
+    foodVarieties: [
+      { id: 'royal-kitten', brandId: 'brand-royal', name: 'Kitten' },
+      { id: 'royal-adult', brandId: 'brand-royal', name: 'Adulto' },
+    ],
+  });
+  const [cat] = portal.entries();
+  const variety = enter(portal.window, cat, 'foodDetail', 'Adul');
+  variety.closest('.catalog-field').querySelector('.catalog-suggestions button').click();
+  const brand = cat.querySelector('[name="foodBrand"]');
+  brand.closest('.catalog-field').querySelector('.catalog-clear').click();
+  assert.equal(variety.value, '');
+  enter(portal.window, cat, 'foodBrand', 'Royal');
+  brand.closest('.catalog-field').querySelector('.catalog-suggestions button').click();
+  assert.equal(variety.value, '');
+  assert.equal(await portal.submit(), undefined);
+  assert.equal(portal.requests.filter(({ path }) => path === '/api/intake/submissions').length, 0);
+
+  enter(portal.window, cat, 'personality', 'Tímida');
+  const post = await portal.submit();
+  assert.ok(post);
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.deepEqual(cats[0].fields, { personality: 'Tímida' });
+  assert.equal(cats[0].optionIds, undefined);
+});
+
+test('reopening a pending brand without a proposed variety leaves the variety unanswered', async (t) => {
+  const portal = await openForm(t, {
+    cats: [
+      {
+        ...existing,
+        fields: { name: 'Mora', foodBrand: 'Royal Canin', foodDetail: 'Kitten' },
+        requestedFields: ['foodBrand', 'foodDetail', 'personality'],
+        revision: 1,
+        proposedFields: { foodBrand: 'Purina' },
+        optionIds: { foodBrand: 'brand-purina' },
+        outstandingFields: ['foodDetail', 'personality'],
+      },
+    ],
+    catalogOptions: { foodBrand: [{ id: 'brand-purina', name: 'Purina' }] },
+    foodVarieties: [{ id: 'purina-kitten', brandId: 'brand-purina', name: 'Kitten' }],
+  });
+  const [cat] = portal.entries();
+  assert.equal(cat.querySelector('[name="foodDetail"]').value, '');
+  assert.equal(cat.querySelector('.cat-state--dirty'), null);
+  enter(portal.window, cat, 'personality', 'Tímida');
+  assert.equal(await portal.submit(), undefined);
+  const dialog = portal.window.document.querySelector('#partial-submission');
+  assert.ok(dialog.open);
+  dialog.querySelector('#complete-partial').click();
+  assert.equal(cat.querySelector('[name="foodDetail"]').value, '');
+  assert.equal(portal.requests.filter(({ path }) => path === '/api/intake/submissions').length, 0);
+
+  assert.equal(await portal.submit(), undefined);
+  const post = await portal.confirmPartial();
+  assert.ok(post);
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.deepEqual(cats[0].fields, { foodBrand: 'Purina', personality: 'Tímida' });
+  assert.deepEqual(cats[0].optionIds, { foodBrand: 'brand-purina' });
+});
+
+test('an unrelated edit keeps the wording of visible historical catalog answers as text', async (t) => {
+  const diet = { foodBrand: 'Royal Canin', foodDetail: 'Kitten' };
+  for (const pending of [false, true]) {
+    const portal = await openForm(t, {
+      cats: [
+        {
+          ...existing,
+          fields: pending ? existing.fields : { ...existing.fields, ...diet },
+          requestedFields: ['personality'],
+          optionalFields: ['foodBrand', 'foodDetail'],
+          ...(pending && { revision: 1, proposedFields: diet }),
+        },
+      ],
+      catalogOptions: { foodBrand: [{ id: 'brand-royal', name: 'Royal Canin' }] },
+      foodVarieties: [{ id: 'royal-kitten', brandId: 'brand-royal', name: 'Kitten' }],
+    });
+    const [cat] = portal.entries();
+    for (const [field, value] of Object.entries(diet)) {
+      const input = cat.querySelector(`[name="${field}"]`);
+      assert.equal(input.value, value);
+      assert.ok(!input.classList.contains('catalog-input--selected'));
+    }
+    assert.equal(await portal.submit(), undefined);
+    enter(portal.window, cat, 'personality', 'Tímida');
+    const post = await portal.submit();
+    assert.ok(post);
+    const { cats } = JSON.parse(await post.body.get('submission').text());
+    assert.deepEqual(cats[0].fields, { ...(pending && diet), personality: 'Tímida' });
+    assert.equal(cats[0].optionIds, undefined);
+    assert.deepEqual(
+      portal.requests.map(({ path }) => path),
+      ['/api/intake/request', '/api/intake/submissions'],
+    );
+  }
+});
+
 test('an unrelated update preserves historical catalog text and diet', async (t) => {
   const portal = await openForm(t, {
     allowNewCats: false,
@@ -929,6 +1143,42 @@ test('an unrelated update preserves historical catalog text and diet', async (t)
   const { cats } = JSON.parse(await post.body.get('submission').text());
   assert.deepEqual(cats[0].fields, { breed: 'R', personality: 'Tímida' });
   assert.equal(cats[0].optionIds, undefined);
+});
+
+test('a removed brand in a refreshed catalog invalidates its draft variety', async (t) => {
+  let refreshed = false;
+  const brand = { id: 'brand-royal', name: 'Royal Canin' };
+  const portal = await openForm(
+    t,
+    () => ({
+      cats: [existing],
+      catalogOptions: { foodBrand: refreshed ? [{ ...brand, id: 'brand-replacement' }] : [brand] },
+      foodVarieties: refreshed ? [] : [{ id: 'royal-kitten', brandId: brand.id, name: 'Kitten' }],
+    }),
+    {
+      submit() {
+        refreshed = true;
+        return Response.json(
+          { code: 'CAT_INTAKE_CATALOG_CHANGED', field: 'foodBrand' },
+          { status: 409 },
+        );
+      },
+    },
+  );
+  const [cat] = portal.entries();
+  const brandInput = enter(portal.window, cat, 'foodBrand', 'Royal');
+  brandInput.closest('.catalog-field').querySelector('.catalog-suggestions button').click();
+  const variety = enter(portal.window, cat, 'foodDetail', 'Kitten');
+  variety.closest('.catalog-field').querySelector('.catalog-suggestions button').click();
+  assert.ok(await portal.submit());
+  assert.equal(brandInput.value, 'Royal Canin');
+  assert.ok(!brandInput.classList.contains('catalog-input--selected'));
+  assert.equal(variety.value, '');
+  assert.ok(!variety.classList.contains('catalog-input--selected'));
+  assert.deepEqual(
+    portal.requests.map(({ path }) => path),
+    ['/api/intake/request', '/api/intake/submissions', '/api/intake/request'],
+  );
 });
 
 test('retains the saved selection of a renamed option that is no longer offered', async (t) => {

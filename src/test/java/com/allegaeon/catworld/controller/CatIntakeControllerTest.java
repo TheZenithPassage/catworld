@@ -1336,6 +1336,124 @@ class CatIntakeControllerTest {
     }
 
     @Test
+    void requiresAnExplicitVarietyWhenLinkingTheSameNamesFromASavedDiet() throws Exception {
+        var owner = owner();
+        var cat = cat(owner, "Cat with historical catalog text");
+        String brandName = "Historic diet brand";
+        String varietyName = "Historic diet variety";
+        String breedName = "Historic breed";
+        cat.setFoodBrand(brandName);
+        cat.setFoodDetail(varietyName);
+        cat.setBreed(breedName);
+        cats.saveAndFlush(cat);
+        UUID brand = publishCatalog("foodBrand", brandName, null);
+        UUID variety = publishCatalog("foodDetail", varietyName, brand);
+        UUID breed = publishCatalog("breed", breedName, null);
+        var firstInvite = issue(owner, false);
+        var unchangedHistory = Map.of("foodBrand", brandName, "foodDetail", varietyName,
+                "breed", breedName, "careInstructions", "Serve in the blue bowl");
+        mvc.perform(submission(firstInvite, List.of(Map.of("catId", cat.getId(), "fields", unchangedHistory))))
+                .andExpect(status().isNoContent());
+        var unchangedReview = detail(rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString());
+        assertThat(unchangedReview.get("proposed").propertyNames())
+                .containsExactly("careInstructions");
+        approve(unchangedReview, Map.of("careInstructions", "Serve in the blue bowl"), List.of(),
+                unchangedReview.get("catUpdatedAt").asString(), 204);
+        var unchanged = cats.findById(cat.getId()).orElseThrow();
+        assertThat(unchanged.getFoodBrand()).isEqualTo(brandName);
+        assertThat(unchanged.getFoodDetail()).isEqualTo(varietyName);
+        assertThat(unchanged.getFoodBrandId()).isNull();
+        assertThat(unchanged.getFoodVarietyId()).isNull();
+        assertThat(unchanged.getBreedOptionId()).isNull();
+
+        var nextInvite = issue(owner, false);
+        var labels = Map.of("foodBrand", brandName, "foodDetail", varietyName, "breed", breedName);
+        mvc.perform(submission(nextInvite, List.of(Map.of("catId", cat.getId(), "fields", labels,
+                        "optionIds", Map.of("foodBrand", brand, "breed", breed)))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.field").value("foodDetail"));
+
+        mvc.perform(submission(nextInvite, List.of(Map.of("catId", cat.getId(), "fields", labels,
+                        "optionIds", Map.of("foodBrand", brand, "foodDetail", variety, "breed", breed)))))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, nextInvite.authorization()))
+                .andExpect(jsonPath("$.cats[0].optionIds.foodBrand").value(brand.toString()))
+                .andExpect(jsonPath("$.cats[0].optionIds.foodDetail").value(variety.toString()))
+                .andExpect(jsonPath("$.cats[0].optionIds.breed").value(breed.toString()));
+        var review = detail(rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString());
+        assertThat(review.get("proposed").propertyNames())
+                .containsExactlyInAnyOrder("foodBrand", "foodDetail", "breed");
+        var pendingCat = cats.findById(cat.getId()).orElseThrow();
+        assertThat(pendingCat.getFoodBrandId()).isNull();
+        assertThat(pendingCat.getFoodVarietyId()).isNull();
+        assertThat(pendingCat.getBreedOptionId()).isNull();
+        approve(review, labels, List.of(), review.get("catUpdatedAt").asString(), 204);
+        var approved = cats.findById(cat.getId()).orElseThrow();
+        assertThat(approved.getFoodBrandId()).isEqualTo(brand);
+        assertThat(approved.getFoodVarietyId()).isEqualTo(variety);
+        assertThat(approved.getBreedOptionId()).isEqualTo(breed);
+
+        var linkedInvite = issue(owner, false);
+        var updatedCare = new HashMap<>(labels);
+        updatedCare.put("careInstructions", "Serve in the red bowl");
+        mvc.perform(submission(linkedInvite, List.of(Map.of("catId", cat.getId(), "fields", updatedCare,
+                        "optionIds", Map.of("foodBrand", brand, "foodDetail", variety, "breed", breed)))))
+                .andExpect(status().isNoContent());
+        var linkedReview = detail(rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString());
+        assertThat(linkedReview.get("proposed").propertyNames()).containsExactly("careInstructions");
+    }
+
+    @Test
+    void changingTheIdentityOfAPendingFoodBrandRequiresSelectingItsMatchingVariety() throws Exception {
+        var owner = owner();
+        var cat = cat(owner, "Cat with a pending local diet");
+        var invite = issue(owner, false);
+        String brandName = "Pending diet brand";
+        String varietyName = "Pending diet variety";
+        var original = Map.of("foodBrand", brandName, "foodDetail", varietyName);
+        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "fields", original))))
+                .andExpect(status().isNoContent());
+        String reviewId = rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString();
+        var first = detail(reviewId);
+        UUID brand = publishCatalog("foodBrand", brandName, null);
+        UUID variety = publishCatalog("foodDetail", varietyName, brand);
+        var revised = Map.of("foodBrand", brandName, "foodDetail", varietyName,
+                "careInstructions", "Serve in the green bowl");
+        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "fields", revised,
+                        "revision", first.get("revision").asLong()))))
+                .andExpect(status().isNoContent());
+        var previous = detail(reviewId);
+        var revision = previous.get("revision").asLong();
+        mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
+                .andExpect(jsonPath("$.cats[0].proposedFields.foodDetail").value(varietyName))
+                .andExpect(jsonPath("$.cats[0].optionIds.foodBrand").doesNotExist())
+                .andExpect(jsonPath("$.cats[0].optionIds.foodDetail").doesNotExist());
+
+        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "fields", revised,
+                        "revision", revision, "optionIds", Map.of("foodBrand", brand)))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.field").value("foodDetail"));
+        assertThat(detail(reviewId).get("revision").asLong()).isEqualTo(revision);
+        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "fields", revised,
+                        "revision", revision, "optionIds", Map.of("foodBrand", brand, "foodDetail", variety)))))
+                .andExpect(status().isNoContent());
+        var selected = detail(reviewId);
+        assertThat(selected.get("revision").asLong()).isGreaterThan(revision);
+        assertThat(selected.get("proposedFoodDetailBrand").asString()).isEqualTo(brandName);
+        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(),
+                        "fields", Map.of("careInstructions", revised.get("careInstructions")),
+                        "revision", selected.get("revision").asLong()))))
+                .andExpect(status().isNoContent());
+        var restored = detail(reviewId);
+        assertThat(restored.get("proposed").propertyNames())
+                .containsExactly("careInstructions");
+        approve(restored, Map.of("careInstructions", revised.get("careInstructions")), List.of(),
+                restored.get("catUpdatedAt").asString(), 204);
+        var saved = cats.findById(cat.getId()).orElseThrow();
+        assertThat(saved.getFoodBrand()).isEqualTo("Existing brand");
+        assertThat(saved.getFoodBrandId()).isNull();
+        assertThat(saved.getFoodVarietyId()).isNull();
+    }
+
+    @Test
     void offersFoodVarietiesOnlyAfterExplicitPublicationAndScopesTheirIdentityToTheBrand() throws Exception {
         Owner publisher = owner();
         var firstInvite = issue(publisher, true);

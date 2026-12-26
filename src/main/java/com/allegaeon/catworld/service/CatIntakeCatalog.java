@@ -77,11 +77,17 @@ final class CatIntakeCatalog {
         removeBlankOptions(supplied);
         Map<String, String> result = new LinkedHashMap<>(supplied);
         Map<String, UUID> selected = new LinkedHashMap<>();
-        String brand = supplied.getOrDefault(FOOD_BRAND, original.get(FOOD_BRAND));
-        String previousBrand = previous.fields().getOrDefault(FOOD_BRAND, original.get(FOOD_BRAND));
+        String originalBrand = original.get(FOOD_BRAND);
+        UUID originalBrandId = originalIds.get(FOOD_BRAND);
+        String brand = supplied.getOrDefault(FOOD_BRAND, originalBrand);
+        String previousBrand = previous.fields().getOrDefault(FOOD_BRAND, originalBrand);
+        UUID previousBrandId = previous.fields().containsKey(FOOD_BRAND)
+                ? previous.optionIds().get(FOOD_BRAND) : originalBrandId;
         UUID brandId = selection.get(FOOD_BRAND);
-        if (brandId == null && sameName(brand, previousBrand)) brandId = previous.optionIds().get(FOOD_BRAND);
-        if (brandId == null && sameName(brand, original.get(FOOD_BRAND))) brandId = originalIds.get(FOOD_BRAND);
+        if (brandId == null && supplied.containsKey(FOOD_BRAND) && sameName(brand, previousBrand)) {
+            brandId = previousBrandId;
+        }
+        if (brandId == null && sameName(brand, originalBrand)) brandId = originalBrandId;
         UUID selectedBrand = brandId;
         selection.forEach((field, id) -> {
             if (id == null || !supplied.containsKey(field)
@@ -95,8 +101,12 @@ final class CatIntakeCatalog {
             }
         });
 
-        boolean sameOriginalBrand = sameName(brand, original.get(FOOD_BRAND));
-        boolean samePreviousBrand = sameName(brand, previousBrand);
+        UUID persistedBrand = expectedVarietyBrand(previous);
+        String previousVarietyBrand = previous.foodDetailBrand() == null ? previousBrand : previous.foodDetailBrand();
+        UUID previousVarietyBrandId = persistedBrand == null ? previousBrandId : persistedBrand;
+        boolean sameOriginalBrand = sameBrand(brand, brandId, originalBrand, originalBrandId);
+        boolean samePreviousBrand = sameBrand(brand, brandId, previousVarietyBrand, previousVarietyBrandId)
+                || (brandId == null && isRetired(persistedBrand) && sameName(brand, previousVarietyBrand));
         for (var entry : supplied.entrySet()) {
             String field = entry.getKey();
             String name = entry.getValue();
@@ -129,8 +139,7 @@ final class CatIntakeCatalog {
                 continue;
             }
 
-            boolean unchanged = (!variety || samePreviousBrand || (previousId != null
-                    && byId.containsKey(previousId) && Objects.equals(byId.get(previousId).brandId(), brandId)))
+            boolean unchanged = (!variety || samePreviousBrand)
                     && sameName(name, previous.fields().get(field));
             if (unchanged && (id == null || id.equals(previousId))) {
                 result.put(field, previous.fields().get(field));
@@ -147,9 +156,7 @@ final class CatIntakeCatalog {
         }
         String foodDetailBrand = result.containsKey(FOOD_DETAIL) ? brand : null;
         if (result.containsKey(FOOD_DETAIL)) {
-            UUID persistedBrand = expectedVarietyBrand(previous);
-            if (sameName(result.get(FOOD_DETAIL), previous.fields().get(FOOD_DETAIL))
-                    && (samePreviousBrand || (brandId != null && brandId.equals(persistedBrand)))) {
+            if (sameName(result.get(FOOD_DETAIL), previous.fields().get(FOOD_DETAIL)) && samePreviousBrand) {
                 foodDetailBrand = previous.foodDetailBrand();
                 if (brandId == null && isRetired(persistedBrand)) brandId = persistedBrand;
             }
@@ -387,6 +394,10 @@ final class CatIntakeCatalog {
 
     private static boolean sameName(String left, String right) {
         return searchKey(left).equals(searchKey(right));
+    }
+
+    private static boolean sameBrand(String name, UUID id, String previousName, UUID previousId) {
+        return id == null && previousId == null ? sameName(name, previousName) : Objects.equals(id, previousId);
     }
 
     private static String searchKey(String value) {
