@@ -70,12 +70,18 @@
                   <p class="photo-note">{{ copy().photoSelection }}</p>
                 }
                 <ul class="proof-grid">
+                  @let portraitPositionInList = portraitIndex();
                   @for (photo of photos(); track photo.id; let index = $index) {
-                    @let isPortrait = photo.id === portraitId();
+                    @let isPortrait = index === portraitPositionInList;
                     @let photoLabel =
                       isPortrait
                         ? text().cats.photo.label
-                        : copy().photo(index + (portraitId() ? 0 : 1));
+                        : copy().photo(
+                            index +
+                              (portraitPositionInList >= 0 && portraitPositionInList < index
+                                ? 0
+                                : 1)
+                          );
                     <li>
                       <strong>{{ photoLabel }}</strong>
                       @if (photo.state === 'loaded') {

@@ -220,6 +220,10 @@ export class CatIntakeReview {
     return frame ? frame.frameX + '% ' + frame.frameY + '%' : null;
   });
   readonly photos = signal<ReviewPhoto[]>([]);
+  readonly portraitIndex = computed(() => {
+    const portraitId = this.portraitId();
+    return this.photos().findIndex(({ id }) => id === portraitId);
+  });
   readonly birthKey = signal<'birthDate' | 'birthYear'>('birthDate');
   readonly unansweredRequests = computed(() =>
     (this.detail()?.unansweredRequestedFields ?? []).map((key) => this.fieldLabel(key)).join(', '),
@@ -588,7 +592,7 @@ export class CatIntakeReview {
     if (field === 'foodDetail')
       this.varietyBrandId.set(id ? this.foodBrandIdForApproval() : undefined);
     this.catalogSelection.update((selection) => ({ ...selection, [field]: id }));
-    if (previousBrandId && previousBrandId !== this.foodBrandIdForApproval()) {
+    if (field === 'foodBrand' && this.varietyScopeChanged(previousBrandId)) {
       this.omitDependentVariety();
     }
   }
@@ -708,6 +712,13 @@ export class CatIntakeReview {
 
   setDecision(key: CatIntakeFieldKey, value: string): void {
     const decision = value === 'keep' || value === 'apply' ? value : 'unresolved';
+    if (key === 'litterBrand' && decision !== 'apply') {
+      const proposed = this.detail()?.proposed;
+      this.litterDetail.set(proposed?.litterDetail ?? undefined);
+      this.setOptionId('litterDetail');
+      this.updateField(key, { decision, value: proposed?.litterBrand ?? '' });
+      return;
+    }
     if (decision !== 'apply') this.reconsiderCatalogText(key);
     this.updateField(key, { decision });
   }
@@ -717,15 +728,27 @@ export class CatIntakeReview {
     change: Partial<Pick<ReviewField, 'value' | 'decision'>>,
   ): void {
     const previousBrand = this.foodBrandForApproval();
+    const previousBrandId = key === 'foodBrand' ? this.foodBrandIdForApproval() : undefined;
     this.fields.update((fields) =>
       fields.map((row) => (row.field.key === key ? { ...row, ...change } : row)),
     );
     if (
       key === 'foodBrand' &&
-      catalogOptionKey(previousBrand) !== catalogOptionKey(this.foodBrandForApproval())
+      (catalogOptionKey(previousBrand) !== catalogOptionKey(this.foodBrandForApproval()) ||
+        this.varietyScopeChanged(previousBrandId))
     ) {
       this.omitDependentVariety();
     }
+  }
+
+  private varietyScopeChanged(previousBrandId: string | undefined): boolean {
+    // Publishing the same brand can add its first ID while its variety is still plain text.
+    return (
+      previousBrandId !== this.foodBrandIdForApproval() &&
+      (previousBrandId !== undefined ||
+        this.varietyBrandId() !== undefined ||
+        this.catalogTextChoices().includes('foodDetail'))
+    );
   }
 
   private omitDependentVariety(): void {
