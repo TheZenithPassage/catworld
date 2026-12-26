@@ -89,6 +89,9 @@ export class StayPricingPage {
     stayForegroundReturns(this.document)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.refreshStay());
+    this.authSession.sessionResumed
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.refreshStay('resume'));
     this.load();
   }
 
@@ -125,7 +128,7 @@ export class StayPricingPage {
   private scheduleStatusRefresh(delay?: number): void {
     clearTimeout(this.statusRefreshTimer);
     if (!this.parked && delay !== undefined && this.authSession.hasRole('STAFF')) {
-      this.statusRefreshTimer = setTimeout(() => this.refreshStay(true), delay);
+      this.statusRefreshTimer = setTimeout(() => this.refreshStay('status'), delay);
     }
   }
 
@@ -154,7 +157,8 @@ export class StayPricingPage {
     if (finished && this.refreshPhase() === 'loading') this.refreshStay();
   }
 
-  private refreshStay(statusOnly = false): void {
+  private refreshStay(reason: 'foreground' | 'status' | 'resume' = 'foreground'): void {
+    const statusOnly = reason === 'status';
     const id = this.stayId;
     if (this.parked || !id || (statusOnly && this.refreshPhase() !== null)) return;
     if (!statusOnly && this.stay()) {
@@ -170,7 +174,7 @@ export class StayPricingPage {
       }
       const current = this.stay();
       if (!current || (statusOnly && this.refreshPhase() !== null)) return;
-      this.statusReads.replace(this.api.getStayById(id, statusOnly), {
+      this.statusReads.replace(this.api.getStayById(id, reason !== 'foreground'), {
         next: (refreshed) => {
           if (this.statusReads.refreshQueued || (statusOnly && this.refreshPhase() !== null))
             return;

@@ -70,12 +70,15 @@ describe('Staff sessions', () => {
 
     it('locks locally through an outage and resumes the same draft only on a verified login', async () => {
       const session = auth.authenticated();
+      const resumed = vi.fn(() => auth.getCsrfToken());
+      auth.sessionResumed.subscribe(resumed);
       vi.setSystemTime(Date.now() + hour);
       const returning = auth.checkOnReturn();
       expect(auth.idle.locked()).toBe(true);
       backend.expectOne(STAFF_SESSION_URL).error(new ProgressEvent('network-error'));
       expect(await returning).toBe(false);
       expect(auth.idle.state()).toBe('locked');
+      expect(resumed).not.toHaveBeenCalled();
       const unlock = auth.unlock('new attempt');
       backend
         .expectOne({ method: 'GET', url: STAFF_SESSION_URL })
@@ -93,18 +96,23 @@ describe('Staff sessions', () => {
       expect(auth.authenticated()).toBe(session);
       expect(auth.idle.state()).toBe('active');
       expect(auth.getCsrfToken()).toBe('after-lock');
+      expect(resumed).toHaveBeenCalledTimes(1);
+      expect(resumed).toHaveReturnedWith('after-lock');
     });
 
     it.each([
       { ...admin, accountId: 'replacement' },
       { ...admin, role: 'STAFF' },
     ])('drops the work on a changed server identity or role (%o)', async (user) => {
+      const resumed = vi.fn();
+      auth.sessionResumed.subscribe(resumed);
       vi.setSystemTime(Date.now() + hour);
       const lost = firstValueFrom(auth.sessionLost);
       const returning = auth.checkOnReturn();
       backend.expectOne(STAFF_SESSION_URL).flush({ ...ordinary, user });
       await returning;
       await lost;
+      expect(resumed).not.toHaveBeenCalled();
       expect(auth.authenticated()).toBeNull();
       expect(auth.needsSignIn()).toBe(true);
       expect(auth.getCsrfToken()).toBeNull();

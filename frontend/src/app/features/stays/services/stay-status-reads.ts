@@ -1,5 +1,3 @@
-import { inject } from '@angular/core';
-import { toObservable } from '@angular/core/rxjs-interop';
 import {
   distinctUntilChanged,
   EMPTY,
@@ -8,25 +6,10 @@ import {
   fromEvent,
   map,
   merge,
-  pairwise,
   Subscription,
   type Observable,
   type Observer,
 } from 'rxjs';
-
-import { AuthSessionService } from '../../../core/auth/auth-session.service';
-
-export function staySessionResumes(): Observable<void> {
-  const auth = inject(AuthSessionService);
-  return toObservable(auth.idle.state).pipe(
-    pairwise(),
-    filter(
-      ([previous, current]) =>
-        previous === 'locked' && current !== 'locked' && !!auth.authenticated(),
-    ),
-    map(() => undefined),
-  );
-}
 
 export function stayForegroundReturns(document: Document): Observable<true> {
   const window = document.defaultView;

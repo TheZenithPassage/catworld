@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 
+import { STAFF_SESSION_URL } from '../../../../core/auth/auth-api.service';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { BACKGROUND_READ } from '../../../../core/auth/background-read';
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -131,20 +132,22 @@ describe('StayDetail scheduled dates and recorded movements', () => {
     http.expectNone(url + '/detail');
   });
 
-  it('passively rechecks an open stay after unlocking when its scheduled refresh was blocked', () => {
+  it('passively rechecks an open stay after unlocking when its scheduled refresh was blocked', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const detail = respondWithStay('RESERVED', movements, '1500');
     const auth = TestBed.inject(AuthSessionService);
     const user = { accountId: 'operator-1', username: 'operator', role: 'ADMIN' } as const;
-    vi.spyOn(auth, 'authenticated').mockReturnValue(user);
-
-    auth.idle.update({ user, csrfToken: 'token', idleRemainingMillis: 0 });
+    auth.login(user, 'token', { user, csrfToken: 'token', idleRemainingMillis: 0 });
     TestBed.tick();
     vi.advanceTimersByTime(1500);
     http.expectOne(url + '/detail').flush(null, { status: 401, statusText: 'Locked' });
     expect(button(detail, 'Cancelar estadía')).toBeDefined();
 
-    auth.idle.update({ user, csrfToken: 'token', idleRemainingMillis: null });
+    const returning = auth.revalidate();
+    http
+      .expectOne(STAFF_SESSION_URL)
+      .flush({ user, csrfToken: 'token', idleRemainingMillis: null });
+    await returning;
     TestBed.tick();
     const refresh = http.expectOne(url + '/detail');
     expect(refresh.request.context.get(BACKGROUND_READ)).toBe(true);

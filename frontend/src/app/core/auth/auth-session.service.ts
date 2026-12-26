@@ -41,6 +41,7 @@ export class AuthSessionService {
   private readonly closing = signal<LogoutState>('idle');
   private readonly lost = new Subject<void>();
   private readonly expired = new Subject<void>();
+  private readonly resumed = new Subject<void>();
   private expectedTabAccount: string | null | undefined;
   private csrfToken: string | null = null;
   private accountRevision: string | null = null;
@@ -59,6 +60,7 @@ export class AuthSessionService {
   readonly logoutState = this.closing.asReadonly();
   readonly sessionLost = this.lost.asObservable();
   readonly sessionExpired = this.expired.asObservable();
+  readonly sessionResumed = this.resumed.asObservable();
   readonly needsSignIn = signal(false);
   readonly accountChanged = signal(false);
   readonly existingSession = signal(false);
@@ -474,9 +476,12 @@ export class AuthSessionService {
       this.loseSession(current, user?.accountId ?? null);
       return;
     }
+    const wasLocked = this.idle.state() === 'locked';
     this.csrfToken = response.csrfToken;
     this.idle.update(response);
     if (this.idle.state() === 'active') this.idleProblem.set(null);
+    // Let open work recheck server data only after validating the same account.
+    if (wasLocked && this.idle.state() !== 'locked') this.resumed.next();
   }
 
   private readServerSession(): Promise<StaffSessionResponse> {

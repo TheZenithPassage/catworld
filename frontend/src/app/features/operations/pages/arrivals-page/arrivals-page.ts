@@ -21,6 +21,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { filter, fromEvent, Subscription } from 'rxjs';
 
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { CAT_INTAKE_TRANSLATIONS } from '../../../../core/i18n/translations/cat-intake.translations';
 import { OPERATIONS_ARRIVALS_TRANSLATIONS } from '../../../../core/i18n/translations/operations-arrivals.translations';
@@ -34,7 +35,6 @@ import {
 } from '../../../cat-intake/cat-intake-invitation-dialog';
 import type { CatIntakePreparationReturn } from '../../../cat-intake/cat-intake-models';
 import { vaccineConflictLabels } from '../../../stays/models/vaccine-conflict-label';
-import { staySessionResumes } from '../../../stays/services/stay-status-reads';
 import { calendarReturnUrl } from '../../../stays/utils/stay-return-url';
 import {
   isPreparationHorizon,
@@ -118,8 +118,8 @@ export class ArrivalsPage {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(() => this.loadPreparation(false));
-    staySessionResumes()
-      .pipe(takeUntilDestroyed(this.destroyRef))
+    inject(AuthSessionService)
+      .sessionResumed.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.loadPreparation(false, true));
   }
 

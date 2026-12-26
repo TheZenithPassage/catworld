@@ -21,6 +21,7 @@ import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, map, Subscription } from 'rxjs';
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -233,6 +234,12 @@ export class StaysOverviewPage {
       .subscribe(() => {
         if ((practice?.current ?? 'ordinary') === 'ordinary')
           this.loadStays(this.requestedPage, 'focus');
+      });
+    inject(AuthSessionService)
+      .sessionResumed.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if ((practice?.current ?? 'ordinary') === 'ordinary')
+          this.loadStays(this.requestedPage, 'scheduled');
       });
   }
 

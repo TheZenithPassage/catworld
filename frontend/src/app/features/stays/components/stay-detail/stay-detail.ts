@@ -20,14 +20,11 @@ import {
 } from '../../../../shared/entity-detail/entity-reference';
 import { StayDetailResponse } from '../../../../shared/entity-detail/relationship.models';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { ScheduledStayDetail, StayApiService } from '../../services/stay-api.service';
-import {
-  stayForegroundReturns,
-  staySessionResumes,
-  StayStatusReads,
-} from '../../services/stay-status-reads';
+import { stayForegroundReturns, StayStatusReads } from '../../services/stay-status-reads';
 import { Stay } from '../../models/stay.model';
 import type { StayMovementType } from '../../models/stay-movement.model';
 import { StayEditor } from '../stay-editor/stay-editor';
@@ -154,8 +151,8 @@ export class StayDetail {
     stayForegroundReturns(this.document)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.refreshStatus());
-    staySessionResumes()
-      .pipe(takeUntilDestroyed(this.destroyRef))
+    inject(AuthSessionService)
+      .sessionResumed.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         if (this.editing()) this.refreshStatus(true);
         else this.load(this.entityId(), true);

@@ -36,10 +36,7 @@ import enGbLocale from '@fullcalendar/core/locales/en-gb';
 
 import { Stay } from '../../../stays/models/stay.model';
 import { StayApiService } from '../../../stays/services/stay-api.service';
-import {
-  stayForegroundReturns,
-  staySessionResumes,
-} from '../../../stays/services/stay-status-reads';
+import { stayForegroundReturns } from '../../../stays/services/stay-status-reads';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import {
   preparationRefreshDelay,
@@ -72,6 +69,7 @@ import {
   StayStatusVisibility,
 } from '../../../stays/utils/stay-status.util';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import {
@@ -720,8 +718,8 @@ export class CalendarPage implements OnDestroy {
       .subscribe(() => {
         if ((this.practiceAccess?.current ?? 'ordinary') === 'ordinary') this.loadStays();
       });
-    staySessionResumes()
-      .pipe(takeUntilDestroyed(this.destroyRef))
+    inject(AuthSessionService)
+      .sessionResumed.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         if ((this.practiceAccess?.current ?? 'ordinary') !== 'ordinary') return;
         this.loadStays(true);

@@ -50,6 +50,7 @@ describe('StayPricingPage', () => {
   };
   const api = { getStayById: vi.fn(() => of(stay)) };
   let role: 'ADMIN' | 'STAFF';
+  let resumed: Subject<void>;
   let dialogResult: Subject<PaymentActionDialogResult | undefined>;
   const dialog = { open: vi.fn<(component: unknown, config: MatDialogConfig) => unknown>() };
   const serializer = new DefaultUrlSerializer();
@@ -71,6 +72,7 @@ describe('StayPricingPage', () => {
   beforeEach(async () => {
     vi.resetAllMocks();
     role = 'STAFF';
+    resumed = new Subject<void>();
     dialogResult = new Subject();
     dialog.open.mockReturnValue({ afterClosed: () => dialogResult.asObservable() });
     api.getStayById.mockReturnValue(of(stay));
@@ -87,7 +89,11 @@ describe('StayPricingPage', () => {
         { provide: Router, useValue: router },
         {
           provide: AuthSessionService,
-          useValue: { authenticated: () => ({}), hasRole: (value: string) => value === role },
+          useValue: {
+            authenticated: () => ({}),
+            hasRole: (value: string) => value === role,
+            sessionResumed: resumed,
+          },
         },
         { provide: MatDialog, useValue: dialog },
       ],
@@ -251,6 +257,32 @@ describe('StayPricingPage', () => {
     expect(notice?.textContent).toContain('Transferencia');
     expect(payments.stay()).toBe(refreshed);
     expect(dialog.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('rechecks the full balance after unlocking before allowing a payment draft to continue', () => {
+    role = 'ADMIN';
+    const current = { ...stay, agreedAmount: '20', remainingAmount: '20' };
+    const changed = { ...current, totalPaid: '7', remainingAmount: '13' };
+    const check = new Subject<Stay>();
+    api.getStayById.mockReturnValueOnce(of(current)).mockReturnValueOnce(check);
+    const fixture = TestBed.createComponent(StayPricingPage);
+    fixture.detectChanges();
+    const payments = fixture.debugElement.query(By.directive(StayPayments))
+      .componentInstance as StayPayments;
+    payments.startRegister();
+    const dialogData = dialog.open.mock.lastCall?.[1].data as PaymentActionDialogData;
+
+    resumed.next();
+    expect(dialogData.availability?.()).toBe('loading');
+    expect(api.getStayById).toHaveBeenLastCalledWith('stay-1', true);
+    check.next(changed);
+    check.complete();
+    fixture.detectChanges();
+
+    expect(dialogData.currentStay?.()).toBe(changed);
+    expect(dialogData.availability?.()).toBeNull();
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    expect(payments.actionDialogOpen()).toBe(true);
   });
 
   it('updates staff payment actions after a held refresh without dismissing the payment in progress', () => {
