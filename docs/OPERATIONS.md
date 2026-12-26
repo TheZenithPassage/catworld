@@ -329,6 +329,21 @@ docker compose --project-name catworld-prod --env-file .env.production -f compos
   < backups/catworld_YYYYMMDD_HHMMSS.sql
 ```
 
+Before starting the app, retire remembered staff sessions in the restored
+business database. A backup can restore sessions revoked after it was taken.
+If `staff_remembered_sessions` exists, run the following against that restored
+database and confirm the count is zero:
+
+```sql
+DELETE FROM staff_remembered_sessions;
+SELECT COUNT(*) FROM staff_remembered_sessions;
+```
+
+If the backup predates the table, V38 creates it empty at startup. Staff must
+sign in again after restoration. This cleanup is for restores, not ordinary
+updates or restarts. Before reopening access, review staff access changes made
+since the backup and reapply any necessary changes.
+
 Repeat the [release command](#prepare-ec2-and-deploy-without-compiling) with the
 compatible release record, tag, source SHA and enabled options, including
 `--enable-public-site-editor` for the 1.3 website. The MySQL backup excludes

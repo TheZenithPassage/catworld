@@ -282,6 +282,60 @@ async function checkReviewSpacing(editor, width) {
   await checkContents(editor.locator('form'), width);
 }
 
+test('Retrying practice after a full pool opens the first lesson', async (t) => {
+  const browser = await launchLayoutBrowser(t);
+  const context = await browser.newContext({
+    baseURL: origin,
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    colorScheme: 'dark',
+    locale: 'es-AR',
+    timezoneId: 'America/Argentina/Buenos_Aires',
+    serviceWorkers: 'block',
+  });
+  const unexpectedApi = new Set();
+  await serveBuild(context, unexpectedApi);
+  const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
+  await page.clock.install({ time: new Date('2026-06-15T15:00:00Z') });
+  let attempts = 0;
+  await context.route('**/api/practice/runs', async (route) => {
+    if (++attempts === 1) {
+      // Reject while the opening calendar has mounted and the logo is entering.
+      await page.locator('.practice-overlay--preparing').waitFor();
+      await page.locator('.fc-daygrid-day').first().waitFor({ state: 'attached' });
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      await route.fulfill({ status: 429, json: { code: 'PRACTICE_CAPACITY' } });
+    } else await route.fulfill({ status: 201, json: { handle: 'layout-practice' } });
+  });
+  await context.route('**/api/practice/runs/current', (route) => route.fulfill({ status: 204 }));
+  await page.goto('/login');
+  await signIn(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Iniciar tutorial' }).click();
+  await page.getByRole('heading', { name: 'La práctica está ocupada' }).waitFor();
+  const started = page.waitForResponse(
+    (response) => response.url().endsWith('/api/practice/runs') && response.status() === 201,
+  );
+  await page.getByRole('button', { name: 'Volver a intentar' }).click();
+  await started;
+  await page.getByRole('heading', { name: 'El calendario de tu guardería' }).waitFor();
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click();
+  await page.getByRole('heading', { name: /^Hoy es / }).waitFor();
+  await page.getByRole('button', { name: 'Salir de la práctica' }).click();
+  const released = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/practice/runs/current') && response.status() === 204,
+  );
+  await page.getByRole('button', { name: 'Guardar y salir' }).click();
+  assert.equal((await released).request().headers()['x-catworld-practice'], 'layout-practice');
+  await page.waitForURL((url) => url.pathname === calendarPath);
+  assert.equal(attempts, 2);
+  assert.deepEqual([...unexpectedApi], []);
+});
+
 async function launchLayoutBrowser(t) {
   await access(join(build, 'index.html')).catch(() => {
     assert.fail('Angular browser build is missing. Run npm run build first.');

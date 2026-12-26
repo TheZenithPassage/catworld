@@ -194,9 +194,11 @@ describe('CatalogManagement', () => {
         .expectOne(local ? renameEndpoint : endpoint)
         .flush(null, { status: 500, statusText: 'Server error' });
       fixture.detectChanges();
-      expect(feedback()).toEqual([copy.saveError, copy.duplicate]);
+      expect(feedback()).toHaveLength(2);
+      expect(feedback()).toEqual(expect.arrayContaining([copy.saveError, copy.duplicate]));
       edit(name, submittedName.toUpperCase());
-      expect(feedback()).toEqual([copy.saveError, copy.duplicate]);
+      expect(feedback()).toHaveLength(2);
+      expect(feedback()).toEqual(expect.arrayContaining([copy.saveError, copy.duplicate]));
       edit(name, 'Persian');
       expect(feedback()).toEqual([copy.saveError]);
       form.dispatchEvent(new Event('submit', { cancelable: true }));
@@ -345,7 +347,7 @@ describe('CatalogManagement', () => {
     },
   );
 
-  it('offers to hide an in-use brand after confirmed deletion is refused', async () => {
+  it('keeps the expanded brand in place and offers to hide it beside the refused deletion', async () => {
     const fixture = TestBed.createComponent(CatalogManagement);
     const http = TestBed.inject(HttpTestingController);
     const endpoint = API_BASE_URL + '/cat-profile-options/manage';
@@ -359,6 +361,10 @@ describe('CatalogManagement', () => {
     category.dispatchEvent(new Event('change'));
     fixture.detectChanges();
 
+    root.querySelector<HTMLButtonElement>('[data-practice="catalog-varieties-brand"]')!.click();
+    fixture.detectChanges();
+    const varieties = root.querySelector('#varieties-brand');
+    expect(varieties).not.toBeNull();
     const remove = root.querySelector<HTMLButtonElement>('[aria-label="Eliminar My brand"]');
     expect(remove, 'Eliminar My brand').not.toBeNull();
     remove!.click();
@@ -389,10 +395,19 @@ describe('CatalogManagement', () => {
     const deletion = http.expectOne(endpoint + '/foodBrand/brand');
     expect(deletion.request.method).toBe('DELETE');
     deletion.flush({ code: 'CAT_CATALOG_OPTION_IN_USE' }, { status: 409, statusText: 'Conflict' });
+    const refresher = http.expectOne(endpoint);
+    fixture.detectChanges();
+    expect(root.querySelector('#varieties-brand')).toBe(varieties);
+    refresher.flush([
+      { id: 'brand', field: 'foodBrand', name: 'My brand', brandId: null, active: true },
+    ]);
     fixture.detectChanges();
     http.expectNone((request) => request.method === 'PATCH');
-    const hide = root.querySelector<HTMLButtonElement>('.catalog-in-use button')!;
+    const hide = root.querySelector<HTMLButtonElement>(
+      '[data-catalog-option="brand"] .catalog-in-use button',
+    )!;
     expect(hide.textContent).toContain('Ocultar');
+    expect(root.querySelectorAll('[aria-label="Ocultar My brand"]')).toHaveLength(1);
     hide.click();
     const request = http.expectOne(endpoint + '/foodBrand/brand');
     expect(request.request.method).toBe('PATCH');

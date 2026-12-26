@@ -281,6 +281,7 @@ export class PracticePage {
     this.retryRun = run;
     this.busy.set(true);
     this.opening.set(run.pending === 'introduce-calendar');
+    this.targets = null;
     this.screen.set(null);
     this.card.set(null);
     this.mode.set('preparing');
@@ -296,12 +297,17 @@ export class PracticePage {
         .then(
           () => true,
           (error) => {
-            if (!this.lifecycle.destroyed && !this.exiting)
+            if (!this.lifecycle.destroyed && !this.exiting) {
+              // Allocation can fail while the empty month is already mounted.
+              // Retire that month before a retry needs a fresh calendar-ready event.
+              this.targets = null;
+              if (this.screen() === 'calendar') this.screen.set(null);
               this.mode.set(
                 error instanceof HttpErrorResponse && error.error?.code === 'PRACTICE_CAPACITY'
                   ? 'capacity'
                   : 'error',
               );
+            }
             return false;
           },
         );
@@ -370,16 +376,14 @@ export class PracticePage {
   }
 
   async ready(targets: CalendarPracticeTargets) {
-    if (this.handingOff) return;
+    if (!this.canPresentCalendar(targets)) return;
+    this.targets = targets;
     if (this.opening() && this.cover() === 'preparing') {
       await this.welcome()?.reveal(targets.overview);
-      this.opening.set(false);
-      if (this.lifecycle.destroyed || !targets.grid.isConnected) return;
+      if (this.targets !== targets || !this.canPresentCalendar(targets)) return;
     }
-    if (this.exiting || this.access.interrupted() || (this.mode() && this.mode() !== 'preparing'))
-      return;
+    this.opening.set(false);
     this.mode.set(null);
-    this.targets = targets;
     if (this.calendar.firstVisitId && !this.calendar.exploration) {
       reservePracticeRows(targets.grid, this.run()!.scenario);
     }
@@ -390,8 +394,7 @@ export class PracticePage {
     for (const [visitId, effects] of targets.reveals) {
       framePracticeVisits(targets.grid, visitId);
       await playPracticeVisits(targets.overview, effects, (card) => this.instruct(card));
-      if (this.lifecycle.destroyed || this.exiting || this.targets !== targets || this.mode())
-        return;
+      if (this.targets !== targets || !this.canPresentCalendar(targets)) return;
     }
     if (this.exploration) {
       this.exploration.refresh();
@@ -400,6 +403,19 @@ export class PracticePage {
     const task = this.run()!.pending;
     if (isExplorationTask(task)) this.explore(task);
     else this.describeCalendar(reveal);
+  }
+
+  private canPresentCalendar(targets: CalendarPracticeTargets) {
+    const mode = this.mode();
+    return (
+      !this.lifecycle.destroyed &&
+      !this.exiting &&
+      !this.handingOff &&
+      !this.access.interrupted() &&
+      this.screen() === 'calendar' &&
+      targets.grid.isConnected &&
+      (!mode || mode === 'preparing')
+    );
   }
 
   private explore(from: ExplorationTask) {

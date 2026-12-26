@@ -1,11 +1,14 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  ElementRef,
   inject,
+  Injector,
   signal,
   WritableSignal,
 } from '@angular/core';
@@ -44,6 +47,17 @@ interface ManagedOption {
   active: boolean;
 }
 
+interface CatalogMutation {
+  option?: ManagedOption;
+  draft?: WritableSignal<string>;
+  input?: HTMLInputElement;
+  deleting?: boolean;
+}
+
+type CatalogError =
+  | { message: 'saveError' | 'deleteError'; optionId?: string }
+  | { message: 'optionUnavailable'; optionId?: string; name: string };
+
 import { SectionHelp } from '../../shared/guidance/section-help';
 import { ContextHelp } from '../../shared/guidance/context-help';
 
@@ -69,6 +83,8 @@ export class CatalogManagement {
   private readonly dialog = inject(MatDialog);
   private readonly optionsService = inject(CatProfileOptionsService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly endpoint = `${API_BASE_URL}/cat-profile-options/manage`;
   private readonly i18n = inject(I18nService);
 
@@ -82,9 +98,10 @@ export class CatalogManagement {
   protected readonly renameName = signal('');
   protected readonly items = signal<ManagedOption[]>([]);
   protected readonly loading = signal(true);
+  protected readonly loaded = signal(false);
   protected readonly saving = signal(false);
   protected readonly loadError = signal(false);
-  protected readonly saveError = signal<'saveError' | 'deleteError' | null>(null);
+  protected readonly saveError = signal<CatalogError | null>(null);
   private readonly duplicateKeys = signal(new Map<WritableSignal<string>, string>());
   protected readonly nameFeedback = this.nameFieldFeedback(
     this.name,
@@ -101,7 +118,7 @@ export class CatalogManagement {
     () => this.items().find((option) => option.id === this.renameId())?.field ?? this.field(),
     () => this.copy().name,
   );
-  protected readonly inUse = signal<ManagedOption | null>(null);
+  protected readonly inUse = signal<string | null>(null);
   protected readonly saved = signal(false);
   protected readonly options = computed(() =>
     this.items().filter((option) => option.field === this.field()),
@@ -111,32 +128,50 @@ export class CatalogManagement {
       (option) => option.field === 'foodDetail' && option.brandId === this.brandId(),
     ),
   );
-  protected readonly disabled = computed(() => this.loading() || this.saving());
+  protected readonly disabled = computed(() => this.loading() || this.saving() || this.loadError());
 
   constructor() {
     this.load();
   }
 
-  protected load(): void {
+  protected load(afterLoad?: () => void): void {
     this.loading.set(true);
     this.loadError.set(false);
     this.http
       .get<ManagedOption[]>(this.endpoint)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loading.set(false)),
+        finalize(() => {
+          this.loading.set(false);
+          if (!this.destroyRef.destroyed) afterLoad?.();
+        }),
       )
       .subscribe({
         next: (items) => {
           this.items.set(items);
+          this.loaded.set(true);
           if (
             !items.some((option) => option.field === 'foodBrand' && option.id === this.brandId())
           ) {
             this.brandId.set('');
           }
+          if (this.renameId() && !items.some((option) => option.id === this.renameId())) {
+            this.cancelRename();
+          }
         },
         error: () => this.loadError.set(true),
       });
+  }
+
+  protected retryLoad(): void {
+    const origin = this.element.ownerDocument.activeElement;
+    this.load(() => this.restoreFocus(origin, () => this.rowAction(this.inUse(), 'in-use')));
+  }
+
+  protected errorText(error: CatalogError): string {
+    return error.message === 'optionUnavailable'
+      ? this.copy().optionUnavailable(error.name)
+      : this.copy()[error.message];
   }
 
   protected selectField(field: string): void {
@@ -173,6 +208,7 @@ export class CatalogManagement {
     }
     this.mutate(this.optionsService.publish(brand ? 'foodDetail' : this.field(), name, brand?.id), {
       draft,
+      input,
     });
   }
 
@@ -181,12 +217,14 @@ export class CatalogManagement {
     this.setDuplicate(this.renameName, null);
     this.renameId.set(option.id);
     this.renameName.set(option.name);
+    this.focusAfterRender(() => this.rowAction(option.id, 'name'));
   }
 
-  protected cancelRename(): void {
+  protected cancelRename(option?: ManagedOption): void {
     this.renameId.set(null);
     this.renameName.set('');
     this.setDuplicate(this.renameName, null);
+    if (option) this.focusAfterRender(() => this.rowAction(option.id, 'rename'));
   }
 
   protected rename(option: ManagedOption, input: HTMLInputElement): void {
@@ -196,7 +234,7 @@ export class CatalogManagement {
       input.focus();
       return;
     }
-    this.change(option, { name }, this.renameName);
+    this.change(option, { name }, this.renameName, input);
   }
 
   protected toggleVisibility(option: ManagedOption): void {
@@ -204,16 +242,12 @@ export class CatalogManagement {
     this.change(option, { active: !option.active });
   }
 
-  protected hideInUse(option: ManagedOption): void {
-    if (!this.disabled() && option.active) this.change(option, { active: false });
-  }
-
-  protected deleteOption(option: ManagedOption): void {
+  protected deleteOption(option: ManagedOption, brand?: ManagedOption): void {
     if (this.disabled()) return;
     this.dialog
       .open(PermanentDeletionConfirmationDialog, {
         data: {
-          subject: option.name,
+          subject: brand ? this.copy().varietySubject(option.name, brand.name) : option.name,
           extraDescription:
             option.field === 'foodBrand' ? this.copy().deleteBrand : this.copy().deleteOption,
         },
@@ -221,8 +255,8 @@ export class CatalogManagement {
       .afterClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((confirmed) => {
-        if (confirmed === true) {
-          this.mutate(this.http.delete(this.optionEndpoint(option)), { deleting: option });
+        if (confirmed === true && !this.disabled()) {
+          this.mutate(this.http.delete(this.optionEndpoint(option)), { option, deleting: true });
         }
       });
   }
@@ -235,14 +269,19 @@ export class CatalogManagement {
     option: ManagedOption,
     change: { name: string } | { active: boolean },
     draft?: WritableSignal<string>,
+    input?: HTMLInputElement,
   ): void {
-    this.mutate(this.http.patch(this.optionEndpoint(option), change), { draft });
+    this.mutate(this.http.patch(this.optionEndpoint(option), change), { option, draft, input });
   }
 
   private mutate(
     request: Observable<unknown>,
-    { deleting, draft }: { deleting?: ManagedOption; draft?: WritableSignal<string> } = {},
+    { option, draft, input, deleting }: CatalogMutation,
   ): void {
+    const origin = this.element.ownerDocument.activeElement;
+    const neighboringId = option && this.neighboringOptionId(option);
+    const nearOption = () =>
+      this.rowAction(neighboringId, 'label') ?? this.rowAction(option?.brandId, 'varieties');
     const submittedName = draft?.();
     this.saving.set(true);
     this.saved.set(false);
@@ -261,24 +300,92 @@ export class CatalogManagement {
             else draft.set('');
           }
           this.saved.set(true);
-          this.load();
+          this.load(() =>
+            this.restoreFocus(origin, () => {
+              if (deleting) return nearOption();
+              if (option) return this.rowAction(option.id, draft ? 'rename' : 'visibility');
+              return input;
+            }),
+          );
           this.optionsService.refreshOptions();
           this.optionsService.refreshVarieties();
         },
         error: (error: HttpErrorResponse) => {
           if (
             deleting &&
+            option &&
             error.status === 409 &&
             error.error?.code === 'CAT_CATALOG_OPTION_IN_USE'
           ) {
-            this.inUse.set(deleting);
+            this.inUse.set(option.id);
+            this.load(() =>
+              this.restoreFocus(origin, () => this.rowAction(option.id, 'in-use') ?? nearOption()),
+            );
           } else if (error.status === 409 && draft && submittedName !== undefined) {
             this.setDuplicate(draft, catalogOptionKey(submittedName.trim()));
+            this.restoreFocus(origin, () => input);
+          } else if (error.status === 404 && option) {
+            this.load(() => {
+              const optionId = [neighboringId, option.brandId ?? undefined].find((candidate) =>
+                this.items().some(({ id }) => id === candidate),
+              );
+              this.saveError.set({ message: 'optionUnavailable', name: option.name, optionId });
+              this.restoreFocus(origin, () =>
+                this.element.querySelector<HTMLElement>('.catalog-error'),
+              );
+            });
           } else {
-            this.saveError.set(deleting ? 'deleteError' : 'saveError');
+            this.saveError.set({
+              message: deleting ? 'deleteError' : 'saveError',
+              optionId: option?.id,
+            });
+            this.restoreFocus(origin, () => input ?? this.rowAction(option?.id, 'error'));
           }
         },
       });
+  }
+
+  private neighboringOptionId(option: ManagedOption): string | undefined {
+    const siblings = option.brandId ? this.varieties() : this.options();
+    const index = siblings.findIndex(({ id }) => id === option.id);
+    return (siblings[index + 1] ?? siblings[index - 1])?.id;
+  }
+
+  private rowAction(id: string | null | undefined, action: string): HTMLElement | null {
+    if (!id) return null;
+    const row = Array.from(
+      this.element.querySelectorAll<HTMLElement>('[data-catalog-option]'),
+    ).find((element) => element.dataset['catalogOption'] === id);
+    return row?.querySelector(`[data-catalog-action="${action}"]`) ?? null;
+  }
+
+  private restoreFocus(origin: Element | null, target: () => HTMLElement | null | undefined): void {
+    this.focusAfterRender(
+      () =>
+        (this.loadError()
+          ? this.element.querySelector<HTMLElement>('.catalog-load-retry')
+          : target()) ?? this.element.querySelector<HTMLElement>('select'),
+      origin,
+    );
+  }
+
+  private focusAfterRender(
+    target: () => HTMLElement | null | undefined,
+    origin = this.element.ownerDocument.activeElement,
+  ): void {
+    afterNextRender(
+      () => {
+        // NgModel applies the enabled state of the input in a microtask after rendering.
+        queueMicrotask(() => {
+          if (!this.element.isConnected) return;
+          const document = this.element.ownerDocument;
+          if (document.activeElement === origin || document.activeElement === document.body) {
+            target()?.focus();
+          }
+        });
+      },
+      { injector: this.injector },
+    );
   }
 
   private nameFieldFeedback(

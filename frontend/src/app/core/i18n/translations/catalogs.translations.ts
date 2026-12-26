@@ -5,6 +5,7 @@ export const CATALOGS_TRANSLATIONS = {
     varieties: 'Variedades del alimento',
     varietyName: 'Variedad',
     addVariety: 'Agregar variedad',
+    varietySubject: (name: string, brand: string) => name + ' de ' + brand,
     saveText: {
       title: 'Guardar valores como texto',
       description: 'Los datos de esta lista se guardarán solo en la ficha del gato.',
@@ -26,6 +27,7 @@ export const CATALOGS_TRANSLATIONS = {
     deleteBrand:
       'Podés eliminar la marca y sus variedades si ninguna se usa en fichas o envíos pendientes.',
     deleteError: 'No se pudo eliminar la opción. Volvé a intentar.',
+    optionUnavailable: (name: string) => '«' + name + '» ya no está disponible.',
     fields: {
       breed: 'Razas',
       foodBrand: 'Marcas de comida',
@@ -59,6 +61,7 @@ export const CATALOGS_TRANSLATIONS = {
     varieties: 'Food varieties',
     varietyName: 'Variety',
     addVariety: 'Add variety',
+    varietySubject: (name: string, brand: string) => name + ' from ' + brand,
     saveText: {
       title: 'Save values as text',
       description: 'These details will be saved only on this cat’s profile.',
@@ -80,6 +83,7 @@ export const CATALOGS_TRANSLATIONS = {
     deleteBrand:
       'Deleting the brand also deletes its varieties, as long as no profile or pending submission uses any of them.',
     deleteError: 'The option could not be deleted. Try again.',
+    optionUnavailable: (name: string) => '“' + name + '” is no longer available.',
     fields: {
       breed: 'Breeds',
       foodBrand: 'Food brands',
