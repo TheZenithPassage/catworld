@@ -36,6 +36,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
 
+import static com.allegaeon.catworld.controller.PublicSiteAdminController.GUIDE_REVISION_HEADER;
 import static com.allegaeon.catworld.controller.StayController.STAYS_REFRESH_HEADER;
 import static com.allegaeon.catworld.controller.UpcomingStaysController.REFRESH_HEADER;
 
@@ -146,9 +147,10 @@ public class SecurityConfig {
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept",
                 PracticeRequestFilter.HANDLE_HEADER, StaffSessions.ACCOUNT_HEADER, StaffSessions.CSRF_HEADER,
-                StaffSessions.BACKGROUND_HEADER));
+                StaffSessions.BACKGROUND_HEADER, GUIDE_REVISION_HEADER));
         configuration.setAllowCredentials(!demoEnabled);
-        configuration.setExposedHeaders(List.of("WWW-Authenticate", REFRESH_HEADER, STAYS_REFRESH_HEADER));
+        configuration.setExposedHeaders(List.of("WWW-Authenticate", REFRESH_HEADER, STAYS_REFRESH_HEADER,
+                GUIDE_REVISION_HEADER));
 
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", configuration);

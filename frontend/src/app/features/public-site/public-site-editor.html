@@ -28,15 +28,15 @@
         }
       </div>
       <div class="actions">
+        @if (guideError()?.key === 'guideConflict') {
+          <a mat-stroked-button routerLink="/web-publica" target="_blank" rel="noopener">
+            {{ text().openCurrentGuide }}
+          </a>
+        }
         <button mat-stroked-button type="button" [disabled]="!canEdit()" (click)="preview()">
           {{ text().preview }}
         </button>
-        <button
-          mat-flat-button
-          type="button"
-          [disabled]="!guideChanged() || !canEdit()"
-          (click)="saveGuide()"
-        >
+        <button mat-flat-button type="button" [disabled]="!canPublish()" (click)="saveGuide()">
           {{ writing() === 'guide' ? text().savingGuide : text().saveGuide }}
         </button>
       </div>

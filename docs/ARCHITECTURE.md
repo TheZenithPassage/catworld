@@ -35,7 +35,11 @@ deployment boundary, release pair, demo reset and recovery procedures.
 The [public website](OPERATIONS.md#public-boarding-website) has its own static
 Nginx origin. The administration publishes ordered editorial content and
 media to one configured directory. The public server reads the published
-files and has no route to the API or MySQL. The [Cat World guide](../frontend/public/guide-preview/)
+files and has no route to the API or MySQL. The administration API returns a
+revision for the guide and its text, independent of the album. Guide writes
+check the draft's revision under the same lock as publication in the single
+administration instance that writes the directory.
+The [Cat World guide](../frontend/public/guide-preview/)
 owns the navigation, themed illustrations, footer and responsive layout. Its renderer runs
 on the standalone site and in the editor's same-origin preview, which uses
 the draft and local image URLs without publishing them. The preview keeps

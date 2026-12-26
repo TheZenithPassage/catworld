@@ -12,12 +12,7 @@ const calendarPath = '/calendar';
 const bookingPath = '/stays/new';
 
 test('Navigation, booking fields and payment dialog reflow', { timeout: 60_000 }, async (t) => {
-  await access(join(build, 'index.html')).catch(() => {
-    assert.fail('Angular browser build is missing. Run npm run build first.');
-  });
-
-  const browser = await chromium.launch({ channel: process.env.CATWORLD_LAYOUT_BROWSER });
-  t.after(() => browser.close());
+  const browser = await launchLayoutBrowser(t);
   const context = await browser.newContext({
     baseURL: origin,
     viewport: { width: 1366, height: 320 },
@@ -114,6 +109,109 @@ test('Navigation, booking fields and payment dialog reflow', { timeout: 60_000 }
   assert.deepEqual([...unexpectedApi], [], 'Unexpected API requests in the layout fixture');
 });
 
+test('Calendar markers keep the transfer direction and similar cat names visible', async (t) => {
+  const browser = await launchLayoutBrowser(t);
+  const context = await browser.newContext({
+    baseURL: origin,
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: 'reduce',
+    locale: 'es-AR',
+    timezoneId: 'America/Argentina/Buenos_Aires',
+    serviceWorkers: 'block',
+  });
+  await context.addInitScript(() => {
+    localStorage.setItem('catworld.language', 'es');
+    localStorage.setItem('catworld.reading-preferences', '{"size":"larger","font":"default"}');
+  });
+  const unexpectedApi = new Set();
+  await serveBuild(context, unexpectedApi, {
+    practiceEnabled: false,
+    stays: [
+      transferStay(
+        'leaving',
+        ['Lunita', 'Milo'],
+        '2026-06-13T10:00:00',
+        '2026-06-15T14:15:00',
+        false,
+      ),
+      transferStay(
+        'arriving',
+        ['Lunito', 'Mila'],
+        '2026-06-15T15:10:00',
+        '2026-06-17T18:00:00',
+        true,
+      ),
+    ],
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
+  await page.clock.setFixedTime(new Date('2026-06-15T15:00:00Z'));
+  await page.goto('/login?returnUrl=%2Fcalendar%3Fview%3Dentry-exit-markers');
+  await signIn(page);
+  await page.waitForURL((url) => url.pathname === calendarPath);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const day = page.locator('.fc-daygrid-day[data-date="2026-06-15"]');
+  const arrival = day.getByRole('button', { name: /Traslado de llegada.*Lunito, Mila/ });
+  const departure = day.getByRole('button', { name: /Traslado de salida.*Lunita, Milo/ });
+  for (const [marker, side] of [
+    [arrival, 'left'],
+    [departure, 'right'],
+  ]) {
+    const geometry = await marker.evaluate((node) => {
+      const { borderLeftWidth, borderRightWidth } = getComputedStyle(node);
+      const name = node.querySelector('.stay-event__first-name');
+      const icon = node.querySelector('.cw-transfer-icon');
+      const { top } = name.getBoundingClientRect();
+      return {
+        leftStripe: parseFloat(borderLeftWidth),
+        rightStripe: parseFloat(borderRightWidth),
+        nameOverflow: name.scrollWidth - name.clientWidth,
+        iconWidth: icon.getBoundingClientRect().width,
+        iconAboveName: icon.getBoundingClientRect().bottom <= top,
+      };
+    });
+    const detail = `Transfer marker on the ${side}: ${JSON.stringify(geometry)}`;
+    assert.ok(geometry.nameOverflow <= 1, detail);
+    assert.ok(geometry.iconWidth > 0 && geometry.iconAboveName, detail);
+    const [active, inactive] =
+      side === 'left'
+        ? [geometry.leftStripe, geometry.rightStripe]
+        : [geometry.rightStripe, geometry.leftStripe];
+    assert.ok(active > 0 && inactive === 0, detail);
+  }
+  assert.deepEqual(
+    [...unexpectedApi],
+    [],
+    'Unexpected API requests in the calendar layout fixture',
+  );
+});
+
+async function launchLayoutBrowser(t) {
+  await access(join(build, 'index.html')).catch(() => {
+    assert.fail('Angular browser build is missing. Run npm run build first.');
+  });
+  const browser = await chromium.launch({ channel: process.env.CATWORLD_LAYOUT_BROWSER });
+  t.after(() => browser.close());
+  return browser;
+}
+
+function transferStay(stayId, names, startAt, endAt, arriving) {
+  return {
+    stayId,
+    createdAt: '2026-06-10T12:00:00Z',
+    startAt,
+    endAt,
+    status: arriving ? 'RESERVED' : 'CHECKED_IN',
+    ownerId: `${stayId}-owner`,
+    ownerName: arriving ? 'Ana Sosa' : 'Ana Ruiz',
+    cats: names.map((name, index) => ({ catId: `${stayId}-cat-${index}`, name })),
+    arrivalTransferRequired: arriving,
+    departureTransferRequired: !arriving,
+  };
+}
+
 async function signIn(page) {
   await page.locator('input[autocomplete="username"]').fill(user.username);
   await page.locator('input[autocomplete="current-password"]').fill('fixture-password');
@@ -202,7 +300,7 @@ async function checkSidebar(toggle, firstItem, state) {
   }
 }
 
-async function serveBuild(context, unexpectedApi) {
+async function serveBuild(context, unexpectedApi, { practiceEnabled = true, stays = [] } = {}) {
   let activeUser = null;
   await context.route('**/*', async (route) => {
     const request = route.request();
@@ -225,8 +323,9 @@ async function serveBuild(context, unexpectedApi) {
           activeUser = null;
           return route.fulfill({ status: 204 });
         case 'GET /api/practice/status':
-          return route.fulfill({ json: { enabled: true } });
+          return route.fulfill({ json: { enabled: practiceEnabled } });
         case 'GET /api/stays':
+          return route.fulfill({ json: stays });
         case 'GET /api/operations/preparation':
           return route.fulfill({ json: [] });
         case 'GET /api/stays/sample-stay':

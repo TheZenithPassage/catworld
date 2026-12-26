@@ -11,6 +11,7 @@ export const PUBLIC_SITE_TRANSLATIONS = {
     saveGuide: 'Publicar cambios',
     savingGuide: 'Publicando…',
     guideSaved: 'Se publicaron los cambios.',
+    openCurrentGuide: 'Editar la guía actual en otra pestaña',
     guideUploadFailed: (detail: string) => `El último intento de publicación falló. ${detail}`,
     tabs: { home: 'La guardería', packing: 'Qué llevar', arrival: 'Llegada y retiro' },
     opening: 'Presentación',
@@ -96,6 +97,8 @@ export const PUBLIC_SITE_TRANSLATIONS = {
     errors: {
       load: 'No pudimos cargar el contenido de la web pública.',
       guide: 'No pudimos publicar la guía. Volvé a intentarlo.',
+      guideConflict:
+        'La guía publicada cambió. Tu borrador sigue en esta pestaña. Pasá los cambios que quieras conservar a la guía actual.',
       invalidGuide: 'No pudimos publicar la guía. Revisá los textos y los archivos adjuntos.',
       guideMediaSize:
         'Los archivos son demasiado grandes para publicar juntos. Elegí imágenes más livianas.',
@@ -125,6 +128,7 @@ export const PUBLIC_SITE_TRANSLATIONS = {
     saveGuide: 'Publish changes',
     savingGuide: 'Publishing…',
     guideSaved: 'Changes published.',
+    openCurrentGuide: 'Edit the current guide in a new tab',
     guideUploadFailed: (detail: string) => `The last publishing attempt failed. ${detail}`,
     tabs: {
       home: 'The boarding facility',
@@ -213,6 +217,8 @@ export const PUBLIC_SITE_TRANSLATIONS = {
     errors: {
       load: 'We couldn’t load the public website content.',
       guide: 'We couldn’t publish the guide. Try again.',
+      guideConflict:
+        'The published guide changed. Your draft is still in this tab. Carry over the changes you want to keep to the current guide.',
       invalidGuide: 'We couldn’t publish the guide. Check the text and attached files.',
       guideMediaSize: 'The files are too large to publish together. Choose smaller images.',
       gifSize: 'The GIF is over 2 MB. Choose a smaller one.',

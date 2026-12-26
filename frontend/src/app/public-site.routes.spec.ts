@@ -20,6 +20,10 @@ function signIn(role: 'ADMIN' | 'STAFF') {
 }
 
 const siteEndpoint = '/api/admin/public-site';
+const revisionHeader = 'X-Guide-Revision';
+function withGuideRevision(revision = 'initial-guide') {
+  return { headers: { [revisionHeader]: revision } };
+}
 const guide: SiteGuide = {
   home: [
     { kind: 'gallery' },
@@ -72,7 +76,7 @@ async function openEditor(language: 'es' | 'en' = 'es', initialGuide: SiteGuide 
   };
   http
     .expectOne({ method: 'GET', url: siteEndpoint })
-    .flush({ ...siteContent, guide: initialGuide });
+    .flush({ ...siteContent, guide: initialGuide }, withGuideRevision());
   await settle();
   return { http, page: harness.routeNativeElement!, settle, copy: i18n.text().publicSite };
 }
@@ -110,7 +114,9 @@ describe('public website editor', () => {
       expect(TestBed.inject(Router).url).toBe(url);
       const http = TestBed.inject(HttpTestingController);
       if (url === '/web-publica') {
-        http.expectOne({ method: 'GET', url: siteEndpoint }).flush(siteContent);
+        http
+          .expectOne({ method: 'GET', url: siteEndpoint })
+          .flush(siteContent, withGuideRevision());
         http.expectOne({ method: 'GET', url: '/guide-preview/defaults.json' }).flush(guide);
       }
       http.verify();
@@ -183,7 +189,9 @@ describe('public website editor', () => {
     const http = TestBed.inject(HttpTestingController);
     const harness = await RouterTestingHarness.create('/web-publica');
     const page = harness.routeNativeElement!;
-    http.expectOne({ method: 'GET', url: siteEndpoint }).flush({ ...siteContent, guide });
+    http
+      .expectOne({ method: 'GET', url: siteEndpoint })
+      .flush({ ...siteContent, guide }, withGuideRevision());
     harness.detectChanges();
     await harness.fixture.whenStable();
 
@@ -230,11 +238,15 @@ describe('public website editor', () => {
     expect(page.querySelector('[role="alert"]')?.textContent).toContain('32 MB');
     expect(page.textContent).toContain('lugar.jpg');
     buttonNamed(page, 'Guardar foto').click();
-    http.expectOne({ method: 'POST', url: siteEndpoint + '/photos' }).flush({
-      ...siteContent,
-      guide,
-      photos: [{ id: 'uploaded', alt: 'El lugar' }],
-    });
+    http.expectOne({ method: 'POST', url: siteEndpoint + '/photos' }).flush(
+      {
+        ...siteContent,
+        descriptor: 'Cambio publicado en otra pestaña',
+        guide,
+        photos: [{ id: 'uploaded', alt: 'El lugar' }],
+      },
+      withGuideRevision('other-tab-guide'),
+    );
     harness.detectChanges();
     const preview = http.expectOne({ method: 'GET', url: siteEndpoint + '/photos/uploaded' });
     expect(preview.request.responseType).toBe('blob');
@@ -250,6 +262,7 @@ describe('public website editor', () => {
     expect(buttonNamed(page, 'Publicar cambios').disabled).toBe(false);
     buttonNamed(page, 'Publicar cambios').click();
     const save = http.expectOne({ method: 'PUT', url: siteEndpoint + '/guide' });
+    expect(save.request.headers.get(revisionHeader)).toBe('initial-guide');
     const content = JSON.parse(save.request.body.get('content'));
     expect(content).toEqual({
       descriptor: 'Guardería felina',
@@ -258,13 +271,57 @@ describe('public website editor', () => {
       placeDescription: 'Un espacio para gatos.',
       guide,
     });
-    save.flush({
-      ...siteContent,
-      ...content,
-      photos: [{ id: 'uploaded', alt: 'El lugar' }],
-    });
+    save.flush(null, { status: 409, statusText: 'Conflict' });
     harness.detectChanges();
     expect(buttonNamed(page, 'Publicar cambios').disabled).toBe(true);
+    expect(introduction.value).toBe(changedIntroduction);
+    expect(page.querySelector<HTMLInputElement>('[name="descriptor"]')!.value).toBe(
+      siteContent.descriptor,
+    );
+    const copy = TestBed.inject(I18nService).text().publicSite;
+    expect(page.querySelector('.editor-status')?.textContent).toContain(copy.errors.guideConflict);
+    expect(page.querySelector('.editor-status')?.textContent).not.toContain(copy.guideSaved);
+    const recover = page.querySelector<HTMLAnchorElement>('.editor-toolbar a')!;
+    expect(recover.getAttribute('href')).toBe('/web-publica');
+    expect(recover.target).toBe('_blank');
+    expect(buttonNamed(page, copy.preview).disabled).toBe(false);
+    enterText(introduction, siteContent.introduction);
+    harness.detectChanges();
+    enterText(introduction, 'Otra bienvenida sin publicar.');
+    harness.detectChanges();
+    expect(buttonNamed(page, copy.saveGuide).disabled).toBe(true);
+    http.verify();
+  });
+
+  it('uses the revision returned by a successful publication for the next draft', async () => {
+    const { http, page, settle, copy } = await openEditor();
+    const introduction = page.querySelector<HTMLTextAreaElement>('[name="introduction"]')!;
+    const publish = buttonNamed(page, copy.saveGuide);
+    const request = { method: 'PUT', url: siteEndpoint + '/guide' };
+    enterText(introduction, 'Bienvenidos a la guardería.');
+    await settle();
+    publish.click();
+    const first = http.expectOne(request);
+    expect(first.request.headers.get(revisionHeader)).toBe('initial-guide');
+    first.flush(
+      { ...siteContent, guide, introduction: introduction.value },
+      withGuideRevision('updated-guide'),
+    );
+    await settle();
+    expect(publish.disabled).toBe(true);
+    expect(page.querySelector('.editor-status')?.textContent).toContain(copy.guideSaved);
+
+    enterText(introduction, 'Vení a conocer la guardería.');
+    await settle();
+    publish.click();
+    const second = http.expectOne(request);
+    expect(second.request.headers.get(revisionHeader)).toBe('updated-guide');
+    second.flush(
+      { ...siteContent, guide, introduction: introduction.value },
+      withGuideRevision('next-guide'),
+    );
+    await settle();
+    expect(publish.disabled).toBe(true);
     http.verify();
   });
 
@@ -334,7 +391,7 @@ describe('public website editor', () => {
     const save = http.expectOne(request);
     const content = JSON.parse(save.request.body.get('content'));
     expect(content.guide.packing).toEqual({ title: 't'.repeat(200), sections: [], text: '' });
-    save.flush({ ...content, photos: [] });
+    save.flush({ ...content, photos: [] }, withGuideRevision('updated-guide'));
     http.verify();
   });
 
@@ -485,11 +542,9 @@ describe('public website editor', () => {
     const room = { id: 'room', alt: 'Habitación' };
     const replacement = { id: 'new-garden', alt: 'Patio iluminado' };
     const photoEndpoint = siteEndpoint + '/photos/';
-    http.expectOne({ method: 'GET', url: siteEndpoint }).flush({
-      ...siteContent,
-      guide,
-      photos: [garden, room],
-    });
+    http
+      .expectOne({ method: 'GET', url: siteEndpoint })
+      .flush({ ...siteContent, guide, photos: [garden, room] }, withGuideRevision());
     harness.detectChanges();
 
     const flushPreview = (id: string) =>
@@ -570,13 +625,16 @@ describe('public website editor', () => {
     const page = harness.routeNativeElement!;
     const first = { title: '¿Cómo es la llegada?', text: 'En su transportadora.', art: 'over' };
     const second = { title: '¿Puede explorar?', text: 'A su ritmo.' };
-    http.expectOne({ method: 'GET', url: siteEndpoint }).flush({
-      ...siteContent,
-      guide: {
-        ...guide,
-        home: [{ kind: 'gallery' }, { kind: 'faq', items: [first, second] }],
+    http.expectOne({ method: 'GET', url: siteEndpoint }).flush(
+      {
+        ...siteContent,
+        guide: {
+          ...guide,
+          home: [{ kind: 'gallery' }, { kind: 'faq', items: [first, second] }],
+        },
       },
-    });
+      withGuideRevision(),
+    );
     harness.detectChanges();
     await harness.fixture.whenStable();
     const field = (label: string) =>
@@ -618,22 +676,25 @@ describe('public website editor', () => {
       ],
     });
     expect(save.request.body.get('upload-0')).toBe(image);
-    save.flush({
-      ...siteContent,
-      ...content,
-      guide: {
-        ...content.guide,
-        home: [
-          {
-            kind: 'faq',
-            items: [
-              { title: first.title, text: first.text, image: { id: 'saved', format: 'gif' } },
-            ],
-          },
-          { kind: 'gallery' },
-        ],
+    save.flush(
+      {
+        ...siteContent,
+        ...content,
+        guide: {
+          ...content.guide,
+          home: [
+            {
+              kind: 'faq',
+              items: [
+                { title: first.title, text: first.text, image: { id: 'saved', format: 'gif' } },
+              ],
+            },
+            { kind: 'gallery' },
+          ],
+        },
       },
-    });
+      withGuideRevision('updated-guide'),
+    );
     harness.detectChanges();
     expect(buttonNamed(page, 'Publicar cambios').disabled).toBe(true);
     http.verify();
@@ -656,16 +717,19 @@ describe('public website editor', () => {
     const page = harness.routeNativeElement!;
     const original = { title: '¿Puedo visitar?', text: 'Con reserva.', art: 'door' };
     const other = { title: original.title, text: 'Vení por la mañana.' };
-    http.expectOne({ method: 'GET', url: siteEndpoint }).flush({
-      ...siteContent,
-      guide: {
-        ...guide,
-        home: [
-          { kind: 'faq', items: [other] },
-          { kind: 'faq', items: [original] },
-        ],
+    http.expectOne({ method: 'GET', url: siteEndpoint }).flush(
+      {
+        ...siteContent,
+        guide: {
+          ...guide,
+          home: [
+            { kind: 'faq', items: [other] },
+            { kind: 'faq', items: [original] },
+          ],
+        },
       },
-    });
+      withGuideRevision(),
+    );
     const settle = async () => {
       harness.detectChanges();
       await harness.fixture.whenStable();
@@ -724,7 +788,7 @@ describe('public website editor', () => {
       { kind: 'faq', items: [{ ...original, text: 'Coordinemos una visita.' }] },
       { kind: 'faq', items: [other] },
     ]);
-    save.flush({ ...content, photos: [] });
+    save.flush({ ...content, photos: [] }, withGuideRevision('updated-guide'));
     http.verify();
   });
 });

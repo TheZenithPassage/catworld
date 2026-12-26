@@ -28,6 +28,7 @@ import { MatExpansionModule } from '@angular/material/expansion';
 import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatTabsModule } from '@angular/material/tabs';
+import { RouterLink } from '@angular/router';
 import { finalize, map, Observable, of, switchMap } from 'rxjs';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -43,6 +44,7 @@ import {
   PublicSiteManifest,
   PublicSitePhoto,
   PublicSiteText,
+  VersionedPublicSiteManifest,
 } from './public-site-api.service';
 import {
   GUIDE_ARTWORK,
@@ -124,6 +126,7 @@ function guideSnapshot(draft: PublicSiteGuideDraft): string {
     MatTabsModule,
     NgTemplateOutlet,
     PublicSitePhotoThumbnail,
+    RouterLink,
     UiStateComponent,
   ],
   templateUrl: './public-site-editor.html',
@@ -140,7 +143,7 @@ export class PublicSiteEditor {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly feedback = new FormFeedback();
   private correctionOrigin: Element | null = null;
-  private readonly savedGuide = signal('');
+  private readonly savedGuide = signal<{ snapshot: string; revision: string } | null>(null);
   private readonly toolbar = viewChild<ElementRef<HTMLElement>>('toolbar');
   private readonly guideEditor = viewChild<ElementRef<HTMLElement>>('guideEditor');
   private readonly guideWidthInRem = signal(Infinity);
@@ -195,9 +198,12 @@ export class PublicSiteEditor {
   protected readonly confirmingRemoval = signal(false);
   protected readonly guideChanged = computed(() => {
     const draft = this.draft();
-    return !!draft && this.savedGuide() !== guideSnapshot(draft);
+    return !!draft && this.savedGuide()?.snapshot !== guideSnapshot(draft);
   });
   protected readonly canEdit = computed(() => !this.writing() && !this.confirmingRemoval());
+  protected readonly canPublish = computed(
+    () => this.guideChanged() && this.canEdit() && this.guideError()?.key !== 'guideConflict',
+  );
 
   constructor() {
     effect((onCleanup) => {
@@ -261,7 +267,8 @@ export class PublicSiteEditor {
 
   protected saveGuide(): void {
     const draft = this.draft();
-    if (!draft || !this.canEdit() || !this.guideChanged()) return;
+    const saved = this.savedGuide();
+    if (!draft || !saved || !this.canPublish()) return;
     const invalidTab = this.findInvalidTab(draft);
     this.invalidTab.set(invalidTab);
     if (invalidTab) {
@@ -270,7 +277,7 @@ export class PublicSiteEditor {
     }
 
     this.guideError.set(null);
-    this.runWrite('guide', this.api.saveGuide(draft, this.uploads), (manifest) => {
+    this.runWrite('guide', this.api.saveGuide(draft, saved.revision, this.uploads), (manifest) => {
       this.setDraft(manifest);
       this.guideSaved.set(true);
     });
@@ -599,8 +606,9 @@ export class PublicSiteEditor {
       });
   }
 
-  private setDraft(manifest: PublicSiteManifest): void {
-    const { descriptor, introduction, placeTitle, placeDescription, guide } = manifest;
+  private setDraft(manifest: VersionedPublicSiteManifest): void {
+    const { descriptor, introduction, placeTitle, placeDescription, guide, guideRevision } =
+      manifest;
     if (!guide) {
       this.loadError.set('load');
       return;
@@ -613,7 +621,7 @@ export class PublicSiteEditor {
       placeDescription,
       guide: previousGuide ? updatePublishedGuide(previousGuide, guide) : guide,
     };
-    this.savedGuide.set(guideSnapshot(draft));
+    this.savedGuide.set({ snapshot: guideSnapshot(draft), revision: guideRevision });
     this.draft.set(draft);
     this.uploads.clear();
     this.illustrationErrors.set(new Map());
@@ -634,11 +642,11 @@ export class PublicSiteEditor {
         if (!referenced.has(id)) this.uploads.delete(id);
       }
     }
-    if (!this.guideChanged()) {
+    const error = this.guideError();
+    if (!this.guideChanged() && error?.key !== 'guideConflict') {
       this.guideError.set(null);
       return;
     }
-    const error = this.guideError();
     if (!error?.uploadIds?.length) return;
     const remaining = error.uploadIds.filter((id) => this.uploads.has(id)).length;
     // A file error does not identify which of the submitted uploads caused it.
@@ -771,10 +779,10 @@ export class PublicSiteEditor {
     });
   }
 
-  private runWrite(
+  private runWrite<T extends PublicSiteManifest>(
     action: WriteAction,
-    request: Observable<PublicSiteManifest>,
-    apply: (manifest: PublicSiteManifest) => void,
+    request: Observable<T>,
+    apply: (manifest: T) => void,
     photoId?: string,
   ): void {
     this.writing.set(action);
@@ -824,6 +832,7 @@ export class PublicSiteEditor {
     if (status === 403) return 'forbidden';
     if (action !== 'guide' && status === 404) return 'missingPhoto';
     if (action === 'guide') {
+      if (status === 409) return 'guideConflict';
       const code: unknown = error instanceof HttpErrorResponse ? error.error?.code : undefined;
       if (code === 'PUBLIC_SITE_GIF_FILE_TOO_LARGE') return 'gifSize';
       if (code === 'PUBLIC_SITE_GIF_DIMENSIONS_TOO_LARGE') return 'gifDimensions';

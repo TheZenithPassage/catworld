@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -41,22 +42,26 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class PublicSiteAdminController {
+    public static final String GUIDE_REVISION_HEADER = "X-Guide-Revision";
+
     private final PublicSiteService site;
     private final ObjectMapper json;
 
     @GetMapping
-    public PublicSiteContent current() throws IOException {
-        return site.current();
+    public ResponseEntity<PublicSiteContent> current() throws IOException {
+        return guideResponse(site.current());
     }
 
     @PutMapping("/text")
-    public PublicSiteContent updateText(@Valid @RequestBody Text text) throws IOException {
-        return site.updateText(text);
+    public ResponseEntity<PublicSiteContent> updateText(@Valid @RequestBody Text text,
+            @RequestHeader(GUIDE_REVISION_HEADER) String revision) throws IOException {
+        return guideResponse(site.updateText(text, revision));
     }
 
     @PutMapping(value = "/guide", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public PublicSiteContent updateGuide(@RequestParam("content") String content,
-                                         MultipartHttpServletRequest request) throws IOException {
+    public ResponseEntity<PublicSiteContent> updateGuide(@RequestParam("content") String content,
+            @RequestHeader(GUIDE_REVISION_HEADER) String revision,
+            MultipartHttpServletRequest request) throws IOException {
         PublicSiteGuide.Edit edit;
         try {
             edit = json.readerFor(PublicSiteGuide.Edit.class)
@@ -67,7 +72,11 @@ public class PublicSiteAdminController {
         if (edit == null) {
             throw new BadRequestException("Public site guide content is required");
         }
-        return site.updateGuide(edit, request.getMultiFileMap());
+        return guideResponse(site.updateGuide(edit, revision, request.getMultiFileMap()));
+    }
+
+    private ResponseEntity<PublicSiteContent> guideResponse(PublicSiteContent content) {
+        return ResponseEntity.ok().header(GUIDE_REVISION_HEADER, site.guideRevision(content)).body(content);
     }
 
     @GetMapping("/illustrations/{id}")

@@ -9,6 +9,7 @@ import com.allegaeon.catworld.dto.PublicSiteGuide.Item;
 import com.allegaeon.catworld.dto.PublicSiteGuide.Section;
 import com.allegaeon.catworld.dto.PublicSiteGuide.Tab;
 import com.allegaeon.catworld.exception.BadRequestException;
+import com.allegaeon.catworld.exception.ConflictException;
 import com.allegaeon.catworld.exception.ResourceNotFoundException;
 import jakarta.validation.Validator;
 import org.slf4j.Logger;
@@ -25,7 +26,10 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,13 +63,27 @@ public class PublicSiteService {
         return read(storage());
     }
 
-    public synchronized PublicSiteContent updateText(Text text) throws IOException {
-        Path root = storage();
-        PublicSiteContent current = read(root);
-        return publish(root, withText(text, current.photos(), current.guide()), Map.of());
+    public String guideRevision(PublicSiteContent content) {
+        try {
+            byte[] guideContent = json.writeValueAsBytes(withPhotos(content, List.of()));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(guideContent));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is required by Java", exception);
+        }
     }
 
-    public synchronized PublicSiteContent updateGuide(PublicSiteGuide.Edit edit,
+    public synchronized PublicSiteContent updateText(Text text, String revision) throws IOException {
+        Path root = storage();
+        PublicSiteContent current = read(root);
+        PublicSiteContent updated = withText(text, current.photos(), current.guide());
+        if (!guideRevision(current).equals(revision)) {
+            if (updated.equals(current)) return current;
+            throw staleGuide();
+        }
+        return publish(root, updated, Map.of());
+    }
+
+    public synchronized PublicSiteContent updateGuide(PublicSiteGuide.Edit edit, String revision,
             MultiValueMap<String, MultipartFile> uploads) throws IOException {
         validate(edit);
         Text text = edit.text();
@@ -77,6 +95,15 @@ public class PublicSiteService {
         PublicSiteContent current = read(root);
         var existing = illustrations(current.guide());
         var requested = illustrations(guide);
+        // Check the draft's base while holding the same lock as publication and album updates.
+        if (!guideRevision(current).equals(revision)) {
+            // A retry can confirm the exact current content without writing or touching media.
+            if (uploads.isEmpty() && existing.keySet().containsAll(requested.keySet())
+                    && withText(text, current.photos(), replaceIllustrations(guide, existing)).equals(current)) {
+                return current;
+            }
+            throw staleGuide();
+        }
         if (uploads.keySet().stream().anyMatch(id -> !id.startsWith("upload-") || !requested.containsKey(id))) {
             throw new BadRequestException("An upload was not referenced in the guide");
         }
@@ -266,6 +293,10 @@ public class PublicSiteService {
     private static PublicSiteContent withText(Text text, List<Photo> photos, PublicSiteGuide guide) {
         return new PublicSiteContent(text.descriptor().strip(), text.introduction().strip(),
                 text.placeTitle().strip(), text.placeDescription().strip(), photos, guide);
+    }
+
+    private static ConflictException staleGuide() {
+        return new ConflictException("The published guide changed after this draft was opened");
     }
 
     private void validate(Object content) {

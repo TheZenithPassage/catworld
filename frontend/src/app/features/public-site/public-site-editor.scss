@@ -345,7 +345,7 @@ button[mat-tab-link] {
     font-size: 0.9rem;
   }
 
-  .editor-toolbar button {
+  .editor-toolbar :is(button, a) {
     padding-inline: 0.55rem;
     flex: auto;
   }

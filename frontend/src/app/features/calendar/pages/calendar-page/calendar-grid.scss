@@ -124,11 +124,19 @@
 }
 
 :host ::ng-deep .fc .fc-daygrid-block-event:not(.daily-count-event) {
+  --stay-stripe-width: 3px;
+
   display: block;
   border-block-width: 0;
   border-inline-end-width: 0;
-  border-inline-start-width: 3px;
+  border-inline-start-width: var(--stay-stripe-width);
   padding-inline: 0.3rem 0.2rem;
+
+  // Keep the side of a movement visible even when its label fills the cell.
+  &.stay-event--compact-end {
+    border-inline-start-width: 0;
+    border-inline-end-width: var(--stay-stripe-width);
+  }
 
   // FullCalendar's inline blocks isolate text decorations from the event link.
   &.stay-event--cancelled
@@ -270,7 +278,8 @@
   }
 
   :host ::ng-deep .fc .fc-daygrid-block-event:not(.daily-count-event) {
-    border-inline-start-width: 2px;
+    --stay-stripe-width: 2px;
+
     padding-inline: 0.14rem 0.12rem;
   }
 }
@@ -300,6 +309,10 @@
     --extra-line: 1rem;
   }
 
+  :host ::ng-deep .fc .fc-daygrid-block-event:not(.daily-count-event) {
+    padding-inline: 0;
+  }
+
   :host ::ng-deep .daily-count-event__full {
     display: none;
   }
@@ -325,9 +338,9 @@
   }
 
   :host ::ng-deep .fc .fc-daygrid-block-event:not(.daily-count-event) {
+    --stay-stripe-width: 1px;
+
     margin-inline-end: 0;
-    border-inline-start-width: 1px;
-    padding-inline: 0;
 
     &:not(.stay-event--compact-end) {
       margin-inline-start: 0;
