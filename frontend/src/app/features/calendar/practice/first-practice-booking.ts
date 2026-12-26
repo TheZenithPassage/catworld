@@ -4,6 +4,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   ElementRef,
   inject,
   input,
@@ -144,16 +145,21 @@ export class FirstPracticeBooking {
     return `${nights} ${nights === 1 ? label.singular : label.plural}`;
   });
 
+  private readonly waitingFor = signal<CalendarTask | null>(null);
   private readonly instructionBody = computed(() => {
     const copy = this.copy();
     const labels = this.text();
+    const waiting = this.waitingFor() === this.task() && this.busy();
     switch (this.task()) {
       case 'create-owner':
+        if (waiting) return copy.afterOwner(this.owner().fullName, this.cat().name);
         return copy.ownerInstruction(this.owner().fullName, labels.owners.create.submit);
       case 'create-cat':
+        if (waiting) return copy.afterCat(this.cat().name);
         return copy.catInstruction(this.cat().name, this.sexLabel(), labels.cats.create.submit);
       case 'choose-dates':
       case 'save-first-visit':
+        if (waiting) return copy.afterBooking(this.cat().name);
         if (this.task() === 'save-first-visit' && this.startMatches() && this.endMatches()) {
           return copy.saveInstruction(this.cat().name, labels.stays.create.submit);
         }
@@ -166,6 +172,16 @@ export class FirstPracticeBooking {
   });
 
   constructor() {
+    // Keep fast saves in place. During a longer wait the action is already disabled.
+    effect((onCleanup) => {
+      if (!this.busy()) return;
+      const task = this.task();
+      const timer = setTimeout(() => this.waitingFor.set(task), 600);
+      onCleanup(() => {
+        clearTimeout(timer);
+        this.waitingFor.set(null);
+      });
+    });
     afterRenderEffect({
       read: () => {
         const target = this.activeGroup()?.nativeElement;

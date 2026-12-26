@@ -109,6 +109,38 @@ describe('FirstPracticeBooking', () => {
     expect(checkpoint).not.toHaveBeenCalled();
   });
 
+  it.each(['create-owner', 'create-cat', 'save-first-visit'] as const)(
+    'pauses the instruction for %s only while the result is still pending',
+    async (task) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const cards = vi.fn();
+        fixture.componentInstance.instruction.subscribe(cards);
+        const body = () => cards.mock.lastCall?.[0].body;
+        show(task);
+        await fixture.whenStable();
+        const instruction = body();
+        const action = element.querySelector('button[type=submit]')!.textContent!.trim();
+        expect(instruction).toContain(action);
+        fixture.componentRef.setInput('busy', true);
+        await fixture.whenStable();
+        expect(body()).toBe(instruction);
+        vi.advanceTimersByTime(1000);
+        await fixture.whenStable();
+        expect(body()).not.toBe(instruction);
+        expect(body()).toContain(scenario.families.ana.cats[0].name);
+        expect(body()).not.toContain(action);
+        fixture.componentRef.setInput('busy', false);
+        fixture.componentRef.setInput('error', 'No se pudo guardar.');
+        await fixture.whenStable();
+        expect(body()).toBe(instruction);
+        expect(element.querySelector('[role=alert]')?.textContent).toContain('No se pudo guardar.');
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it('announces preparation before changing the first owner action to saving', async () => {
     const copy = TestBed.inject(I18nService).text().owners.create;
     show('create-owner');

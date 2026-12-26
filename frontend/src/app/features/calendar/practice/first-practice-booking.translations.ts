@@ -5,6 +5,12 @@ const es = {
   cat: 'Gato',
   dates: 'Fechas de la estadía',
   ownerExample: (owner: string) => `Usá ${owner} como nombre de ejemplo.`,
+  afterOwner: (owner: string, cat: string) =>
+    `Cuando se guarden los datos de ${owner}, vas a poder registrar a ${cat}.`,
+  afterCat: (cat: string) =>
+    `Cuando se guarden los datos de ${cat}, vas a poder indicar las fechas de la estadía.`,
+  afterBooking: (cat: string) =>
+    `Cuando se guarde la reserva de ${cat}, vas a verla en el calendario.`,
   ownerInstruction: (owner: string, action: string) =>
     `Empezá por registrar a ${owner}. Escribí su nombre completo y elegí «${action}».`,
   catInstruction: (cat: string, sex: string, action: string) =>
@@ -31,6 +37,9 @@ const en: typeof es = {
   cat: 'Cat',
   dates: 'Stay dates',
   ownerExample: (owner) => `Use ${owner} as the example name.`,
+  afterOwner: (owner, cat) => `Once ${owner}’s details are saved, you can add ${cat}.`,
+  afterCat: (cat) => `Once ${cat}’s details are saved, you can enter the dates for the stay.`,
+  afterBooking: (cat) => `Once ${cat}’s booking is saved, you’ll see it on the calendar.`,
   ownerInstruction: (owner, action) =>
     `Start by adding ${owner}. Enter her full name and select “${action}”.`,
   catInstruction: (cat, sex, action) =>
