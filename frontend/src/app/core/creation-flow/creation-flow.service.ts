@@ -172,7 +172,8 @@ export class CreationFlowService {
 
   private handleNavigation(event: NavigationStart): void {
     const flow = this.currentFlow;
-    if (!flow) return;
+    // NavigationStart precedes the guard that keeps a locked editor in place.
+    if (!flow || this.authSession.idle.locked()) return;
     if (this.isQuoteReturn(flow, event)) {
       flow.expectedHop = null;
       flow.arrivedAt = STAY_QUOTE_PATH;

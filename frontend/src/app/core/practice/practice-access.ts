@@ -440,8 +440,9 @@ export class PracticeAccess {
 }
 
 export const practiceGuard: CanActivateChildFn = (_route, state) => {
-  if (isLoginRoute(state.url)) return true;
   const auth = inject(AuthSessionService);
+  if (auth.idle.locked()) return false;
+  if (isLoginRoute(state.url)) return true;
   const practice = inject(PracticeAccess);
   return auth.ensureRestored().then(() => practice.resolve(state.url));
 };

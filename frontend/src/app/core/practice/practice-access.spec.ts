@@ -4,9 +4,10 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthSessionService } from '../auth/auth-session.service';
+import { CreationFlowService } from '../creation-flow/creation-flow.service';
 import { API_BASE_URL } from '../config/api.config';
 import { I18nService } from '../i18n/i18n.service';
-import { PracticeAccess, practiceInterceptor, RECORDS_URL } from './practice-access';
+import { PracticeAccess, practiceGuard, practiceInterceptor, RECORDS_URL } from './practice-access';
 import { PracticeHistory } from './practice-history';
 
 describe('Administration practice boundary', () => {
@@ -187,6 +188,30 @@ describe('Administration practice boundary', () => {
       backend.expectNone(base + '/runs/current');
     },
   );
+
+  it('keeps the active form and its parent draft through a blocked history change', async () => {
+    const user = { accountId, username: name, role: 'STAFF' as const };
+    const state = { user, csrfToken: 'staff-token', idleRemainingMillis: 0 };
+    auth.login(user, state.csrfToken, state);
+    const router = TestBed.inject(Router);
+    router.resetConfig([
+      {
+        path: '',
+        canActivateChild: [practiceGuard],
+        children: ['owners', 'login'].map((path) => ({ path, children: [] })),
+      },
+    ]);
+    vi.spyOn(access, 'resolve').mockResolvedValue(true);
+    const flow = TestBed.inject(CreationFlowService);
+    const booking = flow.start('stay');
+    expect(await router.navigateByUrl('/owners')).toBe(false);
+    expect(await router.navigateByUrl('/login')).toBe(false);
+    expect(flow.has(booking)).toBe(true);
+
+    auth.idle.update({ ...state, idleRemainingMillis: 3_600_000 });
+    expect(await router.navigateByUrl('/owners')).toBe(true);
+    expect(flow.has(booking)).toBe(false);
+  });
 
   it('keeps the ordinary tab but interrupts the practice bound to an expired staff session', async () => {
     const expected = { accountId, username: name, role: 'STAFF' as const };

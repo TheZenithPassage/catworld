@@ -3,6 +3,7 @@ import { CanDeactivateFn, Route, Router, Routes } from '@angular/router';
 import { from, of, switchMap } from 'rxjs';
 import { LoginPage } from './features/auth/pages/login-page/login-page';
 import { authGuard } from './core/auth/auth.guard';
+import { AuthSessionService } from './core/auth/auth-session.service';
 import { adminGuard } from './core/auth/admin.guard';
 import { RuntimeConfigService } from './core/config/runtime-config.service';
 import type { PublicSiteEditor } from './features/public-site/public-site-editor';
@@ -13,6 +14,9 @@ export const confirmCatDraftNavigation: CanDeactivateFn<unknown> = (
   _current,
   next,
 ) => {
+  // Deactivation runs before the parent guard. Never open a discard prompt
+  // behind the lock or close the photo the operator was reviewing.
+  if (inject(AuthSessionService).idle.locked()) return false;
   const injector = inject(Injector);
   return from(import('./shared/entity-detail/entity-detail-dialog.service')).pipe(
     switchMap(({ EntityDetailDialogService }) => {
@@ -208,7 +212,10 @@ export const routes: Routes = [
       adminGuard,
       () => inject(RuntimeConfigService).publicSiteEditing() || inject(Router).createUrlTree(['/']),
     ],
-    canDeactivate: [(component: PublicSiteEditor) => component.canLeave()],
+    canDeactivate: [
+      (component: PublicSiteEditor) =>
+        !inject(AuthSessionService).idle.locked() && component.canLeave(),
+    ],
     loadComponent: () =>
       import('./features/public-site/public-site-editor').then((m) => m.PublicSiteEditor),
   },
