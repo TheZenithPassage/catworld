@@ -12,6 +12,7 @@ import {
   Injector,
   linkedSignal,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -19,7 +20,7 @@ import { MatButton } from '@angular/material/button';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { forkJoin, Subscription } from 'rxjs';
+import { forkJoin, map, Subscription } from 'rxjs';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -105,6 +106,9 @@ export class StaysOverviewPage {
   readonly searchFilters = signal<StaySearchFilters>(getDefaultStaySearchFilters());
   readonly draftSearchFilters = signal(this.searchFilters());
   readonly searchControls = viewChild(StaySearchFiltersComponent);
+  private readonly recoveredLookup = signal<AppliedLookup | null>(null);
+  private lookupRecovery?: Subscription;
+  private requestedLookup?: string;
   private readonly appliedLookup = linkedSignal<AppliedLookup, AppliedLookup>({
     source: () => {
       const { catId, ownerId } = this.searchFilters();
@@ -112,7 +116,11 @@ export class StaysOverviewPage {
       const kind = catId ? 'cat' : 'owner';
       const controls = this.searchControls();
       const selector = catId ? controls?.catSelector() : controls?.ownerSelector();
-      const label = id && selector?.selectedId() === id ? selector.query() : null;
+      const recovered = this.recoveredLookup();
+      const label =
+        (id && selector?.selectedId() === id ? selector.query() : null) ??
+        (recovered?.id === id && recovered?.kind === kind ? recovered.label : null) ??
+        this.findAppliedName(catId, ownerId);
       return { id, kind, label };
     },
     computation: (next, previous) => ({
@@ -169,8 +177,22 @@ export class StaysOverviewPage {
       this.request?.unsubscribe();
       this.emptyStateRequest?.unsubscribe();
       this.selectedRequest?.unsubscribe();
+      this.lookupRecovery?.unsubscribe();
       clearTimeout(this.scrollTimer);
       clearTimeout(this.statusRefreshTimer);
+    });
+    effect(() => {
+      const { id, kind, label } = this.appliedLookup();
+      const controls = this.searchControls();
+      if (!id || !controls || label || this.loading()) return;
+      if (!controls.catSelector()?.query() && !controls.ownerSelector()?.query()) return;
+
+      // Editing can cancel deep-link resolution in the selector. Resolve the name
+      // for the results independently only when the matching rows could not supply it.
+      const key = `${kind}:${id}`;
+      if (key === this.requestedLookup) return;
+      this.requestedLookup = key;
+      untracked(() => this.recoverAppliedName(controls, kind, id));
     });
     effect(() => this.preferences.store(this.statusVisibility()));
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((p) => {
@@ -206,6 +228,44 @@ export class StaysOverviewPage {
         if ((practice?.current ?? 'ordinary') === 'ordinary')
           this.loadStays(this.requestedPage, 'focus');
       });
+  }
+
+  private findAppliedName(catId: string | null, ownerId: string | null): string | null {
+    if (catId) {
+      const stay = this.stays().find((row) => row.cats.some((cat) => cat.id === catId));
+      const cat = stay?.cats.find(({ id }) => id === catId);
+      return stay && cat ? `${cat.name} — ${stay.ownerName}` : null;
+    }
+    return ownerId
+      ? (this.stays().find((row) => row.ownerId === ownerId)?.ownerName ?? null)
+      : null;
+  }
+
+  private recoverAppliedName(
+    controls: StaySearchFiltersComponent,
+    kind: AppliedLookup['kind'],
+    id: string,
+  ): void {
+    this.lookupRecovery?.unsubscribe();
+    const request =
+      kind === 'cat'
+        ? controls.catAdapter
+            .resolve(id)
+            .pipe(map((cat) => (cat.id === id ? `${cat.name} — ${cat.ownerName}` : null)))
+        : controls.ownerAdapter
+            .resolve(id)
+            .pipe(map((owner) => (owner.id === id ? owner.fullName : null)));
+    this.lookupRecovery = request.subscribe({
+      next: (label) => {
+        const applied = this.searchFilters();
+        if (label && (kind === 'cat' ? applied.catId : applied.ownerId) === id) {
+          this.recoveredLookup.set({ id, kind, label });
+        }
+      },
+      error: () => {
+        /* Keep the applied criterion visible if its name could not be retrieved. */
+      },
+    });
   }
   loadStays(page = this.requestedPage, refresh?: StayListRefresh): void {
     if (this.destroyed) return;

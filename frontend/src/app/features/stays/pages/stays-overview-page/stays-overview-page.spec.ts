@@ -788,6 +788,108 @@ describe('StaysOverviewPage server paging', () => {
     expect(summary.textContent?.trim()).toBe('');
   });
 
+  it.each(['cat', 'owner'] as const)(
+    'keeps the deep-linked %s identifiable when typing cancels the lookup and matching rows arrive',
+    async (kind) => {
+      const appliedId = kind === 'cat' ? 'cat-ruiz' : 'ruiz';
+      const labelLookup = new Subject();
+      const results = new Subject();
+      const resolve = vi.fn(() => labelLookup);
+      TestBed.overrideProvider(kind === 'cat' ? CatLookupAdapter : OwnerLookupAdapter, {
+        useValue: {
+          resolve,
+          search: () => of({ items: [], page: 0, pageSize: 5, totalElements: 0 }),
+        },
+      });
+      api.getStayOverview.mockReturnValueOnce(results);
+      queryParams.next(convertToParamMap({ [kind + 'Id']: appliedId }));
+      const fixture = TestBed.createComponent(StaysOverviewPage);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(labelLookup.observed).toBe(true);
+
+      const controls = fixture.componentInstance.searchControls()!;
+      const selector = kind === 'cat' ? controls.catSelector()! : controls.ownerSelector()!;
+      const input = fixture.nativeElement.querySelector(
+        kind === 'cat' ? '[data-stay-search="cat"] input' : '.search-filter:nth-child(2) input',
+      ) as HTMLInputElement;
+      input.value = 'Rojas';
+      input.dispatchEvent(new Event('input'));
+      expect(labelLookup.observed).toBe(false);
+      expect(selector.query()).toBe('Rojas');
+
+      const row = {
+        startAt: '2030-01-03T10:00:00',
+        endAt: '2030-01-06T10:00:00',
+        status: 'RESERVED',
+        ownerId: 'ruiz',
+        ownerName: 'Ana Ruiz',
+        cats: [{ id: 'cat-ruiz', name: 'Luna' }],
+      };
+      results.next({
+        items: [
+          {
+            ...row,
+            id: 'other',
+            ownerId: 'another',
+            ownerName: 'Ana Rojas',
+            cats: [{ id: 'another', name: 'Luna' }],
+          },
+          { ...row, id: 'same' },
+        ],
+        page: 0,
+        pageSize: 10,
+        totalElements: 2,
+      });
+      fixture.detectChanges();
+      const summary = fixture.nativeElement.querySelector('.applied-search-summary');
+      expect(summary.textContent).toContain(kind === 'cat' ? 'Luna — Ana Ruiz' : 'Ana Ruiz');
+      expect(summary.textContent).not.toContain('Ana Rojas');
+      expect(input.value).toBe('Rojas');
+      expect(resolve).toHaveBeenCalledExactlyOnceWith(appliedId);
+    },
+  );
+
+  it('resolves the applied name separately if the typed draft cancels restoration and no stays match', async () => {
+    const cat = { id: 'cat-ruiz', name: 'Luna', ownerId: 'ruiz', ownerName: 'Ana Ruiz' };
+    const initial = new Subject<typeof cat>();
+    const recovery = new Subject<typeof cat>();
+    const resolve = vi.fn().mockReturnValueOnce(initial).mockReturnValueOnce(recovery);
+    TestBed.overrideProvider(CatLookupAdapter, {
+      useValue: {
+        resolve,
+        present: () => ({ primary: cat.name, selected: 'Luna — Ana Ruiz' }),
+        search: () => of({ items: [], page: 0, pageSize: 5, totalElements: 0 }),
+      },
+    });
+    queryParams.next(convertToParamMap({ catId: cat.id }));
+    const fixture = TestBed.createComponent(StaysOverviewPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const input = fixture.nativeElement.querySelector(
+      '[data-stay-search="cat"] input',
+    ) as HTMLInputElement;
+    input.value = 'Rojas';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(initial.observed).toBe(false);
+    expect(recovery.observed).toBe(true);
+
+    recovery.next({ ...cat, id: 'other' });
+    fixture.detectChanges();
+    const summary = fixture.nativeElement.querySelector('.applied-search-summary');
+    expect(summary.textContent).not.toContain('Luna — Ana Ruiz');
+
+    recovery.next(cat);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(summary.textContent).toContain('Luna — Ana Ruiz');
+    expect(fixture.componentInstance.stays()).toEqual([]);
+    expect(input.value).toBe('Rojas');
+    expect(resolve.mock.calls).toEqual([[cat.id], [cat.id]]);
+  });
+
   it.each(['1999-12-31', '2201-01-01'])(
     'does not apply any draft or route change for the out-of-range date %s',
     async (date) => {
