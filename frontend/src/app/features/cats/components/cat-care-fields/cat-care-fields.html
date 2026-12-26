@@ -19,7 +19,11 @@
     [disabled]="disabled()"
     [label]="text().cats.form.ownLitterDetail"
     [value]="ownDetail()"
-    (valueChange)="changeOwnDetail($event)"
-    [(optionId)]="litterOptionId"
+    [retainEquivalentSelection]="true"
+    (textEdited)="changeOwnDetail($event)"
+    (optionChosen)="chooseOwnDetail($event)"
+    [optionId]="litterOptionId()"
+    [selectionUnavailable]="selectionUnavailable()"
+    [selectionChanged]="selectionChanged()"
   />
 }

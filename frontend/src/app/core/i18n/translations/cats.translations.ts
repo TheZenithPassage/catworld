@@ -57,6 +57,8 @@ export interface CatsTranslations {
     publishOption: (name: string, catalog: string) => string;
     publishOptionError: string;
     catalogSelection: (name: string) => string;
+    catalogSelectionUnavailable: string;
+    catalogSelectionChanged: string;
     catalogExamples: Record<'breed' | 'foodBrand' | 'foodDetail', string>;
     litterBrand: string;
     sharedLitter: string;
@@ -263,6 +265,9 @@ export const CATS_TRANSLATIONS = {
       publishOption: (name, catalog) => 'Agregar «' + name + '» a ' + catalog,
       publishOptionError: 'No se pudo agregar al catálogo.',
       catalogSelection: (name) => 'Seleccionado: ' + name,
+      catalogSelectionUnavailable:
+        'Esta opción ya no está disponible. Elegí otra o guardá el texto.',
+      catalogSelectionChanged: 'El catálogo cambió. Revisá este dato antes de guardar.',
       catalogExamples: {
         breed: 'Por ejemplo, Común.',
         foodBrand: 'Por ejemplo, Royal Canin.',
@@ -463,6 +468,9 @@ export const CATS_TRANSLATIONS = {
       publishOption: (name, catalog) => 'Add “' + name + '” to ' + catalog,
       publishOptionError: 'Could not add this option to the catalog.',
       catalogSelection: (name) => 'Selected: ' + name,
+      catalogSelectionUnavailable:
+        'This option is no longer available. Choose another or save the wording as text.',
+      catalogSelectionChanged: 'The catalog changed. Check this field before saving.',
       catalogExamples: {
         breed: 'For example, Domestic.',
         foodBrand: 'For example, Royal Canin.',

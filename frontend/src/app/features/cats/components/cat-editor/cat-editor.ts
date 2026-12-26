@@ -49,10 +49,10 @@ import { CatalogTextConfirmation } from '../../../../shared/cat-profile-options/
 import {
   catalogOptionKey,
   CatProfileOptionsService,
-  matchingFoodBrandId,
 } from '../../../../shared/cat-profile-options/cat-profile-options.service';
 import { catLitterRequest } from '../../utils/cat-litter-label';
 import { catCatalogSelectionRequest } from '../../utils/cat-catalog-selection';
+import { CatCatalogDraft } from '../../utils/cat-catalog-draft';
 import { CatBirthField, parseBirthYear } from '../cat-birth-field/cat-birth-field';
 import { CatApiService } from '../../services/cat-api.service';
 import { catPhotoErrorMessage } from '../../utils/cat-photo-error';
@@ -127,19 +127,10 @@ export class CatEditor {
   readonly breed = signal('');
   readonly coat = signal('');
   readonly color = signal('');
-  readonly foodBrand = signal('');
-  readonly foodDetail = signal('');
   readonly catalogSelection = signal<CatCatalogSelection>({});
-  readonly foodBrandId = computed(() => {
-    const selected = this.catalogSelection().foodBrand;
-    const name = this.foodBrand();
-    return (
-      selected ??
-      (name !== (this.initialCat?.foodBrand ?? '')
-        ? matchingFoodBrandId(this.profileOptions.catalog()?.foodBrand, name)
-        : undefined)
-    );
-  });
+  protected readonly catalogDraft = new CatCatalogDraft(this.profileOptions, this.catalogSelection);
+  readonly foodBrand = this.catalogDraft.brand;
+  readonly foodDetail = this.catalogDraft.detail;
   readonly coatLengths = CAT_COAT_LENGTHS;
   readonly historicalCoat = signal('');
   readonly litterBrand = signal('');
@@ -186,12 +177,7 @@ export class CatEditor {
   }
 
   changeFoodBrand(value: string): void {
-    const previous = this.foodBrand();
-    this.foodBrand.set(value);
-    if (catalogOptionKey(value) !== catalogOptionKey(previous)) {
-      this.foodDetail.set('');
-      this.setCatalogSelection('foodDetail');
-    }
+    this.catalogDraft.editBrand(value);
   }
 
   constructor() {
@@ -254,6 +240,10 @@ export class CatEditor {
   }
   submit(): void {
     if (this.submitting() || this.staleEdit() || this.loadingData()) return;
+    if (this.catalogDraft.changedField()) {
+      this.error.set(this.text().cats.form.catalogSelectionChanged);
+      return;
+    }
     this.error.set(null);
     if (this.photoInput()?.valid() === false) return;
     if (!this.entityId()) {
@@ -288,6 +278,15 @@ export class CatEditor {
     }
     const removedInformationalPhotoIds = this.gallery()?.removals();
     const original = this.initialCat;
+    const catalogSelection = catCatalogSelectionRequest(
+      this.catalogSelection(),
+      this.savedCatalogSelection(original),
+    );
+    const unavailableCatalogFields = this.catalogDraft.unavailableFields();
+    const foodDetail = this.optional(this.foodDetail());
+    const foodBrandChanged =
+      !!catalogSelection.foodBrandId ||
+      catalogOptionKey(this.foodBrand()) !== catalogOptionKey(original?.foodBrand ?? '');
     const request: UpdateCatRequest = {
       expectedUpdatedAt,
       ...(photoMutation.frame ? { photoFrame: photoMutation.frame } : {}),
@@ -300,13 +299,19 @@ export class CatEditor {
       breed: this.storedValue(this.breed(), original?.breed),
       coat: this.storedValue(this.coat(), original?.coat),
       color: this.storedValue(this.color(), original?.color),
-      ...(this.foodBrand() !== (original?.foodBrand ?? '')
+      ...(this.foodBrand() !== (original?.foodBrand ?? '') ||
+      catalogSelection.foodBrandId ||
+      unavailableCatalogFields.includes('foodBrand')
         ? { foodBrand: this.optional(this.foodBrand()) }
         : {}),
-      ...(this.foodDetail() !== (this.initialCat?.foodDetail ?? '')
-        ? { foodDetail: this.optional(this.foodDetail()) }
+      ...(this.foodDetail() !== (original?.foodDetail ?? '') ||
+      (foodBrandChanged && foodDetail) ||
+      catalogSelection.foodVarietyId ||
+      unavailableCatalogFields.includes('foodDetail')
+        ? { foodDetail }
         : {}),
-      ...catCatalogSelectionRequest(this.catalogSelection(), this.savedCatalogSelection(original)),
+      ...catalogSelection,
+      ...(unavailableCatalogFields.length ? { unavailableCatalogFields } : {}),
       ...this.litterUpdate(original),
       personality: this.optional(this.personality()),
       ...(this.careInstructions() !== (this.initialCat?.careInstructions ?? '')
@@ -331,14 +336,17 @@ export class CatEditor {
     const id = this.entityId();
     this.setSubmitting(true);
     this.catalogTextConfirmation
-      .save((confirmedCatalogText) =>
-        this.api.updateCat(
-          id,
-          confirmedCatalogText ? { ...request, confirmedCatalogText } : request,
-          photoMutation.photo,
-          photoMutation.removePhoto,
-          attachments,
-        ),
+      .save(
+        (confirmedCatalogText) =>
+          this.api.updateCat(
+            id,
+            confirmedCatalogText ? { ...request, confirmedCatalogText } : request,
+            photoMutation.photo,
+            photoMutation.removePhoto,
+            attachments,
+          ),
+        undefined,
+        (fields) => this.catalogDraft.markRejected(fields),
       )
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -361,6 +369,8 @@ export class CatEditor {
             e.error?.code === 'CAT_EDIT_STALE'
           ) {
             this.staleEdit.set(true);
+          } else if (this.catalogDraft.markChanged(e)) {
+            this.error.set(this.text().cats.form.catalogSelectionChanged);
           } else {
             this.error.set(
               catPhotoErrorMessage(e, this.text().cats.photo.errors) ??
@@ -408,9 +418,11 @@ export class CatEditor {
       this.coatLengths.some((length) => length === c.coat) ? '' : (c.coat ?? ''),
     );
     this.color.set(c.color ?? '');
-    this.foodBrand.set(c.foodBrand ?? '');
-    this.foodDetail.set(c.foodDetail ?? '');
-    this.catalogSelection.set(this.savedCatalogSelection(c));
+    this.catalogDraft.loadSaved(
+      c.foodBrand ?? '',
+      c.foodDetail ?? '',
+      this.savedCatalogSelection(c),
+    );
     this.litterPreference.set(c.litterPreference);
     this.litterBrand.set((c.litterPreference === undefined ? c.litterBrand : c.litterDetail) ?? '');
     this.personality.set(c.personality ?? '');
@@ -472,7 +484,8 @@ export class CatEditor {
     if (
       preference !== original?.litterPreference ||
       value !== (originalValue ?? '') ||
-      newSelection
+      newSelection ||
+      this.catalogDraft.unavailableFields().includes('litterDetail')
     ) {
       return catLitterRequest(value, newSelection ? 'OWN' : preference);
     }

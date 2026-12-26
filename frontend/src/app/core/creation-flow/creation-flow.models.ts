@@ -1,5 +1,6 @@
 import type {
   CatCatalogSelection,
+  CatCatalogSelectionField,
   CatLitterPreference,
 } from '../../features/cats/models/cat.model';
 import type { StayQuoteDraft, StayQuoteInputs } from '../../features/stays/models/stay-quote.model';
@@ -24,6 +25,8 @@ export interface CatCreationDraft {
   foodBrand: string;
   foodDetail?: string;
   catalogSelection?: CatCatalogSelection;
+  unavailableCatalogFields?: CatCatalogSelectionField[];
+  changedCatalogField?: CatCatalogSelectionField;
   litterBrand: string;
   litterPreference?: CatLitterPreference | null;
   personality: string;

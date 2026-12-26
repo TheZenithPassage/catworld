@@ -5,7 +5,6 @@ import com.allegaeon.catworld.dto.CatRequestDTO;
 import com.allegaeon.catworld.dto.ManagedCatProfileOption;
 import com.allegaeon.catworld.exception.BadRequestException;
 import com.allegaeon.catworld.exception.CatCatalogOptionInUseException;
-import com.allegaeon.catworld.exception.CatCatalogTextConfirmationException;
 import com.allegaeon.catworld.exception.CatIntakeCatalogChangedException;
 import com.allegaeon.catworld.exception.ConflictException;
 import com.allegaeon.catworld.exception.ForbiddenException;
@@ -49,6 +48,7 @@ public class CatProfileOptionService {
     private static final List<String> PROFILE_CATALOG_FIELDS = Arrays.stream(CatProfileOptionField.values())
             .filter(CatProfileOptionField::isCatalogManaged).map(CatProfileOptionField::key).toList();
     private static final Set<String> COAT_LENGTHS = Set.of("Corto", "Largo", "Sin pelo");
+    private static final String OPTION_UNAVAILABLE = "The selected option is unavailable for this field";
 
     static boolean isFixedCoatLength(String value) {
         return value != null && COAT_LENGTHS.contains(value);
@@ -186,6 +186,11 @@ public class CatProfileOptionService {
                 || selected.values().stream().anyMatch(Objects::isNull)) {
             throw new BadRequestException("An unknown cat profile option was selected");
         }
+        var unavailable = request.getUnavailableCatalogFields();
+        if (unavailable != null && unavailable.stream().anyMatch(field -> field == null
+                || (!PROFILE_CATALOG_FIELDS.contains(field) && !CatIntakeCatalog.FOOD_DETAIL.equals(field)))) {
+            throw new BadRequestException("An unknown cat profile field was marked unavailable");
+        }
 
         var previousLabels = new LinkedHashMap<String, String>();
         for (var field : CatProfileOptionField.values()) {
@@ -196,19 +201,20 @@ public class CatProfileOptionService {
         if (!request.isUnlinkedIntakeOption(CatIntakeCatalog.FOOD_DETAIL) || cat.getFoodVarietyId() == null) {
             previousLabels.put(CatIntakeCatalog.FOOD_DETAIL, cat.getDisplayedFoodDetail());
         }
-        foodBrands.applyProfile(cat, request, reviewedOptions);
+        var textResolution = new CatCatalogTextResolution(request);
+        boolean foodBrandChanged = foodBrands.applyProfile(cat, request, reviewedOptions, textResolution);
         for (var field : CatProfileOptionField.values()) {
             if (field == FOOD_BRAND) continue;
             UUID reviewedId = reviewedOptions.get(field.key());
             UUID selectedId = reviewedId == null ? selected.get(field.key()) : reviewedId;
             if (field == LITTER_DETAIL) {
-                applyLitter(cat, request, selectedId, reviewedId != null);
+                applyLitter(cat, request, selectedId, reviewedId != null, textResolution);
             } else {
                 String supplied = suppliedName(field, request);
                 if (field.isCatalogManaged()) {
                     if (selectedId != null || hasTextUpdate(field, request)) {
                         applyOption(field, cat, supplied, selectedId, reviewedId != null,
-                                request.isUnlinkedIntakeOption(field.key()));
+                                request.isUnlinkedIntakeOption(field.key()), textResolution);
                     }
                 } else {
                     applyDescription(field, cat, supplied, request.isReviewedIntake());
@@ -216,27 +222,22 @@ public class CatProfileOptionService {
             }
         }
 
-        var localText = new LinkedHashMap<String, String>();
         for (var field : CatProfileOptionField.values()) {
             if (field.isCatalogManaged() && field.idOf(cat) == null) {
-                addChangedText(localText, field.key(), field.nameOf(cat), previousLabels);
+                textResolution.addChangedText(field.key(), field.nameOf(cat), previousLabels.get(field.key()));
             }
         }
         if (cat.getFoodVarietyId() == null) {
-            addChangedText(localText, CatIntakeCatalog.FOOD_DETAIL, cat.getFoodDetail(), previousLabels);
+            String previousVariety = foodBrandChanged && request.hasFoodDetailUpdate()
+                    ? null : previousLabels.get(CatIntakeCatalog.FOOD_DETAIL);
+            textResolution.addChangedText(CatIntakeCatalog.FOOD_DETAIL, cat.getFoodDetail(),
+                    previousVariety);
         }
-        Map<String, String> confirmed = request.getConfirmedCatalogText();
-        if (!localText.isEmpty() && (confirmed == null || !confirmed.entrySet().containsAll(localText.entrySet()))) {
-            throw new CatCatalogTextConfirmationException(localText);
-        }
+        textResolution.checkConfirmation();
     }
 
-    private static void addChangedText(Map<String, String> localText, String field, String saved,
-                                       Map<String, String> previousLabels) {
-        if (cleanName(saved) != null && !sameName(saved, previousLabels.get(field))) localText.put(field, saved);
-    }
-
-    private void applyLitter(Cat cat, CatRequestDTO request, UUID selected, boolean reviewed) {
+    private void applyLitter(Cat cat, CatRequestDTO request, UUID selected, boolean reviewed,
+                             CatCatalogTextResolution textResolution) {
         String supplied = request.getLitterDetail();
         boolean hasDetail = request.hasLitterDetailUpdate();
         if (request.hasLitterPreferenceUpdate()) {
@@ -256,7 +257,7 @@ public class CatProfileOptionService {
         if (selected != null || hasDetail) {
             cat.setLitterPreference(LitterPreference.OWN);
             applyOption(LITTER_DETAIL, cat, supplied, selected, reviewed,
-                    request.isUnlinkedIntakeOption(LITTER_DETAIL.key()));
+                    request.isUnlinkedIntakeOption(LITTER_DETAIL.key()), textResolution);
         }
     }
 
@@ -271,13 +272,21 @@ public class CatProfileOptionService {
     }
 
     private void applyOption(CatProfileOptionField field, Cat cat, String supplied, UUID selected,
-                             boolean reviewed, boolean unlinked) {
+                             boolean reviewed, boolean unlinked, CatCatalogTextResolution textResolution) {
+        String category = field.key();
         if (selected != null) {
             if (selected.equals(field.idOf(cat))) return;
-            var option = options.findLockedById(selected)
-                    .filter(entry -> field.key().equals(entry.getCategory()) && (reviewed || entry.isActive()))
-                    .orElseThrow(() -> new BadRequestException("The selected option is unavailable for this field"));
-            field.setOption(cat, option.getName(), option.getId());
+            var option = options.findLockedById(selected).orElse(null);
+            boolean wrongCategory = option == null ? foodBrands.containsFoodOption(selected)
+                    : !category.equals(option.getCategory());
+            if (wrongCategory) throw new BadRequestException(OPTION_UNAVAILABLE);
+            if (option == null || (!option.isActive() && !reviewed)) {
+                textResolution.addUnavailableSelection(category, supplied, OPTION_UNAVAILABLE);
+                field.setOption(cat, supplied, null);
+            } else {
+                textResolution.checkLinkAllowed(category, textResolution.isResolvingSelectionAsText(category));
+                field.setOption(cat, option.getName(), option.getId());
+            }
             return;
         }
         if (!unlinked && sameName(field.displayedNameOf(cat), supplied)) {
@@ -285,8 +294,9 @@ public class CatProfileOptionService {
         }
 
         String name = cleanName(supplied);
-        var option = name == null || unlinked ? null : options.findLockedByCategoryAndNormalizedKey(field.key(), key(name))
+        var option = name == null || unlinked ? null : options.findLockedByCategoryAndNormalizedKey(category, key(name))
                 .filter(CatProfileOption::isActive).orElse(null);
+        if (option != null) textResolution.checkLinkAllowed(category, textResolution.isConfirmingText(category));
         field.setOption(cat, option == null ? (name == null ? null : supplied) : option.getName(),
                 option == null ? null : option.getId());
     }

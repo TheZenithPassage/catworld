@@ -18,7 +18,11 @@ import { Cat } from '../../models/cat.model';
 import { CatApiService } from '../../services/cat-api.service';
 import { CatEditor } from '../../components/cat-editor/cat-editor';
 import { CatPhotoInput } from '../../components/cat-photo-input/cat-photo-input';
-import { CatProfileOptionsService } from '../../../../shared/cat-profile-options/cat-profile-options.service';
+import {
+  CatProfileOptions,
+  CatProfileOptionsService,
+  FoodVarietyOption,
+} from '../../../../shared/cat-profile-options/cat-profile-options.service';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 
@@ -90,8 +94,10 @@ describe('CatEditor', () => {
   const profileOptions = {
     load: vi.fn(),
     loadVarieties: vi.fn(),
-    catalog: signal(null),
-    varieties: signal([]),
+    refreshOptions: vi.fn(),
+    refreshVarieties: vi.fn(),
+    catalog: signal<CatProfileOptions | null>(null),
+    varieties: signal<FoodVarietyOption[]>([]),
   };
 
   const ownerApiService = {
@@ -114,6 +120,8 @@ describe('CatEditor', () => {
     vi.resetAllMocks();
     localStorage.removeItem('catworld.language');
     router.navigate.mockResolvedValue(true);
+    profileOptions.catalog.set(null);
+    profileOptions.varieties.set([]);
     routeParams = { id: 'cat-1' };
     catApiService.getCatById.mockReturnValue(of(cat));
     catApiService.listInformationalPhotos.mockReturnValue(
@@ -725,6 +733,131 @@ describe('CatEditor', () => {
     component.submit();
     expect(catApiService.updateCat).toHaveBeenCalledTimes(2);
     expect(catApiService.updateCat.mock.lastCall?.[1]).not.toHaveProperty('confirmedCatalogText');
+  });
+
+  it('lets an operator review the literal after a selected breed is removed', async () => {
+    profileOptions.catalog.set({
+      breed: [{ id: 'breed-persian', name: 'Persian' }],
+      coat: [],
+      color: [],
+      foodBrand: [],
+      lastInternalDewormerName: [],
+      lastExternalDewormerName: [],
+    });
+    createComponent();
+    component.breed.set('Persian');
+    component.setCatalogSelection('breed', 'breed-persian');
+    const fields = { breed: 'Persian' };
+    const confirmation = new HttpErrorResponse({
+      status: 409,
+      error: { code: 'CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED', fields },
+    });
+    catApiService.updateCat
+      .mockReturnValueOnce(throwError(() => confirmation))
+      .mockReturnValueOnce(throwError(() => confirmation))
+      .mockReturnValueOnce(EMPTY);
+
+    await submitRenderedForm();
+    expect(catApiService.updateCat.mock.lastCall?.[1]).toMatchObject({
+      breed: 'Persian',
+      catalogOptionIds: { breed: 'breed-persian' },
+    });
+    expect(component.breed()).toBe('Persian');
+    expect(component.catalogSelection().breed).toBe('breed-persian');
+    const root = fixture.nativeElement as HTMLElement;
+    const control = root.querySelector('app-cat-profile-option-field[field=breed]')!;
+    expect(control.querySelector('.lookup-success')).toBeNull();
+    expect(control.querySelector('.selection-unavailable')?.textContent).toContain(
+      component.text().cats.form.catalogSelectionUnavailable,
+    );
+    document.querySelector<HTMLButtonElement>('mat-dialog-actions button:first-child')!.click();
+    await fixture.whenStable();
+    expect(catApiService.updateCat).toHaveBeenCalledTimes(1);
+
+    await submitRenderedForm();
+    const unlinked = catApiService.updateCat.mock.lastCall?.[1];
+    expect(unlinked).toMatchObject({
+      breed: 'Persian',
+      catalogOptionIds: { breed: 'breed-persian' },
+      unavailableCatalogFields: ['breed'],
+    });
+    document.querySelector<HTMLButtonElement>('mat-dialog-actions button:last-child')!.click();
+    await fixture.whenStable();
+    expect(catApiService.updateCat.mock.lastCall?.[1]).toEqual({
+      ...unlinked,
+      confirmedCatalogText: fields,
+    });
+  });
+
+  it.each(['selected', 'typed'])(
+    'sends a retyped variety with the same spelling under a %s replacement brand',
+    async (replacement) => {
+      catApiService.getCatById.mockReturnValue(
+        of({
+          ...cat,
+          foodBrand: 'Marca A',
+          foodBrandId: 'brand-a',
+          foodDetail: 'Kitten',
+          catalogOptionIds: { foodDetail: 'kitten-a' },
+        }),
+      );
+      catApiService.updateCat.mockReturnValue(EMPTY);
+      createComponent();
+      component.changeFoodBrand('Marca B');
+      if (replacement === 'selected') component.setCatalogSelection('foodBrand', 'brand-b');
+      expect(component.foodDetail()).toBe('');
+      fixture.detectChanges();
+      setInputValue('foodDetail', 'Kitten');
+      await submitRenderedForm();
+
+      const request = catApiService.updateCat.mock.lastCall?.[1];
+      expect(request).toMatchObject({ foodBrand: 'Marca B', foodDetail: 'Kitten' });
+      if (replacement === 'selected') expect(request?.foodBrandId).toBe('brand-b');
+      else expect(request).not.toHaveProperty('foodBrandId');
+      expect(request).not.toHaveProperty('foodVarietyId');
+      expect(request).not.toHaveProperty('foodVarietyBrandId');
+    },
+  );
+
+  it('omits untouched historical food and litter selections even when absent from the active catalog', async () => {
+    profileOptions.catalog.set({
+      breed: [],
+      coat: [],
+      color: [],
+      foodBrand: [],
+      litterDetail: [],
+      lastInternalDewormerName: [],
+      lastExternalDewormerName: [],
+    });
+    catApiService.getCatById.mockReturnValue(
+      of({
+        ...cat,
+        foodBrand: 'Old brand',
+        foodBrandId: 'old-brand',
+        foodDetail: 'Old variety',
+        litterPreference: 'OWN',
+        litterDetail: 'Old litter',
+        catalogOptionIds: { foodDetail: 'old-variety', litterDetail: 'old-litter' },
+      }),
+    );
+    catApiService.updateCat.mockReturnValue(EMPTY);
+    createComponent();
+    component.color.set('Black');
+    await submitRenderedForm();
+    const request = catApiService.updateCat.mock.lastCall?.[1];
+    expect(request).toMatchObject({ color: 'Black' });
+    for (const field of [
+      'foodBrand',
+      'foodBrandId',
+      'foodDetail',
+      'foodVarietyId',
+      'litterDetail',
+      'litterPreference',
+      'catalogOptionIds',
+      'unavailableCatalogFields',
+    ]) {
+      expect(request).not.toHaveProperty(field);
+    }
   });
 
   it('preserves a saved photo after rejecting an oversized replacement and retains fields', () => {

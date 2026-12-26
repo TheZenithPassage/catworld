@@ -106,6 +106,13 @@ public class GlobalExceptionHandler {
                 .body(Map.of("code", "CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED", "fields", exception.getFields()));
     }
 
+    @ExceptionHandler(CatCatalogSelectionChangedException.class)
+    public ResponseEntity<Map<String, String>> handleCatalogSelectionChanged(
+            CatCatalogSelectionChangedException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code", "CAT_CATALOG_SELECTION_CHANGED",
+                "field", exception.getField(), "reason", exception.getReason()));
+    }
+
     @ExceptionHandler(CatIntakeCatalogChangedException.class)
     public ResponseEntity<Map<String, String>> handleIntakeCatalogChanged(CatIntakeCatalogChangedException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT)

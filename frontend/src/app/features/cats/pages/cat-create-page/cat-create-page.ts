@@ -7,7 +7,6 @@ import { CatFormFeedback } from '../../components/cat-form-feedback';
 import {
   AfterViewInit,
   Component,
-  computed,
   DestroyRef,
   inject,
   signal,
@@ -39,20 +38,16 @@ import { VetLookup } from '../../../vets/models/vet.model';
 import {
   CAT_COAT_LENGTHS,
   CatCatalogSelection,
-  CatCatalogSelectionField,
   CatLitterPreference,
   CreateCatRequest,
   Sex,
 } from '../../models/cat.model';
 import { CatProfileOptionField } from '../../../../shared/cat-profile-options/cat-profile-option-field';
 import { CatalogTextConfirmation } from '../../../../shared/cat-profile-options/catalog-text-confirmation';
-import {
-  catalogOptionKey,
-  CatProfileOptionsService,
-  matchingFoodBrandId,
-} from '../../../../shared/cat-profile-options/cat-profile-options.service';
+import { CatProfileOptionsService } from '../../../../shared/cat-profile-options/cat-profile-options.service';
 import { catLitterRequest } from '../../utils/cat-litter-label';
 import { catCatalogSelectionRequest } from '../../utils/cat-catalog-selection';
+import { CatCatalogDraft } from '../../utils/cat-catalog-draft';
 import { CatBirthField, parseBirthYear } from '../../components/cat-birth-field/cat-birth-field';
 import { CatApiService } from '../../services/cat-api.service';
 import { catPhotoErrorMessage } from '../../utils/cat-photo-error';
@@ -124,14 +119,10 @@ export class CatCreatePage implements AfterViewInit {
   readonly breed = signal('');
   readonly coat = signal('');
   readonly color = signal('');
-  readonly foodBrand = signal('');
-  readonly foodDetail = signal('');
   readonly catalogSelection = signal<CatCatalogSelection>({});
-  readonly foodBrandId = computed(
-    () =>
-      this.catalogSelection().foodBrand ??
-      matchingFoodBrandId(this.profileOptions.catalog()?.foodBrand, this.foodBrand()),
-  );
+  protected readonly catalogDraft = new CatCatalogDraft(this.profileOptions, this.catalogSelection);
+  readonly foodBrand = this.catalogDraft.brand;
+  readonly foodDetail = this.catalogDraft.detail;
   readonly coatLengths = CAT_COAT_LENGTHS;
   readonly litterBrand = signal('');
   readonly litterPreference = signal<CatLitterPreference | null | undefined>(undefined);
@@ -150,19 +141,6 @@ export class CatCreatePage implements AfterViewInit {
   readonly error = createLanguageResetError(this.i18nService.language);
   readonly feedback = new CatFormFeedback(this, 'create');
 
-  setCatalogSelection(field: CatCatalogSelectionField, id?: string): void {
-    this.catalogSelection.update((current) => ({ ...current, [field]: id }));
-  }
-
-  changeFoodBrand(value: string): void {
-    const previous = this.foodBrand();
-    this.foodBrand.set(value);
-    if (catalogOptionKey(value) !== catalogOptionKey(previous)) {
-      this.foodDetail.set('');
-      this.setCatalogSelection('foodDetail');
-    }
-  }
-
   ngAfterViewInit(): void {
     const queryParamMap = this.route.snapshot.queryParamMap;
     const flowId = queryParamMap.get(CREATION_FLOW_QUERY_PARAM);
@@ -178,9 +156,13 @@ export class CatCreatePage implements AfterViewInit {
       this.breed.set(draft.breed);
       this.coat.set(draft.coat);
       this.color.set(draft.color);
-      this.foodBrand.set(draft.foodBrand);
-      this.foodDetail.set(draft.foodDetail ?? '');
-      this.catalogSelection.set(draft.catalogSelection ?? {});
+      this.catalogDraft.restore(
+        draft.foodBrand,
+        draft.foodDetail ?? '',
+        draft.catalogSelection ?? {},
+        draft.unavailableCatalogFields,
+        draft.changedCatalogField,
+      );
       this.litterBrand.set(draft.litterBrand);
       this.litterPreference.set(draft.litterPreference);
       this.personality.set(draft.personality);
@@ -232,6 +214,10 @@ export class CatCreatePage implements AfterViewInit {
   private readonly healthDates = viewChildren(TemporalPicker);
   submit(): void {
     if (this.submitting()) return;
+    if (this.catalogDraft.changedField()) {
+      this.error.set(this.text().cats.form.catalogSelectionChanged);
+      return;
+    }
     this.error.set(null);
     if (this.photoInput && !this.photoInput.valid()) return;
 
@@ -251,6 +237,7 @@ export class CatCreatePage implements AfterViewInit {
     }
 
     const foodDetail = this.toNullableString(this.foodDetail());
+    const unavailableCatalogFields = this.catalogDraft.unavailableFields();
     const request: CreateCatRequest = {
       name: this.name().trim(),
       birthDate: this.yearOnly() ? null : this.birthDate(),
@@ -262,6 +249,7 @@ export class CatCreatePage implements AfterViewInit {
       foodBrand: this.toNullableString(this.foodBrand()),
       ...(foodDetail ? { foodDetail } : {}),
       ...catCatalogSelectionRequest(this.catalogSelection()),
+      ...(unavailableCatalogFields.length ? { unavailableCatalogFields } : {}),
       ...catLitterRequest(this.litterBrand(), this.litterPreference()),
       personality: this.toNullableString(this.personality()),
       ...(careInstructions ? { careInstructions } : {}),
@@ -287,12 +275,15 @@ export class CatCreatePage implements AfterViewInit {
     }
     this.submitting.set(true);
     this.catalogTextConfirmation
-      .save((confirmedCatalogText) =>
-        this.catApiService.createCat(
-          confirmedCatalogText ? { ...request, confirmedCatalogText } : request,
-          photo,
-          attachments,
-        ),
+      .save(
+        (confirmedCatalogText) =>
+          this.catApiService.createCat(
+            confirmedCatalogText ? { ...request, confirmedCatalogText } : request,
+            photo,
+            attachments,
+          ),
+        undefined,
+        (fields) => this.catalogDraft.markRejected(fields),
       )
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -307,13 +298,15 @@ export class CatCreatePage implements AfterViewInit {
         error: (error: unknown) => {
           this.feedback.revealFirstError();
           this.error.set(
-            catPhotoErrorMessage(error, this.text().cats.photo.errors) ??
-              formFieldError(
-                error,
-                this.text().cats.form,
-                this.text().validation,
-                this.text().cats.create.errors.createFailed,
-              ),
+            this.catalogDraft.markChanged(error)
+              ? this.text().cats.form.catalogSelectionChanged
+              : (catPhotoErrorMessage(error, this.text().cats.photo.errors) ??
+                  formFieldError(
+                    error,
+                    this.text().cats.form,
+                    this.text().validation,
+                    this.text().cats.create.errors.createFailed,
+                  )),
           );
         },
       });
@@ -430,6 +423,8 @@ export class CatCreatePage implements AfterViewInit {
       foodBrand: this.foodBrand(),
       foodDetail: this.foodDetail(),
       catalogSelection: this.catalogSelection(),
+      unavailableCatalogFields: this.catalogDraft.unavailableFields(),
+      changedCatalogField: this.catalogDraft.changedField(),
       litterBrand: this.litterBrand(),
       litterPreference: this.litterPreference(),
       personality: this.personality(),

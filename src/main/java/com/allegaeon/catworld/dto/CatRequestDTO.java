@@ -107,9 +107,11 @@ public class CatRequestDTO {
     @Size(max = 255, message = "Food detail must not exceed 255 characters")
     private String foodDetail;
     private UUID foodVarietyId;
+    private UUID foodVarietyBrandId;
 
     private Map<String, UUID> catalogOptionIds;
     private Map<String, String> confirmedCatalogText;
+    private Set<String> unavailableCatalogFields;
 
     @JsonIgnore
     private boolean reviewedIntake;
@@ -117,8 +119,15 @@ public class CatRequestDTO {
     @JsonIgnore
     private Set<String> unlinkedIntakeOptions;
 
+    @JsonIgnore
+    private Set<String> intakeReplacedCatalogFields;
+
     public boolean isUnlinkedIntakeOption(String field) {
         return unlinkedIntakeOptions != null && unlinkedIntakeOptions.contains(field);
+    }
+
+    public boolean isIntakeReplacement(String field) {
+        return intakeReplacedCatalogFields != null && intakeReplacedCatalogFields.contains(field);
     }
 
     @Size(max = 100, message = "Litter brand must not exceed 100 characters")

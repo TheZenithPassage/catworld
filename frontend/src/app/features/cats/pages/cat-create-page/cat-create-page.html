@@ -21,7 +21,12 @@
   </header>
   <app-stay-tip [area]="workspace" related="newCat" />
 
-  <form id="cat-create-form" class="cat-form" (ngSubmit)="submit()">
+  <form
+    id="cat-create-form"
+    class="cat-form"
+    [attr.inert]="submitting() ? '' : null"
+    (ngSubmit)="submit()"
+  >
     @if (error(); as errorMessage) {
       <app-ui-state
         kind="error"
@@ -119,9 +124,13 @@
     <app-cat-profile-option-field
       field="breed"
       [label]="text().cats.form.breed"
-      [(value)]="breed"
+      [value]="breed()"
       [optionId]="catalogSelection().breed"
-      (optionIdChange)="setCatalogSelection('breed', $event)"
+      [retainEquivalentSelection]="true"
+      (textEdited)="catalogDraft.edit('breed', breed, $event)"
+      (optionChosen)="catalogDraft.choose('breed', breed, $event)"
+      [selectionUnavailable]="catalogDraft.unavailableFields().includes('breed')"
+      [selectionChanged]="catalogDraft.changedField() === 'breed'"
       [disabled]="submitting()"
     />
 
@@ -153,20 +162,27 @@
       field="foodBrand"
       [label]="text().cats.form.foodBrand"
       [value]="foodBrand()"
-      (valueChange)="changeFoodBrand($event)"
+      [retainEquivalentSelection]="true"
+      (textEdited)="catalogDraft.editBrand($event)"
       [optionId]="catalogSelection().foodBrand"
-      (optionIdChange)="setCatalogSelection('foodBrand', $event)"
+      (optionChosen)="catalogDraft.chooseBrand($event)"
+      [selectionUnavailable]="catalogDraft.unavailableFields().includes('foodBrand')"
+      [selectionChanged]="catalogDraft.changedField() === 'foodBrand'"
       [disabled]="submitting()"
     />
 
     <app-cat-profile-option-field
       field="foodDetail"
       [label]="text().cats.form.foodDetail"
-      [brandId]="foodBrandId()"
+      [brandId]="catalogDraft.brandId()"
       [brandName]="foodBrand()"
-      [(value)]="foodDetail"
+      [value]="foodDetail()"
+      [retainEquivalentSelection]="true"
+      (textEdited)="catalogDraft.editDetail($event)"
       [optionId]="catalogSelection().foodDetail"
-      (optionIdChange)="setCatalogSelection('foodDetail', $event)"
+      (optionChosen)="catalogDraft.chooseDetail($event)"
+      [selectionUnavailable]="catalogDraft.unavailableFields().includes('foodDetail')"
+      [selectionChanged]="catalogDraft.changedField() === 'foodDetail'"
       [disabled]="submitting()"
     />
 
@@ -175,7 +191,11 @@
       [(litterBrand)]="litterBrand"
       [(litterPreference)]="litterPreference"
       [litterOptionId]="catalogSelection().litterDetail"
-      (litterOptionIdChange)="setCatalogSelection('litterDetail', $event)"
+      (litterTextEdited)="catalogDraft.edit('litterDetail', litterBrand, $event)"
+      (litterOptionChosen)="catalogDraft.choose('litterDetail', litterBrand, $event)"
+      (litterSelectionCleared)="catalogDraft.clear('litterDetail')"
+      [selectionUnavailable]="catalogDraft.unavailableFields().includes('litterDetail')"
+      [selectionChanged]="catalogDraft.changedField() === 'litterDetail'"
     />
 
     <mat-form-field appearance="outline">
@@ -211,9 +231,15 @@
     <app-cat-profile-option-field
       field="lastInternalDewormerName"
       [label]="text().cats.form.lastInternalDewormerName"
-      [(value)]="lastInternalDewormerName"
+      [value]="lastInternalDewormerName()"
       [optionId]="catalogSelection().lastInternalDewormerName"
-      (optionIdChange)="setCatalogSelection('lastInternalDewormerName', $event)"
+      [retainEquivalentSelection]="true"
+      (textEdited)="catalogDraft.edit('lastInternalDewormerName', lastInternalDewormerName, $event)"
+      (optionChosen)="
+        catalogDraft.choose('lastInternalDewormerName', lastInternalDewormerName, $event)
+      "
+      [selectionUnavailable]="catalogDraft.unavailableFields().includes('lastInternalDewormerName')"
+      [selectionChanged]="catalogDraft.changedField() === 'lastInternalDewormerName'"
       [disabled]="submitting()"
     />
 
@@ -231,9 +257,15 @@
     <app-cat-profile-option-field
       field="lastExternalDewormerName"
       [label]="text().cats.form.lastExternalDewormerName"
-      [(value)]="lastExternalDewormerName"
+      [value]="lastExternalDewormerName()"
       [optionId]="catalogSelection().lastExternalDewormerName"
-      (optionIdChange)="setCatalogSelection('lastExternalDewormerName', $event)"
+      [retainEquivalentSelection]="true"
+      (textEdited)="catalogDraft.edit('lastExternalDewormerName', lastExternalDewormerName, $event)"
+      (optionChosen)="
+        catalogDraft.choose('lastExternalDewormerName', lastExternalDewormerName, $event)
+      "
+      [selectionUnavailable]="catalogDraft.unavailableFields().includes('lastExternalDewormerName')"
+      [selectionChanged]="catalogDraft.changedField() === 'lastExternalDewormerName'"
       [disabled]="submitting()"
     />
 

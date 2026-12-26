@@ -6,6 +6,7 @@ import {
   inject,
   input,
   model,
+  output,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -60,8 +61,13 @@ export class CatProfileOptionField {
   readonly catalogAvailable = input(true);
   readonly brandId = input<string>();
   readonly brandName = input('');
+  readonly selectionUnavailable = input(false);
+  readonly selectionChanged = input(false);
+  readonly retainEquivalentSelection = input(false);
   readonly value = model.required<string>();
   readonly optionId = model<string>();
+  readonly textEdited = output<string>();
+  readonly optionChosen = output<CatProfileOption>();
   readonly focused = signal(false);
   readonly confirmingPublication = signal(false);
   readonly lengthError = computed(() => {
@@ -71,6 +77,7 @@ export class CatProfileOptionField {
       : null;
   });
   readonly lengthMatcher = fieldErrorMatcher(this.lengthError);
+  readonly selected = computed(() => !!this.optionId() && !this.selectionUnavailable());
 
   private readonly entries = computed(() => {
     if (!this.catalogAvailable()) return null;
@@ -105,6 +112,8 @@ export class CatProfileOptionField {
     () =>
       !this.disabled() &&
       !this.lengthError() &&
+      !this.selectionUnavailable() &&
+      !this.selectionChanged() &&
       !this.confirmingPublication() &&
       this.auth.hasRole('ADMIN') &&
       !!this.catalogName() &&
@@ -136,8 +145,10 @@ export class CatProfileOptionField {
 
   changeValue(value: string | CatProfileOption): void {
     if (typeof value !== 'string' || value === this.value()) return;
+    const sameName = catalogOptionKey(value) === catalogOptionKey(this.value());
     this.value.set(value);
-    this.optionId.set(undefined);
+    if (!this.retainEquivalentSelection() || !sameName) this.optionId.set(undefined);
+    this.textEdited.emit(value);
   }
 
   clear(input: HTMLInputElement): void {
@@ -149,6 +160,7 @@ export class CatProfileOptionField {
     if (!this.catalogAvailable()) return;
     this.value.set(option.name);
     this.optionId.set(option.id);
+    this.optionChosen.emit(option);
   }
 
   publish(): void {
@@ -176,8 +188,9 @@ export class CatProfileOptionField {
       )
       .subscribe((option) => {
         if (!option) return;
+        if (this.field() === 'foodDetail') this.options.refreshVarieties();
+        else this.options.refreshOptions();
         this.select(option);
-        this.loadOptions();
       });
   }
 }

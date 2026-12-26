@@ -519,6 +519,7 @@ describe('EntityDetailDialog', () => {
 
       const editorDebug = fixture.debugElement.query(By.css(`app-${entityType}-editor`));
       const editor = editorDebug.componentInstance as OwnerEditor | CatEditor | VetEditor;
+      const form = editorDebug.query(By.css('form')).nativeElement as HTMLFormElement;
       const draft = `Rejected ${entityType} draft`;
       if (entityType === 'owner') (editor as OwnerEditor).fullName.set(draft);
       else if (entityType === 'cat') (editor as CatEditor).name.set(draft);
@@ -543,6 +544,8 @@ describe('EntityDetailDialog', () => {
 
       submit().click();
       fixture.detectChanges();
+      expect(submit().disabled).toBe(true);
+      if (entityType === 'cat') expect(form.hasAttribute('inert')).toBe(true);
       expect(cancel().disabled).toBe(true);
       expect(headerSave().disabled).toBe(true);
       expect(headerCancel().disabled).toBe(true);
@@ -561,6 +564,8 @@ describe('EntityDetailDialog', () => {
 
       rejected.error(new Error('rejected update'));
       fixture.detectChanges();
+      expect(submit().disabled).toBe(false);
+      if (entityType === 'cat') expect(form.hasAttribute('inert')).toBe(false);
       expect(cancel().disabled).toBe(false);
       expect(back().disabled).toBe(false);
       expect(close().disabled).toBe(false);
@@ -576,6 +581,7 @@ describe('EntityDetailDialog', () => {
 
       headerSave().click();
       fixture.detectChanges();
+      if (entityType === 'cat') expect(form.hasAttribute('inert')).toBe(true);
       expect(dialogRef.disableClose).toBe(true);
       succeeded.next(
         entityType === 'owner' ? updated : entityType === 'cat' ? updatedCat : updatedVet,
