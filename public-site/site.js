@@ -86,6 +86,12 @@ function enableFooter(footer, tab) {
       status.append('Copiá el enlace para compartirlo.', field);
       if (document.activeElement === share) field.select();
     }
+
+    // Sharing may finish after the visitor has moved on.
+    const active = document.activeElement;
+    if (active !== share && active !== document.body && !status.contains(active)) return;
+    const { top, bottom } = share.getBoundingClientRect();
+    if (bottom > 0 && top < window.innerHeight) status.scrollIntoView({ block: 'nearest' });
   };
 }
 

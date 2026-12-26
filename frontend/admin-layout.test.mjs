@@ -525,6 +525,53 @@ test('Retrying practice opens a readable first lesson on a short phone', async (
   assert.deepEqual([...unexpectedApi], []);
 });
 
+test('Visitors can reach the guide controls and the manual share link with larger text', async (t) => {
+  const browser = await launchLayoutBrowser(t);
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 720 },
+    hasTouch: true,
+    reducedMotion: 'reduce',
+  });
+  const site = fileURLToPath(new URL('../public-site', import.meta.url));
+  await page.route('**/*', async (route) => {
+    const { origin: host, pathname } = new URL(route.request().url());
+    if (host !== origin) return route.abort();
+    if (pathname === '/published/site.json') return route.fulfill({ status: 204 });
+    const root = pathname.startsWith('/guide-preview/') ? build : site;
+    const file = resolve(root, pathname === '/' ? 'index.html' : '.' + pathname);
+    if (!file.startsWith(root + sep)) return route.abort();
+    return route.fulfill({ path: file });
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined });
+    Object.defineProperty(navigator, 'clipboard', { value: undefined });
+  });
+
+  await page.goto(origin + '/?from=message#llegada-y-retiro');
+  await page.locator('nav [aria-current]').waitFor();
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = '125%';
+    await document.fonts.ready;
+  });
+  const toggle = page.getByRole('switch');
+  await checkPointerTarget(toggle, 'Appearance');
+  const hasNeighbor = await toggle.evaluate((button) => {
+    const rect = button.getBoundingClientRect();
+    const middle = rect.top + rect.height / 2;
+    return Array.from(document.querySelectorAll('header a')).some((link) => {
+      const { top, bottom } = link.getBoundingClientRect();
+      return top <= middle && bottom >= middle;
+    });
+  });
+  assert.ok(hasNeighbor, 'The theme control sits on an otherwise empty row');
+
+  await page.setViewportSize({ width: 680, height: 320 });
+  await page.getByRole('button', { name: /Compartir/ }).tap();
+  const link = page.getByRole('textbox', { name: /Enlace de Llegada y retiro/ });
+  assert.equal(await link.inputValue(), origin + '/#llegada-y-retiro');
+  await checkPointerTarget(link, 'Manual share link');
+});
+
 async function launchLayoutBrowser(t) {
   await access(join(build, 'index.html')).catch(() => {
     assert.fail('Angular browser build is missing. Run npm run build first.');
