@@ -121,6 +121,11 @@ test('Navigation, booking fields and payment dialog reflow', { timeout: 60_000 }
   });
   await page.setViewportSize({ width: 320, height: 680 });
   await page.goto('/stays/sample-stay/pricing');
+  await page.getByText('Traslado programado', { exact: true }).waitFor();
+  for (const width of [1366, 920, 390, 320]) {
+    await page.setViewportSize({ width, height: 680 });
+    await checkFilledRows(page.locator('.stay-identity, app-captured-quote-breakdown dl'), width);
+  }
   await page.locator('[data-practice="register-payment"]').click();
   const dialog = page.getByRole('dialog');
   const month = dialog.locator('input[data-part="month"]');
@@ -624,6 +629,28 @@ async function checkContents(group, width) {
   assert.deepEqual(problems, [], `${group} at ${width}px: ${problems.join(', ')}`);
 }
 
+async function checkFilledRows(groups, width) {
+  const gaps = await groups.evaluateAll((lists) =>
+    lists.flatMap((list) => {
+      const style = getComputedStyle(list);
+      const edge =
+        list.getBoundingClientRect().right -
+        parseFloat(style.paddingRight) -
+        parseFloat(style.borderRightWidth);
+      const rows = new Map();
+      for (const item of list.children) {
+        const { top, right } = item.getBoundingClientRect();
+        rows.set(Math.round(top), {
+          label: item.querySelector('dt').textContent,
+          gap: edge - right,
+        });
+      }
+      return [...rows.values()].filter(({ gap }) => Math.abs(gap) > 1);
+    }),
+  );
+  assert.deepEqual(gaps, [], `Incomplete pricing rows at ${width}px`);
+}
+
 async function checkBookingRow(row, width) {
   const result = await row.evaluate((element) => {
     const bounds = element.getBoundingClientRect();
@@ -736,6 +763,22 @@ async function serveBuild(context, unexpectedApi, { practiceEnabled = true, stay
               endAt: '2026-06-21T18:00:00',
               ownerName: 'Ana Ruiz',
               cats: [{ id: 'sample-cat', name: 'Luna' }],
+              arrivalTransferRequired: false,
+              departureTransferRequired: false,
+              originalAgreedAmount: '180000',
+              quotePricing: {
+                startAt: '2026-06-17T10:00:00',
+                endAt: '2026-06-20T18:00:00',
+                numberOfNights: 3,
+                nightlyAmount: '55000',
+                accommodationAmount: '165000',
+                arrivalTransferRequired: true,
+                departureTransferRequired: false,
+                transferWaived: false,
+                transferAmount: '15000',
+                litterMode: 'OMITTED',
+                subtotal: '180000',
+              },
               agreedAmount: '180000',
               totalPaid: '50000',
               remainingAmount: '130000',

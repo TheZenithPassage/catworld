@@ -42,15 +42,15 @@
   }
 }
 @container (35rem <= width < 57rem) {
-  .stay-identity {
+  .stay-context:not(:has(.stay-scheduled-transfer)) {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
-  .stay-identity > div {
+  .stay-context:not(:has(.stay-scheduled-transfer)) > div {
     grid-column: span 2;
   }
 
-  .stay-identity > .stay-period {
+  .stay-context:not(:has(.stay-scheduled-transfer)) > div:nth-child(n + 4) {
     grid-column: span 3;
   }
 }
@@ -62,9 +62,15 @@
   .stay-identity {
     grid-template-columns: repeat(2, minmax(0, 1.3fr)) minmax(0, 0.7fr) repeat(2, minmax(0, 1fr));
   }
+
+  .stay-identity:has(.stay-scheduled-transfer) {
+    grid-template-columns: repeat(2, minmax(0, 1.2fr)) minmax(0, 0.8fr) repeat(3, minmax(0, 1fr));
+  }
 }
 @container (18rem < width < 35rem) {
-  .stay-identity .stay-context-status {
+  .stay-identity .stay-context-status,
+  .stay-scheduled-transfer,
+  .retained-pricing .stay-context > div:last-child {
     grid-column: 1 / -1;
   }
 }

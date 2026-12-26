@@ -21,14 +21,24 @@ import { formatLitterQuantity } from '../../utils/stay-quantity.util';
       dd {
         margin: 0;
       }
-      dl {
+      .breakdown {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
-        gap: 0.75rem 1rem;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.75rem;
         padding: clamp(0.65rem, 3cqi, 1rem);
         border: 1px solid var(--color-border);
         border-radius: var(--radius-md);
         background: var(--color-surface);
+      }
+      dl {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem 1rem;
+      }
+      dl > div {
+        flex: 1 1 8.5rem;
+        min-width: 0;
+        overflow-wrap: anywhere;
       }
       dt {
         color: var(--color-text-muted);
@@ -36,7 +46,6 @@ import { formatLitterQuantity } from '../../utils/stay-quantity.util';
         font-size: 0.875rem;
       }
       dd {
-        overflow-wrap: anywhere;
         font-variant-numeric: tabular-nums;
       }
       dd:first-of-type {

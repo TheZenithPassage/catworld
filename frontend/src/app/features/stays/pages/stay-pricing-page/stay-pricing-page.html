@@ -66,9 +66,10 @@
       @if (currentStay.quotePricing; as captured) {
         @if (
           !!currentStay.arrivalTransferRequired !== captured.arrivalTransferRequired ||
-          !!currentStay.departureTransferRequired !== captured.departureTransferRequired
+          !!currentStay.departureTransferRequired !== captured.departureTransferRequired ||
+          !!currentStay.transferWaived !== captured.transferWaived
         ) {
-          <div class="stay-period">
+          <div class="stay-scheduled-transfer">
             <dt>{{ text().stays.pricingPage.scheduledTransfer }}</dt>
             @if (currentStay.arrivalTransferRequired) {
               <dd>{{ text().stays.pricing.arrivalTransfer }}</dd>
@@ -78,6 +79,10 @@
             }
             @if (!currentStay.arrivalTransferRequired && !currentStay.departureTransferRequired) {
               <dd>{{ text().stays.edit.noTransfer }}</dd>
+            } @else if (currentStay.transferWaived) {
+              <dd>{{ text().stays.pricing.transferWaived }}</dd>
+            } @else if (captured.transferWaived) {
+              <dd>{{ text().stays.edit.transferNotWaived }}</dd>
             }
           </div>
         }

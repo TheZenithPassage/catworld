@@ -523,15 +523,30 @@ describe('StayPricingPage', () => {
   });
 
   it.each([
-    { agreedAmount: null, pricePending: true },
-    { agreedAmount: '95000', pricePending: false },
+    {
+      agreedAmount: null,
+      pricePending: true,
+      arrivalTransferRequired: false,
+      transferWaived: false,
+    },
+    {
+      agreedAmount: '95000',
+      pricePending: false,
+      arrivalTransferRequired: false,
+      transferWaived: false,
+    },
+    {
+      agreedAmount: '69000',
+      pricePending: false,
+      arrivalTransferRequired: true,
+      transferWaived: true,
+    },
   ])('separates the original agreement from the current booking (%j)', (priceState) => {
     const originalEnd = '2099-01-05T10:00:00';
     api.getStayById.mockReturnValue(
       of<Stay>({
         ...stay,
         ...priceState,
-        arrivalTransferRequired: false,
         departureTransferRequired: false,
         originalAgreedAmount: '69000',
         quotePricing: {
@@ -565,7 +580,10 @@ describe('StayPricingPage', () => {
 
     expect(context.textContent).toContain(page.formatDate(stay.endAt));
     expect(context.textContent).toContain('Traslado programado');
-    expect(context.textContent).toContain('Sin traslado');
+    expect(context.textContent).toContain(
+      priceState.transferWaived ? 'Traslados sin cargo' : 'Sin traslado',
+    );
+    expect(original.textContent).not.toContain('Traslados sin cargo');
     expect(original.querySelector('h3').textContent).toBe('Desglose del acuerdo original');
     expect(original.textContent).toContain(page.formatDate(originalEnd));
     expect(original.textContent).not.toContain(page.formatDate(stay.endAt));
