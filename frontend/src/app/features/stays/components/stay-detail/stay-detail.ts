@@ -172,6 +172,8 @@ export class StayDetail {
   }
   load(id = this.entityId(), background = false): void {
     clearTimeout(this.statusRefreshTimer);
+    this.pricingGeneration++;
+    this.pricingStay.set(null);
     const generation = ++this.detailGeneration;
     const refreshing = this.loadedEntityId === id && this.detail() !== null;
     this.loading.set(true);
@@ -201,6 +203,10 @@ export class StayDetail {
     this.statusReads.afterCurrent((queued) => {
       const id = this.entityId();
       if (this.loading()) return;
+      if (this.error()) {
+        this.load(id, background);
+        return;
+      }
       if (this.loadedEntityId !== id) {
         if (queued) this.load(id);
         return;

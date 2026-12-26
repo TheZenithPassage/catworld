@@ -108,6 +108,7 @@ export class CatIntakeInvitationDialog {
   );
   readonly canIssue = computed(() => this.ready() && this.hasRequest());
   private hasDraft = false;
+  private refreshAfterWrite = false;
   private read?: Subscription;
 
   constructor() {
@@ -117,7 +118,8 @@ export class CatIntakeInvitationDialog {
       });
     }
     this.auth.sessionResumed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      if (!this.busy()) this.load(true);
+      if (this.busy()) this.refreshAfterWrite = true;
+      else this.load(true);
     });
     this.load();
   }
@@ -125,7 +127,8 @@ export class CatIntakeInvitationDialog {
   load(background = false): void {
     this.read?.unsubscribe();
     this.loading.set(true);
-    this.feedback.set(null);
+    if (this.feedback() !== 'issueFailed' && this.feedback() !== 'revokeFailed')
+      this.feedback.set(null);
     this.read = forkJoin({
       eligibility: this.intake.getEligibleCats(this.data.ownerId, this.data.stayId, background),
       active: this.intake.getActiveInvitation(this.data.ownerId, background),
@@ -193,7 +196,9 @@ export class CatIntakeInvitationDialog {
             })),
           );
           this.link.set(url);
+          const needsCheck = this.refreshAfterWrite || this.auth.idle.state() === 'locked';
           this.setBusy(false);
+          if (needsCheck) return;
           void this.copyLink();
           afterNextRender(() => this.linkInput()?.nativeElement.focus(), {
             injector: this.injector,
@@ -299,7 +304,12 @@ export class CatIntakeInvitationDialog {
   }
 
   private setBusy(value: boolean): void {
+    if (value) this.read?.unsubscribe();
     this.busy.set(value);
     this.ref.disableClose = value;
+    if (!value && this.refreshAfterWrite) {
+      this.refreshAfterWrite = false;
+      this.load(true);
+    }
   }
 }

@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { vi } from 'vitest';
 
 import { STAFF_SESSION_URL } from '../../core/auth/auth-api.service';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
@@ -136,6 +137,39 @@ describe('CatIntakeInvitationDialog', () => {
     http.expectOne(eligible).flush({ cats: [{ ...cat, updateFields: ['color'] }] });
     http.expectOne(active).flush(null);
     expect(dialog.selected()['cat-1']).toEqual(['color']);
+    expect(dialog.link()).toBeNull();
+    expect(dialog.canIssue()).toBe(true);
+    http.verify();
+  });
+
+  it('does not expose a late invitation if another one replaced it while locked', async () => {
+    const fixture = TestBed.createComponent(CatIntakeInvitationDialog);
+    const dialog = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    const eligible = '/api/cat-intake/invitations/eligible?ownerId=owner-1&stayId=stay-1';
+    const active = '/api/cat-intake/invitations/active?ownerId=owner-1';
+    http.expectOne(eligible).flush({ cats: [] });
+    http.expectOne(active).flush(null);
+    dialog.allowNewCats.set(true);
+    dialog.issue();
+    const sent = http.expectOne({ method: 'POST', url: '/api/cat-intake/invitations' });
+    const copied = vi.spyOn(dialog, 'copyLink');
+    const auth = TestBed.inject(AuthSessionService);
+    const user = { accountId: 'operator', username: 'operator', role: 'ADMIN' } as const;
+    auth.login(user, 'token', { user, csrfToken: 'token', idleRemainingMillis: 0 });
+    const returning = auth.revalidate();
+    http
+      .expectOne(STAFF_SESSION_URL)
+      .flush({ user, csrfToken: 'token', idleRemainingMillis: null });
+    await returning;
+    sent.flush({ id: 'old', url: 'https://example.test/old', expiresAt: '2026-12-29T11:00:00Z' });
+    expect(copied).not.toHaveBeenCalled();
+    expect(dialog.canIssue()).toBe(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('input[readonly]')).toBeNull();
+    http.expectOne(eligible).flush({ cats: [] });
+    http.expectOne(active).flush({ id: 'replacement', allowNewCats: false });
+    expect(dialog.active()?.id).toBe('replacement');
     expect(dialog.link()).toBeNull();
     expect(dialog.canIssue()).toBe(true);
     http.verify();

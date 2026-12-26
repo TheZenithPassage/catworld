@@ -274,6 +274,29 @@ describe('StayDetail scheduled dates and recorded movements', () => {
     http.expectNone((request) => request.method === 'PUT');
   });
 
+  it('recovers both stay details and deletion permission after an interrupted unlock', async () => {
+    const root = respondWithStay('RESERVED', movements, undefined, false);
+    http.expectOne(url).flush({ stayId, canDelete: true, cats: [cat] });
+    fixture.detectChanges();
+    expect(root.querySelector('.permanent-delete-action')).not.toBeNull();
+    const auth = TestBed.inject(AuthSessionService);
+    const user = { accountId: 'operator-1', username: 'operator', role: 'ADMIN' } as const;
+    auth.login(user, 'token', { user, csrfToken: 'token', idleRemainingMillis: 0 });
+    const returning = auth.revalidate();
+    http
+      .expectOne(STAFF_SESSION_URL)
+      .flush({ user, csrfToken: 'token', idleRemainingMillis: null });
+    await returning;
+    http.expectOne(url + '/detail').flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    window.dispatchEvent(new Event('focus'));
+    respondWithStay('RESERVED', movements, undefined, false);
+    expect(root.querySelector('.permanent-delete-action')).toBeNull();
+    http.expectOne(url).flush({ stayId, canDelete: false, cats: [cat] });
+    fixture.detectChanges();
+    expect(root.querySelector('.permanent-delete-action')).toBeNull();
+  });
+
   it('rechecks the same stay if the window returns during its initial read', () => {
     window.dispatchEvent(new Event('focus'));
     window.dispatchEvent(new Event('focus'));
