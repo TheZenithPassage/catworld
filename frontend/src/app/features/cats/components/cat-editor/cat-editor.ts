@@ -53,7 +53,7 @@ import {
 import { catLitterRequest } from '../../utils/cat-litter-label';
 import { catCatalogSelectionRequest } from '../../utils/cat-catalog-selection';
 import { CatCatalogDraft } from '../../utils/cat-catalog-draft';
-import { CatBirthField, parseBirthYear } from '../cat-birth-field/cat-birth-field';
+import { CatBirthField } from '../cat-birth-field/cat-birth-field';
 import { CatApiService } from '../../services/cat-api.service';
 import { catPhotoErrorMessage } from '../../utils/cat-photo-error';
 import { CatPhotoInput } from '../cat-photo-input/cat-photo-input';
@@ -260,7 +260,7 @@ export class CatEditor {
       this.feedback.revealFirstError();
       return;
     }
-    const birthYear = this.yearOnly() ? parseBirthYear(this.birthYear()) : null;
+    const birthYear = this.feedback.parsedBirthYear();
     const careInstructions = this.careInstructions().trim();
 
     this.ownerSelector?.markSubmitted();

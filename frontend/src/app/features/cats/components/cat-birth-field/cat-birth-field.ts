@@ -7,11 +7,6 @@ import { MatInput } from '@angular/material/input';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { fieldErrorMatcher } from '../../../../shared/forms/form-field-error';
 
-export function parseBirthYear(value: string): number | null {
-  const year = Number(value);
-  return /^\d{4}$/.test(value) && year >= 1000 && year <= new Date().getFullYear() ? year : null;
-}
-
 @Component({
   selector: 'app-cat-birth-field',
   imports: [TemporalPicker, FormsModule, MatCheckbox, MatError, MatFormField, MatInput, MatLabel],

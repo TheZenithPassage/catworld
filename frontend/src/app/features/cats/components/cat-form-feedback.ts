@@ -1,8 +1,8 @@
-import { computed, inject, Signal } from '@angular/core';
+import { computed, inject, signal, Signal } from '@angular/core';
 import { I18nService } from '../../../core/i18n/i18n.service';
+import { BusinessTimeService } from '../../../core/time/business-time.service';
 import { catProfileOptionTextLimit } from '../../../shared/cat-profile-options/cat-profile-options.service';
 import { fieldErrorMatcher, FormFeedback } from '../../../shared/forms/form-field-error';
-import { parseBirthYear } from './cat-birth-field/cat-birth-field';
 
 const options = [
   'breed',
@@ -29,6 +29,8 @@ type CatDraft = Record<
 /** Creation and editing use the same draft checks, including when opened in a dialog. */
 export class CatFormFeedback extends FormFeedback {
   private readonly text = inject(I18nService).text;
+  private readonly businessTime = inject(BusinessTimeService);
+  private readonly latestBirthYear = signal<string | null>(null);
 
   constructor(
     private readonly draft: CatDraft,
@@ -46,12 +48,18 @@ export class CatFormFeedback extends FormFeedback {
       ? this.text().cats[this.mode].errors.nameRequired
       : this.lengthError(this.draft.name(), this.text().cats.form.name, 100),
   );
+  readonly parsedBirthYear = computed(() => {
+    if (!this.draft.yearOnly()) return null;
+    const value = this.draft.birthYear();
+    const latestYear =
+      this.latestBirthYear() ?? this.businessTime.currentLocalDateTime().slice(0, 4);
+    return /^[1-9]\d{3}$/.test(value) && value <= latestYear ? Number(value) : null;
+  });
+
   readonly birthDateError = computed(() => {
     if (!this.attempted()) return null;
     if (this.draft.yearOnly())
-      return parseBirthYear(this.draft.birthYear()) === null
-        ? this.text().cats.form.birthYearInvalid
-        : null;
+      return this.parsedBirthYear() === null ? this.text().cats.form.birthYearInvalid : null;
     return this.draft.birthDate() ? null : this.text().cats[this.mode].errors.birthDateRequired;
   });
   readonly sexError = computed(() =>
@@ -103,6 +111,9 @@ export class CatFormFeedback extends FormFeedback {
   readonly notesMatcher = fieldErrorMatcher(this.notesError);
 
   validateDraft(): boolean {
+    if (this.draft.yearOnly()) {
+      this.latestBirthYear.set(this.businessTime.currentLocalDateTime().slice(0, 4));
+    }
     return this.validate(
       this.nameError,
       this.birthDateError,

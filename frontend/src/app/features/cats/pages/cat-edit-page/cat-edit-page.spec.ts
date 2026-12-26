@@ -25,6 +25,7 @@ import {
 } from '../../../../shared/cat-profile-options/cat-profile-options.service';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { BusinessTimeService } from '../../../../core/time/business-time.service';
 
 describe('CatEditor', () => {
   let component: CatEditor;
@@ -375,6 +376,34 @@ describe('CatEditor', () => {
     expect(vetApiService.getVetById).not.toHaveBeenCalled();
     expect(selectors.map((selector) => selector.selectedId())).toEqual(['owner-1', 'vet-1']);
     expect(fixture.nativeElement.querySelector('.page-header')).toBeNull();
+  });
+
+  it('uses the business year for both the edit error and the saved value', async () => {
+    const clock = vi
+      .spyOn(TestBed.inject(BusinessTimeService), 'currentLocalDateTime')
+      .mockReturnValue('2098-12-31T23:59:59');
+    try {
+      createComponent();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      catApiService.updateCat.mockReturnValue(of(cat));
+      component.yearOnly.set(true);
+      component.birthYear.set('2099');
+
+      component.submit();
+      expect(catApiService.updateCat).not.toHaveBeenCalled();
+      expect(component.feedback.birthDateError()).toBe(component.text().cats.form.birthYearInvalid);
+
+      clock.mockReturnValue('2099-01-01T00:00:00');
+      component.submit();
+      expect(catApiService.updateCat).toHaveBeenCalledOnce();
+      expect(catApiService.updateCat.mock.lastCall?.[1]).toMatchObject({
+        birthDate: null,
+        birthYear: 2099,
+      });
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('loads year-only precision, rejects overlong care instructions and clears them explicitly', async () => {

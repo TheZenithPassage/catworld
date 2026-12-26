@@ -30,6 +30,7 @@ import { OwnerLookup } from '../../../owners/models/owner.model';
 import { VetLookup } from '../../../vets/models/vet.model';
 import type { CatCreationDraft } from '../../../../core/creation-flow/creation-flow.models';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
 
 describe('CatCreatePage', () => {
@@ -583,6 +584,36 @@ describe('CatCreatePage', () => {
       photo,
       [],
     ]);
+  });
+
+  it('accepts the new birth year on retry once it is the year at the boarding business', () => {
+    const clock = vi
+      .spyOn(TestBed.inject(BusinessTimeService), 'currentLocalDateTime')
+      .mockReturnValue('2098-12-31T23:59:59');
+    try {
+      createComponent();
+      fixture.detectChanges();
+      catApiService.createCat.mockReturnValue(of(createdCat));
+      component.name.set('Milo');
+      component.sex.set('MALE');
+      component.ownerId.set('owner-1');
+      component.yearOnly.set(true);
+      component.birthYear.set('2099');
+
+      component.submit();
+      expect(catApiService.createCat).not.toHaveBeenCalled();
+      expect(component.feedback.birthDateError()).toBe(component.text().cats.form.birthYearInvalid);
+
+      clock.mockReturnValue('2099-01-01T00:00:00');
+      component.submit();
+      expect(catApiService.createCat).toHaveBeenCalledOnce();
+      expect(catApiService.createCat.mock.lastCall?.[0]).toMatchObject({
+        birthDate: null,
+        birthYear: 2099,
+      });
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('submits only the known birth year and keeps tutor instructions separate from notes', async () => {
