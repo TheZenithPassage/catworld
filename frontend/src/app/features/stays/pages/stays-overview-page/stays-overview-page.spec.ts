@@ -789,15 +789,19 @@ describe('StaysOverviewPage server paging', () => {
   });
 
   it.each(['cat', 'owner'] as const)(
-    'keeps the deep-linked %s identifiable when typing cancels the lookup and matching rows arrive',
+    'uses the current %s name after editing cancels lookup, even when a historical row arrives first',
     async (kind) => {
       const appliedId = kind === 'cat' ? 'cat-ruiz' : 'ruiz';
       const labelLookup = new Subject();
+      const currentLookup = new Subject();
       const results = new Subject();
-      const resolve = vi.fn(() => labelLookup);
+      const resolve = vi.fn().mockReturnValueOnce(labelLookup).mockReturnValueOnce(currentLookup);
+      const currentLabel = kind === 'cat' ? 'Luna — Ana Sosa' : 'Ana Sosa';
       TestBed.overrideProvider(kind === 'cat' ? CatLookupAdapter : OwnerLookupAdapter, {
         useValue: {
           resolve,
+          id: (entity: { id: string }) => entity.id,
+          present: () => ({ primary: 'Ana Sosa', selected: currentLabel }),
           search: () => of({ items: [], page: 0, pageSize: 5, totalElements: 0 }),
         },
       });
@@ -819,6 +823,7 @@ describe('StaysOverviewPage server paging', () => {
       expect(selector.query()).toBe('Rojas');
 
       const row = {
+        id: 'historical-stay',
         startAt: '2030-01-03T10:00:00',
         endAt: '2030-01-06T10:00:00',
         status: 'RESERVED',
@@ -827,26 +832,28 @@ describe('StaysOverviewPage server paging', () => {
         cats: [{ id: 'cat-ruiz', name: 'Luna' }],
       };
       results.next({
-        items: [
-          {
-            ...row,
-            id: 'other',
-            ownerId: 'another',
-            ownerName: 'Ana Rojas',
-            cats: [{ id: 'another', name: 'Luna' }],
-          },
-          { ...row, id: 'same' },
-        ],
+        items: [row],
         page: 0,
         pageSize: 10,
-        totalElements: 2,
+        totalElements: 1,
       });
       fixture.detectChanges();
       const summary = fixture.nativeElement.querySelector('.applied-search-summary');
-      expect(summary.textContent).toContain(kind === 'cat' ? 'Luna — Ana Ruiz' : 'Ana Ruiz');
-      expect(summary.textContent).not.toContain('Ana Rojas');
+      expect(fixture.nativeElement.querySelector('#stay-historical-stay').textContent).toContain(
+        'Ana Ruiz',
+      );
+      expect(summary.textContent).not.toContain('Ana Ruiz');
+
+      expect(currentLookup.observed).toBe(true);
+      const current =
+        kind === 'cat'
+          ? { id: appliedId, name: 'Luna', ownerId: 'sosa', ownerName: 'Ana Sosa' }
+          : { id: appliedId, fullName: 'Ana Sosa', currentCats: [] };
+      currentLookup.next(current);
+      fixture.detectChanges();
+      expect(summary.textContent).toContain(currentLabel);
       expect(input.value).toBe('Rojas');
-      expect(resolve).toHaveBeenCalledExactlyOnceWith(appliedId);
+      expect(resolve.mock.calls).toEqual([[appliedId], [appliedId]]);
     },
   );
 
@@ -858,6 +865,7 @@ describe('StaysOverviewPage server paging', () => {
     TestBed.overrideProvider(CatLookupAdapter, {
       useValue: {
         resolve,
+        id: (record: typeof cat) => record.id,
         present: () => ({ primary: cat.name, selected: 'Luna — Ana Ruiz' }),
         search: () => of({ items: [], page: 0, pageSize: 5, totalElements: 0 }),
       },

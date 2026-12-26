@@ -28,6 +28,7 @@ import { createLanguageResetError } from '../../../../core/i18n/language-reset-e
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { StayDetailResponse } from '../../../../shared/entity-detail/relationship.models';
+import type { EntityLookupAdapter } from '../../../../shared/entity-lookup/entity-lookup.models';
 import { describeStayDates } from '../../../../shared/stay-date-filters/stay-date-description';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { StayStatusFilters } from '../../components/stay-status-filters/stay-status-filters';
@@ -53,6 +54,12 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
 
 type StayListRefresh = 'focus' | 'scheduled' | 'detail-update';
 type AppliedLookup = { id: string | null; kind: 'cat' | 'owner'; label: string | null };
+
+function resolveLookupLabel<T>(adapter: EntityLookupAdapter<T>, id: string) {
+  return adapter
+    .resolve?.(id)
+    .pipe(map((record) => (adapter.id(record) === id ? adapter.present(record).selected : null)));
+}
 
 @Component({
   selector: 'app-stays-overview-page',
@@ -106,7 +113,6 @@ export class StaysOverviewPage {
   readonly searchFilters = signal<StaySearchFilters>(getDefaultStaySearchFilters());
   readonly draftSearchFilters = signal(this.searchFilters());
   readonly searchControls = viewChild(StaySearchFiltersComponent);
-  private readonly recoveredLookup = signal<AppliedLookup | null>(null);
   private lookupRecovery?: Subscription;
   private requestedLookup?: string;
   private readonly appliedLookup = linkedSignal<AppliedLookup, AppliedLookup>({
@@ -116,11 +122,7 @@ export class StaysOverviewPage {
       const kind = catId ? 'cat' : 'owner';
       const controls = this.searchControls();
       const selector = catId ? controls?.catSelector() : controls?.ownerSelector();
-      const recovered = this.recoveredLookup();
-      const label =
-        (id && selector?.selectedId() === id ? selector.query() : null) ??
-        (recovered?.id === id && recovered?.kind === kind ? recovered.label : null) ??
-        this.findAppliedName(catId, ownerId);
+      const label = id && selector?.selectedId() === id ? selector.query() : null;
       return { id, kind, label };
     },
     computation: (next, previous) => ({
@@ -184,13 +186,18 @@ export class StaysOverviewPage {
     effect(() => {
       const { id, kind, label } = this.appliedLookup();
       const controls = this.searchControls();
-      if (!id || !controls || label || this.loading()) return;
+      const key = id ? `${kind}:${id}` : undefined;
+      if (this.requestedLookup && this.requestedLookup !== key) {
+        this.lookupRecovery?.unsubscribe();
+        this.requestedLookup = undefined;
+      }
+      if (!id || !controls || label || key === this.requestedLookup) return;
       if (!controls.catSelector()?.query() && !controls.ownerSelector()?.query()) return;
+      const selector = kind === 'cat' ? controls.catSelector() : controls.ownerSelector();
+      if (selector?.loading() && !selector.query()) return;
 
-      // Editing can cancel deep-link resolution in the selector. Resolve the name
-      // for the results independently only when the matching rows could not supply it.
-      const key = `${kind}:${id}`;
-      if (key === this.requestedLookup) return;
+      // Editing can cancel deep-link resolution. Recover the applied name without
+      // touching the draft or deriving an identity from historical bookings.
       this.requestedLookup = key;
       untracked(() => this.recoverAppliedName(controls, kind, id));
     });
@@ -230,37 +237,23 @@ export class StaysOverviewPage {
       });
   }
 
-  private findAppliedName(catId: string | null, ownerId: string | null): string | null {
-    if (catId) {
-      const stay = this.stays().find((row) => row.cats.some((cat) => cat.id === catId));
-      const cat = stay?.cats.find(({ id }) => id === catId);
-      return stay && cat ? `${cat.name} — ${stay.ownerName}` : null;
-    }
-    return ownerId
-      ? (this.stays().find((row) => row.ownerId === ownerId)?.ownerName ?? null)
-      : null;
-  }
-
   private recoverAppliedName(
     controls: StaySearchFiltersComponent,
     kind: AppliedLookup['kind'],
     id: string,
   ): void {
-    this.lookupRecovery?.unsubscribe();
     const request =
       kind === 'cat'
-        ? controls.catAdapter
-            .resolve(id)
-            .pipe(map((cat) => (cat.id === id ? `${cat.name} — ${cat.ownerName}` : null)))
-        : controls.ownerAdapter
-            .resolve(id)
-            .pipe(map((owner) => (owner.id === id ? owner.fullName : null)));
-    this.lookupRecovery = request.subscribe({
+        ? resolveLookupLabel(controls.catAdapter, id)
+        : resolveLookupLabel(controls.ownerAdapter, id);
+    this.lookupRecovery = request?.subscribe({
       next: (label) => {
-        const applied = this.searchFilters();
-        if (label && (kind === 'cat' ? applied.catId : applied.ownerId) === id) {
-          this.recoveredLookup.set({ id, kind, label });
-        }
+        if (!label) return;
+        this.appliedLookup.update((current) =>
+          current.id === id && current.kind === kind && !current.label
+            ? { ...current, label }
+            : current,
+        );
       },
       error: () => {
         /* Keep the applied criterion visible if its name could not be retrieved. */
