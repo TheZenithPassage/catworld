@@ -66,7 +66,7 @@ export class PracticeReturn extends BaseRouteReuseStrategy {
     const previous = this.parked;
     this.parked = handle ? { route, handle } : undefined;
     if (handle) this.parking.next({ route, parked: true });
-    else if (previous) this.parking.next({ route: previous.route, parked: false });
+    else if (previous) this.parking.next({ route, parked: false });
   }
 
   override shouldAttach(route: ActivatedRouteSnapshot) {

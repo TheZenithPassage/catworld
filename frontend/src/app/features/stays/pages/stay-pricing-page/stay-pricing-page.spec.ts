@@ -163,6 +163,7 @@ describe('StayPricingPage', () => {
   it('suspends staff refresh while parked and checks the stay when the editor returns', () => {
     vi.useFakeTimers();
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const detachedSnapshot = route.snapshot;
     try {
       const current = { ...stay, agreedAmount: '20', status: 'CHECKED_IN' as const };
       const inFlight = new Subject<Stay>();
@@ -186,13 +187,17 @@ describe('StayPricingPage', () => {
       expect(api.getStayById).toHaveBeenCalledTimes(2);
 
       practiceReturn.restore();
-      expect(practiceReturn.shouldAttach(route.snapshot)).toBe(true);
-      practiceReturn.store(route.snapshot, null);
+      const returningSnapshot = { ...detachedSnapshot } as ActivatedRouteSnapshot;
+      expect(practiceReturn.shouldAttach(returningSnapshot)).toBe(true);
+      // Angular advances the retained route to the new snapshot before clearing its handle.
+      route.snapshot = returningSnapshot;
+      practiceReturn.store(returningSnapshot, null);
       expect(api.getStayById).toHaveBeenCalledTimes(3);
       expect(api.getStayById).toHaveBeenLastCalledWith('stay-1');
       expect(fixture.componentInstance.stay()?.status).toBe('CHECKED_OUT');
       fixture.destroy();
     } finally {
+      route.snapshot = detachedSnapshot;
       visibility.mockRestore();
       vi.useRealTimers();
     }
