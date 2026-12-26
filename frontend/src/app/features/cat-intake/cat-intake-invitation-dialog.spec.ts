@@ -3,6 +3,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 
+import { STAFF_SESSION_URL } from '../../core/auth/auth-api.service';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
+import { BACKGROUND_READ } from '../../core/auth/background-read';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { CatIntakeInvitationDialog } from './cat-intake-invitation-dialog';
 
@@ -92,6 +95,49 @@ describe('CatIntakeInvitationDialog', () => {
     );
     expect(root.textContent).toContain('Todavía sin responder');
     expect(root.textContent).toContain('Envío pendiente de revisión');
+    http.verify();
+  });
+
+  it('checks eligibility again after unlocking and retries without resetting the chosen fields', async () => {
+    const fixture = TestBed.createComponent(CatIntakeInvitationDialog);
+    const dialog = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    const eligible = '/api/cat-intake/invitations/eligible?ownerId=owner-1&stayId=stay-1';
+    const active = '/api/cat-intake/invitations/active?ownerId=owner-1';
+    const cat = {
+      catId: 'cat-1',
+      catName: 'Milo',
+      requestedFields: ['lastRabiesDate'],
+      updateFields: ['color', 'personality'],
+    };
+    http.expectOne(eligible).flush({ cats: [cat] });
+    http.expectOne(active).flush({ id: 'old', allowNewCats: false });
+    dialog.setSelected('cat-1', 'lastRabiesDate', false);
+    dialog.setSelected('cat-1', 'color', true);
+    dialog.setSelected('cat-1', 'personality', true);
+    dialog.link.set('local-only');
+    const auth = TestBed.inject(AuthSessionService);
+    const user = { accountId: 'operator', username: 'operator', role: 'ADMIN' } as const;
+    auth.login(user, 'token', { user, csrfToken: 'token', idleRemainingMillis: 0 });
+    const returning = auth.revalidate();
+    http
+      .expectOne(STAFF_SESSION_URL)
+      .flush({ user, csrfToken: 'token', idleRemainingMillis: null });
+    await returning;
+    expect(dialog.canIssue()).toBe(false);
+    const pending = http.expectOne(eligible);
+    expect(pending.request.context.get(BACKGROUND_READ)).toBe(true);
+    http.expectOne(active).flush(null);
+    pending.flush(null, { status: 503, statusText: 'Offline' });
+    dialog.issue();
+    dialog.revoke();
+    http.expectNone((req) => req.method !== 'GET');
+    dialog.load();
+    http.expectOne(eligible).flush({ cats: [{ ...cat, updateFields: ['color'] }] });
+    http.expectOne(active).flush(null);
+    expect(dialog.selected()['cat-1']).toEqual(['color']);
+    expect(dialog.link()).toBeNull();
+    expect(dialog.canIssue()).toBe(true);
     http.verify();
   });
 

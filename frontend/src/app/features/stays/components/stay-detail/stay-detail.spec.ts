@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { vi } from 'vitest';
 
 import { STAFF_SESSION_URL } from '../../../../core/auth/auth-api.service';
@@ -165,6 +166,80 @@ describe('StayDetail scheduled dates and recorded movements', () => {
     expect(detail.textContent).toContain('En curso');
     expect(button(detail, 'Cancelar estadía')).toBeUndefined();
     expect(detail.hasAttribute('inert')).toBe(false);
+  });
+
+  it('discards a pending cancellation when a reservation crosses check-in during a lock', async () => {
+    const root = respondWithStay('RESERVED');
+    button(root, 'Cancelar estadía')!.click();
+    fixture.detectChanges();
+    const dialog = TestBed.inject(MatDialog).openDialogs.at(-1)!;
+    expect(dialog).toBeDefined();
+    const closed = vi.spyOn(dialog, 'close');
+    const auth = TestBed.inject(AuthSessionService);
+    const user = { accountId: 'operator-1', username: 'operator', role: 'ADMIN' } as const;
+    auth.login(user, 'token', { user, csrfToken: 'token', idleRemainingMillis: 0 });
+    const returning = auth.revalidate();
+    http
+      .expectOne(STAFF_SESSION_URL)
+      .flush({ user, csrfToken: 'token', idleRemainingMillis: null });
+    await returning;
+    expect(closed).toHaveBeenCalledOnce();
+    respondWithStay('CHECKED_IN');
+    expect(button(root, 'Cancelar estadía')).toBeUndefined();
+    http.expectNone((req) => req.method !== 'GET');
+  });
+
+  it('preserves the editor but waits for a successful check after unlocking before saving', async () => {
+    const root = respondWithStay('RESERVED');
+    fixture.componentRef.setInput('editing', true);
+    fixture.detectChanges();
+    http.expectOne(url).flush({
+      stayId,
+      startAt,
+      endAt,
+      status: 'RESERVED',
+      agreedAmount: '30000',
+      ownerName: owner.fullName,
+      cats: [{ catId: cat.id, name: cat.name }],
+      editRevision: 'existing',
+    });
+    fixture.detectChanges();
+    const editor = fixture.componentInstance.editor()!;
+    editor.updateNotes('Mantener el borrador');
+    expect(editor.lockedArrivalDay()).toBeNull();
+    expect(editor.saveDisabled()).toBe(false);
+    const auth = TestBed.inject(AuthSessionService);
+    const user = { accountId: 'operator-1', username: 'operator', role: 'ADMIN' } as const;
+    auth.login(user, 'token', { user, csrfToken: 'token', idleRemainingMillis: 0 });
+    const returning = auth.revalidate();
+    http
+      .expectOne(STAFF_SESSION_URL)
+      .flush({ user, csrfToken: 'token', idleRemainingMillis: null });
+    await returning;
+    fixture.detectChanges();
+    const check = http.expectOne(url + '/detail');
+    expect(check.request.context.get(BACKGROUND_READ)).toBe(true);
+    expect(editor.saveDisabled()).toBe(true);
+    editor.submit();
+    http.expectNone((req) => req.method === 'PUT');
+    check.flush(null, { status: 503, statusText: 'Offline' });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.editor()).toBe(editor);
+    expect(editor.saveDisabled()).toBe(true);
+    editor.submit();
+    http.expectNone((req) => req.method === 'PUT');
+    button(root, 'Reintentar')!.click();
+    fixture.detectChanges();
+    expect(editor.saveDisabled()).toBe(true);
+    respondWithStay('CHECKED_IN');
+    expect(fixture.componentInstance.editor()).toBe(editor);
+    expect(editor.notes()).toBe('Mantener el borrador');
+    expect(editor.saveDisabled()).toBe(false);
+    expect(editor.lockedArrivalDay()).toBe(startAt.slice(0, 10));
+    editor.startAt.set('2026-11-13T14:30:00');
+    expect(editor.saveDisabled()).toBe(true);
+    editor.submit();
+    http.expectNone((req) => req.method === 'PUT');
   });
 
   it('rechecks after a held refresh, keeps the active draft and disables saving when the stay closes', () => {

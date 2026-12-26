@@ -51,6 +51,7 @@ describe('StayEditor', () => {
 
   const authSessionService = {
     hasRole: vi.fn(),
+    sessionResumed: new Subject<void>(),
   };
 
   const matDialog = {

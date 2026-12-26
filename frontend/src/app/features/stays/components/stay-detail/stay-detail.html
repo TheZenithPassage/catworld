@@ -15,11 +15,14 @@
     [actionLabel]="text().stays.detail.retry"
     (actionTriggered)="load()"
   />
-} @else if (detail(); as stay) {
+}
+@if (detail(); as stay) {
   @if (editing()) {
     @if (operationalStay(); as operational) {
       <app-stay-editor
         [entity]="operational"
+        [currentStay]="stay"
+        [checkingStatus]="loading() || error()"
         [editAllowed]="stay.canEdit"
         [showCancel]="true"
         (saved)="saved($event)"
@@ -42,7 +45,7 @@
         <mat-progress-spinner mode="indeterminate" diameter="40" />
       </div>
     }
-  } @else {
+  } @else if (!error()) {
     @let movements = stay.actualMovements;
     @let movementLabels = text().stays.detail.movement;
     <ng-template #movementInfo>

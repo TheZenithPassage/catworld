@@ -891,7 +891,7 @@ describe('EntityDetailDialog', () => {
       entityType: 'stay',
       entityId: 'stay-1',
     });
-    expect(stayApi.getStayDetail).toHaveBeenCalledWith('stay-1');
+    expect(stayApi.getStayDetail).toHaveBeenCalledWith('stay-1', false);
 
     buttonContaining(fixture, 'Ada Lovelace').click();
     fixture.detectChanges();
@@ -1695,7 +1695,7 @@ describe('EntityDetailDialog', () => {
       providers: [
         provideNoopAnimations(),
         { provide: StayApiService, useValue: stayApi },
-        { provide: AuthSessionService, useValue: { hasRole: () => true } },
+        { provide: AuthSessionService, useValue: { hasRole: () => true, sessionResumed: EMPTY } },
         { provide: NightlyReferenceRateApiService, useValue: { getCurrentRates: () => of([]) } },
         { provide: MatDialog, useValue: { open: vi.fn() } },
       ],
@@ -1739,7 +1739,7 @@ describe('EntityDetailDialog', () => {
       providers: [
         provideNoopAnimations(),
         { provide: StayApiService, useValue: stayApi },
-        { provide: AuthSessionService, useValue: { hasRole: () => true } },
+        { provide: AuthSessionService, useValue: { hasRole: () => true, sessionResumed: EMPTY } },
         { provide: NightlyReferenceRateApiService, useValue: { getCurrentRates: () => of([]) } },
         { provide: MatDialog, useValue: { open: vi.fn() } },
       ],
@@ -1992,7 +1992,7 @@ describe('EntityDetailDialog', () => {
         { provide: VetApiService, useValue: vetApi },
         { provide: StayApiService, useValue: stayApi },
         { provide: MatDialogRef, useValue: dialogRef },
-        { provide: AuthSessionService, useValue: { hasRole: () => true } },
+        { provide: AuthSessionService, useValue: { hasRole: () => true, sessionResumed: EMPTY } },
         { provide: NightlyReferenceRateApiService, useValue: { getCurrentRates: () => of([]) } },
         { provide: MatDialog, useValue: { open: vi.fn() } },
       ],

@@ -23,7 +23,7 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
-import { forkJoin } from 'rxjs';
+import { forkJoin, type Subscription } from 'rxjs';
 
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -103,7 +103,12 @@ export class CatIntakeInvitationDialog {
     }),
   );
   readonly hasRequest = computed(() => this.allowNewCats() || this.requests().length > 0);
-  readonly canIssue = computed(() => !this.loading() && !this.busy() && this.hasRequest());
+  private readonly ready = computed(
+    () => !this.loading() && !this.busy() && this.feedback() !== 'loadFailed',
+  );
+  readonly canIssue = computed(() => this.ready() && this.hasRequest());
+  private hasDraft = false;
+  private read?: Subscription;
 
   constructor() {
     if (this.auth.hasRole('ADMIN')) {
@@ -111,34 +116,43 @@ export class CatIntakeInvitationDialog {
         if (!this.auth.hasRole('ADMIN')) this.ref.close();
       });
     }
+    this.auth.sessionResumed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if (!this.busy()) this.load(true);
+    });
     this.load();
   }
 
-  load(): void {
+  load(background = false): void {
+    this.read?.unsubscribe();
     this.loading.set(true);
     this.feedback.set(null);
-    forkJoin({
-      eligibility: this.intake.getEligibleCats(this.data.ownerId, this.data.stayId),
-      active: this.intake.getActiveInvitation(this.data.ownerId),
+    this.read = forkJoin({
+      eligibility: this.intake.getEligibleCats(this.data.ownerId, this.data.stayId, background),
+      active: this.intake.getActiveInvitation(this.data.ownerId, background),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ({ eligibility: { cats }, active }) => {
+          if (active?.id !== this.active()?.id) this.link.set(null);
           this.cats.set(cats);
           this.active.set(active);
-          this.allowNewCats.set(active?.allowNewCats ?? false);
+          if (!this.hasDraft) this.allowNewCats.set(active?.allowNewCats ?? false);
           this.selected.set(
             Object.fromEntries(
               cats.map(({ catId, requestedFields, updateFields, outstandingFields }) => [
                 catId,
-                [
-                  ...this.selectableFields(requestedFields),
-                  ...updateFields.filter((field) => outstandingFields?.includes(field)),
-                ],
+                this.hasDraft
+                  ? (this.selected()[catId] ?? []).filter(
+                      (field) => requestedFields.includes(field) || updateFields.includes(field),
+                    )
+                  : [
+                      ...this.selectableFields(requestedFields),
+                      ...updateFields.filter((field) => outstandingFields?.includes(field)),
+                    ],
               ]),
             ),
           );
-          this.showUpdates.set({});
+          this.hasDraft = true;
           this.loading.set(false);
         },
         error: () => {
@@ -184,7 +198,7 @@ export class CatIntakeInvitationDialog {
           afterNextRender(() => this.linkInput()?.nativeElement.focus(), {
             injector: this.injector,
           });
-          this.intake
+          this.read = this.intake
             .getEligibleCats(this.data.ownerId, this.data.stayId)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
@@ -205,7 +219,7 @@ export class CatIntakeInvitationDialog {
 
   revoke(): void {
     const active = this.active();
-    if (!active || this.busy()) return;
+    if (!active || !this.ready()) return;
     this.setBusy(true);
     this.feedback.set(null);
     this.intake
@@ -226,12 +240,12 @@ export class CatIntakeInvitationDialog {
 
   async copyLink(input?: HTMLInputElement): Promise<void> {
     const link = this.link();
-    if (!link) return;
+    if (!link || !this.ready()) return;
     try {
       await navigator.clipboard.writeText(link);
-      if (this.link() === link) this.feedback.set('copied');
+      if (this.link() === link && this.ready()) this.feedback.set('copied');
     } catch {
-      if (this.link() !== link) return;
+      if (this.link() !== link || !this.ready()) return;
       input?.focus();
       input?.select();
       this.feedback.set('copyFailed');

@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 
+import { backgroundReadContext } from '../../core/auth/background-read';
 import { API_BASE_URL } from '../../core/config/api.config';
 import {
   ActiveCatIntakeInvitation,
@@ -18,15 +19,17 @@ export class CatIntakeApi {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${API_BASE_URL}/cat-intake`;
 
-  getActiveInvitation(ownerId: string) {
+  getActiveInvitation(ownerId: string, background = false) {
     return this.http.get<ActiveCatIntakeInvitation | null>(`${this.baseUrl}/invitations/active`, {
       params: { ownerId },
+      context: backgroundReadContext(background),
     });
   }
 
-  getEligibleCats(ownerId: string, stayId?: string) {
+  getEligibleCats(ownerId: string, stayId?: string, background = false) {
     return this.http.get<{ cats: CatIntakeEligibleCat[] }>(`${this.baseUrl}/invitations/eligible`, {
       params: stayId ? { ownerId, stayId } : { ownerId },
+      context: backgroundReadContext(background),
     });
   }
 

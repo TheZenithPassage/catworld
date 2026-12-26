@@ -26,6 +26,7 @@ import { createLanguageResetError } from '../../../../core/i18n/language-reset-e
 import { ScheduledStayDetail, StayApiService } from '../../services/stay-api.service';
 import { stayForegroundReturns, StayStatusReads } from '../../services/stay-status-reads';
 import { Stay } from '../../models/stay.model';
+import { stayConfirmationResult } from '../../utils/stay-confirmation';
 import type { StayMovementType } from '../../models/stay-movement.model';
 import { StayEditor } from '../stay-editor/stay-editor';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
@@ -81,6 +82,7 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
 export class StayDetail {
   readonly editor = viewChild(StayEditor);
   private readonly api = inject(StayApiService);
+  private readonly auth = inject(AuthSessionService);
   private readonly businessTime = inject(BusinessTimeService);
   private readonly i18n = inject(I18nService);
   private readonly dialog = inject(MatDialog);
@@ -151,12 +153,10 @@ export class StayDetail {
     stayForegroundReturns(this.document)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.refreshStatus());
-    inject(AuthSessionService)
-      .sessionResumed.pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
-        if (this.editing()) this.refreshStatus(true);
-        else this.load(this.entityId(), true);
-      });
+    this.auth.sessionResumed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.invalidateCancellationContext();
+      this.load(this.entityId(), true);
+    });
     effect(() => {
       const id = this.entityId();
       this.invalidateOperational();
@@ -260,16 +260,15 @@ export class StayDetail {
     const stay = this.pricingStay();
     if (stay?.stayId !== detail.stayId || stay.canDelete !== true) return;
     const subject = `${stay.cats.map((cat) => cat.name).join(', ')} — ${stay.ownerName} — ${this.date(stay.startAt)} – ${this.date(stay.endAt)}`;
-    this.dialog
-      .open<PermanentDeletionConfirmationDialog, PermanentDeletionConfirmationDialogData>(
-        PermanentDeletionConfirmationDialog,
-        {
-          data: { subject },
-          width: '34rem',
-          maxWidth: 'calc(100vw - 2rem)',
-        },
-      )
-      .afterClosed()
+    const confirmation = this.dialog.open<
+      PermanentDeletionConfirmationDialog,
+      PermanentDeletionConfirmationDialogData
+    >(PermanentDeletionConfirmationDialog, {
+      data: { subject },
+      width: '34rem',
+      maxWidth: 'calc(100vw - 2rem)',
+    });
+    stayConfirmationResult(confirmation, this.auth.sessionResumed, this.destroyRef)
       .pipe(filter(isPermanentDeletionConfirmed))
       .subscribe(() => this.deletePermanently(stay.stayId));
   }
@@ -340,13 +339,16 @@ export class StayDetail {
       startAt: detail.startAt,
       endAt: detail.endAt,
     };
-    this.dialog
-      .open<StayCancellationDialog, StayCancellationDialogData, boolean>(StayCancellationDialog, {
-        data,
-        width: '34rem',
-        maxWidth: 'calc(100vw - 2rem)',
-      })
-      .afterClosed()
+    const confirmation = this.dialog.open<
+      StayCancellationDialog,
+      StayCancellationDialogData,
+      boolean
+    >(StayCancellationDialog, {
+      data,
+      width: '34rem',
+      maxWidth: 'calc(100vw - 2rem)',
+    });
+    stayConfirmationResult(confirmation, this.auth.sessionResumed, this.destroyRef)
       .pipe(filter((cancelled): cancelled is true => cancelled === true))
       .subscribe(() => {
         this.load();

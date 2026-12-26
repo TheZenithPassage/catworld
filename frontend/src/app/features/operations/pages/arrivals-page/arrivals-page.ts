@@ -120,7 +120,7 @@ export class ArrivalsPage {
       .subscribe(() => this.loadPreparation(false));
     inject(AuthSessionService)
       .sessionResumed.pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.loadPreparation(false, true));
+      .subscribe(() => this.loadPreparation(true, true));
   }
 
   loadPreparation(showLoading = true, background = false): void {

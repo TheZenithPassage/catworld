@@ -53,6 +53,7 @@ import {
 } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { canModifyStay } from '../../utils/stay-status.util';
+import { stayConfirmationResult } from '../../utils/stay-confirmation';
 import { quoteWithCapturedLitter } from '../../utils/stay-pricing-preview.util';
 
 import { ContextHelp } from '../../../../shared/guidance/context-help';
@@ -112,6 +113,9 @@ export class StayEditor {
     () => STAY_BOOKING_TRANSLATIONS[this.i18nService.language() === 'en' ? 'en' : 'es'],
   );
   readonly entity = input.required<Stay>();
+  // The refreshed status can change without replacing the draft's original revision.
+  readonly currentStay = input<Pick<Stay, 'status' | 'startAt'> | null>(null);
+  readonly checkingStatus = input(false);
   readonly editAllowed = input(true);
   readonly showCancel = input(false);
   readonly saved = output<Stay>();
@@ -175,6 +179,7 @@ export class StayEditor {
   protected readonly reviewReady = computed(
     () =>
       this.reviewState() === 'comparing' &&
+      !this.checkingStatus() &&
       !this.reviewClosed() &&
       this.reviewComparisons().every((row) => !row.choiceRequired || row.choice !== undefined),
   );
@@ -199,7 +204,7 @@ export class StayEditor {
     return current !== null && canModifyStay(current, this.businessTime.currentLocalDateTime());
   });
   readonly lockedArrivalDay = computed(() => {
-    const current = this.stay();
+    const current = this.currentStay() ?? this.stay();
     return current?.status === 'CHECKED_IN' ? current.startAt.slice(0, 10) : null;
   });
   readonly arrivalDayChanged = computed(() => {
@@ -210,7 +215,12 @@ export class StayEditor {
     () => this.formLocked() || !this.datesValid() || this.endBeforeActualArrival(),
   );
   protected readonly formLocked = computed(
-    () => this.submitting() || this.reviewPending() || !this.canEditStay() || !this.editAllowed(),
+    () =>
+      this.checkingStatus() ||
+      this.submitting() ||
+      this.reviewPending() ||
+      !this.canEditStay() ||
+      !this.editAllowed(),
   );
 
   private get stayId(): string {
@@ -228,7 +238,7 @@ export class StayEditor {
   }
 
   submit(): void {
-    if (this.submitting() || this.reviewPending()) return;
+    if (this.checkingStatus() || this.submitting() || this.reviewPending()) return;
     this.error.set(null);
     this.notesError.set(null);
 
@@ -294,7 +304,7 @@ export class StayEditor {
   }
 
   private saveStay(request: UpdateStayRequest, showVaccineConflict: boolean, basis: string): void {
-    if (this.reviewPending()) return;
+    if (this.checkingStatus() || this.reviewPending()) return;
     if (!this.canEditStay() || !this.editAllowed()) {
       this.showError(this.text().stays.edit.errors.closedCannotBeModified);
       return;
@@ -358,27 +368,32 @@ export class StayEditor {
       canOverride,
     };
 
-    this.dialog
-      .open<VaccineConflictDialog, VaccineConflictDialogData, boolean>(VaccineConflictDialog, {
-        data,
-        width: '36rem',
-        maxWidth: 'calc(100vw - 2rem)',
-      })
-      .afterClosed()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((confirmed) => {
-        if (
-          confirmed !== true ||
-          !canOverride ||
-          this.submitting() ||
-          !this.authSessionService.hasRole('ADMIN') ||
-          basis !== this.currentEditBasis()
-        ) {
-          return;
-        }
+    const confirmation = this.dialog.open<
+      VaccineConflictDialog,
+      VaccineConflictDialogData,
+      boolean
+    >(VaccineConflictDialog, {
+      data,
+      width: '36rem',
+      maxWidth: 'calc(100vw - 2rem)',
+    });
+    stayConfirmationResult(
+      confirmation,
+      this.authSessionService.sessionResumed,
+      this.destroyRef,
+    ).subscribe((confirmed) => {
+      if (
+        confirmed !== true ||
+        !canOverride ||
+        this.submitting() ||
+        !this.authSessionService.hasRole('ADMIN') ||
+        basis !== this.currentEditBasis()
+      ) {
+        return;
+      }
 
-        this.saveStay({ ...request, overrideVaccineConflicts: true }, false, basis);
-      });
+      this.saveStay({ ...request, overrideVaccineConflicts: true }, false, basis);
+    });
   }
 
   private setFormValues(stay: Stay): void {
