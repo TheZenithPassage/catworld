@@ -16,6 +16,7 @@ import {
   UserRole,
 } from './auth.model';
 import { StaffInactivity } from './staff-inactivity';
+import { StaffSignOut } from './staff-sign-out';
 
 const EXPECTED_ACCOUNT = 'catworld.auth.expected-account';
 const SIGNED_OUT = 'signed-out';
@@ -42,6 +43,11 @@ export class AuthSessionService {
   private readonly expired = new Subject<void>();
   private expectedTabAccount: string | null | undefined;
   private csrfToken: string | null = null;
+  private accountRevision: string | null = null;
+  private readonly signOut = new StaffSignOut(() => {
+    const current = this.session();
+    if (current && !current.demoGeneration) this.loseSession(current, null);
+  });
   private checkInFlight?: {
     session: AuthSession | null;
     expected: string | null;
@@ -99,6 +105,9 @@ export class AuthSessionService {
   }
 
   checkOnReturn(): Promise<boolean> {
+    const current = this.session();
+    if (current && !current.demoGeneration && this.signOut.occurred())
+      this.loseSession(current, null);
     this.idle.locked();
     const restored = this.restoring() === 'ready';
     if (
@@ -147,6 +156,8 @@ export class AuthSessionService {
 
   login(user: AuthUser, csrfToken: string, response?: StaffSessionResponse): void {
     this.rememberAccount(user.accountId);
+    this.signOut.begin();
+    this.accountRevision = response?.accountRevision ?? null;
     this.csrfToken = csrfToken;
     this.session.set({ ...user });
     this.idle.update(response);
@@ -193,7 +204,13 @@ export class AuthSessionService {
     try {
       const state = await this.withSessionLock(async () => {
         const status = await this.readServerSession();
-        if (this.session() !== current || status.user) return status;
+        if (
+          this.session() !== current ||
+          status.user ||
+          status.accessRevoked ||
+          this.signOut.occurred()
+        )
+          return status;
         this.markExpired();
         const credentials = { username: current.username, password, rememberMe: false };
         return this.readSessionResponse(this.api.createSession(credentials, status.csrfToken));
@@ -261,6 +278,7 @@ export class AuthSessionService {
         return false;
       }
 
+      if (!result.user) this.signOut.announce();
       this.completeSignOut(accountId, result.user);
       if (current && result.user) this.lost.next();
       return true;
@@ -438,6 +456,14 @@ export class AuthSessionService {
   private verifyCurrent(current: AuthSession, response: StaffSessionResponse): void {
     if (this.session() !== current) return;
     const user = response.user;
+    if (
+      response.accessRevoked ||
+      this.signOut.occurred() ||
+      (user && this.accountRevision !== (response.accountRevision ?? null))
+    ) {
+      this.loseSession(current, user?.accountId ?? null);
+      return;
+    }
     if (!user && this.idle.locked()) {
       // An expired session cannot authorize a request. Keep the mounted editor
       // private until the same account signs back in or discards the draft.
@@ -512,6 +538,7 @@ export class AuthSessionService {
 
   private clearSession(): void {
     this.csrfToken = null;
+    this.accountRevision = null;
     this.session.set(null);
     this.idle.update();
     this.idleProblem.set(null);

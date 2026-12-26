@@ -1,6 +1,8 @@
 package com.allegaeon.catworld.controller;
 
 import com.allegaeon.catworld.dto.AuthUserResponseDTO;
+import com.allegaeon.catworld.security.DatabaseUserDetailsService;
+import com.allegaeon.catworld.security.StaffSessionRequestFilter;
 import com.allegaeon.catworld.security.StaffSessions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -67,7 +69,9 @@ public class AuthSessionController {
         var user = authentication == null ? null : AuthController.authenticatedUser(authentication);
         var idleRemainingMillis = user == null ? null : sessions.idleRemainingMillis(request);
         var idleTimeoutMillis = idleRemainingMillis == null ? null : sessions.idleTimeoutMillis();
-        return new SessionState(user, sessions.csrfToken(request), idleRemainingMillis, idleTimeoutMillis);
+        var accountRevision = DatabaseUserDetailsService.authenticatedAccountRevision(authentication);
+        return new SessionState(user, sessions.csrfToken(request), idleRemainingMillis, idleTimeoutMillis,
+                accountRevision, StaffSessionRequestFilter.accessRevoked(request));
     }
 
     private ResponseEntity<Map<String, String>> unauthorized() {
@@ -75,7 +79,8 @@ public class AuthSessionController {
                 .body(Map.of("error", "Unauthorized"));
     }
 
-    record SessionState(AuthUserResponseDTO user, String csrfToken, Long idleRemainingMillis, Long idleTimeoutMillis) {}
+    record SessionState(AuthUserResponseDTO user, String csrfToken, Long idleRemainingMillis, Long idleTimeoutMillis,
+                        String accountRevision, boolean accessRevoked) {}
 
     record LoginRequest(String username, String password, boolean rememberMe) {}
 }

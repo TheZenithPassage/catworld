@@ -98,6 +98,8 @@ class StaffSessionsHttpTest {
         var anonymous = send("GET", SESSION, null, null);
         assertEquals(200, anonymous.statusCode());
         assertNull(JsonPath.read(anonymous.body(), "$.user"));
+        assertNull(accountRevision(anonymous));
+        assertFalse(accessRevoked(anonymous));
         assertNull(idleRemainingMillis(anonymous));
         assertNull(idleTimeoutMillis(anonymous));
         assertEquals("no-store", header(anonymous, "Cache-Control"));
@@ -121,9 +123,14 @@ class StaffSessionsHttpTest {
         var cookie = cookieValue(sessionCookie(signedIn));
         assertNotEquals(anonymousCookie, cookie);
         assertEquals(admin.getId().toString(), accountId(signedIn));
+        var expectedRevision = accounts.findById(admin.getId()).orElseThrow().getUpdatedAt().toString();
+        assertEquals(expectedRevision, accountRevision(signedIn));
+        assertFalse(accessRevoked(signedIn));
         assertEquals(Duration.ofHours(1).toMillis(), idleRemainingMillis(signedIn));
         assertEquals(Duration.ofHours(1).toMillis(), idleTimeoutMillis(signedIn));
-        assertEquals(admin.getId().toString(), accountId(send("GET", SESSION, cookie, null)));
+        var restored = send("GET", SESSION, cookie, null);
+        assertEquals(admin.getId().toString(), accountId(restored));
+        assertEquals(expectedRevision, accountRevision(restored));
         assertEquals(401, send("GET", "/api/owners", anonymousCookie, null, ACCOUNT,
                 admin.getId().toString()).statusCode());
 
@@ -207,9 +214,11 @@ class StaffSessionsHttpTest {
         assertEquals(Duration.ofMinutes(10).toMillis(), idleRemainingMillis(status));
 
         clock.advance(Duration.ofMinutes(10));
+        var expired = send("GET", SESSION, session.cookie(), null);
+        assertNull(JsonPath.read(expired.body(), "$.user"));
+        assertFalse(accessRevoked(expired));
         assertError(401, "Unauthorized", send("GET", "/api/owners", session.cookie(), null, ACCOUNT, session.id(),
                 StaffSessions.BACKGROUND_HEADER, "true"));
-        assertNull(JsonPath.read(send("GET", SESSION, session.cookie(), null).body(), "$.user"));
     }
 
     @Test
@@ -234,6 +243,8 @@ class StaffSessionsHttpTest {
         assertEquals(200, renewed.statusCode(), renewed.body());
         assertEquals("no-store", header(renewed, "Cache-Control"));
         assertEquals(session.id(), accountId(renewed));
+        assertEquals(session.accountRevision(), accountRevision(renewed));
+        assertFalse(accessRevoked(renewed));
         assertEquals(Duration.ofHours(1).toMillis(), idleRemainingMillis(renewed));
         assertEquals(Duration.ofHours(1).toMillis(), idleTimeoutMillis(renewed));
         assertTrue(renewed.headers().allValues("Set-Cookie").isEmpty());
@@ -249,10 +260,12 @@ class StaffSessionsHttpTest {
                 ACCOUNT, session.id(), CSRF, csrf(renewed)));
         var locked = send("GET", SESSION, session.cookie(), null);
         assertNull(JsonPath.read(locked.body(), "$.user"));
+        assertNull(accountRevision(locked));
         assertNull(idleRemainingMillis(locked));
         var signedIn = send("POST", SESSION, cookieValue(sessionCookie(locked)), login(admin, PASSWORD),
                 CSRF, csrf(locked));
         assertEquals(session.id(), accountId(signedIn));
+        assertEquals(session.accountRevision(), accountRevision(signedIn));
         assertEquals(Duration.ofHours(1).toMillis(), idleRemainingMillis(signedIn));
     }
 
@@ -294,6 +307,7 @@ class StaffSessionsHttpTest {
         var restored = send("GET", SESSION, original.rememberCookie(), null);
         assertEquals(200, restored.statusCode(), restored.body());
         assertEquals(original.id(), accountId(restored));
+        assertEquals(original.accountRevision(), accountRevision(restored));
         assertNull(idleRemainingMillis(restored));
         assertNull(idleTimeoutMillis(restored));
         assertTrue(restored.headers().allValues("Set-Cookie").stream()
@@ -336,6 +350,7 @@ class StaffSessionsHttpTest {
     @EnumSource(AccountChange.class)
     void accountChangesRevokeExistingSessions(AccountChange change) throws Exception {
         var administrator = createAccount(UserRole.ADMIN);
+        var ordinary = openSession(administrator);
         var open = openSession(administrator, true);
         var updatedAt = administrator.getUpdatedAt().plusSeconds(10);
         switch (change) {
@@ -357,11 +372,23 @@ class StaffSessionsHttpTest {
             }
         }
 
+        if (change == AccountChange.REENABLE) {
+            clock.advance(Duration.ofHours(1));
+        }
+        var revoked = send("GET", SESSION, ordinary.cookie(), null);
+        assertEquals(200, revoked.statusCode(), revoked.body());
+        assertNull(JsonPath.read(revoked.body(), "$.user"));
+        assertNull(accountRevision(revoked));
+        assertTrue(accessRevoked(revoked));
+        assertFalse(accessRevoked(send("GET", SESSION, ordinary.cookie(), null)));
+
         assertError(401, "Unauthorized", send("GET", "/api/owners", open.cookie(), null, ACCOUNT, open.id()));
         assertNull(JsonPath.read(send("GET", SESSION, open.cookie(), null).body(), "$.user"));
         assertNull(JsonPath.read(send("GET", SESSION, open.rememberCookie(), null).body(), "$.user"));
         if (change == AccountChange.REENABLE) {
-            assertEquals(open.id(), openSession(administrator).id());
+            var reopened = openSession(administrator);
+            assertEquals(open.id(), reopened.id());
+            assertNotEquals(open.accountRevision(), reopened.accountRevision());
         }
     }
 
@@ -407,7 +434,8 @@ class StaffSessionsHttpTest {
             assertTrue(issued.contains("HttpOnly"));
             rememberedCookie = cookieValue(issued);
         }
-        return new SignedIn(cookieValue(sessionCookie(signIn)), csrf(signIn), accountId(signIn), rememberedCookie);
+        return new SignedIn(cookieValue(sessionCookie(signIn)), csrf(signIn), accountId(signIn),
+                rememberedCookie, accountRevision(signIn));
     }
 
     private HttpResponse<String> send(String method, String path, String cookie, String body, String... headers)
@@ -477,6 +505,14 @@ class StaffSessionsHttpTest {
         return JsonPath.read(response.body(), "$.user.accountId");
     }
 
+    private static String accountRevision(HttpResponse<String> response) {
+        return JsonPath.read(response.body(), "$.accountRevision");
+    }
+
+    private static boolean accessRevoked(HttpResponse<String> response) {
+        return JsonPath.read(response.body(), "$.accessRevoked");
+    }
+
     private static Long idleRemainingMillis(HttpResponse<String> response) {
         Number value = JsonPath.read(response.body(), "$.idleRemainingMillis");
         return value == null ? null : value.longValue();
@@ -492,7 +528,7 @@ class StaffSessionsHttpTest {
         assertEquals(code, JsonPath.read(response.body(), "$.error"));
     }
 
-    record SignedIn(String cookie, String csrf, String id, String rememberCookie) {}
+    record SignedIn(String cookie, String csrf, String id, String rememberCookie, String accountRevision) {}
 
     enum AccountChange { DEMOTE, DISABLE, REENABLE, CHANGE_PASSWORD, REUSE_NAME }
 

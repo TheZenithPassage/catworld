@@ -26,6 +26,7 @@ describe('Staff sessions', () => {
   afterEach(() => {
     backend.verify();
     sessionStorage.removeItem(accountKey);
+    localStorage.removeItem('catworld.auth.last-sign-out');
   });
 
   describe('idle work in the open tab', () => {
@@ -108,6 +109,33 @@ describe('Staff sessions', () => {
       expect(auth.needsSignIn()).toBe(true);
       expect(auth.getCsrfToken()).toBeNull();
     });
+
+    it('does not resume work after an explicit sign-out missed while the tab was suspended', async () => {
+      vi.setSystemTime(Date.now() + hour);
+      localStorage.setItem('catworld.auth.last-sign-out', String(Date.now()));
+      const returning = auth.checkOnReturn();
+      backend.expectOne(STAFF_SESSION_URL).flush(ordinary);
+      await returning;
+      expect(auth.authenticated()).toBeNull();
+      expect(auth.existingSession()).toBe(true);
+    });
+
+    it.each([
+      { user: null, csrfToken: 'guest', accessRevoked: true },
+      { ...ordinary, accountRevision: 'new-access' },
+    ])(
+      'discards the editor when access was withdrawn even if the same account has returned (%o)',
+      async (response) => {
+        auth.login(admin, ordinary.csrfToken, { ...ordinary, accountRevision: 'original-access' });
+        vi.setSystemTime(Date.now() + hour);
+        const returning = auth.checkOnReturn();
+        backend.expectOne(STAFF_SESSION_URL).flush(response);
+        await returning;
+        expect(auth.authenticated()).toBeNull();
+        expect(auth.needsSignIn()).toBe(true);
+        backend.expectNone({ method: 'DELETE', url: STAFF_SESSION_URL });
+      },
+    );
 
     it('keeps a second tab in step with activity elsewhere without counting status checks as activity', async () => {
       await vi.advanceTimersByTimeAsync(55 * 60_000);

@@ -27,6 +27,8 @@ export interface StaffSessionResponse {
   csrfToken: string;
   idleRemainingMillis?: number | null;
   idleTimeoutMillis?: number | null;
+  accountRevision?: string | null;
+  accessRevoked?: boolean;
 }
 
 export function basicAuthorization({ username, password }: LoginRequest): string {

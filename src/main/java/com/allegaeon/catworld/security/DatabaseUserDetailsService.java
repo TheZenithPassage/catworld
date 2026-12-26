@@ -12,6 +12,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -36,6 +37,11 @@ public class DatabaseUserDetailsService implements UserDetailsService {
     public static UUID authenticatedAccountId(Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()) return null;
         return authentication.getPrincipal() instanceof AccountPrincipal principal ? principal.accountId : null;
+    }
+
+    public static String authenticatedAccountRevision(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) return null;
+        return authentication.getPrincipal() instanceof AccountPrincipal principal ? principal.updatedAt.toString() : null;
     }
 
     @Transactional(readOnly = true)
@@ -71,13 +77,15 @@ public class DatabaseUserDetailsService implements UserDetailsService {
 
     private static final class AccountPrincipal extends User {
         private final UUID accountId;
+        private final Instant updatedAt;
         private final String version;
 
         AccountPrincipal(UserAccount account) {
             super(account.getUsername(), account.getPasswordHash(), account.isEnabled(), true, true, true,
                     List.of(new SimpleGrantedAuthority("ROLE_" + account.getRole().name())));
             this.accountId = account.getId();
-            // Spring erases credentials after login. Keep only a version that detects account changes.
+            this.updatedAt = account.getUpdatedAt();
+            // Detect account changes after Spring erases credentials on login.
             this.version = versionOf(account);
         }
     }

@@ -44,6 +44,11 @@ the optional second cookie can restore access after a restart for up to
 restoration in another tab. A successful reload restores access to saved
 records, not unsaved work. See the [authentication flow](ARCHITECTURE.md#authentication).
 
+Use the administration controls for account changes where available. If an
+operator must update access directly in the database, update the account's
+`updated_at` in the same change. The browser uses that revision to discard
+an expired draft even if the account has since been re-enabled.
+
 The host's `.env.production` contains private database and first-admin
 bootstrap values and must remain outside Git with root-only access. The
 bootstrap account is created only when the application user table is empty.

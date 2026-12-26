@@ -28,6 +28,7 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
     private static final RequestMatcher SIGN_IN = PATH.matcher(HttpMethod.POST, StaffSessions.PATH);
     private static final RequestMatcher ACTIVITY = PATH.matcher(HttpMethod.PUT, StaffSessions.PATH);
     private static final RequestMatcher SIGN_OUT = PATH.matcher(HttpMethod.DELETE, StaffSessions.PATH);
+    private static final String ACCESS_REVOKED = StaffSessionRequestFilter.class.getName() + ".ACCESS_REVOKED";
 
     private final StaffSessions sessions;
     private final DatabaseUserDetailsService accounts;
@@ -66,12 +67,15 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
         }
         HttpSession activeSession = null;
         if (accountId != null) {
-            if (!sessions.isCurrent(request, accountId) || !accounts.isCurrent(authentication)) {
+            boolean currentSession = sessions.isCurrent(request, accountId);
+            boolean accessRevoked = (currentSession || status) && !accounts.isCurrent(authentication);
+            if (!currentSession || accessRevoked) {
                 sessions.invalidate(request, response, authentication);
                 if (!status) {
                     unauthorized(response);
                     return;
                 }
+                request.setAttribute(ACCESS_REVOKED, accessRevoked);
             } else if (!status && !activity && !signOut && !isBackgroundRead(request)) {
                 activeSession = request.getSession(false);
             }
@@ -118,6 +122,10 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
                 && (SIGN_IN.matches(request)
                 || DatabaseUserDetailsService.authenticatedAccountId(
                         SecurityContextHolder.getContext().getAuthentication()) != null);
+    }
+
+    public static boolean accessRevoked(HttpServletRequest request) {
+        return Boolean.TRUE.equals(request.getAttribute(ACCESS_REVOKED));
     }
 
     public static void unauthorized(HttpServletResponse response) throws IOException {

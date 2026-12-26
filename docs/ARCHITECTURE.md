@@ -88,8 +88,11 @@ continue from the five-minute warning. An expired session cannot renew.
 The browser covers the administration screen at its last known deadline
 even without a network connection. The open tab keeps the editor in
 memory and blocks private requests. Reopening it requires the server to
-confirm the same account identifier and role. A signed-out operator enters
-their password again. A different identity closes the editor. Closing or
+confirm the same account identifier, role and account revision. A signed-out
+operator enters their password again. An explicit sign-out, revoked access
+or a different identity closes the editor. Other tabs receive the sign-out
+event. A timestamp in browser storage covers a suspended tab that missed
+it. This timestamp contains no account details or credentials. Closing or
 reloading the tab discards its unfinished work. Practice databases end
 with their original session. Returning staff can resume the saved lesson
 in a fresh environment.
