@@ -38,12 +38,13 @@ svg {
 }
 .sidebar-content {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 1.15rem;
-  height: 100%;
+  min-block-size: 0;
   overflow: auto;
   scrollbar-width: thin;
-  padding: 1rem 1.1rem;
+  padding: 0.45rem clamp(0.65rem, 8cqi, 1.1rem) 1rem;
 }
 .sidebar :focus-visible {
   outline-color: var(--color-secondary);
@@ -89,29 +90,45 @@ svg {
   min-height: 2.55rem;
   text-align: left;
 }
+.sidebar-controls {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.55rem clamp(0.65rem, 8cqi, 1.1rem) 0;
+}
+
 .collapse-button {
-  position: absolute;
-  z-index: 1;
-  inset: 50% -1rem auto auto;
-  transform: translateY(-50%);
   display: grid;
   place-items: center;
-  inline-size: 2.5rem;
+  inline-size: 2.75rem;
   block-size: 2.75rem;
-  background: var(--color-nav);
+  flex: none;
+  background: transparent;
   color: inherit;
-  border: 1px solid color-mix(in srgb, currentColor 50%, transparent);
+  border: 1px solid transparent;
   border-radius: 0.65rem;
   padding: 0;
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
+    background: rgb(255 255 255 / 0.09);
     color: var(--color-nav-accent);
   }
   svg {
     width: 1.45rem;
     height: 1.45rem;
+  }
+}
+@media (min-width: 768px) {
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    container: sidebar / inline-size;
+  }
+}
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .sidebar {
+    transition: width 180ms ease-out;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -135,6 +152,8 @@ nav {
   @media (min-width: 768px) {
     flex: 1;
     min-height: 6rem;
+    overflow: auto;
+    scrollbar-width: thin;
   }
 }
 .nav-item:focus-visible {
@@ -167,23 +186,28 @@ nav {
 }
 .compact {
   width: 4.75rem;
-  .sidebar-content {
-    padding: 0.85rem 1rem 0.85rem 0.65rem;
-  }
-  .preferences {
-    flex-direction: column;
-  }
   .app-brand {
     width: 2.85rem;
     padding: 0;
     background: transparent;
   }
-  .nav-item {
+}
+@container sidebar (max-width: 11rem) {
+  .sidebar-controls {
+    justify-content: center;
+  }
+  .sidebar-content {
+    padding-inline: 0.65rem;
+  }
+  .sidebar .nav-item {
     justify-content: center;
     padding-inline: 0;
   }
-  .nav-content > span {
+  .sidebar .nav-content > span {
     display: none;
+  }
+  .preferences {
+    flex-direction: column;
   }
   .language-toggle {
     font-size: 0.68rem;

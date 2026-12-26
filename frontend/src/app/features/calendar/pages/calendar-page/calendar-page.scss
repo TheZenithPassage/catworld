@@ -15,13 +15,14 @@
 .calendar-heading {
   display: grid;
   grid-template:
-    'title nav help actions' auto
-    'prep prep prep prep' auto / auto 1fr auto auto;
+    'title nav actions' auto
+    'prep prep prep' auto / auto 1fr auto;
   align-items: center;
   gap: 0.6rem 1rem;
 }
 
 .month-navigation,
+.month-heading,
 .header-actions,
 .booking-buttons,
 .calendar-controls,
@@ -35,9 +36,15 @@
   gap: 0.5rem;
 }
 
-.month-help {
-  grid-area: help;
-  justify-self: end;
+.month-heading {
+  grid-area: title;
+  min-inline-size: 0;
+  gap: 0.4rem 0.65rem;
+}
+
+.calendar-help-reminder {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
 }
 
 .header-actions,
@@ -57,7 +64,6 @@
 }
 
 .month-title {
-  grid-area: title;
   color: var(--color-text-heading);
   font: 600 clamp(1.7rem, 3.2vw, 2.85rem) / 1.08 var(--font-display);
   letter-spacing: -0.035em;
@@ -212,8 +218,8 @@
 @container (max-width: 59rem) {
   .calendar-heading {
     grid-template:
-      'title nav help' auto
-      'prep actions actions' auto / max-content minmax(0, 1fr) max-content;
+      'title nav' auto
+      'prep actions' auto / minmax(0, 1fr) auto;
   }
 
   .month-title {
@@ -244,9 +250,9 @@
 @container (max-width: 43rem) {
   .calendar-heading {
     grid-template:
-      'title title help' auto
-      'nav prep prep' auto
-      'actions actions actions' auto / auto 1fr auto;
+      'title title' auto
+      'nav prep' auto
+      'actions actions' auto / auto minmax(0, 1fr);
     column-gap: 0.55rem;
   }
 
@@ -284,10 +290,10 @@
 @container (max-width: 26rem) {
   .calendar-heading {
     grid-template:
-      'title help' auto
-      'nav nav' auto
-      'prep prep' auto
-      'actions actions' auto / minmax(0, 1fr) auto;
+      'title' auto
+      'nav' auto
+      'prep' auto
+      'actions' auto / minmax(0, 1fr);
   }
   .preparation {
     justify-content: start;
@@ -297,13 +303,11 @@
 
 @container (max-width: 18rem) {
   .calendar-heading {
-    grid-template: 'title' 'nav' 'help' 'prep' 'actions' / 1fr;
+    grid-template: 'title' 'nav' 'prep' 'actions' / minmax(0, 1fr);
     text-align: center;
     text-wrap: balance;
   }
-  .month-help {
-    justify-self: center;
-  }
+  .month-heading,
   .month-navigation {
     justify-content: center;
   }

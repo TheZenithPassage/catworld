@@ -1,4 +1,5 @@
 import { CdkOverlayOrigin } from '@angular/cdk/overlay';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   afterRenderEffect,
   Component,
@@ -9,6 +10,7 @@ import {
   input,
   output,
   signal,
+  TemplateRef,
   viewChild,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
@@ -65,6 +67,7 @@ const PRACTICE_MENU = {
     MatMenu,
     MatMenuItem,
     MatMenuTrigger,
+    NgTemplateOutlet,
   ],
   host: { '[hidden]': 'practice?.active()' },
   template: ` <button
@@ -72,7 +75,7 @@ const PRACTICE_MENU = {
       #helpAnchor="cdkOverlayOrigin"
       #menuTrigger="matMenuTrigger"
       cdkOverlayOrigin
-      mat-stroked-button
+      mat-button
       type="button"
       class="help-entry"
       [matMenuTriggerFor]="options"
@@ -191,7 +194,10 @@ const PRACTICE_MENU = {
       }
     </mat-menu>
     <app-context-help-card [anchor]="helpAnchor" [(question)]="selectedQuestion" />
-    @if (showHint()) {
+    @if (showHint() && !separateReminder()) {
+      <ng-container [ngTemplateOutlet]="reminderContent" />
+    }
+    <ng-template #reminderContent>
       <div class="practice-hint">
         <span role="status">{{ practiceCopy().hint }}</span>
         <div class="practice-hint-actions">
@@ -203,7 +209,7 @@ const PRACTICE_MENU = {
           </button>
         </div>
       </div>
-    }`,
+    </ng-template>`,
   styles: `
     :host {
       position: relative;
@@ -229,41 +235,42 @@ const PRACTICE_MENU = {
       block-size: auto;
       white-space: normal;
       text-align: center;
+      color: var(--color-text-heading);
     }
     .practice-hint {
       display: flex;
       align-items: center;
-      justify-content: center;
-      gap: 0.5rem;
+      gap: 0.4rem 1rem;
       flex-wrap: wrap;
       box-sizing: border-box;
-      max-inline-size: min(22rem, 100%);
+      inline-size: min(37rem, 100%);
       background: var(--color-surface-alt);
       color: var(--color-text);
-      box-shadow: var(--floating-shadow);
-      border: 1px solid var(--color-floating-edge);
+      border: 1px solid var(--color-border);
+      border-inline-start: 3px solid var(--color-primary);
       border-radius: var(--radius-md);
-      padding: 0.65rem 1rem;
+      padding: 0.55rem 0.8rem;
       white-space: normal;
-      text-align: center;
+      text-align: start;
       font: var(--mat-sys-body-medium);
+
+      > span {
+        flex: 1 1 14rem;
+        overflow-wrap: anywhere;
+      }
     }
     .practice-hint-actions {
-      display: flex;
-      justify-content: center;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.1rem), 1fr));
+      flex: 0 1 16.65rem;
       gap: 0.4rem;
-      flex-wrap: wrap;
-    }
-    @media (max-width: 440px) {
-      .practice-hint {
-        display: grid;
-      }
-      .practice-hint-actions {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-      }
-      .practice-hint-actions button {
-        inline-size: 100%;
+      max-inline-size: 100%;
+
+      button {
+        min-block-size: 2.75rem;
+        block-size: auto;
+        max-inline-size: 100%;
+        white-space: normal;
       }
     }
   `,
@@ -276,6 +283,7 @@ export class SectionHelp {
   readonly manualTour = input<string>();
   readonly ready = input(true);
   readonly taskLabel = input<string>();
+  readonly separateReminder = input(false);
   readonly task = output<void>();
   protected readonly practice = inject(PracticeAccess, { optional: true });
   protected readonly resumable = computed(() => this.practice?.tasks() ?? []);
@@ -286,6 +294,8 @@ export class SectionHelp {
   private readonly i18n = inject(I18nService);
   protected readonly practiceCopy = computed(() => PRACTICE_MENU[this.i18n.language()]);
   protected readonly showHint = signal(false);
+  private readonly reminderTemplate = viewChild<TemplateRef<unknown>>('reminderContent');
+  readonly reminder = computed(() => (this.showHint() ? this.reminderTemplate() : undefined));
   private readonly origin = viewChild.required('origin', { read: ElementRef<HTMLButtonElement> });
   private readonly guidance = inject(Guidance);
   private readonly preferences = inject(HelpPreferences);

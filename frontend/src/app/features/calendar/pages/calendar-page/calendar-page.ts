@@ -2,7 +2,7 @@ import { Guidance, HelpTarget } from '../../../../shared/guidance/guidance';
 import { ContextHelp } from '../../../../shared/guidance/context-help';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { StayGuide } from '../../../../core/creation-flow/stay-guide';
-import { DOCUMENT, Location } from '@angular/common';
+import { DOCUMENT, Location, NgTemplateOutlet } from '@angular/common';
 import {
   afterEveryRender,
   afterNextRender,
@@ -134,6 +134,7 @@ const ACTIVE_DAY_CELL = '.fc-daygrid-day[data-date]:not(.fc-day-other)';
     ContextHelp,
     HelpTarget,
     SectionHelp,
+    NgTemplateOutlet,
     FullCalendarModule,
     MatButton,
     MatButtonToggleModule,
@@ -151,6 +152,7 @@ export class CalendarPage implements OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly monthBoundary = viewChild<ElementRef<HTMLElement>>('monthBoundary');
   private readonly calendar = viewChild(FullCalendarComponent);
+  protected readonly sectionHelp = viewChild(SectionHelp);
   private readonly practiceGrid = viewChild<ElementRef<HTMLElement>>('calendarGrid');
   private readonly practiceOverview = viewChild<ElementRef<HTMLElement>>('practiceOverview');
   private readonly practiceCreateButton = viewChild('practiceCreateButton', { read: ElementRef });
