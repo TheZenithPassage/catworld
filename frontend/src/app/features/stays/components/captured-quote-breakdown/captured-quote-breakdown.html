@@ -1,9 +1,21 @@
 @let price = captured();
 @let copy = text().stays.pricing;
 @let bookingCopy = bookingText();
-<section [attr.aria-label]="text().stays.pricingPage.breakdown">
-  <h3>{{ text().stays.pricingPage.breakdown }}</h3>
+<section [attr.aria-label]="text().stays.pricingPage.originalBreakdown">
+  <h3>{{ text().stays.pricingPage.originalBreakdown }}</h3>
   <dl>
+    @if (price.startAt; as start) {
+      <div>
+        <dt>{{ text().stays.detail.start }}</dt>
+        <dd>{{ formatDate(start) }}</dd>
+      </div>
+    }
+    @if (price.endAt; as end) {
+      <div>
+        <dt>{{ text().stays.detail.end }}</dt>
+        <dd>{{ formatDate(end) }}</dd>
+      </div>
+    }
     <div>
       <dt>{{ copy.nights }}</dt>
       <dd>{{ price.numberOfNights }}</dd>
@@ -20,6 +32,12 @@
       <div>
         <dt>{{ price.transferWaived ? copy.transferWaived : copy.transfer }}</dt>
         <dd>{{ formatMoney(price.transferAmount) }}</dd>
+        @if (price.arrivalTransferRequired) {
+          <dd>{{ copy.arrivalTransfer }}</dd>
+        }
+        @if (price.departureTransferRequired) {
+          <dd>{{ copy.departureTransfer }}</dd>
+        }
       </div>
     }
     @if (price.litterMode !== 'OMITTED') {

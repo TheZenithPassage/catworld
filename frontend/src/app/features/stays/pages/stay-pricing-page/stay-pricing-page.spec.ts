@@ -523,6 +523,57 @@ describe('StayPricingPage', () => {
   });
 
   it.each([
+    { agreedAmount: null, pricePending: true },
+    { agreedAmount: '95000', pricePending: false },
+  ])('separates the original agreement from the current booking (%j)', (priceState) => {
+    const originalEnd = '2099-01-05T10:00:00';
+    api.getStayById.mockReturnValue(
+      of<Stay>({
+        ...stay,
+        ...priceState,
+        arrivalTransferRequired: false,
+        departureTransferRequired: false,
+        originalAgreedAmount: '69000',
+        quotePricing: {
+          startAt: stay.startAt,
+          endAt: originalEnd,
+          numberOfNights: 3,
+          rateEffectiveFrom: null,
+          nightlyAmount: '19000',
+          accommodationAmount: '57000',
+          arrivalTransferRequired: true,
+          departureTransferRequired: false,
+          transferWaived: false,
+          transferRate: '12000',
+          transferAmount: '12000',
+          litterMode: 'OMITTED',
+          litterAmount: '0',
+          litterQuantityKg: null,
+          litterRatePerKg: null,
+          subtotal: '69000',
+          adjustmentAmount: '0',
+          adjustmentReason: null,
+          adjustmentReasonCode: null,
+        },
+      }),
+    );
+    const fixture = TestBed.createComponent(StayPricingPage);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    const context = fixture.nativeElement.querySelector('.stay-identity');
+    const original = fixture.debugElement.query(By.directive(CapturedQuoteBreakdown)).nativeElement;
+
+    expect(context.textContent).toContain(page.formatDate(stay.endAt));
+    expect(context.textContent).toContain('Traslado programado');
+    expect(context.textContent).toContain('Sin traslado');
+    expect(original.querySelector('h3').textContent).toBe('Desglose del acuerdo original');
+    expect(original.textContent).toContain(page.formatDate(originalEnd));
+    expect(original.textContent).not.toContain(page.formatDate(stay.endAt));
+    expect(original.textContent).toContain('Traslado de llegada');
+    expect(original.textContent).toContain(page.formatAmount('12000'));
+  });
+
+  it.each([
     ['es', '2.5', '4000', '10000', '2,5 kg'],
     [
       'es',

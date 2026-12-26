@@ -1,6 +1,7 @@
 import { Component, computed, inject, input } from '@angular/core';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { STAY_BOOKING_TRANSLATIONS } from '../../models/stay-booking.translations';
 import type { StayQuotePricingSnapshot } from '../../models/stay.model';
 import { formatPesos } from '../../utils/stay-money.util';
@@ -46,6 +47,7 @@ import { formatLitterQuantity } from '../../utils/stay-quantity.util';
 })
 export class CapturedQuoteBreakdown {
   private readonly i18n = inject(I18nService);
+  private readonly businessTime = inject(BusinessTimeService);
   readonly captured = input.required<StayQuotePricingSnapshot>();
   readonly originalAgreedAmount = input<string | null>(null);
   readonly text = this.i18n.text;
@@ -60,6 +62,10 @@ export class CapturedQuoteBreakdown {
       ? null
       : (BigInt(subtotal) + BigInt(adjustmentAmount ?? '0')).toString();
   });
+
+  formatDate(value: string): string {
+    return this.businessTime.formatLocalDateTime(value, this.i18n.dateLocale(), 'short');
+  }
 
   formatMoney(value: string | null, signed = false): string {
     if (value === null) return this.text().stays.pricing.unavailable;

@@ -92,6 +92,8 @@ export interface StaysTranslations {
   pricingPage: {
     title: string;
     breakdown: string;
+    originalBreakdown: string;
+    scheduledTransfer: string;
     back: string;
     loading: string;
     loadFailed: string;
@@ -433,6 +435,8 @@ export const STAYS_TRANSLATIONS = {
     pricingPage: {
       title: 'Precio y pagos de la estadía',
       breakdown: 'Desglose del precio',
+      originalBreakdown: 'Desglose del acuerdo original',
+      scheduledTransfer: 'Traslado programado',
       back: 'Volver',
       loading: 'Cargando el precio y los pagos...',
       loadFailed: 'No se pudieron cargar el precio y los pagos de la estadía.',
@@ -804,6 +808,8 @@ export const STAYS_TRANSLATIONS = {
     pricingPage: {
       title: 'Stay price and payments',
       breakdown: 'Price breakdown',
+      originalBreakdown: 'Original agreement breakdown',
+      scheduledTransfer: 'Scheduled transfer',
       back: 'Back',
       loading: 'Loading pricing and payments...',
       loadFailed: "The stay's pricing and payments could not be loaded.",

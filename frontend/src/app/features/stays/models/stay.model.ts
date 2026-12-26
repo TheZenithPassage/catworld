@@ -61,6 +61,8 @@ export interface Stay {
 export type MonetaryAmount = string;
 
 export interface StayQuotePricingSnapshot {
+  startAt?: string | null;
+  endAt?: string | null;
   numberOfNights: number;
   rateEffectiveFrom: string | null;
   nightlyAmount: MonetaryAmount | null;
