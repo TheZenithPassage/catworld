@@ -266,6 +266,69 @@ test('Stay review leaves room above the floating date label', async (t) => {
   assert.deepEqual([...unexpectedApi], [], 'Unexpected API requests in the stay review fixture');
 });
 
+test('Owner details keep deletion help beside its action on a phone', async (t) => {
+  const browser = await launchLayoutBrowser(t);
+  const page = await browser.newPage({
+    baseURL: origin,
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: 'reduce',
+    colorScheme: 'dark',
+    locale: 'es-AR',
+    serviceWorkers: 'block',
+  });
+  page.setDefaultTimeout(7500);
+  await page.addInitScript(() => localStorage.setItem('catworld.language', 'es'));
+  const unexpectedApi = new Set();
+  await serveBuild(page.context(), unexpectedApi, { practiceEnabled: false });
+  const owner = { id: 'sample-owner', fullName: 'Ana Ruiz de muestra', primaryPhone: '0005550321' };
+  await page.route('/api/owners/overview?*', (route) =>
+    route.fulfill({ json: { items: [{ ...owner, cats: [] }], totalElements: 1, totalPages: 1 } }),
+  );
+  await page.route('/api/owners/sample-owner/detail', (route) =>
+    route.fulfill({
+      json: {
+        owner: { ...owner, canDelete: true },
+        cats: { items: [], totalElements: 0 },
+        stays: { items: [], totalElements: 0 },
+      },
+    }),
+  );
+
+  await page.goto('/login?returnUrl=%2Fowners');
+  await signIn(page);
+  const opener = page.locator('#owner-sample-owner');
+  await opener.click();
+  const details = page.locator('app-entity-detail-dialog');
+  const action = details.getByRole('button', { name: 'Eliminar de forma permanente' });
+  const help = details.getByRole('button', { name: /Antes de eliminar un registro/ });
+  await action.scrollIntoViewIfNeeded();
+  const actionBox = await action.boundingBox();
+  const helpBox = await help.boundingBox();
+  assert.ok(actionBox && helpBox && helpBox.width >= 44 && helpBox.height >= 44);
+  const gap = actionBox.x - (helpBox.x + helpBox.width);
+  const centerDifference = helpBox.y + helpBox.height / 2 - (actionBox.y + actionBox.height / 2);
+  assert.ok(
+    Math.abs(centerDifference) <= 1 && gap >= 0 && gap <= 12,
+    `Deletion help and action should share one row without overlapping: ${JSON.stringify({ actionBox, helpBox })}`,
+  );
+
+  await help.tap();
+  const explanation = page.getByRole('region', { name: 'Antes de eliminar un registro' });
+  await explanation.getByRole('button', { name: 'Cerrar' }).tap();
+  assert.equal(await help.evaluate((node) => node === document.activeElement), true);
+  await action.tap();
+  const confirmation = page.locator('app-permanent-deletion-confirmation-dialog');
+  await confirmation.getByRole('button', { name: 'Eliminar de forma permanente' }).waitFor();
+  await confirmation.getByRole('button', { name: 'Cancelar' }).click();
+  await confirmation.waitFor({ state: 'hidden' });
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'hidden' });
+  assert.equal(await opener.evaluate((node) => node === document.activeElement), true);
+  assert.deepEqual([...unexpectedApi], [], 'Unexpected API requests in the owner details fixture');
+});
+
 async function checkReviewSpacing(editor, width) {
   const { gap, fontSize } = await editor.evaluate((element) => {
     const notice = element.querySelector('app-edit-conflict-review').getBoundingClientRect();

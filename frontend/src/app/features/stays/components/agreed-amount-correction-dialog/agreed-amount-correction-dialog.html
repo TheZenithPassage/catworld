@@ -85,7 +85,6 @@
           }
           @case ('loaded') {
             @let price = quote.price;
-            @let legAmount = price.transferWaived ? '0' : price.retainedTransferRate;
             @if (previewRefreshing()) {
               <p role="status">{{ copy.loading }}</p>
             }
@@ -108,19 +107,26 @@
                   <dt>{{ copy.accommodation }}</dt>
                   <dd>{{ formatAmount(price.accommodationSuggestedAmount) }}</dd>
                 </div>
-                @if (price.arrivalTransferRequired) {
+                @if (price.previouslyAgreed) {
+                  <!-- The saved contribution predates any later changes to the scheduled trips. -->
                   <div>
-                    <dt>{{ copy.arrivalTransfer }}</dt>
-                    <dd>{{ formatAmount(legAmount) }}</dd>
+                    <dt>{{ copy.transfer }}</dt>
+                    <dd>{{ formatAmount(price.transferSuggestedAmount) }}</dd>
                   </div>
-                }
-                @if (price.departureTransferRequired) {
-                  <div>
-                    <dt>{{ copy.departureTransfer }}</dt>
-                    <dd>{{ formatAmount(legAmount) }}</dd>
-                  </div>
-                }
-                @if (price.arrivalTransferRequired || price.departureTransferRequired) {
+                } @else if (price.arrivalTransferRequired || price.departureTransferRequired) {
+                  @let legAmount = price.transferWaived ? '0' : price.retainedTransferRate;
+                  @if (price.arrivalTransferRequired) {
+                    <div>
+                      <dt>{{ copy.arrivalTransfer }}</dt>
+                      <dd>{{ formatAmount(legAmount) }}</dd>
+                    </div>
+                  }
+                  @if (price.departureTransferRequired) {
+                    <div>
+                      <dt>{{ copy.departureTransfer }}</dt>
+                      <dd>{{ formatAmount(legAmount) }}</dd>
+                    </div>
+                  }
                   <div>
                     <dt>{{ price.transferWaived ? copy.transferWaived : copy.transfer }}</dt>
                     <dd>{{ formatAmount(price.transferSuggestedAmount) }}</dd>

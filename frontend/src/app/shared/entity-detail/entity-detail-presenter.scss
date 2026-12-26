@@ -160,4 +160,9 @@ dd button {
   .detail-actions button {
     width: 100%;
   }
+
+  .detail-delete-action > button {
+    flex: 1;
+    min-width: 0;
+  }
 }

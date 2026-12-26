@@ -393,6 +393,32 @@ describe('AgreedAmountCorrectionDialog', () => {
       expectedPendingPriceVersion: preview.version,
     });
   });
+  it('keeps the original transfer amount separate from later schedule changes', async () => {
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: pendingStay });
+    api.previewPendingPrice.mockReturnValue(
+      of({
+        ...preview,
+        previouslyAgreed: true,
+        departureTransferRequired: true,
+        transferWaived: true,
+      }),
+    );
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    await fixture.whenStable();
+
+    const content: HTMLElement = fixture.nativeElement;
+    const copy = fixture.componentInstance.text().stays.pricing;
+    const labels = [
+      copy.arrivalTransfer,
+      copy.departureTransfer,
+      copy.transferWaived,
+      copy.transfer,
+    ];
+    const transfers = Array.from(content.querySelectorAll('dt'))
+      .filter((term) => labels.includes(term.textContent.trim()))
+      .map((term) => [term.textContent.trim(), term.nextElementSibling?.textContent?.trim()]);
+    expect(transfers).toEqual([[copy.transfer, fixture.componentInstance.formatAmount('20')]]);
+  });
   it('reloads a stale price breakdown while keeping the manual amount and reason', () => {
     TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: pendingStay });
     api.previewPendingPrice

@@ -165,20 +165,22 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
         <div class="detail-actions">
           <div class="detail-actions-start">
             @if (owner.canDelete === true) {
-              <app-context-help topic="deleteRecord" />
-              <button
-                class="permanent-delete-action"
-                mat-stroked-button
-                type="button"
-                [disabled]="deleting()"
-                (click)="confirmPermanentDeletion(owner)"
-              >
-                {{
-                  deleting()
-                    ? text().deletion.actions.deleting
-                    : text().deletion.actions.deletePermanently
-                }}
-              </button>
+              <div class="detail-delete-action cw-control-help">
+                <app-context-help topic="deleteRecord" />
+                <button
+                  class="permanent-delete-action"
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="deleting()"
+                  (click)="confirmPermanentDeletion(owner)"
+                >
+                  {{
+                    deleting()
+                      ? text().deletion.actions.deleting
+                      : text().deletion.actions.deletePermanently
+                  }}
+                </button>
+              </div>
             }
           </div>
           <div class="detail-actions-end">

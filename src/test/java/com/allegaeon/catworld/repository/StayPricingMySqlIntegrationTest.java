@@ -1,8 +1,10 @@
 package com.allegaeon.catworld.repository;
 
+import com.allegaeon.catworld.dto.PaymentRegistrationRequestDTO;
 import com.allegaeon.catworld.dto.PricingDecisionRequestDTO;
 import com.allegaeon.catworld.dto.StayCreationPricingPreviewRequestDTO;
 import com.allegaeon.catworld.dto.StayDatePricingPreviewRequestDTO;
+import com.allegaeon.catworld.dto.StayQuoteRequestDTO;
 import com.allegaeon.catworld.dto.StayRequestDTO;
 import com.allegaeon.catworld.dto.StayUpdateDTO;
 import com.allegaeon.catworld.exception.StalePricingConfirmationException;
@@ -15,11 +17,13 @@ import com.allegaeon.catworld.model.Sex;
 import com.allegaeon.catworld.model.UserAccount;
 import com.allegaeon.catworld.model.UserRole;
 import com.allegaeon.catworld.security.CurrentUserAccountService;
+import com.allegaeon.catworld.service.StayQuoteService;
 import com.allegaeon.catworld.service.StayService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -76,10 +80,12 @@ class StayPricingMySqlIntegrationTest {
     }
 
     @Autowired StayService stayService;
+    @Autowired StayQuoteService stayQuotes;
     @Autowired UserAccountRepository userAccountRepository;
     @Autowired OwnerRepository ownerRepository;
     @Autowired CatRepository catRepository;
     @Autowired StayRepository stayRepository;
+    @Autowired StayPricingDecisionRepository stayPricingDecisionRepository;
     @Autowired NightlyReferenceRateRepository nightlyReferenceRateRepository;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired JdbcTemplate jdbcTemplate;
@@ -410,6 +416,80 @@ class StayPricingMySqlIntegrationTest {
             ExecutionException failure = org.junit.jupiter.api.Assertions.assertThrows(ExecutionException.class, () -> update.get(10, TimeUnit.SECONDS)); assertInstanceOf(BadRequestException.class, failure.getCause());
         } finally { release.countDown(); executor.shutdownNow(); }
         var persisted = stayRepository.findById(created.getStayId()).orElseThrow(); assertFalse(persisted.isArrivalTransferRequired()); assertEquals(0, new BigDecimal("20").compareTo(persisted.getAgreedAmount())); assertEquals(1, jdbcTemplate.queryForObject("select count(*) from stay_pricing_decisions", Integer.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, false", "true, true", "false, false"})
+    void removingAndReaddingTransferKeepsTheAgreementAndCapturesTheNewRate(boolean quoted, boolean waived) {
+        var actor = userAccountRepository.saveAndFlush(UserAccount.builder()
+                .username("transfer-edit").passwordHash(passwordEncoder.encode("password"))
+                .role(UserRole.ADMIN).enabled(true).build());
+        var owner = ownerRepository.saveAndFlush(Owner.builder()
+                .fullName("Transfer Edit Owner").primaryPhone("555-0173").createdBy(actor).build());
+        var start = LocalDateTime.of(2027, 11, 1, 12, 0);
+        var end = start.plusDays(2);
+        var cat = catRepository.saveAndFlush(Cat.builder().name("Transfer Edit Cat")
+                .birthDate(start.minusYears(2).toLocalDate()).sex(Sex.FEMALE).owner(owner).createdBy(actor)
+                .lastRabiesDate(start.toLocalDate()).lastTripleFelineDate(start.toLocalDate()).build());
+        var cats = Set.of(cat.getId());
+        when(currentUserAccountService.getCurrentUserAccount()).thenReturn(actor);
+        jdbcTemplate.update("update nightly_reference_rates set nightly_rate = 100 where category = 'ONE_CAT'");
+        jdbcTemplate.update("update transfer_rates set transfer_rate = 30 where id = 1");
+
+        var deposit = new BigDecimal("40");
+        var booking = StayRequestDTO.builder()
+                .startAt(start).endAt(end).catIds(cats).arrivalTransferRequired(true).transferWaived(waived)
+                .deposit(PaymentRegistrationRequestDTO.builder().amount(deposit).paymentDate(start.toLocalDate()).build())
+                .build();
+        BigDecimal agreedAmount;
+        if (quoted) {
+            var quote = new StayQuoteRequestDTO(start, end, 1, null, null, true, false, waived,
+                    StayQuoteRequestDTO.LitterMode.AMOUNT, new BigDecimal("15"), null, null, null);
+            var preview = stayQuotes.preview(quote);
+            agreedAmount = preview.total();
+            booking.setQuote(quote);
+            booking.setQuoteVersion(preview.version());
+        } else {
+            var preview = stayService.previewCreationPricing(StayCreationPricingPreviewRequestDTO.builder()
+                    .startAt(start).endAt(end).catIds(cats).arrivalTransferRequired(true).build());
+            agreedAmount = preview.getSuggestedAmount();
+            booking.setConfirmation(preview.getConfirmation());
+        }
+        booking.setPricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(agreedAmount).build());
+        var id = stayService.createStay(booking).getStayId();
+        var before = stayService.getStay(id);
+        var originalTransferAmount = new BigDecimal(waived ? "0" : "30");
+        assertEquals(originalTransferAmount, before.getTransferSuggestedAmount());
+        assertEquals(new BigDecimal("30"), before.getRetainedTransferRate());
+
+        stayService.updateStay(id, StayUpdateDTO.builder().startAt(start).endAt(end)
+                .expectedEditRevision(before.getEditRevision()).keepAgreedPrice(true)
+                .arrivalTransferRequired(false).build());
+        var removed = stayService.getStay(id);
+        assertFalse(removed.isArrivalTransferRequired());
+        assertFalse(removed.isDepartureTransferRequired());
+        assertFalse(removed.isTransferWaived());
+        assertNull(removed.getRetainedTransferRate());
+        assertEquals(originalTransferAmount, removed.getTransferSuggestedAmount());
+
+        jdbcTemplate.update("update transfer_rates set transfer_rate = 50 where id = 1");
+        stayService.updateStay(id, StayUpdateDTO.builder().startAt(start).endAt(end)
+                .expectedEditRevision(removed.getEditRevision()).keepAgreedPrice(true)
+                .departureTransferRequired(true).build());
+        var readded = stayService.getStay(id);
+        assertFalse(readded.isArrivalTransferRequired());
+        assertTrue(readded.isDepartureTransferRequired());
+        assertFalse(readded.isTransferWaived());
+        assertEquals(new BigDecimal("50"), readded.getRetainedTransferRate());
+        assertEquals(originalTransferAmount, readded.getTransferSuggestedAmount());
+        assertEquals(before.getSuggestedAmount(), readded.getSuggestedAmount());
+        assertEquals(agreedAmount, readded.getAgreedAmount());
+        assertEquals(deposit, readded.getTotalPaid());
+        assertEquals(agreedAmount.subtract(deposit), readded.getRemainingAmount());
+        assertEquals(before.getQuotePricing(), readded.getQuotePricing());
+        var decisions = stayPricingDecisionRepository.findAllByStayIdOrderByDecidedAtAsc(id);
+        assertEquals(1, decisions.size());
+        assertEquals(new BigDecimal("30"), decisions.getFirst().getRetainedTransferRate());
     }
 
     @Test

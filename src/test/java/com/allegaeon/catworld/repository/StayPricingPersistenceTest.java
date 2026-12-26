@@ -483,6 +483,46 @@ class StayPricingPersistenceTest {
     }
 
     @Test
+    void reopenedLegacyAgreementKeepsItsTransferAmountWhileTheScheduleChanges() {
+        var fixture = createPricedStay(null, new BigDecimal("20"));
+        var id = fixture.response().getStayId();
+        var start = fixture.startAt();
+        var end = start.plusDays(2);
+        var reopened = stayService.correctAgreedAmount(id, PricingDecisionRequestDTO.builder()
+                .pricePending(true).reason("Agreement reopened").build());
+
+        var unavailable = stayService.updateStay(id, StayUpdateDTO.builder().startAt(start).endAt(end)
+                .expectedEditRevision(reopened.getEditRevision()).keepAgreedPrice(true)
+                .arrivalTransferRequired(true).build());
+        assertTrue(unavailable.isArrivalTransferRequired());
+        assertNull(unavailable.getRetainedTransferRate());
+
+        jdbcTemplate.update("update transfer_rates set transfer_rate = 50 where id = 1");
+        var laterTime = end.plusHours(1);
+        var rescheduled = stayService.updateStay(id, StayUpdateDTO.builder().startAt(start).endAt(laterTime)
+                .expectedEditRevision(unavailable.getEditRevision()).keepAgreedPrice(true).build());
+        assertEquals(laterTime, rescheduled.getEndAt());
+        assertNull(rescheduled.getRetainedTransferRate());
+
+        var removed = stayService.updateStay(id, StayUpdateDTO.builder().startAt(start).endAt(laterTime)
+                .expectedEditRevision(rescheduled.getEditRevision()).keepAgreedPrice(true)
+                .arrivalTransferRequired(false).build());
+        stayService.updateStay(id, StayUpdateDTO.builder().startAt(start).endAt(laterTime)
+                .expectedEditRevision(removed.getEditRevision()).keepAgreedPrice(true)
+                .departureTransferRequired(true).build());
+
+        var current = stayService.getStay(id);
+        assertTrue(current.isPricePending());
+        assertFalse(current.isFirstPricePending());
+        assertNull(current.getAgreedAmount());
+        assertEquals(new BigDecimal("50"), current.getRetainedTransferRate());
+        assertEquals(BigDecimal.ZERO, current.getTransferSuggestedAmount());
+        var historical = stayService.previewPendingPrice(id);
+        assertTrue(historical.previouslyAgreed());
+        assertEquals(BigDecimal.ZERO, historical.transferSuggestedAmount());
+    }
+
+    @Test
     void firstPriceThroughLegacyCorrectionNeedsACurrentVersionAndPreservesEarlierReferences() {
         var fixture = createPricedStay(new BigDecimal("10"), null, true);
         UUID id = fixture.response().getStayId();
