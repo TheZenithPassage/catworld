@@ -19,6 +19,8 @@
 }
 .parts {
   flex-wrap: wrap;
+  // Keep the single-row clearance below the floating label when the time wraps.
+  padding-block: 0.25rem;
   gap: 0.1rem 0.7rem;
   font-variant-numeric: tabular-nums;
   letter-spacing: normal;

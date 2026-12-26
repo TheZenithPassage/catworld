@@ -123,6 +123,55 @@ test('Navigation, booking fields and payment dialog reflow', { timeout: 60_000 }
   assert.deepEqual([...unexpectedApi], [], 'Unexpected API requests in the layout fixture');
 });
 
+test('Booking date segments receive clicks and taps below the floating label', async (t) => {
+  const browser = await launchLayoutBrowser(t);
+  const context = await browser.newContext({
+    baseURL: origin,
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: 'reduce',
+    locale: 'es-AR',
+    timezoneId: 'America/Argentina/Buenos_Aires',
+    serviceWorkers: 'block',
+  });
+  await context.addInitScript(() => {
+    localStorage.setItem('catworld.language', 'es');
+    localStorage.setItem('catworld.reading-preferences', '{"size":"larger","font":"default"}');
+  });
+  const unexpectedApi = new Set();
+  await serveBuild(context, unexpectedApi, { practiceEnabled: false });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date('2026-06-15T15:00:00Z'));
+  await page.goto('/login?returnUrl=%2Fstays%2Fnew');
+  await signIn(page);
+  await page.waitForURL((url) => url.pathname === bookingPath);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+  const dates = page.locator('.date-transfer-row .dates mat-form-field');
+  for (const [index, touch] of [false, true].entries()) {
+    const field = dates.nth(index);
+    const month = field.locator('input[data-part="month"]');
+    const day = field.locator('input[data-part="day"]');
+    const initialDay = await day.inputValue();
+    await month.scrollIntoViewIfNeeded();
+    const box = await month.boundingBox();
+    assert.ok(box);
+    const x = box.x + box.width / 2;
+    const y = box.y + 2;
+    if (touch) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+    assert.ok(
+      await month.evaluate((input) => document.activeElement === input),
+      `${touch ? 'Tap' : 'Click'} on the upper edge of Month in date ${index + 1} focuses Month`,
+    );
+    await page.keyboard.type('07');
+    assert.equal(await month.inputValue(), '07');
+    assert.equal(await day.inputValue(), initialDay);
+  }
+  assert.deepEqual([...unexpectedApi], []);
+});
+
 test('Calendar markers keep the transfer direction and similar cat names visible', async (t) => {
   const browser = await launchLayoutBrowser(t);
   const context = await browser.newContext({
