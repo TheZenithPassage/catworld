@@ -70,9 +70,9 @@ public class CatRequestDTO {
     }
 
     @JsonIgnore
-    @AssertTrue(message = "Birth year cannot be in the future")
-    public boolean isBirthYearPastOrPresent() {
-        return birthYear == null || birthYear <= Year.now().getValue();
+    @PastOrPresent(message = "Birth year cannot be in the future")
+    public Year getBirthYearForValidation() {
+        return birthYear == null ? null : Year.of(Math.clamp(birthYear, Year.MIN_VALUE, Year.MAX_VALUE));
     }
 
     @NotNull(message = "Sex is required")

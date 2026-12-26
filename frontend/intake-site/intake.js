@@ -25,6 +25,13 @@ const dateFormat = new Intl.DateTimeFormat(copy.locale, {
 });
 const COAT_OPTIONS = Object.entries(copy.coats);
 const VACCINES = ['lastTripleFelineDate', 'lastRabiesDate'];
+const PROFILE_DATE_FIELDS = [
+  'birthDate',
+  'birthYear',
+  'lastInternalDewormingDate',
+  'lastExternalDewormingDate',
+];
+const DATE_FIELDS = [...PROFILE_DATE_FIELDS, ...VACCINES];
 const CATALOG_FIELDS = new Set([
   'breed',
   'foodBrand',
@@ -91,6 +98,8 @@ validationAdvisory.setAttribute('role', 'alert');
 let catalogOptions = {};
 let foodVarieties = [];
 let vaccineDateRange;
+let dateLimitsTimer;
+let dateLimitsRequest;
 let allowNewCats = false;
 let newCatNumber = 0;
 let labelNumber = 0;
@@ -224,6 +233,7 @@ function showError(message, input) {
 }
 
 function clearCards() {
+  clearTimeout(dateLimitsTimer);
   closePhotoViewer();
   closePartialSubmission();
   for (const input of validationErrors.keys()) clearValidationError(input);
@@ -262,13 +272,6 @@ function request(path, options = {}) {
     ...options,
     headers: { Authorization: 'Bearer ' + token },
   });
-}
-
-function localToday() {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return [now.getFullYear(), month, day].join('-');
 }
 
 function catalogKey(value) {
@@ -452,7 +455,7 @@ function dateLimits(input) {
     return;
   }
   input.min = `${MIN_BIRTH_YEAR}-01-01`;
-  input.max = localToday();
+  input.max = vaccineDateRange?.max ?? '';
 }
 
 function dateFieldLabel(title, input, required) {
@@ -1470,13 +1473,18 @@ function setCatalogOptions(invitation) {
   foodVarieties = invitation.foodVarieties ?? [];
 }
 
-function setVaccineDateRange(range) {
+function setDateLimits(range, refreshAfterMs) {
+  const changed = range?.min !== vaccineDateRange?.min || range?.max !== vaccineDateRange?.max;
   vaccineDateRange = range;
-  for (const card of cards) {
-    for (const key of VACCINES) {
-      const field = card.inputs.get(key);
-      if (field) dateLimits(field.input);
-    }
+  if (changed) {
+    for (const input of cats.querySelectorAll('input[type=date]')) dateLimits(input);
+    refreshMarkedFields();
+  }
+  if (Number.isFinite(refreshAfterMs)) {
+    clearTimeout(dateLimitsTimer);
+    dateLimitsTimer = setTimeout(() => {
+      if (!form.hidden && token) void refreshDateLimits().catch(() => {});
+    }, refreshAfterMs + 1);
   }
 }
 
@@ -1493,16 +1501,28 @@ function changedVaccines({ card, fields }) {
   return VACCINES.filter((key) => fields[key] && fields[key] !== card.initial[key]);
 }
 
-async function refreshVaccineDateRange(entries) {
-  if (!entries.some((entry) => changedVaccines(entry).length)) return true;
-  const latest = await request('/api/intake/request');
-  if (unavailableStatus(latest.status)) {
-    endAccess();
-    return false;
-  }
-  if (!latest.ok) throw new Error('Request failed');
-  setVaccineDateRange((await latest.json()).vaccineDateRange);
-  return true;
+function includesDateChange(entries) {
+  return entries.some(({ card, fields }) =>
+    DATE_FIELDS.some((key) => fields[key] && fields[key] !== card.initial[key]),
+  );
+}
+
+function refreshDateLimits() {
+  dateLimitsRequest ??= request('/api/intake/request')
+    .then(async (latest) => {
+      if (unavailableStatus(latest.status)) {
+        endAccess();
+        return false;
+      }
+      if (!latest.ok) throw new Error('Request failed');
+      const { vaccineDateRange, dateLimitsRefreshAfterMs } = await latest.json();
+      setDateLimits(vaccineDateRange, dateLimitsRefreshAfterMs);
+      return true;
+    })
+    .finally(() => {
+      dateLimitsRequest = undefined;
+    });
+  return dateLimitsRequest;
 }
 
 async function load() {
@@ -1526,7 +1546,7 @@ async function load() {
     stale = false;
     allowNewCats = invitation.allowNewCats === true;
     setCatalogOptions(invitation);
-    setVaccineDateRange(invitation.vaccineDateRange);
+    setDateLimits(invitation.vaccineDateRange, invitation.dateLimitsRefreshAfterMs);
     for (const cat of invitation.cats) addCard(cat);
     if (cards.length === 0 && allowNewCats) addCard();
     refreshActions();
@@ -1625,6 +1645,8 @@ function validationIssues(drafts) {
         continue;
       }
       if (!changed && !required) continue;
+      // A date already recorded under the previous clock is not a new answer.
+      if (PROFILE_DATE_FIELDS.includes(input.name) && value === card.fields[input.name]) continue;
       if (field.textLimit && fields[key]?.length > field.textLimit) {
         issues.set(input, copy.textTooLong(field.textLimit));
         continue;
@@ -1634,7 +1656,7 @@ function validationIssues(drafts) {
         value &&
         (!valid ||
           Number(value) < MIN_BIRTH_YEAR ||
-          Number(value) > Number(localToday().slice(0, 4)))
+          Number(value) > Number(vaccineDateRange?.max.slice(0, 4)))
       ) {
         issues.set(input, copy.invalidBirthYear);
         continue;
@@ -1885,7 +1907,7 @@ document.querySelector('#send-partial').addEventListener('click', () => {
   if (!partialSubmission) return;
   const { body, entries } = partialSubmission;
   closePartialSubmission();
-  void submitDraft(body, entries, { hasProposals: true, recheckVaccineDates: true });
+  void submitDraft(body, entries, { hasProposals: true, recheckDateLimits: true });
 });
 
 form.addEventListener('submit', async (event) => {
@@ -1893,13 +1915,13 @@ form.addEventListener('submit', async (event) => {
   if (sending || stale || partialDialog.open || photoViewer.open || cards.length === 0) return;
   showError('');
   const drafts = cards.map(submissionCard);
-  if (drafts.some((draft) => changedVaccines(draft).length)) {
+  if (includesDateChange(drafts)) {
     sending = true;
     editable.disabled = true;
     try {
-      if (!(await refreshVaccineDateRange(drafts))) return;
+      if (!(await refreshDateLimits())) return;
     } catch {
-      showError(copy.vaccineRangeRefreshError);
+      showError(copy.dateLimitsRefreshError);
       return;
     } finally {
       sending = false;
@@ -1924,13 +1946,13 @@ form.addEventListener('submit', async (event) => {
   void submitDraft(body, entries, { hasProposals: proposals.length > 0 });
 });
 
-async function submitDraft(body, entries, { hasProposals, recheckVaccineDates = false }) {
+async function submitDraft(body, entries, { hasProposals, recheckDateLimits = false }) {
   sending = true;
   editable.disabled = true;
   send.textContent = copy.sending;
   try {
-    if (recheckVaccineDates) {
-      if (!(await refreshVaccineDateRange(entries))) return;
+    if (recheckDateLimits && includesDateChange(entries)) {
+      if (!(await refreshDateLimits())) return;
       editable.disabled = false;
       const issues = validationIssues(entries);
       if (issues.size) {
@@ -1973,7 +1995,7 @@ async function submitDraft(body, entries, { hasProposals, recheckVaccineDates = 
       const problem = await response.json().catch(() => null);
       const photoProblem = photoRejection(problem?.code);
       if (problem?.code === 'CAT_INTAKE_VACCINE_DATE_OUT_OF_RANGE') {
-        setVaccineDateRange(problem.vaccineDateRange);
+        setDateLimits(problem.vaccineDateRange);
         editable.disabled = false;
         const issues = validationIssues(entries);
         const rejected = entries[problem.catIndex]?.card.inputs.get(problem.field)?.input;

@@ -236,8 +236,13 @@ public class CatIntakeService {
         if (invite.getExplicitRequests() && !invite.getAllowNewCats()
                 && result.stream().noneMatch(cat -> cat.status() != CatStatus.CLOSED)) throw unavailable();
         var publicCatalog = retain(catalog.options(), RECIPIENT_FIELDS);
+        Instant now = clock.instant();
+        var zone = clock.getZone();
+        LocalDate today = LocalDate.ofInstant(now, zone);
+        Instant nextDay = today.plusDays(1).atStartOfDay(zone).toInstant();
         return new RecipientForm(invite.getAllowNewCats(), result, invite.getExpiresAt(),
-                publicCatalog.get(FOOD_BRAND), publicCatalog, catalog.varieties(), vaccineDateRange(LocalDate.now(clock)));
+                publicCatalog.get(FOOD_BRAND), publicCatalog, catalog.varieties(), vaccineDateRange(today),
+                Duration.between(now, nextDay).toMillis());
     }
 
     @Transactional(readOnly = true)

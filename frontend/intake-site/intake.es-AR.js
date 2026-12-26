@@ -90,7 +90,7 @@ export const copy = {
   evidenceNeeded: 'Adjuntá al menos una foto del comprobante de la vacuna de este gato.',
   catalogChanged: 'Las opciones de este dato cambiaron. Revisalo antes de enviar.',
   catalogRefreshError: 'No se pudieron actualizar las opciones. Volvé a intentar.',
-  vaccineRangeRefreshError: 'No se pudieron actualizar las fechas de vacunación. Volvé a intentar.',
+  dateLimitsRefreshError: 'No se pudieron actualizar las fechas de la ficha. Volvé a intentar.',
   noNewData: 'No hay datos nuevos para enviar.',
   sending: 'Enviando…',
   receipt: 'Recibimos la ficha. Vamos a revisar los datos.',

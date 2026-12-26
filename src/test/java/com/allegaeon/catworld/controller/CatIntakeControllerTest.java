@@ -713,6 +713,84 @@ class CatIntakeControllerTest {
     }
 
     @Test
+    void householdProfileDatesUseTheBusinessDayAtSubmissionAndApproval() throws Exception {
+        when(clock.instant()).thenReturn(Instant.parse("2027-01-01T02:59:59Z"));
+        var owner = owner();
+        var exact = cat(owner, "Exact birth date");
+        var yearOnly = cat(owner, "Birth year only");
+        var exactFields = Map.of("birthDate", "2027-01-01", "lastInternalDewormingDate", "2027-01-01",
+                "lastExternalDewormingDate", "2027-01-01");
+        var yearFields = Map.of("birthYear", "2027");
+        var invite = issue(owner, false, List.of(
+                Map.of("catId", exact.getId(), "fields", List.copyOf(exactFields.keySet())),
+                Map.of("catId", yearOnly.getId(), "fields", List.of("birthDate"))));
+
+        mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vaccineDateRange.max").value("2026-12-31"))
+                .andExpect(jsonPath("$.dateLimitsRefreshAfterMs").value(1000));
+        for (String field : exactFields.keySet()) {
+            mvc.perform(submission(invite, List.of(Map.of("catId", exact.getId(),
+                            "fields", Map.of(field, "2027-01-01")))))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(submission(invite, List.of(Map.of("catId", yearOnly.getId(), "fields", yearFields))))
+                .andExpect(status().isBadRequest());
+
+        when(clock.instant()).thenReturn(Instant.parse("2027-01-01T03:00:00Z"));
+        mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vaccineDateRange.min").value("2026-01-01"))
+                .andExpect(jsonPath("$.vaccineDateRange.max").value("2027-01-01"))
+                .andExpect(jsonPath("$.dateLimitsRefreshAfterMs").value(86400000));
+        mvc.perform(submission(invite, List.of(Map.of("catId", exact.getId(), "fields", exactFields),
+                        Map.of("catId", yearOnly.getId(), "fields", yearFields))))
+                .andExpect(status().isNoContent());
+
+        var pending = reviewList();
+        var exactReview = detail(rowFor(pending, owner.getId(), exact.getName()).get("id").asString());
+        var yearReview = detail(rowFor(pending, owner.getId(), yearOnly.getName()).get("id").asString());
+        approve(exactReview, exactFields, List.of(), exactReview.get("catUpdatedAt").asString(), 204);
+        approve(yearReview, yearFields, List.of(), yearReview.get("catUpdatedAt").asString(), 204);
+        var savedExact = cats.findById(exact.getId()).orElseThrow();
+        assertThat(savedExact.getBirthDate()).isEqualTo(LocalDate.parse("2027-01-01"));
+        assertThat(savedExact.getLastInternalDewormingDate()).isEqualTo(savedExact.getBirthDate());
+        assertThat(savedExact.getLastExternalDewormingDate()).isEqualTo(savedExact.getBirthDate());
+        var savedYear = cats.findById(yearOnly.getId()).orElseThrow();
+        assertThat(savedYear.getBirthYear()).isEqualTo(2027);
+        assertThat(savedYear.getBirthDate()).isNull();
+    }
+
+    @Test
+    void keepsDatesSavedByThePreviousClockWhenApprovingAnUnrelatedHouseholdUpdate() throws Exception {
+        when(clock.instant()).thenReturn(Instant.parse("2027-01-01T02:59:59Z"));
+        var owner = owner();
+        var existing = cat(owner, "Dates already recorded");
+        LocalDate retained = LocalDate.parse("2027-01-01");
+        existing.setBirthDate(retained);
+        existing.setLastInternalDewormingDate(retained);
+        existing.setLastExternalDewormingDate(retained);
+        cats.saveAndFlush(existing);
+        var invite = issue(owner, false, List.of(Map.of("catId", existing.getId(), "fields",
+                List.of("birthDate", "lastInternalDewormingDate", "lastExternalDewormingDate", "careInstructions"))));
+        mvc.perform(submission(invite, List.of(Map.of("catId", existing.getId(),
+                        "fields", Map.of("lastExternalDewormingDate", "2027-01-02")))))
+                .andExpect(status().isBadRequest());
+
+        var note = Map.of("careInstructions", "Keep her blanket");
+        mvc.perform(submission(invite, List.of(Map.of("catId", existing.getId(), "fields", note))))
+                .andExpect(status().isNoContent());
+        var review = detail(rowFor(reviewList(), owner.getId(), existing.getName()).get("id").asString());
+        approve(review, note, List.of(), review.get("catUpdatedAt").asString(), 204);
+
+        var saved = cats.findById(existing.getId()).orElseThrow();
+        assertThat(saved.getCareInstructions()).isEqualTo("Keep her blanket");
+        assertThat(saved.getBirthDate()).isEqualTo(retained);
+        assertThat(saved.getLastInternalDewormingDate()).isEqualTo(retained);
+        assertThat(saved.getLastExternalDewormingDate()).isEqualTo(retained);
+    }
+
+    @Test
     void householdVaccineWindowUsesTheBusinessDayAndLeavesHistoricalCorrectionsToAdmin() throws Exception {
         when(clock.instant()).thenReturn(Instant.parse("2026-11-22T01:00:00Z"));
         Owner owner = owner();

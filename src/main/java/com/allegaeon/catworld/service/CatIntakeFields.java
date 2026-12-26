@@ -6,7 +6,9 @@ import com.allegaeon.catworld.model.Cat;
 import com.allegaeon.catworld.model.CatProfileOptionField;
 import com.allegaeon.catworld.model.LitterPreference;
 import com.allegaeon.catworld.model.Sex;
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
+import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.groups.Default;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -183,11 +185,27 @@ class CatIntakeFields {
         }
         var violations = current == null ? validator.validate(request, Default.class, CatRequestDTO.Create.class)
                 : validator.validate(request, Default.class);
-        if (!violations.isEmpty()) {
-            var violation = violations.iterator().next();
-            throw new BadRequestException(violation.getMessage());
-        }
+        violations.stream().filter(violation -> !isUnchangedProfileDate(violation, current))
+                .findFirst().ifPresent(violation -> {
+                    throw new BadRequestException(violation.getMessage());
+                });
         return request;
+    }
+
+    private static boolean isUnchangedProfileDate(ConstraintViolation<CatRequestDTO> violation, Cat current) {
+        if (current == null || !(violation.getConstraintDescriptor().getAnnotation() instanceof PastOrPresent)) {
+            return false;
+        }
+        CatRequestDTO request = violation.getRootBean();
+        return switch (violation.getPropertyPath().toString()) {
+            case "birthDate" -> Objects.equals(request.getBirthDate(), current.getBirthDate());
+            case "birthYearForValidation" -> Objects.equals(request.getBirthYear(), current.getBirthYear());
+            case "lastInternalDewormingDate" -> Objects.equals(request.getLastInternalDewormingDate(),
+                    current.getLastInternalDewormingDate());
+            case "lastExternalDewormingDate" -> Objects.equals(request.getLastExternalDewormingDate(),
+                    current.getLastExternalDewormingDate());
+            default -> false;
+        };
     }
 
     private static String changedValue(String value, String current) {

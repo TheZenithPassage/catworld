@@ -14,6 +14,13 @@ async function openForm(t, invitation, previewOptions = {}) {
   });
   t.after(() => dom.window.close());
   const { window } = dom;
+  if (previewOptions.captureDateRefresh) {
+    const schedule = window.setTimeout.bind(window);
+    window.setTimeout = (callback, delay, ...args) => {
+      if (previewOptions.captureDateRefresh(callback, delay)) return 0;
+      return schedule(callback, delay, ...args);
+    };
+  }
   if (previewOptions.datePicker) {
     window.CSS = {
       supports: (condition) => condition === 'selector(::-webkit-calendar-picker-indicator)',
@@ -129,6 +136,117 @@ test('keeps the native date input with or without a separate picker button', asy
   assert.match(picker.getAttribute('aria-label'), /Abrir calendario/);
   picker.click();
   assert.equal(opened, date);
+});
+
+test('strict date limits follow the hotel day and refresh an open draft at midnight', async (t) => {
+  const dateFields = ['birthDate', 'lastInternalDewormingDate', 'lastExternalDewormingDate'];
+  let vaccineDateRange = { min: '2025-12-31', max: '2026-12-31' };
+  let refreshDate;
+  const portal = await openForm(
+    t,
+    () => ({
+      cats: [
+        { ...existing, requestedFields: dateFields },
+        { ...existing, catId: 'year-only-cat', requestedFields: ['birthDate'] },
+      ],
+      vaccineDateRange,
+      dateLimitsRefreshAfterMs: 1000,
+    }),
+    {
+      captureDateRefresh(callback, delay) {
+        if (delay !== 1001) return false;
+        refreshDate = callback;
+        return true;
+      },
+    },
+  );
+  const [exact, onlyYear] = portal.entries();
+  onlyYear.querySelector('.birth-toggle input').click();
+  const year = enter(portal.window, onlyYear, 'birthYear', '2027');
+  const dateInputs = dateFields.map((key) => enter(portal.window, exact, key, '2027-01-01'));
+  assert.ok(dateInputs.every((input) => input.max === '2026-12-31'));
+  assert.equal(await portal.submit(), undefined);
+  assert.ok([...dateInputs, year].every((input) => input.getAttribute('aria-invalid') === 'true'));
+
+  vaccineDateRange = { min: '2026-01-01', max: '2027-01-01' };
+  refreshDate();
+  await tick();
+  assert.ok(
+    dateInputs.every((input) => input.max === '2027-01-01' && input.value === '2027-01-01'),
+  );
+  assert.equal(year.value, '2027');
+  assert.ok([...dateInputs, year].every((input) => input.getAttribute('aria-invalid') === null));
+
+  const post = await portal.submit();
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.deepEqual(
+    cats.map(({ fields }) => fields),
+    [
+      {
+        birthDate: '2027-01-01',
+        lastInternalDewormingDate: '2027-01-01',
+        lastExternalDewormingDate: '2027-01-01',
+      },
+      { birthYear: '2027' },
+    ],
+  );
+});
+
+test('preserves profile dates when refreshing the limits fails and checks them again on retry', async (t) => {
+  let unavailable = false;
+  const portal = await openForm(t, () =>
+    unavailable
+      ? new Response(null, { status: 503 })
+      : {
+          cats: [{ ...existing, requestedFields: ['birthDate'] }],
+          vaccineDateRange: { min: '2026-01-01', max: '2027-01-01' },
+        },
+  );
+  const [card] = portal.entries();
+  const input = enter(portal.window, card, 'birthDate', '2027-01-01');
+  unavailable = true;
+  assert.equal(await portal.submit(), undefined);
+  assert.equal(input.value, '2027-01-01');
+  assert.match(
+    portal.window.document.body.textContent,
+    /No se pudieron actualizar las fechas de la ficha/,
+  );
+  unavailable = false;
+  const post = await portal.submit();
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.deepEqual(cats[0].fields, { birthDate: '2027-01-01' });
+});
+
+test('lets a family update care instructions while keeping unchanged profile dates from the old clock', async (t) => {
+  const fields = {
+    ...existing.fields,
+    birthDate: '2027-01-01',
+    lastInternalDewormingDate: '2027-01-01',
+    lastExternalDewormingDate: '2027-01-01',
+  };
+  const portal = await openForm(t, {
+    cats: [
+      {
+        ...existing,
+        fields,
+        requestedFields: [
+          'birthDate',
+          'lastInternalDewormingDate',
+          'lastExternalDewormingDate',
+          'careInstructions',
+        ],
+      },
+    ],
+    vaccineDateRange: { min: '2025-12-31', max: '2026-12-31' },
+  });
+  const [card] = portal.entries();
+  enter(portal.window, card, 'careInstructions', 'Mantener su manta');
+  assert.equal(await portal.submit(), undefined);
+  assert.equal(card.querySelector('[aria-invalid=true]'), null);
+  const post = await portal.confirmPartial();
+  assert.ok(post);
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.deepEqual(cats[0].fields, { careInstructions: 'Mantener su manta' });
 });
 
 test('a collapsed blank new cat blocks a valid existing cat update until removed', async (t) => {

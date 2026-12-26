@@ -30,7 +30,8 @@ public final class CatIntakeDtos {
     public enum CatStatus { NO_REQUESTS, REQUESTED, SUBMITTED, CLOSED }
     public record RecipientForm(boolean allowNewCats, List<ScopedCat> cats, Instant expiresAt,
                                 List<CatProfileOptionDto> brands, Map<String, List<CatProfileOptionDto>> catalogOptions,
-                                List<FoodVarietyOption> foodVarieties, VaccineDateRange vaccineDateRange) {}
+                                List<FoodVarietyOption> foodVarieties, VaccineDateRange vaccineDateRange,
+                                long dateLimitsRefreshAfterMs) {}
     public record VaccineDateRange(LocalDate min, LocalDate max) {}
     public record SubmittedCat(UUID catId, UUID draftId, Long revision, Map<String, String> fields,
                                List<UUID> retainedPhotoIds, List<String> photoKeys, Map<String, UUID> optionIds,
