@@ -640,6 +640,13 @@ describe('CatIntakeReview', () => {
       changeControl('decision-foodBrand', 'apply');
       expect(varietyDecision.value).toBe(expectedDecision);
       expect(page.catalogSelection().foodDetail).toBe(expectedVariety);
+      changeControl('decision-foodDetail', 'apply');
+      const variety = await TestbedHarnessEnvironment.loader(fixture).getHarness(
+        MatAutocompleteHarness.with({ selector: '[name="foodDetail"]' }),
+      );
+      expect(await variety.getValue()).toBe(expectedVariety ? 'Chicken' : 'Family recipe');
+      if (!expectedVariety) await chooseCatalog('foodDetail', 'Chicken');
+      expect(page.catalogSelection().foodDetail).toBe('variety-1');
       root.querySelector<HTMLButtonElement>('[data-cancel-adjustments]')!.click();
       await chooseDiscardAction('Descartar cambios');
       expect(page.selectedFields().foodDetail).toBe('Family recipe');
@@ -647,6 +654,96 @@ describe('CatIntakeReview', () => {
       expect(api.approve).not.toHaveBeenCalled();
     },
   );
+
+  it.each([false, true])(
+    'restores the proposed variety after a different brand is kept (omitted first: %s)',
+    async (omitVarietyFirst) => {
+      api.getReview.mockReturnValue(
+        of({
+          ...conflicting,
+          current: { foodBrand: 'Current Food', foodDetail: 'Recorded variety' },
+          currentFoodBrandId: 'brand-2',
+          proposed: { foodBrand: 'Proposed Food', foodDetail: 'Family recipe' },
+          proposedFoodDetailBrand: 'Proposed Food',
+          conflictFields: [],
+        }),
+      );
+      api.approve.mockReturnValue(of(undefined));
+      const root = openReview();
+      const page = fixture.componentInstance;
+      adjust();
+      changeControl('foodDetail', 'Typed recipe', 'input');
+      expect(page.selectedFields().foodDetail).toBe('Typed recipe');
+      if (omitVarietyFirst) changeControl('decision-foodDetail', 'keep');
+
+      changeControl('decision-foodBrand', 'keep');
+      expect(page.selectedFields().foodDetail).toBeUndefined();
+      changeControl('decision-foodDetail', 'apply');
+      expect(page.selectedFields().foodDetail).toBe('Family recipe');
+      expect(page.foodDetailBrandMismatch()).toBe(true);
+      const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      expect(approve.disabled).toBe(true);
+      approve.click();
+      expect(api.approve).not.toHaveBeenCalled();
+
+      await chooseCatalog('foodDetail', 'Turkey');
+      expect(approve.disabled).toBe(false);
+      approve.click();
+      expect(api.approve).toHaveBeenCalledWith(
+        item.id,
+        expect.objectContaining({
+          fields: { foodDetail: 'Turkey' },
+          foodVarietyId: 'variety-2',
+          foodVarietyBrandId: 'brand-2',
+        }),
+      );
+    },
+  );
+
+  it('discards the accepted text of a rejected variety when its brand is left', async () => {
+    api.getReview.mockReturnValue(
+      of({
+        ...conflicting,
+        current: { foodBrand: 'Current Food' },
+        currentFoodBrandId: 'brand-2',
+        proposed: { foodBrand: 'Proposed Food', foodDetail: 'Family recipe' },
+        proposedFoodDetailBrand: 'Proposed Food',
+        conflictFields: [],
+      }),
+    );
+    api.approve.mockReturnValueOnce(rejectCatalog('foodDetail')).mockReturnValueOnce(of(undefined));
+    refreshVarieties.mockImplementationOnce((onResult) => {
+      varieties.set(initialVarieties.filter(({ id }) => id !== 'variety-1'));
+      onResult?.(true);
+      return Subscription.EMPTY;
+    });
+    const root = openReview();
+    const page = fixture.componentInstance;
+    adjust();
+    await chooseCatalog('foodDetail', 'Chicken');
+    root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    await (
+      await loader.getHarness(MatButtonHarness.with({ text: 'Conservar el texto original' }))
+    ).click();
+    expect(page.keepsCatalogText('foodDetail')).toBe(true);
+
+    changeControl('decision-foodBrand', 'keep');
+    changeControl('decision-foodBrand', 'apply');
+    expect(page.selectedFields().foodDetail).toBeUndefined();
+    changeControl('decision-foodDetail', 'apply');
+    expect(page.selectedFields().foodDetail).toBe('Family recipe');
+    expect(page.keepsCatalogText('foodDetail')).toBe(false);
+    expect(page.catalogSelection().foodDetail).toBeUndefined();
+    expect(api.approve).toHaveBeenCalledTimes(1);
+    root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    expect(api.approve).toHaveBeenLastCalledWith(item.id, {
+      fields: { foodBrand: 'Proposed Food', foodDetail: 'Family recipe' },
+      photoIds: ['photo-1'],
+      expectedCatUpdatedAt: conflicting.catUpdatedAt,
+      expectedReviewRevision: 3,
+    });
+  });
 
   it('can keep deleted litter text or explicitly link a replacement in review', async () => {
     api.getReview.mockReturnValue(

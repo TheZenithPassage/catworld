@@ -752,9 +752,11 @@ export class CatIntakeReview {
   }
 
   private omitDependentVariety(): void {
-    if (!this.selectedFields().foodDetail && !this.catalogSelection().foodDetail) return;
+    const variety = this.fields().find(({ field }) => field.key === 'foodDetail');
+    const proposed = this.detail()?.proposed.foodDetail ?? '';
+    if (!variety || (!variety.value && !proposed && !this.catalogSelection().foodDetail)) return;
     this.setOptionId('foodDetail');
-    this.updateField('foodDetail', { decision: 'keep' });
+    this.updateField('foodDetail', { decision: 'keep', value: proposed });
   }
 
   setPhoto(id: string, selected: boolean): void {
