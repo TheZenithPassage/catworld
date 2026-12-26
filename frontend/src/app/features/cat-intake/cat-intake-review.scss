@@ -130,6 +130,16 @@
   container-type: inline-size;
 }
 
+.review-field:has([data-catalog-issue]) {
+  display: flow-root;
+}
+
+.review-field:has(dl.field-decision) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+
 @container (max-width: 13rem) {
   .review-detail,
   .review-field {
@@ -177,10 +187,12 @@
 }
 
 .conflict-note,
+.action-error,
 .dismiss {
   color: var(--mat-sys-error);
 }
 
+.action-error,
 .empty-approval,
 .dismiss-confirmation p {
   margin: 0;

@@ -52,7 +52,7 @@
           </p>
         }
         <form (submit)="approve($event)">
-          <fieldset class="review-form" [disabled]="!!saving()">
+          <fieldset #reviewForm class="review-form" [disabled]="!!saving()">
             <button
               mat-stroked-button
               type="button"
@@ -253,6 +253,7 @@
                         "
                         [brandName]="foodBrandForApproval()"
                         [disabled]="!!saving()"
+                        [catalogAvailable]="catalogAvailable(row.field.key)"
                         [optionId]="catalogSelection()[row.field.key]"
                         (optionIdChange)="setOptionId(row.field.key, $event)"
                         (valueChange)="setValue(row.field.key, $event)"
@@ -282,6 +283,7 @@
                             [value]="ownLitterDetail(row.value)"
                             [optionId]="catalogSelection().litterDetail"
                             [disabled]="!!saving()"
+                            [catalogAvailable]="catalogAvailable('litterBrand')"
                             (valueChange)="setLitterDescription($event)"
                             (optionIdChange)="setOptionId('litterDetail', $event)"
                           />
@@ -420,6 +422,25 @@
                       {{ text().validation.maxLength(fieldLabel(row.field.key), exceededLimit) }}
                     </p>
                   }
+                  @if (catalogIssue(row.field.key)) {
+                    <p class="conflict-note" data-catalog-issue>
+                      @switch (catalogRefreshState(row.field.key)) {
+                        @case ('loading') {
+                          {{ copy().catalogReloading }}
+                        }
+                        @case ('failed') {
+                          {{ copy().catalogReloadFailed }}
+                        }
+                        @default {
+                          {{
+                            requiresCatalogSelection(row.field.key)
+                              ? copy().catalogChooseAgain
+                              : copy().catalogReviewText
+                          }}
+                        }
+                      }
+                    </p>
+                  }
                 </div>
               }
             </div>
@@ -431,6 +452,33 @@
             }
             @if (emptyApproval()) {
               <p class="empty-approval" role="status">{{ copy().emptyApproval }}</p>
+            }
+            @if (actionError(); as error) {
+              @if (error !== 'dismissFailed') {
+                <p class="action-error" role="alert" data-save-feedback="approve">
+                  {{ copy()[error] }}
+                </p>
+              }
+            }
+            @if (catalogIssueLabels(); as labels) {
+              <div class="catalog-review review-actions">
+                <p class="action-error" role="alert" data-save-feedback="catalog">
+                  {{ copy().catalogChangedFields(labels) }}
+                </p>
+                @if (catalogRefreshFailed()) {
+                  <p class="action-error" role="alert" data-save-feedback="catalogReload">
+                    {{ copy().catalogReloadFailed }}
+                  </p>
+                  <button mat-button type="button" (click)="retryCatalog()">
+                    {{ copy().catalogRetry }}
+                  </button>
+                }
+                @if (!adjusting()) {
+                  <button mat-button type="button" (click)="startAdjustments()">
+                    {{ copy().adjust }}
+                  </button>
+                }
+              </div>
             }
             <div class="review-actions">
               <button
@@ -465,6 +513,11 @@
                 <p role="status">
                   {{ detail.catId ? copy().confirmDismissExisting : copy().confirmDismissNew }}
                 </p>
+                @if (actionError() === 'dismissFailed') {
+                  <p class="action-error" role="alert" data-save-feedback="dismiss">
+                    {{ copy().dismissFailed }}
+                  </p>
+                }
                 <div class="review-actions">
                   <button
                     mat-stroked-button
@@ -475,7 +528,7 @@
                   >
                     {{ saving() === 'dismiss' ? copy().dismissing : copy().confirmDismiss }}
                   </button>
-                  <button mat-button type="button" (click)="confirmingDismiss.set(false)">
+                  <button mat-button type="button" (click)="cancelDismiss()">
                     {{ copy().cancelDismiss }}
                   </button>
                 </div>

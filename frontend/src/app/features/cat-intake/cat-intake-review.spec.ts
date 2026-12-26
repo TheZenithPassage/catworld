@@ -7,7 +7,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { EMPTY, of, Subject, throwError } from 'rxjs';
+import { EMPTY, of, Subject, Subscription, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { AuthSessionService } from '../../core/auth/auth-session.service';
@@ -48,7 +48,7 @@ describe('CatIntakeReview', () => {
     approve: vi.fn(),
     dismiss: vi.fn(),
   };
-  const catalog = signal<CatProfileOptions>({
+  const initialCatalog: CatProfileOptions = {
     breed: [],
     coat: [],
     color: [],
@@ -59,16 +59,28 @@ describe('CatIntakeReview', () => {
     litterDetail: [{ id: 'pine', name: 'Pine pellets' }],
     lastInternalDewormerName: [],
     lastExternalDewormerName: [],
-  });
-  const varieties = signal([
+  };
+  const initialVarieties = [
     { id: 'variety-1', brandId: 'brand-1', name: 'Chicken' },
     { id: 'variety-2', brandId: 'brand-2', name: 'Turkey' },
-  ]);
+  ];
+  const catalog = signal(initialCatalog);
+  const varieties = signal(initialVarieties);
   const details = { open: vi.fn(() => EMPTY) };
   const publish = vi.fn();
+  const refreshOptions = vi.fn<(onResult: (loaded: boolean) => void) => Subscription>();
+  const refreshVarieties = vi.fn<(onResult: (loaded: boolean) => void) => Subscription>();
 
   beforeEach(async () => {
     vi.resetAllMocks();
+    catalog.set(initialCatalog);
+    varieties.set(initialVarieties);
+    const refresh = (onResult: (loaded: boolean) => void) => {
+      onResult(true);
+      return new Subscription();
+    };
+    refreshOptions.mockImplementation(refresh);
+    refreshVarieties.mockImplementation(refresh);
     api.listReview.mockReturnValue(of([item]));
     api.getReview.mockReturnValue(of(conflicting));
     api.getReviewPhoto.mockReturnValue(of(new Blob()));
@@ -90,7 +102,15 @@ describe('CatIntakeReview', () => {
         { provide: CatIntakeApi, useValue: api },
         {
           provide: CatProfileOptionsService,
-          useValue: { load: vi.fn(), loadVarieties: vi.fn(), catalog, varieties, publish },
+          useValue: {
+            load: vi.fn(),
+            loadVarieties: vi.fn(),
+            refreshOptions,
+            refreshVarieties,
+            catalog,
+            varieties,
+            publish,
+          },
         },
         { provide: AuthSessionService, useValue: { hasRole: () => true } },
         { provide: EntityDetailDialogService, useValue: details },
@@ -267,6 +287,11 @@ describe('CatIntakeReview', () => {
     ).toContain('Omitir este dato');
     decide('foodBrand');
     const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(root.querySelector<HTMLSelectElement>('[name="decision-foodDetail"]')?.value).toBe(
+      'keep',
+    );
+    expect(approve.disabled).toBe(false);
+    changeControl('decision-foodDetail', 'apply');
     expect(approve.disabled).toBe(true);
     expect(root.textContent).toContain('Para aplicar la variedad del alimento');
     decide('foodDetail');
@@ -337,16 +362,9 @@ describe('CatIntakeReview', () => {
     fixture.detectChanges();
     const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     expect(approve.disabled).toBe(true);
-    const loader = TestbedHarnessEnvironment.loader(fixture);
-    const variety = await loader.getHarness(
-      MatAutocompleteHarness.with({ selector: '[name="foodDetail"]' }),
-    );
     const chooseTurkey = async () => {
-      await variety.focus();
-      await variety.clear();
-      await variety.enterText('Tur');
-      expect((await variety.getOptions()).length).toBe(1);
-      await variety.selectOption({ text: 'Turkey' });
+      changeControl('decision-foodDetail', 'apply');
+      await chooseCatalog('foodDetail', 'Turkey');
     };
     await chooseTurkey();
     fixture.detectChanges();
@@ -355,14 +373,11 @@ describe('CatIntakeReview', () => {
     brand.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(
-      root
-        .querySelector('[name="foodDetail"]')!
-        .closest('app-cat-profile-option-field')
-        ?.querySelector('.success-check'),
-    ).toBeNull();
-    expect(fixture.componentInstance.selectedFields().foodDetail).toBe('Chicken');
-    expect(await variety.getValue()).toBe('Chicken');
+    expect(root.querySelector('[name="foodDetail"]')).toBeNull();
+    expect(fixture.componentInstance.selectedFields().foodDetail).toBeUndefined();
+    expect(root.querySelector('[aria-label="Variedad del alimento"]')?.textContent).toContain(
+      'Chicken',
+    );
     brand.value = 'keep';
     brand.dispatchEvent(new Event('change'));
     fixture.detectChanges();
@@ -370,13 +385,73 @@ describe('CatIntakeReview', () => {
     await chooseTurkey();
     fixture.detectChanges();
 
-    expect(await variety.getValue()).toBe('Turkey');
+    expect(root.querySelector<HTMLInputElement>('[name="foodDetail"]')?.value).toBe('Turkey');
     expect(approve.disabled).toBe(false);
     approve.click();
     expect(api.approve).toHaveBeenCalledWith(
       item.id,
       expect.objectContaining({ fields: { foodDetail: 'Turkey' }, foodVarietyId: 'variety-2' }),
     );
+  });
+
+  it('confirms different variety text when approving it for another brand', async () => {
+    api.getReview.mockReturnValue(
+      of({
+        ...conflicting,
+        current: { foodBrand: 'Current Food', foodDetail: 'Turkey' },
+        currentFoodBrandId: 'brand-2',
+        proposed: { foodBrand: 'Proposed Food', foodDetail: 'Chicken Adult', breed: 'Mixed breed' },
+        proposedFoodDetailBrand: 'Proposed Food',
+        conflictFields: [],
+      }),
+    );
+    varieties.set([
+      ...initialVarieties,
+      { id: 'variety-3', brandId: 'brand-1', name: 'Chicken Adult' },
+    ]);
+    const confirmedCatalogText = { breed: 'Mixed breed', foodDetail: 'Duck and rice' };
+    api.approve
+      .mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: {
+                code: 'CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED',
+                fields: confirmedCatalogText,
+              },
+            }),
+        ),
+      )
+      .mockReturnValueOnce(of(undefined));
+
+    const root = openReview();
+    adjust();
+    changeControl('decision-foodBrand', 'keep');
+    expect(root.querySelector<HTMLInputElement>('[name="foodDetail"]')).toBeNull();
+    changeControl('decision-foodDetail', 'apply');
+    changeControl('foodDetail', '  CHICKEN   adult  ', 'input');
+    const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(approve.disabled).toBe(true);
+    expect(root.textContent).toContain('Para aplicar la variedad del alimento');
+
+    changeControl('foodDetail', 'Duck and rice', 'input');
+    expect(approve.disabled).toBe(false);
+    expect(root.textContent).not.toContain('Para aplicar la variedad del alimento');
+    approve.click();
+    await fixture.whenStable();
+    const request = {
+      fields: { breed: 'Mixed breed', foodDetail: 'Duck and rice' },
+      photoIds: ['photo-1'],
+      expectedCatUpdatedAt: conflicting.catUpdatedAt,
+      expectedReviewRevision: 3,
+    };
+    expect(api.approve).toHaveBeenNthCalledWith(1, item.id, request);
+    const warning = document.querySelector('mat-dialog-content')?.textContent;
+    expect(warning).toContain('Mixed breed');
+    expect(warning).toContain('Duck and rice');
+    await chooseDiscardAction('Guardar como texto');
+    expect(api.approve).toHaveBeenNthCalledWith(2, item.id, { ...request, confirmedCatalogText });
   });
 
   it('publishes a variety only after explicitly publishing its new brand', async () => {
@@ -1105,6 +1180,358 @@ describe('CatIntakeReview', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
   });
+
+  it('shows save failures by their actions and keeps the review and retry choices', () => {
+    api.getReview.mockReturnValue(of({ ...conflicting, conflictFields: [] }));
+    api.approve.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+    api.dismiss
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })))
+      .mockReturnValueOnce(of(undefined));
+    const root = openReview();
+    adjust();
+    changeControl('decision-color', 'keep');
+    root.querySelector<HTMLInputElement>('[name="photo-photo-1"]')!.click();
+
+    const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    approve.click();
+    fixture.detectChanges();
+    const error = root.querySelector('.review-form > [role="alert"]');
+    expect(error?.textContent).toContain('No pudimos aprobar la ficha');
+    expect(error?.nextElementSibling).toBe(approve.closest('.review-actions'));
+    expect(root.querySelector('.page-header + [role="alert"]')).toBeNull();
+    approve.click();
+    expect(api.approve.mock.lastCall).toEqual(api.approve.mock.calls[0]);
+    expect(api.approve.mock.lastCall?.[1]).toMatchObject({
+      fields: { foodBrand: 'Proposed Food' },
+      photoIds: [],
+    });
+
+    root.querySelector<HTMLButtonElement>('[data-dismiss-review]')!.click();
+    fixture.detectChanges();
+    const dismiss = root.querySelector<HTMLButtonElement>('[data-confirm-dismiss]')!;
+    dismiss.click();
+    fixture.detectChanges();
+    expect(
+      dismiss.closest('.dismiss-confirmation')?.querySelector('[role="alert"]')?.textContent,
+    ).toContain('No se pudo cerrar la propuesta');
+    expect(dismiss.disabled).toBe(false);
+    dismiss.click();
+    expect(api.dismiss.mock.lastCall).toEqual(api.dismiss.mock.calls[0]);
+    expect(fixture.componentInstance.notice()).toBe('dismissed');
+  });
+
+  it('requires explicit reselection of rejected homonyms without losing other choices', async () => {
+    api.getReview.mockReturnValue(
+      of({
+        ...conflicting,
+        proposed: { breed: 'Family breed', foodBrand: 'Proposed Food' },
+        conflictFields: [],
+      }),
+    );
+    catalog.set({ ...initialCatalog, breed: [{ name: 'Persian', id: 'old-breed' }] });
+    api.approve
+      .mockReturnValueOnce(rejectCatalog('breed'))
+      .mockReturnValueOnce(rejectCatalog('foodBrand'))
+      .mockReturnValueOnce(of(undefined));
+    const root = openReview();
+    adjust();
+    await chooseCatalog('breed', 'Persian');
+    await chooseCatalog('foodBrand', 'Proposed Food');
+    root.querySelector<HTMLInputElement>('[name="photo-photo-1"]')!.click();
+    const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    approve.click();
+    catalog.set({ ...initialCatalog, breed: [{ name: 'Persian', id: 'new-breed' }] });
+    fixture.detectChanges();
+
+    expect(root.querySelector('.catalog-review [role="alert"]')?.textContent).toContain('Raza');
+    expect(root.querySelector('[aria-label="Raza"] [data-catalog-issue]')).not.toBeNull();
+    expect(root.querySelector('[aria-label="Raza"] .success-check')).toBeNull();
+    expect(root.querySelector<HTMLInputElement>('[name="breed"]')!.value).toBe('Persian');
+    expect(fixture.componentInstance.catalogSelection().foodBrand).toBe('brand-1');
+    expect(approve.disabled).toBe(true);
+    approve.click();
+    expect(api.approve).toHaveBeenCalledTimes(1);
+
+    await chooseCatalog('breed', 'Persian');
+    approve.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.catalog-review [role="alert"]')?.textContent).toContain(
+      'Marca de comida',
+    );
+    expect(root.querySelector('[aria-label="Raza"] [data-catalog-issue]')).toBeNull();
+    expect(fixture.componentInstance.catalogSelection().breed).toBe('new-breed');
+    expect(approve.disabled).toBe(true);
+    catalog.update((options) => ({
+      ...options,
+      foodBrand: [{ name: 'Proposed Food', id: 'replacement-brand' }],
+    }));
+    await chooseCatalog('foodBrand', 'Proposed Food');
+    approve.click();
+
+    expect(api.approve).toHaveBeenLastCalledWith(
+      item.id,
+      expect.objectContaining({
+        fields: { breed: 'Persian', foodBrand: 'Proposed Food' },
+        catalogOptionIds: { breed: 'new-breed', foodBrand: 'replacement-brand' },
+        photoIds: [],
+      }),
+    );
+    expect(api.getReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the variety wording when its selected brand is rejected and requires new compatible IDs', async () => {
+    api.getReview.mockReturnValue(
+      of({
+        ...conflicting,
+        current: { foodBrand: 'Current Food' },
+        currentFoodBrandId: 'brand-2',
+        proposed: { foodBrand: 'Proposed Food', foodDetail: 'Chicken' },
+        proposedFoodDetailBrand: 'Proposed Food',
+        conflictFields: [],
+      }),
+    );
+    api.approve.mockReturnValueOnce(rejectCatalog('foodBrand')).mockReturnValueOnce(of(undefined));
+    const root = openReview();
+    adjust();
+    await chooseCatalog('foodBrand', 'Proposed Food');
+    await chooseCatalog('foodDetail', 'Chicken');
+    const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    approve.click();
+    catalog.update((options) => ({
+      ...options,
+      foodBrand: [{ name: 'Proposed Food', id: 'new-brand' }],
+    }));
+    varieties.set([{ name: 'Chicken', id: 'new-variety', brandId: 'new-brand' }]);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    expect(page.foodBrandIdForApproval()).toBeUndefined();
+    expect(page.catalogSelection().foodDetail).toBeUndefined();
+    expect(root.querySelector('[name="foodDetail"]')).toBeNull();
+    expect(root.querySelector('[aria-label="Variedad del alimento"]')?.textContent).toContain(
+      'Chicken',
+    );
+    expect(approve.disabled).toBe(true);
+
+    await chooseCatalog('foodBrand', 'Proposed Food');
+    expect(approve.disabled).toBe(false);
+    changeControl('decision-foodDetail', 'apply');
+    expect(approve.disabled).toBe(true);
+    expect(root.querySelector('.catalog-review [role="alert"]')?.textContent).toContain(
+      'Variedad del alimento',
+    );
+    await chooseCatalog('foodDetail', 'Chicken');
+    approve.click();
+    expect(api.approve).toHaveBeenLastCalledWith(
+      item.id,
+      expect.objectContaining({
+        fields: { foodBrand: 'Proposed Food', foodDetail: 'Chicken' },
+        catalogOptionIds: { foodBrand: 'new-brand' },
+        foodVarietyId: 'new-variety',
+        photoIds: ['photo-1'],
+      }),
+    );
+  });
+
+  it('omits a dependent retired variety when keeping the current brand and still approves the photo', async () => {
+    api.getReview.mockReturnValue(
+      of({
+        ...conflicting,
+        current: { foodBrand: 'Current Food', foodDetail: 'Turkey' },
+        currentFoodBrandId: 'brand-2',
+        proposed: { foodBrand: 'Proposed Food', foodDetail: 'Old Chicken' },
+        proposedFoodDetailBrand: 'Proposed Food',
+        retiredCatalogFields: ['foodDetail'],
+        conflictFields: [],
+      }),
+    );
+    api.approve.mockReturnValueOnce(rejectCatalog('foodBrand')).mockReturnValueOnce(of(undefined));
+    const root = openReview();
+    adjust();
+    await chooseCatalog('foodBrand', 'Proposed Food');
+    const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    approve.click();
+    fixture.detectChanges();
+
+    changeControl('decision-foodBrand', 'keep');
+    expect(root.querySelector<HTMLSelectElement>('[name="decision-foodDetail"]')?.value).toBe(
+      'keep',
+    );
+    const variety = root.querySelector('[aria-label="Variedad del alimento"]');
+    expect(variety?.querySelector('.comparison')?.textContent).toContain('Old Chicken');
+    expect(variety?.querySelector('dl.field-decision')?.textContent).toContain('Turkey');
+    expect(approve.disabled).toBe(false);
+
+    changeControl('decision-foodBrand', 'apply');
+    expect(root.querySelector<HTMLSelectElement>('[name="decision-foodDetail"]')?.value).toBe(
+      'keep',
+    );
+    root.querySelector<HTMLButtonElement>('[data-cancel-adjustments]')!.click();
+    fixture.detectChanges();
+    await chooseDiscardAction('Descartar cambios');
+    expect(fixture.componentInstance.selectedFields().foodDetail).toBe('Old Chicken');
+    expect(fixture.componentInstance.catalogSelection().foodBrand).toBeUndefined();
+    adjust();
+    changeControl('decision-foodBrand', 'keep');
+    approve.click();
+    expect(api.approve).toHaveBeenLastCalledWith(item.id, {
+      fields: {},
+      photoIds: ['photo-1'],
+      expectedCatUpdatedAt: conflicting.catUpdatedAt,
+      expectedReviewRevision: 3,
+    });
+  });
+
+  it('waits for a successful refresh before showing the rejected field’s suggestions again', async () => {
+    api.getReview.mockReturnValue(
+      of({
+        ...conflicting,
+        proposed: { breed: 'Persian', foodBrand: 'Proposed Food' },
+        conflictFields: [],
+      }),
+    );
+    catalog.set({ ...initialCatalog, breed: [{ name: 'Persian', id: 'breed-id' }] });
+    const stillLoading = new Subject<boolean>();
+    refreshOptions
+      .mockImplementationOnce((onResult) => stillLoading.subscribe(onResult))
+      .mockImplementationOnce((onResult) => {
+        catalog.set({ ...initialCatalog, breed: [{ name: 'Restored Persian', id: 'breed-id' }] });
+        onResult(true);
+        return new Subscription();
+      });
+    api.approve.mockReturnValueOnce(rejectCatalog('breed')).mockReturnValueOnce(of(undefined));
+    const root = openReview();
+    adjust();
+    await chooseCatalog('breed', 'Persian');
+    const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    approve.click();
+    fixture.detectChanges();
+
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    const breed = await loader.getHarness(
+      MatAutocompleteHarness.with({ selector: '[name="breed"]' }),
+    );
+    await breed.focus();
+    expect(await breed.isOpen()).toBe(false);
+    expect(approve.disabled).toBe(true);
+    await chooseCatalog('foodBrand', 'Proposed Food');
+    expect(fixture.componentInstance.catalogSelection().foodBrand).toBe('brand-1');
+
+    stillLoading.next(false);
+    stillLoading.complete();
+    fixture.detectChanges();
+    expect(await breed.getValue()).toBe('Persian');
+    await breed.focus();
+    expect(await breed.isOpen()).toBe(false);
+    expect(approve.disabled).toBe(true);
+    expect(api.approve).toHaveBeenCalledTimes(1);
+
+    const reload = await loader.getHarness(
+      MatButtonHarness.with({ text: 'Volver a cargar catálogo' }),
+    );
+    await reload.click();
+    expect(await breed.getValue()).toBe('Persian');
+    expect(fixture.componentInstance.catalogSelection().breed).toBeUndefined();
+    await chooseCatalog('breed', 'Restored Persian');
+    approve.click();
+    expect(api.approve).toHaveBeenLastCalledWith(
+      item.id,
+      expect.objectContaining({
+        fields: { breed: 'Restored Persian', foodBrand: 'Proposed Food' },
+        catalogOptionIds: { breed: 'breed-id', foodBrand: 'brand-1' },
+        photoIds: ['photo-1'],
+      }),
+    );
+  });
+
+  it.each([false, true])(
+    'confirms catalog wording as text without the rejected ID (retired family selection: %s)',
+    async (retiredFamilySelection) => {
+      const breed = 'Persian';
+      api.getReview.mockReturnValue(
+        of({
+          ...conflicting,
+          proposed: { breed },
+          conflictFields: [],
+          retiredCatalogFields: retiredFamilySelection ? ['breed'] : [],
+        }),
+      );
+      catalog.set({ ...initialCatalog, breed: [{ name: breed, id: 'old-breed' }] });
+      api.approve
+        .mockReturnValueOnce(rejectCatalog('breed'))
+        .mockReturnValueOnce(
+          throwError(
+            () =>
+              new HttpErrorResponse({
+                status: 409,
+                error: { code: 'CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED', fields: { breed } },
+              }),
+          ),
+        )
+        .mockReturnValueOnce(of(undefined));
+      const root = openReview();
+      adjust();
+      await chooseCatalog('breed', breed);
+      const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      approve.click();
+      catalog.set({
+        ...initialCatalog,
+        breed: retiredFamilySelection ? [{ name: breed, id: 'homonym' }] : [],
+      });
+      fixture.detectChanges();
+      expect(root.querySelector('[data-catalog-issue]')?.textContent).toContain('el texto');
+
+      root.querySelector<HTMLButtonElement>('[data-cancel-adjustments]')!.click();
+      fixture.detectChanges();
+      expect(root.querySelector('[name="breed"]')).toBeNull();
+      expect(root.querySelector('[data-catalog-issue]')).not.toBeNull();
+      approve.click();
+      await fixture.whenStable();
+      expect(api.approve).toHaveBeenCalledTimes(2);
+      expect(api.approve.mock.lastCall?.[1]).not.toHaveProperty('catalogOptionIds');
+      expect(document.querySelector('mat-dialog-content')?.textContent).toContain(breed);
+      await chooseDiscardAction('Guardar como texto');
+      expect(api.approve).toHaveBeenLastCalledWith(
+        item.id,
+        expect.objectContaining({
+          fields: { breed },
+          confirmedCatalogText: { breed },
+          photoIds: ['photo-1'],
+        }),
+      );
+      expect(api.approve.mock.lastCall?.[1]).not.toHaveProperty('catalogOptionIds');
+    },
+  );
+
+  function openReview(): HTMLElement {
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('[data-review-item]')!.click();
+    fixture.detectChanges();
+    return root;
+  }
+
+  function rejectCatalog(field: string) {
+    return throwError(
+      () =>
+        new HttpErrorResponse({
+          status: 409,
+          error: { code: 'CAT_INTAKE_CATALOG_CHANGED', field },
+        }),
+    );
+  }
+
+  async function chooseCatalog(name: string, value: string): Promise<void> {
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    const option = await loader.getHarness(
+      MatAutocompleteHarness.with({ selector: `[name="${name}"]` }),
+    );
+    await option.focus();
+    if ((await option.getValue()) !== value) {
+      await option.clear();
+      await option.enterText(value);
+    }
+    await option.selectOption({ text: value });
+    fixture.detectChanges();
+  }
 
   function adjust(): void {
     (fixture.nativeElement as HTMLElement)

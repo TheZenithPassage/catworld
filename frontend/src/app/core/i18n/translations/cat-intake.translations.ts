@@ -41,6 +41,14 @@ export const CAT_INTAKE_TRANSLATIONS = {
       approveFailed:
         'No pudimos aprobar la ficha. Revisá los valores que se van a guardar y volvé a intentar.',
       catalogChanged: 'Una opción del catálogo cambió. Revisá la selección antes de aprobar.',
+      catalogChangedFields: (fields: string) =>
+        `Revisá los valores del catálogo que cambiaron. ${fields}.`,
+      catalogChooseAgain: 'Volvé a elegir la opción del catálogo o cambiá qué guardar.',
+      catalogReloading: 'Cargando opciones actualizadas…',
+      catalogReloadFailed: 'No se pudo actualizar el catálogo.',
+      catalogRetry: 'Volver a cargar catálogo',
+      catalogReviewText:
+        'La opción anterior ya no está disponible. Si aprobás este valor, revisá el texto que se guardará.',
       approved: 'Ficha aprobada.',
       dismissed: 'Cerraste el envío sin aplicar los cambios.',
       dismissFailed: 'No se pudo cerrar la propuesta. Intentá de nuevo.',
@@ -153,6 +161,14 @@ export const CAT_INTAKE_TRANSLATIONS = {
       unavailable: 'This submission is no longer available to review.',
       approveFailed: 'We couldn’t approve the submission. Check the values to save and try again.',
       catalogChanged: 'A catalog option changed. Review the selection before approving.',
+      catalogChangedFields: (fields: string) =>
+        `Review the catalog values that changed. ${fields}.`,
+      catalogChooseAgain: 'Select the catalog option again or change what to save.',
+      catalogReloading: 'Loading updated options…',
+      catalogReloadFailed: 'The catalog could not be refreshed.',
+      catalogRetry: 'Reload catalog',
+      catalogReviewText:
+        'The previous option is unavailable. If you approve this value, review the text to be saved.',
       approved: 'Submission approved.',
       dismissed: 'You closed the submission without applying the changes.',
       dismissFailed: 'The submission could not be closed. Try again.',

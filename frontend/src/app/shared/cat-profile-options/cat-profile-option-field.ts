@@ -57,6 +57,7 @@ export class CatProfileOptionField {
   readonly label = input.required<string>();
   readonly controlName = input<string>();
   readonly disabled = input(false);
+  readonly catalogAvailable = input(true);
   readonly brandId = input<string>();
   readonly brandName = input('');
   readonly value = model.required<string>();
@@ -72,6 +73,7 @@ export class CatProfileOptionField {
   readonly lengthMatcher = fieldErrorMatcher(this.lengthError);
 
   private readonly entries = computed(() => {
+    if (!this.catalogAvailable()) return null;
     const field = this.field();
     if (field !== 'foodDetail') return this.options.catalog()?.[field] ?? null;
     const brandId = this.brandId();
@@ -124,6 +126,7 @@ export class CatProfileOptionField {
   }
 
   loadOptions(): void {
+    if (!this.catalogAvailable()) return;
     if (this.field() === 'foodDetail') {
       if (this.brandId()) this.options.loadVarieties();
     } else {
@@ -143,6 +146,7 @@ export class CatProfileOptionField {
   }
 
   select(option: CatProfileOption): void {
+    if (!this.catalogAvailable()) return;
     this.value.set(option.name);
     this.optionId.set(option.id);
   }

@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
-import { finalize } from 'rxjs';
+import { Subject, Subscription, take } from 'rxjs';
 import { API_BASE_URL } from '../../core/config/api.config';
 
 export type CatProfileOptionFieldKey =
@@ -51,25 +51,34 @@ export function matchingFoodBrandId(
 export class CatProfileOptionsService {
   private readonly http = inject(HttpClient);
   private readonly options = signal<CatProfileOptions | null>(null);
-  private loading = false;
+  private catalogRequest?: Subscription;
+  private readonly catalogLoaded = new Subject<boolean>();
   private readonly foodVarieties = signal<FoodVarietyOption[] | null>(null);
-  private loadingVarieties = false;
+  private varietiesRequest?: Subscription;
+  private readonly varietiesLoaded = new Subject<boolean>();
 
   readonly catalog = this.options.asReadonly();
   readonly varieties = this.foodVarieties.asReadonly();
 
   loadVarieties(): void {
-    if (this.loadingVarieties) return;
-    this.loadingVarieties = true;
-    this.http
+    if (this.varietiesRequest?.closed !== false) this.refreshVarieties();
+  }
+
+  refreshVarieties(onResult?: (loaded: boolean) => void): Subscription {
+    const result = onResult
+      ? this.varietiesLoaded.pipe(take(1)).subscribe(onResult)
+      : Subscription.EMPTY;
+    this.varietiesRequest?.unsubscribe();
+    this.varietiesRequest = this.http
       .get<FoodVarietyOption[]>(`${API_BASE_URL}/food-brands/varieties`)
-      .pipe(finalize(() => (this.loadingVarieties = false)))
       .subscribe({
-        next: (varieties) => this.foodVarieties.set(varieties),
-        error: () => {
-          // The form remains usable with local values when the catalog is unavailable.
+        next: (varieties) => {
+          this.foodVarieties.set(varieties);
+          this.varietiesLoaded.next(true);
         },
+        error: () => this.varietiesLoaded.next(false),
       });
+    return result;
   }
 
   publish(field: CatProfileOptionFieldKey | 'foodDetail', name: string, brandId?: string) {
@@ -81,17 +90,23 @@ export class CatProfileOptionsService {
   }
 
   load(): void {
-    if (this.loading) return;
-    this.loading = true;
+    if (this.catalogRequest?.closed !== false) this.refreshOptions();
+  }
 
-    this.http
+  refreshOptions(onResult?: (loaded: boolean) => void): Subscription {
+    const result = onResult
+      ? this.catalogLoaded.pipe(take(1)).subscribe(onResult)
+      : Subscription.EMPTY;
+    this.catalogRequest?.unsubscribe();
+    this.catalogRequest = this.http
       .get<CatProfileOptions>(`${API_BASE_URL}/cat-profile-options`)
-      .pipe(finalize(() => (this.loading = false)))
       .subscribe({
-        next: (options) => this.options.set(options),
-        error: () => {
-          // The form remains usable with local values when the catalog is unavailable.
+        next: (options) => {
+          this.options.set(options);
+          this.catalogLoaded.next(true);
         },
+        error: () => this.catalogLoaded.next(false),
       });
+    return result;
   }
 }
