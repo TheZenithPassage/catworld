@@ -126,7 +126,7 @@ export class StayPricingPage {
   }
 
   retryRefresh(): void {
-    if (this.refreshPhase() === 'failed') this.refreshStay();
+    if (this.refreshPhase() !== 'loading') this.refreshStay();
   }
 
   onWriteStateChanged(writing: boolean): void {

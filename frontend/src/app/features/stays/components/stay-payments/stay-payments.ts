@@ -7,6 +7,7 @@ import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import {
@@ -17,11 +18,13 @@ import {
   PermanentDeletionConfirmationResult,
 } from '../../../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
-import { Stay, StayPayment } from '../../models/stay.model';
+import { PaymentRegistrationRequest, Stay, StayPayment } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { formatPesos } from '../../utils/stay-money.util';
 import {
   PaymentActionDialog,
+  type PaymentActionDialogData,
+  type PaymentActionDialogResult,
   type PaymentAvailability,
 } from '../payment-action-dialog/payment-action-dialog';
 
@@ -39,6 +42,7 @@ export class StayPayments {
   private readonly dialog = inject(MatDialog);
   private readonly i18n = inject(I18nService);
   private readonly businessTime = inject(BusinessTimeService);
+  private readonly practice = inject(PracticeAccess, { optional: true });
 
   readonly stayRecord = input.required<Signal<Stay>>();
   readonly stay = computed(() => this.stayRecord()());
@@ -58,6 +62,7 @@ export class StayPayments {
   readonly error = createLanguageResetError(this.i18n.language);
   readonly removalPayment = signal<StayPayment | null>(null);
   readonly removalReason = signal('');
+  readonly unconfirmedRegistration = signal<PaymentRegistrationRequest | null>(null);
 
   private removalReturnFocusSelector: string | null = null;
   private removalReturnFocusPaymentId: string | null = null;
@@ -225,6 +230,7 @@ export class StayPayments {
 
   private openActionDialog(mode: 'register' | 'edit' | 'annul', payment?: StayPayment): void {
     if (!this.canMutate() || this.mutationLocked()) return;
+    if (mode === 'register') this.unconfirmedRegistration.set(null);
     this.clearRemovalAttempt(false);
     this.error.set(null);
     this.actionDialogOpen.set(true);
@@ -233,29 +239,42 @@ export class StayPayments {
       ? `[data-payment-id="${payment.paymentId}"][data-payment-action="${mode}"]`
       : '[data-payment-action="register"]';
     this.dialog
-      .open(PaymentActionDialog, {
-        data: {
-          stay: this.stay(),
-          mode,
-          payment,
-          currentStay: this.stay,
-          availability: this.availability,
-          retryAvailability: () => this.retryConfirmation.emit(),
-          writeStateChange: (writing: boolean) => this.writeStateChange.emit(writing),
+      .open<PaymentActionDialog, PaymentActionDialogData, PaymentActionDialogResult>(
+        PaymentActionDialog,
+        {
+          data: {
+            stay: this.stay(),
+            mode,
+            payment,
+            currentStay: this.stay,
+            availability: this.availability,
+            practice: typeof this.practice?.current === 'object',
+            retryAvailability: () => this.retryConfirmation.emit(),
+            writeStateChange: (writing: boolean) => this.writeStateChange.emit(writing),
+          },
+          panelClass: mode === 'annul' ? [] : 'cw-full-dialog',
+          width: '36rem',
+          maxWidth: 'calc(100vw - 2rem)',
+          autoFocus: 'first-tabbable',
+          restoreFocus: false,
         },
-        panelClass: mode === 'annul' ? [] : 'cw-full-dialog',
-        width: '36rem',
-        maxWidth: 'calc(100vw - 2rem)',
-        autoFocus: 'first-tabbable',
-        restoreFocus: false,
-      })
+      )
       .afterClosed()
-      .subscribe((stay: Stay | undefined) => {
+      .subscribe((result) => {
         this.actionDialogOpen.set(false);
-        if (stay) this.stayChange.emit(stay);
+        const verification = result && 'verifyRegistration' in result;
+        if (verification) {
+          this.unconfirmedRegistration.set(result.verifyRegistration);
+          this.retryConfirmation.emit();
+        } else if (result) {
+          this.stayChange.emit(result);
+        }
         this.writeStateChange.emit(false);
         this.mutationLockChange.emit(false);
-        this.restoreActionFocus(selector, payment?.paymentId);
+        this.restoreActionFocus(
+          verification ? '[data-unconfirmed-registration] [role="alert"]' : selector,
+          payment?.paymentId,
+        );
       });
   }
 

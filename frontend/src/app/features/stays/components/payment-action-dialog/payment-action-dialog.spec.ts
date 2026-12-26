@@ -76,6 +76,58 @@ describe('PaymentActionDialog', () => {
     });
     expect(ref.close).toHaveBeenCalledWith(stay);
   });
+
+  it.each([0, 502])(
+    'allows only history inspection after an unknown result (HTTP %s)',
+    async (status) => {
+      api.registerPayment
+        .mockReturnValueOnce(
+          throwError(
+            () => new HttpErrorResponse({ status: 409, error: 'Payment exceeds the balance' }),
+          ),
+        )
+        .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status })));
+      const fixture = await createFixture({ stay, mode: 'register' });
+      const component = fixture.componentInstance;
+      component.setAmount('600000');
+      component.paymentDate.set('2026-08-23');
+      component.note.set('Transferencia');
+      component.submit();
+      expect(component.submitDisabled()).toBe(false);
+      expect(ref.disableClose).toBe(false);
+      expect(component.note()).toBe('Transferencia');
+
+      component.setAmount('25000');
+      component.submit();
+      fixture.detectChanges();
+      expect(component.error()).toBeNull();
+      expect(component.submitDisabled()).toBe(true);
+      expect(ref.disableClose).toBe(true);
+      expect(fixture.nativeElement.querySelector('button[type="submit"]')).toBeNull();
+      component.submit();
+      expect(api.registerPayment).toHaveBeenCalledTimes(2);
+      fixture.nativeElement.querySelector('mat-dialog-actions button').click();
+      expect(ref.close).toHaveBeenCalledWith({
+        verifyRegistration: { amount: '25000', paymentDate: '2026-08-23', note: 'Transferencia' },
+      });
+      expect(api.registerPayment).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('keeps the existing submit target for the isolated practice exercise', async () => {
+    api.registerPayment.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    const fixture = await createFixture({ stay, mode: 'register', practice: true });
+    const component = fixture.componentInstance;
+    component.setAmount('25000');
+    component.paymentDate.set('2026-08-23');
+    component.submit();
+    fixture.detectChanges();
+
+    expect(component.unconfirmedRegistration()).toBeNull();
+    expect(component.error()).toBe(component.text().stays.payments.errors.generic);
+    expect(fixture.nativeElement.querySelector('[data-practice="submit-payment"]')).not.toBeNull();
+    expect(ref.disableClose).toBe(false);
+  });
   it('keeps an open payment draft while permission is rechecked and lets the operator retry in place', async () => {
     const availability = signal<PaymentAvailability>('loading');
     const retryAvailability = vi.fn();
@@ -283,7 +335,7 @@ describe('PaymentActionDialog', () => {
     expect(api.editPayment).toHaveBeenCalledTimes(2);
   });
   it.each(['register', 'edit', 'annul'] as const)(
-    'protects %s fields while saving and restores them on failure',
+    'protects %s fields while saving and restores them on confirmed rejection',
     async (mode) => {
       const pending = new Subject<Stay>();
       api.registerPayment.mockReturnValue(pending);
@@ -304,7 +356,7 @@ describe('PaymentActionDialog', () => {
       );
       expect(controls.length).toBeGreaterThan(0);
       expect(controls.every((control) => control.disabled)).toBe(true);
-      pending.error(new Error('offline'));
+      pending.error(new HttpErrorResponse({ status: 400 }));
       fixture.detectChanges();
       await fixture.whenStable();
       expect(controls.every((control) => !control.disabled)).toBe(true);
@@ -369,7 +421,6 @@ describe('PaymentActionDialog', () => {
     [409, { message: 'Payment total exceeds the supported monetary amount' }, 'totalLimit'],
     [409, { message: 'below active payment total' }, 'activeFloor'],
     [409, null, 'conflict'],
-    [500, null, 'generic'],
   ])('maps HTTP %s errors safely', async (status, body, key) => {
     api.registerPayment.mockReturnValue(
       throwError(() => new HttpErrorResponse({ status, error: body })),

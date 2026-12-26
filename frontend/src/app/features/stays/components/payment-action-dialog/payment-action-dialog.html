@@ -70,7 +70,7 @@
             required
             pattern="^(?!0+$)\d{1,19}$"
             [errorStateMatcher]="amountMatcher"
-            [disabled]="submitting()"
+            [disabled]="submitting() || unconfirmedRegistration() !== null"
             [ngModel]="amount()"
             (ngModelChange)="setAmount($event)"
           />
@@ -100,7 +100,7 @@
               name="paymentDate"
               required
               [errorStateMatcher]="attemptedMatcher"
-              [disabled]="submitting()"
+              [disabled]="submitting() || unconfirmedRegistration() !== null"
               [ngModel]="paymentDate()"
               (ngModelChange)="paymentDate.set($event)"
             />
@@ -118,7 +118,7 @@
           matInput
           name="paymentNote"
           rows="3"
-          [disabled]="submitting()"
+          [disabled]="submitting() || unconfirmedRegistration() !== null"
           [ngModel]="note()"
           (ngModelChange)="note.set($event)"
         ></textarea>
@@ -175,23 +175,41 @@
     @if (error(); as message) {
       <app-ui-state kind="error" [message]="message" data-practice="payment-form-error" />
     }
+    @if (unconfirmedRegistration()) {
+      <app-ui-state
+        kind="error"
+        data-registration-outcome
+        [message]="text().stays.payments.registrationOutcomeUnknown"
+      />
+    }
   </mat-dialog-content>
-  <mat-dialog-actions align="end"
-    ><button mat-button type="button" [disabled]="submitting()" [mat-dialog-close]="undefined">
-      {{ text().stays.payments.cancel }}</button
-    ><button
-      mat-flat-button
-      type="submit"
-      [disabled]="submitDisabled()"
-      [attr.data-practice]="data.mode === 'register' ? 'submit-payment' : null"
-    >
-      {{
-        submitting()
-          ? text().stays.payments.submitting
-          : data.mode === 'edit'
-            ? text().stays.payments.save
-            : text().stays.payments.dialogTitles[data.mode]
-      }}
-    </button></mat-dialog-actions
-  >
+  <mat-dialog-actions align="end">
+    @if (unconfirmedRegistration(); as registration) {
+      <button
+        mat-flat-button
+        type="button"
+        [mat-dialog-close]="{ verifyRegistration: registration }"
+      >
+        {{ text().stays.payments.verifyRegistration }}
+      </button>
+    } @else {
+      <button mat-button type="button" [disabled]="submitting()" [mat-dialog-close]="undefined">
+        {{ text().stays.payments.cancel }}
+      </button>
+      <button
+        mat-flat-button
+        type="submit"
+        [disabled]="submitDisabled()"
+        [attr.data-practice]="data.mode === 'register' ? 'submit-payment' : null"
+      >
+        {{
+          submitting()
+            ? text().stays.payments.submitting
+            : data.mode === 'edit'
+              ? text().stays.payments.save
+              : text().stays.payments.dialogTitles[data.mode]
+        }}
+      </button>
+    }
+  </mat-dialog-actions>
 </form>

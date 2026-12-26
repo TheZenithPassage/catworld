@@ -53,6 +53,19 @@
     </div>
   </dl>
 
+  @if (unconfirmedRegistration(); as registration) {
+    <app-ui-state
+      kind="error"
+      data-unconfirmed-registration
+      [message]="
+        text().stays.payments.findUnconfirmedRegistration(
+          formatAmount(registration.amount),
+          formatPaymentDate(registration.paymentDate),
+          registration.note
+        )
+      "
+    />
+  }
   @if (error(); as message) {
     <app-ui-state
       kind="error"

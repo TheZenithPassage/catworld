@@ -16,14 +16,17 @@ import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/for
 import { MatInput } from '@angular/material/input';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
-import { Stay, StayPayment } from '../../models/stay.model';
+import { PaymentRegistrationRequest, Stay, StayPayment } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
+import { stayWriteOutcomeUnknown } from '../../utils/stay-form-error';
 import { stayCatMembership } from '../../utils/stay-cat-membership';
 import { formatPesos, sameWholeMoney } from '../../utils/stay-money.util';
 
 export type PaymentActionDialogMode = 'register' | 'edit' | 'annul';
 export type PaymentAvailability = 'loading' | 'failed' | 'forbidden' | null;
+export type PaymentActionDialogResult = Stay | { verifyRegistration: PaymentRegistrationRequest };
 
 export interface PaymentActionDialogData {
   stay: Stay;
@@ -31,6 +34,7 @@ export interface PaymentActionDialogData {
   payment?: StayPayment;
   currentStay?: Signal<Stay>;
   availability?: Signal<PaymentAvailability>;
+  practice?: boolean;
   retryAvailability?: () => void;
   writeStateChange?: (writing: boolean) => void;
 }
@@ -57,9 +61,10 @@ export interface PaymentActionDialogData {
 })
 export class PaymentActionDialog {
   private readonly api = inject(StayApiService);
-  private readonly dialogRef = inject(MatDialogRef<PaymentActionDialog, Stay>);
+  private readonly dialogRef = inject(MatDialogRef<PaymentActionDialog, PaymentActionDialogResult>);
   readonly data = inject<PaymentActionDialogData>(MAT_DIALOG_DATA);
   private readonly i18n = inject(I18nService);
+  private readonly feedback = new FormFeedback();
   readonly text = this.i18n.text;
   readonly currentStay = computed(() => this.data.currentStay?.() ?? this.data.stay);
   readonly currentPayment = computed(() =>
@@ -85,6 +90,7 @@ export class PaymentActionDialog {
   readonly note = signal('');
   readonly reason = signal('');
   readonly submitting = signal(false);
+  readonly unconfirmedRegistration = signal<PaymentRegistrationRequest | null>(null);
   readonly availability = computed(() => this.data.availability?.() ?? null);
   readonly paymentUnavailable = computed(
     () => this.data.mode !== 'register' && this.currentPayment()?.state !== 'ACTIVE',
@@ -103,6 +109,7 @@ export class PaymentActionDialog {
   readonly submitDisabled = computed(
     () =>
       this.submitting() ||
+      this.unconfirmedRegistration() !== null ||
       this.availability() !== null ||
       this.paymentUnavailable() ||
       this.stayChanged() ||
@@ -167,23 +174,26 @@ export class PaymentActionDialog {
     this.submitting.set(true);
     this.dialogRef.disableClose = true;
     const payment = this.currentPayment();
-    const request =
+    const registration =
       this.data.mode === 'register'
-        ? this.api.registerPayment(this.data.stay.stayId, {
+        ? {
             amount: this.amount(),
             paymentDate: this.paymentDate(),
             note: this.note().trim() || null,
+          }
+        : null;
+    const request = registration
+      ? this.api.registerPayment(this.data.stay.stayId, registration)
+      : this.data.mode === 'edit' && payment
+        ? this.api.editPayment(this.data.stay.stayId, payment.paymentId, {
+            amount: this.amount(),
+            reason: this.reason().trim(),
           })
-        : this.data.mode === 'edit' && payment
-          ? this.api.editPayment(this.data.stay.stayId, payment.paymentId, {
-              amount: this.amount(),
+        : this.data.mode === 'annul' && payment
+          ? this.api.annulPayment(this.data.stay.stayId, payment.paymentId, {
               reason: this.reason().trim(),
             })
-          : this.data.mode === 'annul' && payment
-            ? this.api.annulPayment(this.data.stay.stayId, payment.paymentId, {
-                reason: this.reason().trim(),
-              })
-            : null;
+          : null;
     if (!request) {
       this.submitting.set(false);
       return;
@@ -193,8 +203,13 @@ export class PaymentActionDialog {
       next: (stay) => this.dialogRef.close(stay),
       error: (error) => {
         this.submitting.set(false);
-        this.dialogRef.disableClose = false;
-        this.error.set(this.errorMessage(error));
+        if (registration && !this.data.practice && stayWriteOutcomeUnknown(error)) {
+          this.unconfirmedRegistration.set(registration);
+          this.feedback.report('[data-registration-outcome] [role="alert"]');
+        } else {
+          this.dialogRef.disableClose = false;
+          this.error.set(this.errorMessage(error));
+        }
         this.data.writeStateChange?.(false);
       },
     });

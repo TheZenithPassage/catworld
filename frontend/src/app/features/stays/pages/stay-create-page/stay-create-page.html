@@ -30,13 +30,28 @@
   </header>
 
   <form id="stay-create-form" class="stay-form" (ngSubmit)="submit()">
-    @if (!practice() && error(); as errorMessage) {
-      <app-ui-state
-        tabindex="-1"
-        kind="error"
-        data-practice="stay-create-error"
-        [message]="errorMessage"
-      ></app-ui-state>
+    @if (!practice()) {
+      @if (unconfirmedDeposit(); as deposit) {
+        <app-ui-state kind="error" [message]="text().stays.create.errors.depositOutcomeUnknown" />
+        @if (!demoMode()) {
+          <a
+            mat-stroked-button
+            routerLink="/stays"
+            [queryParams]="{ catId: deposit.catId, dateFrom: deposit.date, dateTo: deposit.date }"
+            target="_blank"
+            rel="noopener"
+          >
+            {{ text().stays.create.errors.findUnconfirmedStay }}
+          </a>
+        }
+      } @else if (error(); as errorMessage) {
+        <app-ui-state
+          tabindex="-1"
+          kind="error"
+          data-practice="stay-create-error"
+          [message]="errorMessage"
+        ></app-ui-state>
+      }
     }
 
     <div class="field-with-action" cwHelp="owner">

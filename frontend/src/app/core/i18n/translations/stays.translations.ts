@@ -132,6 +132,9 @@ export interface StaysTranslations {
     readOnlyStay: string;
     targetChanged: string;
     dismissError: string;
+    registrationOutcomeUnknown: string;
+    verifyRegistration: string;
+    findUnconfirmedRegistration: (amount: string, date: string, note: string | null) => string;
     retryRemoval: string;
     submitting: string;
     dialogTitles: { register: string; edit: string; annul: string };
@@ -266,6 +269,8 @@ export interface StaysTranslations {
       datesRequired: string;
       endAfterStart: string;
       createFailed: string;
+      depositOutcomeUnknown: string;
+      findUnconfirmedStay: string;
       bookingConflict: (catName: string) => string;
       notesTooLong: string;
     };
@@ -472,6 +477,11 @@ export const STAYS_TRANSLATIONS = {
       readOnlyStay: 'Las fechas y notas de esta estadía son de solo lectura.',
       targetChanged: 'Este pago cambió o ya no está disponible. Revisá el historial.',
       dismissError: 'Cerrar error',
+      registrationOutcomeUnknown:
+        'No pudimos confirmar si el pago quedó registrado. Revisá el historial antes de volver a registrarlo.',
+      verifyRegistration: 'Ver pagos registrados',
+      findUnconfirmedRegistration: (amount, date, note) =>
+        `Buscá el pago de ${amount} del ${date}${note ? ` con la nota «${note}»` : ''} en el historial actualizado antes de volver a registrarlo.`,
       retryRemoval: 'Reintentar eliminación',
       submitting: 'Guardando...',
       dialogTitles: {
@@ -632,6 +642,9 @@ export const STAYS_TRANSLATIONS = {
         datesRequired: 'Completá la fecha y hora de ingreso y salida.',
         endAfterStart: 'La salida tiene que ser posterior al ingreso.',
         createFailed: 'No pudimos crear la estadía. Volvé a intentarlo.',
+        depositOutcomeUnknown:
+          'No pudimos confirmar si se guardaron la estadía y la seña. Mostrá todos los estados al buscar la estadía y revisá sus pagos antes de volver a crearla.',
+        findUnconfirmedStay: 'Buscar estadía (otra pestaña)',
         bookingConflict: (catName: string) => catName + ' ya tiene una estadía en esas fechas.',
         notesTooLong: 'Las notas no pueden superar los 10.000 caracteres',
       },
@@ -834,6 +847,11 @@ export const STAYS_TRANSLATIONS = {
       readOnlyStay: "This stay's dates and notes are read-only.",
       targetChanged: 'This payment has changed or is no longer available. Review the history.',
       dismissError: 'Dismiss error',
+      registrationOutcomeUnknown:
+        'We couldn’t confirm whether the payment was recorded. Review the payment history before recording it again.',
+      verifyRegistration: 'View recorded payments',
+      findUnconfirmedRegistration: (amount, date, note) =>
+        `Check the updated history for the ${amount} payment dated ${date}${note ? ` with the note “${note}”` : ''} before recording it again.`,
       retryRemoval: 'Retry removal',
       submitting: 'Saving...',
       dialogTitles: {
@@ -992,6 +1010,9 @@ export const STAYS_TRANSLATIONS = {
         datesRequired: 'Enter the arrival and departure dates and times.',
         endAfterStart: 'Departure must be after arrival.',
         createFailed: 'We couldn’t create the stay. Try again.',
+        depositOutcomeUnknown:
+          'We couldn’t confirm whether the stay and deposit were saved. Show all statuses when looking for the stay and check its payments before creating it again.',
+        findUnconfirmedStay: 'Find the stay (new tab)',
         bookingConflict: (catName: string) => catName + ' already has a stay on those dates.',
         notesTooLong: 'Notes must not exceed 10,000 characters',
       },

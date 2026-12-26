@@ -15,6 +15,7 @@ import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
 import {
   CREATION_FLOW_QUERY_PARAM,
   type CreationFlowId,
@@ -98,6 +99,10 @@ describe('StayCreatePage', () => {
     navigateByUrl: vi.fn(),
     events: routerEvents,
     parseUrl: (url: string) => new DefaultUrlSerializer().parse(url),
+    serializeUrl: (url: ReturnType<DefaultUrlSerializer['parse']>) =>
+      new DefaultUrlSerializer().serialize(url),
+    createUrlTree: ([path]: string[], { queryParams }: { queryParams: Record<string, string> }) =>
+      new DefaultUrlSerializer().parse(path + '?' + new URLSearchParams(queryParams)),
   };
 
   const authSessionService = {
@@ -870,7 +875,7 @@ describe('StayCreatePage', () => {
       }),
     );
 
-    pending.error(new HttpErrorResponse({ status: 500 }));
+    pending.error(new HttpErrorResponse({ status: 400 }));
     fixture.detectChanges();
     expect(amount.readOnly).toBe(false);
     expect(date.querySelector('[data-part="day"]').readOnly).toBe(false);
@@ -885,6 +890,44 @@ describe('StayCreatePage', () => {
       }),
     );
   });
+
+  it.each([false, true])(
+    'preserves an unconfirmed deposit draft for verification (demo: %s)',
+    (demo) => {
+      TestBed.inject(RuntimeConfigService).demoMode.set(demo);
+      stayApiService.createStay.mockReturnValue(
+        throwError(() => new HttpErrorResponse({ status: 502 })),
+      );
+      createComponent();
+      selectOwner();
+      component.onCatToggle('cat-1', true);
+      component.startAt.set('2099-01-02T10:00');
+      component.endAt.set('2099-01-09T10:00');
+      component.depositAmount.set('15000');
+      component.depositDate.set('2099-01-01');
+      component.submit();
+      fixture.detectChanges();
+
+      expect(component.depositAmount()).toBe('15000');
+      expect(component.depositDate()).toBe('2099-01-01');
+      expect(component.unconfirmedDeposit()).toMatchObject({ catId: 'cat-1', date: '2099-01-02' });
+      const link = fixture.nativeElement.querySelector(
+        'a[target="_blank"]',
+      ) as HTMLAnchorElement | null;
+      if (demo) {
+        expect(link).toBeNull();
+      } else {
+        expect(link?.getAttribute('href')).toBe(
+          '/stays?catId=cat-1&dateFrom=2099-01-02&dateTo=2099-01-02',
+        );
+      }
+      expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(
+        component.text().stays.create.errors.depositOutcomeUnknown,
+      );
+      expect(stayApiService.createStay).toHaveBeenCalledOnce();
+      expect(router.navigateByUrl).not.toHaveBeenCalled();
+    },
+  );
 
   it('keeps a direct stay pending across focus and practice return and saves its deposit', () => {
     createComponent();

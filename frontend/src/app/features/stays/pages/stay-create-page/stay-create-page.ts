@@ -6,7 +6,11 @@ import { StayTip } from '../../../../shared/guidance/stay-tip';
 import { Guidance, HelpTarget } from '../../../../shared/guidance/guidance';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { StaySavedDialog } from './stay-saved-dialog';
-import { stayBookingConflictCatName, stayFormError } from '../../utils/stay-form-error';
+import {
+  stayBookingConflictCatName,
+  stayFormError,
+  stayWriteOutcomeUnknown,
+} from '../../utils/stay-form-error';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DOCUMENT } from '@angular/common';
 import {
@@ -33,8 +37,9 @@ import { Choice } from '../../../../shared/forms/choice.directive';
 import { MatDialog } from '@angular/material/dialog';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
 import {
   CREATION_FLOW_QUERY_PARAM,
   CreationFlowId,
@@ -102,6 +107,7 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
     DeceasedMarker,
     FormsModule,
     MatButton,
+    RouterLink,
     MatCheckbox,
     Choice,
     MatFormField,
@@ -210,6 +216,8 @@ export class StayCreatePage implements OnInit, AfterViewInit {
 
   readonly submitting = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
+  readonly unconfirmedDeposit = signal<{ catId: string; date: string } | null>(null);
+  readonly demoMode = inject(RuntimeConfigService).demoMode;
   readonly attempted = signal<StaySection | null>(null);
   protected readonly transferErrorVisible = computed(
     () => this.attempted() === 'transfer' && this.transferLegsMissing(),
@@ -780,6 +788,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     ownerGeneration: number,
   ): void {
     this.submitting.set(true);
+    this.unconfirmedDeposit.set(null);
 
     this.stayApiService.createStay(request).subscribe({
       next: (created) => {
@@ -828,7 +837,14 @@ export class StayCreatePage implements OnInit, AfterViewInit {
         if (request.overrideVaccineConflicts) {
           this.clearVaccineOverrideRecovery();
         }
-        this.error.set(this.getCreateStayErrorMessage(error));
+        if (request.deposit && stayWriteOutcomeUnknown(error)) {
+          this.unconfirmedDeposit.set({
+            catId: request.catIds[0],
+            date: request.startAt.slice(0, 10),
+          });
+        } else {
+          this.error.set(this.getCreateStayErrorMessage(error));
+        }
         this.feedback.report('.stay-form > app-ui-state [role="alert"]');
       },
     });
