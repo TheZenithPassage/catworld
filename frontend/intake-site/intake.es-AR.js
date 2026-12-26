@@ -29,7 +29,8 @@ export const copy = {
   completePartial: 'Volver y completar',
   sendPartial: 'Enviar igual',
   validationAdvisory: 'Revisá los campos marcados antes de enviar la ficha.',
-  unavailable: 'Este enlace no está disponible. Pedile a CatWorld que te comparta uno nuevo.',
+  unavailable:
+    'Este enlace no está disponible. Si ya enviaste la ficha, consultá con CatWorld. Si todavía tenés que completarla, pedile un enlace nuevo.',
   onlyYear: 'Solo sé el año',
   birthYear: 'Año de nacimiento',
   openDatePicker: (field) => `Abrir calendario para ${field.toLocaleLowerCase('es-AR')}`,
@@ -115,7 +116,7 @@ export const copy = {
   checkSubmission: 'Comprobar envío',
   submissionCheckFailed: 'No se pudo consultar la ficha. Conservamos tus respuestas y fotos.',
   submissionStillUnconfirmed:
-    'La ficha disponible no confirma el envío. Podés revisar este borrador antes de decidir si lo enviás otra vez.',
+    'No pudimos confirmar el envío. Conservamos tu borrador. Si ya enviaste estos datos, consultá con CatWorld antes de volver a enviarlos.',
   submissionChanged:
     'La ficha recibida cambió. Cargá la versión actual para ver qué respuestas y fotos quedaron en revisión. Se reemplazará el borrador que ves en esta página.',
   send: 'Enviar ficha',

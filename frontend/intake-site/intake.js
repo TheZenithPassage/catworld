@@ -208,19 +208,19 @@ function visibleControl(input) {
   return input.classList.contains('file-picker-input') ? input.nextElementSibling : input;
 }
 
-function revealFieldError(input, error) {
+function focusWithMessage(input, message) {
   openField(input, { preventScroll: true });
 
   const control = visibleControl(input);
   const viewportTop = window.visualViewport?.offsetTop ?? 0;
   const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
-  const { top: errorTop, bottom: errorBottom } = error.getBoundingClientRect();
-  const bottom = Math.max(errorBottom, control.getBoundingClientRect().bottom);
-  if (errorTop >= viewportTop && bottom <= viewportTop + viewportHeight) return;
+  const { top, bottom: messageBottom } = message.getBoundingClientRect();
+  const bottom = Math.max(messageBottom, control.getBoundingClientRect().bottom);
+  if (top >= viewportTop && bottom <= viewportTop + viewportHeight) return;
 
   const field = input.closest('.field');
   const fieldFits = field && bottom - field.getBoundingClientRect().top <= viewportHeight;
-  (fieldFits ? field : error).scrollIntoView?.({ block: 'start', behavior: 'instant' });
+  (fieldFits ? field : message).scrollIntoView?.({ block: 'start', behavior: 'instant' });
 }
 
 function removeFieldError(input, error) {
@@ -254,7 +254,7 @@ function showError(message, input) {
     clearValidationError(input);
     fieldError.textContent = message;
     attachFieldError(input, fieldError);
-    revealFieldError(input, fieldError);
+    focusWithMessage(input, fieldError);
   } else if (message) {
     errorMessage.focus();
   }
@@ -1780,7 +1780,7 @@ function updateValidationErrors(issues, markAll = false) {
   );
   const error = validationErrors.get(first);
   error.prepend(validationAdvisory);
-  revealFieldError(first, error);
+  focusWithMessage(first, error);
 }
 
 function refreshMarkedFields() {
@@ -1855,7 +1855,7 @@ function showStale(message = copy.stale) {
   showStatus(message);
   retry.textContent = copy.loadLatest;
   retry.hidden = false;
-  retry.focus();
+  if (!retry.disabled) focusWithMessage(retry, status);
   refreshActions();
 }
 
@@ -1864,7 +1864,7 @@ function showUnconfirmedSubmission(entries) {
   showStatus(copy.submissionError);
   retry.textContent = copy.checkSubmission;
   retry.hidden = false;
-  retry.focus();
+  focusWithMessage(retry, status);
 }
 
 async function checkUnconfirmedSubmission() {
@@ -1890,7 +1890,7 @@ async function checkUnconfirmedSubmission() {
     retry.disabled = false;
     editable.disabled = Boolean(unconfirmedSubmission);
     refreshActions();
-    if (!retry.hidden) retry.focus();
+    if (!retry.hidden) focusWithMessage(retry, status);
   }
 }
 
@@ -2180,7 +2180,7 @@ async function submitDraft(body, entries, { hasProposals, recheckDateLimits = fa
           : copy.withdrawn,
         copy.backToForm,
       );
-      retry.focus();
+      focusWithMessage(retry, status);
     } else if (unavailableStatus(response.status)) {
       endAccess();
     } else if (response.status === 409) {
