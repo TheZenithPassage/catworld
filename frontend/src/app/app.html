@@ -9,10 +9,9 @@
         <button
           type="button"
           class="collapse-button"
-          [attr.aria-label]="sidebarLabel()"
+          [attr.aria-label]="text().app.compactNavigation"
           [title]="sidebarLabel()"
-          [attr.aria-expanded]="!collapsed()"
-          aria-controls="sidebar-content"
+          [attr.aria-pressed]="collapsed()"
           (click)="toggleSidebar()"
         >
           <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -24,7 +23,7 @@
         </button>
       </div>
     }
-    <div class="sidebar-content" id="sidebar-content">
+    <div class="sidebar-content">
       @if (!mobile()) {
         <a routerLink="/" class="app-brand">
           <img

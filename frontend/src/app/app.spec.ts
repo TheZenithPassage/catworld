@@ -315,9 +315,15 @@ describe('App', () => {
     localStorage.setItem('catworld.navigation.collapsed', 'false');
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-    fixture.nativeElement.querySelector('.collapse-button').click();
+    const toggle: HTMLButtonElement = fixture.nativeElement.querySelector('.collapse-button');
+    const name = toggle.getAttribute('aria-label');
+    expect(name).toBeTruthy();
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    toggle.click();
     fixture.detectChanges();
     await fixture.whenStable();
+    expect(toggle.getAttribute('aria-label')).toBe(name);
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
     expect(
       fixture.nativeElement.querySelector('.compact [aria-current="page"]')?.getAttribute('href'),
     ).toBe('/calendar');

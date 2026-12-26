@@ -5,6 +5,7 @@ export interface AppShellTranslations {
   navigationLabel: string;
   expandNavigation: string;
   collapseNavigation: string;
+  compactNavigation: string;
   nav: {
     more: string;
     operationsTasks: string;
@@ -40,6 +41,7 @@ export const APP_SHELL_TRANSLATIONS = {
     navigationLabel: 'Navegación principal',
     expandNavigation: 'Expandir menú',
     collapseNavigation: 'Contraer menú',
+    compactNavigation: 'Navegación compacta',
     nav: {
       more: 'Más',
       operationsTasks: 'Pendientes internos',
@@ -73,6 +75,7 @@ export const APP_SHELL_TRANSLATIONS = {
     navigationLabel: 'Primary navigation',
     expandNavigation: 'Expand menu',
     collapseNavigation: 'Collapse menu',
+    compactNavigation: 'Compact navigation',
     nav: {
       more: 'More',
       operationsTasks: 'Internal tasks',
