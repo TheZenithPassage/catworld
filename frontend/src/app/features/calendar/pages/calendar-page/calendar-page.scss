@@ -83,7 +83,7 @@
   button[mat-icon-button] {
     @include mat.icon-button-overrides(
       (
-        state-layer-size: 34px,
+        state-layer-size: 44px,
       )
     );
     color: var(--color-text-heading);
@@ -298,6 +298,30 @@
   .preparation {
     justify-content: start;
     text-align: start;
+  }
+}
+
+@container (16rem <= width <= 26rem) {
+  .calendar-heading:has(app-section-help) {
+    grid-template:
+      'title title' auto
+      'help nav' auto
+      'prep prep' auto
+      'actions actions' auto / minmax(0, 1fr) auto;
+
+    .month-heading {
+      display: contents;
+    }
+
+    .month-title {
+      grid-area: title;
+      text-align: center;
+    }
+
+    app-section-help {
+      grid-area: help;
+      justify-self: start;
+    }
   }
 }
 

@@ -32,6 +32,10 @@ test('Navigation, booking fields and payment dialog reflow', { timeout: 60_000 }
   await signIn(page);
   await page.getByRole('dialog').locator('button[aria-describedby="practice-work-data"]').click();
   await page.waitForURL((url) => url.pathname === calendarPath);
+  for (const direction of ['prev', 'next', 'today']) {
+    const control = page.locator(`[data-calendar-navigation="${direction}"]`);
+    await checkPointerTarget(control, `Calendar: ${direction}`);
+  }
   await page.locator('.logout-button').click();
   await page.waitForURL((url) => url.pathname === '/login');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -266,7 +270,7 @@ test('Stay review leaves room above the floating date label', async (t) => {
   assert.deepEqual([...unexpectedApi], [], 'Unexpected API requests in the stay review fixture');
 });
 
-test('Owner details keep deletion help beside its action on a phone', async (t) => {
+test('Owner list paging and deletion help keep adjacent actions separate on a phone', async (t) => {
   const browser = await launchLayoutBrowser(t);
   const page = await browser.newPage({
     baseURL: origin,
@@ -283,9 +287,13 @@ test('Owner details keep deletion help beside its action on a phone', async (t) 
   const unexpectedApi = new Set();
   await serveBuild(page.context(), unexpectedApi, { practiceEnabled: false });
   const owner = { id: 'sample-owner', fullName: 'Ana Ruiz de muestra', primaryPhone: '0005550321' };
-  await page.route('/api/owners/overview?*', (route) =>
-    route.fulfill({ json: { items: [{ ...owner, cats: [] }], totalElements: 1, totalPages: 1 } }),
-  );
+  await page.route('/api/owners/overview?*', (route) => {
+    const index = Number(new URL(route.request().url()).searchParams.get('page'));
+    const id = index ? `page-${index}` : owner.id;
+    return route.fulfill({
+      json: { items: [{ ...owner, id, cats: [] }], page: index, totalElements: 30, totalPages: 3 },
+    });
+  });
   await page.route('/api/owners/sample-owner/detail', (route) =>
     route.fulfill({
       json: {
@@ -298,6 +306,18 @@ test('Owner details keep deletion help beside its action on a phone', async (t) 
 
   await page.goto('/login?returnUrl=%2Fowners');
   await signIn(page);
+  const pager = page.locator('app-paginator-layout');
+  const next = pager.getByRole('button', { name: 'Página siguiente' });
+  const previous = pager.getByRole('button', { name: 'Página anterior' });
+  await next.tap();
+  await page.locator('#owner-page-1').waitFor();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await pager.scrollIntoViewIfNeeded();
+    await checkPointerTarget(previous, `${width}px: previous page`);
+    await checkPointerTarget(next, `${width}px: next page`);
+  }
+  await previous.tap();
   const opener = page.locator('#owner-sample-owner');
   await opener.click();
   const details = page.locator('app-entity-detail-dialog');
@@ -499,16 +519,29 @@ async function checkSidebar(toggle, firstItem, state) {
     `${state}: sidebar toggle overlaps Calendar by ${overlapWidth} × ${overlapHeight} CSS pixels`,
   );
 
-  for (const [control, name] of [
-    [toggle, 'sidebar toggle'],
-    [firstItem, 'Calendar'],
-  ]) {
-    const receivesPointer = await control.evaluate((element) => {
-      const { x, y, width, height } = element.getBoundingClientRect();
-      return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-    });
-    assert.ok(receivesPointer, `${state}: ${name} does not receive pointer input at its center`);
-  }
+  await checkPointerTarget(toggle, `${state}: sidebar toggle`);
+  await checkPointerTarget(firstItem, `${state}: Calendar`);
+}
+
+async function checkPointerTarget(control, name) {
+  await control.waitFor({ state: 'visible' });
+  const missed = await control.evaluate((element) => {
+    const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
+    const x = left + width / 2;
+    const y = top + height / 2;
+    // An adjacent control's touch target can extend beyond its visible bounds.
+    const points = {
+      center: [x, y],
+      left: [left + 1, y],
+      right: [right - 1, y],
+      top: [x, top + 1],
+      bottom: [x, bottom - 1],
+    };
+    return Object.entries(points)
+      .filter(([, [px, py]]) => !element.contains(document.elementFromPoint(px, py)))
+      .map(([edge]) => edge);
+  });
+  assert.deepEqual(missed, [], `${name} loses pointer input at: ${missed.join(', ')}`);
 }
 
 async function serveBuild(context, unexpectedApi, { practiceEnabled = true, stays = [] } = {}) {

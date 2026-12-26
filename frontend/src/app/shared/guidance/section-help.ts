@@ -261,13 +261,15 @@ const PRACTICE_MENU = {
       }
     }
     .practice-hint-actions {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.1rem), 1fr));
-      flex: 0 1 16.65rem;
+      display: flex;
+      flex-wrap: wrap;
+      flex: 1 1 max-content;
       gap: 0.4rem;
       max-inline-size: 100%;
 
       button {
+        flex: 1 1 auto;
+        min-inline-size: 0;
         min-block-size: 2.75rem;
         block-size: auto;
         max-inline-size: 100%;

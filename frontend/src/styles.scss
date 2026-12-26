@@ -284,6 +284,19 @@ button.cw-dismiss {
   }
 }
 
+// Adjacent icon buttons each own their visible area. The default 48px
+// touch target can otherwise intercept a tap inside the previous button.
+:is([mat-icon-button], [matIconButton]) {
+  &:has(+ button),
+  button + & {
+    @include mat.icon-button-overrides(
+      (
+        touch-target-size: 100%,
+      )
+    );
+  }
+}
+
 // A single choice owns the entire bordered surface. Its projected label
 // delegates activation to the native checkbox, including the surrounding space.
 mat-checkbox.cw-choice {

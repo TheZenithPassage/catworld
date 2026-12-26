@@ -78,6 +78,11 @@ svg {
   gap: 0.8rem;
 }
 .sidebar .nav-item {
+  @include mat.button-overrides(
+    (
+      text-touch-target-size: 100%,
+    )
+  );
   justify-content: flex-start;
   min-width: 0;
   height: auto;
