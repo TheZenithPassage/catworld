@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
-import { filter, fromEvent, merge, type Subscription } from 'rxjs';
+import { filter, fromEvent, merge } from 'rxjs';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { PracticeReturn } from '../../../../core/practice/practice-return';
@@ -18,6 +18,7 @@ import { CapturedQuoteBreakdown } from '../../components/captured-quote-breakdow
 import { AgreedAmountCorrectionDialog } from '../../components/agreed-amount-correction-dialog/agreed-amount-correction-dialog';
 import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
+import { StayStatusReads } from '../../services/stay-status-reads';
 import { formatPesos } from '../../utils/stay-money.util';
 import { calendarReturnUrl } from '../../utils/stay-return-url';
 import { getStayStatus } from '../../utils/stay-status.util';
@@ -51,30 +52,34 @@ export class StayPricingPage {
   private readonly stayId = this.route.snapshot.paramMap.get('id');
   private readonly origin = this.captureOrigin();
   private parked = false;
-  private initialLoad?: Subscription;
+  private readonly statusReads = new StayStatusReads();
   private statusRefreshTimer?: ReturnType<typeof setTimeout>;
-  private statusRefresh?: Subscription;
   readonly guidance = inject(Guidance);
   readonly text = this.i18n.text;
   readonly dateLocale = this.i18n.dateLocale;
   readonly stay = signal<Stay | null>(null);
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
-  readonly practiceRefresh = signal<'loading' | 'failed' | null>(null);
+  private readonly recheck = signal<{ phase: 'loading' | 'failed'; fromPractice: boolean } | null>(
+    null,
+  );
+  readonly refreshPhase = computed(() => this.recheck()?.phase ?? null);
   readonly correctionOpen = signal(false);
   readonly paymentMutationLocked = signal(false);
   readonly isAdmin = computed(() => this.authSession.hasRole('ADMIN'));
 
   constructor() {
-    this.destroyRef.onDestroy(() => clearTimeout(this.statusRefreshTimer));
+    this.destroyRef.onDestroy(() => {
+      this.statusReads.cancel();
+      clearTimeout(this.statusRefreshTimer);
+    });
     inject(PracticeReturn)
       .parkingChanges(this.route)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((parked) => {
         this.parked = parked;
         if (parked) {
-          this.initialLoad?.unsubscribe();
-          this.statusRefresh?.unsubscribe();
+          this.statusReads.cancel();
           clearTimeout(this.statusRefreshTimer);
         } else if (this.loading()) this.load();
         else if (this.stay()) this.refreshStatus(true);
@@ -101,25 +106,20 @@ export class StayPricingPage {
       return;
     }
     clearTimeout(this.statusRefreshTimer);
-    this.statusRefresh?.unsubscribe();
     this.loading.set(true);
     this.loadFailed.set(false);
-    this.initialLoad?.unsubscribe();
-    this.initialLoad = this.api
-      .getStayById(this.stayId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (stay) => {
-          this.stay.set(stay);
-          this.practiceRefresh.set(null);
-          this.loading.set(false);
-          this.scheduleStatusRefresh(stay.statusRefreshDelay);
-        },
-        error: () => {
-          this.loadFailed.set(true);
-          this.loading.set(false);
-        },
-      });
+    this.statusReads.replace(this.api.getStayById(this.stayId), {
+      next: (stay) => {
+        this.stay.set(stay);
+        this.recheck.set(null);
+        this.loading.set(false);
+        this.scheduleStatusRefresh(stay.statusRefreshDelay);
+      },
+      error: () => {
+        this.loadFailed.set(true);
+        this.loading.set(false);
+      },
+    });
   }
 
   onStayChanged(stay: Stay): void {
@@ -135,44 +135,42 @@ export class StayPricingPage {
     }
   }
 
-  retryPracticeRefresh(): void {
-    if (this.practiceRefresh() === 'failed') this.refreshStatus();
+  retryRefresh(): void {
+    if (this.refreshPhase() === 'failed') this.refreshStatus();
   }
 
   private refreshStatus(returningFromPractice = false): void {
-    const confirmingData = returningFromPractice || this.practiceRefresh() !== null;
-    const status = this.stay()?.status;
-    const staffHasOpenStay =
-      this.authSession.hasRole('STAFF') && (status === 'RESERVED' || status === 'CHECKED_IN');
-    if (
-      this.parked ||
-      !this.stayId ||
-      this.loading() ||
-      this.statusRefresh?.closed === false ||
-      (!confirmingData && !staffHasOpenStay)
-    )
-      return;
+    this.statusReads.afterCurrent((queued) => {
+      const currentCheck = this.recheck();
+      const fromPractice = returningFromPractice || currentCheck?.fromPractice === true;
+      const confirmingData = fromPractice || queued || currentCheck !== null;
+      const status = this.stay()?.status;
+      const staffHasOpenStay =
+        this.authSession.hasRole('STAFF') && (status === 'RESERVED' || status === 'CHECKED_IN');
+      if (this.parked || !this.stayId || this.loading() || (!confirmingData && !staffHasOpenStay))
+        return;
 
-    if (confirmingData) this.practiceRefresh.set('loading');
-    this.statusRefresh = this.api
-      .getStayById(this.stayId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      if (confirmingData) {
+        clearTimeout(this.statusRefreshTimer);
+        this.recheck.set({ phase: 'loading', fromPractice });
+      }
+      this.statusReads.replace(this.api.getStayById(this.stayId), {
         next: (refreshed) => {
-          if (confirmingData) {
+          if (fromPractice) {
             this.onStayChanged(refreshed);
-            this.practiceRefresh.set(null);
           } else {
             const current = this.stay();
             if (current && refreshed.status)
               this.onStayChanged({ ...current, status: refreshed.status });
           }
+          if (confirmingData) this.recheck.set(null);
           this.scheduleStatusRefresh(refreshed.statusRefreshDelay);
         },
         error: () => {
-          if (confirmingData) this.practiceRefresh.set('failed');
+          if (confirmingData) this.recheck.set({ phase: 'failed', fromPractice });
         },
       });
+    });
   }
 
   correctAgreement(trigger?: EventTarget | null): void {
@@ -181,7 +179,7 @@ export class StayPricingPage {
       !stay ||
       (stay.agreedAmount === null && !stay.pricePending) ||
       !this.isAdmin() ||
-      this.practiceRefresh() !== null ||
+      this.refreshPhase() !== null ||
       this.correctionOpen() ||
       this.paymentMutationLocked()
     )

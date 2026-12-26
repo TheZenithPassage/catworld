@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, type MatDialogConfig } from '@angular/material/dialog';
+import { HttpErrorResponse } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import {
   ActivatedRoute,
@@ -10,12 +11,13 @@ import {
   Router,
   UrlSegment,
 } from '@angular/router';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { StayPricingPage } from './stay-pricing-page';
 import { StayPayments } from '../../components/stay-payments/stay-payments';
+import type { PaymentActionDialogData } from '../../components/payment-action-dialog/payment-action-dialog';
 import { CapturedQuoteBreakdown } from '../../components/captured-quote-breakdown/captured-quote-breakdown';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { PracticeReturn } from '../../../../core/practice/practice-return';
@@ -45,7 +47,7 @@ describe('StayPricingPage', () => {
   const api = { getStayById: vi.fn(() => of(stay)) };
   let role: 'ADMIN' | 'STAFF';
   let dialogResult: Subject<Stay | undefined>;
-  const dialog = { open: vi.fn() };
+  const dialog = { open: vi.fn<(component: unknown, config: MatDialogConfig) => unknown>() };
   const serializer = new DefaultUrlSerializer();
   const route = {
     snapshot: {
@@ -126,13 +128,17 @@ describe('StayPricingPage', () => {
     expect(fixture.componentInstance.stay()?.agreedAmount).toBe('20');
   });
 
-  it('updates staff payment actions at the scheduled closure without dismissing a payment in progress', () => {
+  it('updates staff payment actions after a held refresh without dismissing the payment in progress', () => {
     vi.useFakeTimers();
     try {
       const current = { ...stay, agreedAmount: '20', status: 'CHECKED_IN' as const };
       const open = { ...current, statusRefreshDelay: 40 };
       const closed = { ...current, status: 'CHECKED_OUT' as const };
-      api.getStayById.mockReturnValueOnce(of(open)).mockReturnValueOnce(of(closed));
+      const oldRead = new Subject<Stay>();
+      api.getStayById
+        .mockReturnValueOnce(of(open))
+        .mockReturnValueOnce(oldRead)
+        .mockReturnValueOnce(of(closed));
       const fixture = TestBed.createComponent(StayPricingPage);
       fixture.detectChanges();
       const register = () =>
@@ -145,8 +151,13 @@ describe('StayPricingPage', () => {
       expect(payments.actionDialogOpen()).toBe(true);
 
       vi.advanceTimersByTime(40);
-      fixture.detectChanges();
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('focus'));
       expect(api.getStayById).toHaveBeenCalledTimes(2);
+      oldRead.next(current);
+      oldRead.complete();
+      fixture.detectChanges();
+      expect(api.getStayById).toHaveBeenCalledTimes(3);
       expect(register()).toBeNull();
       expect(payments.actionDialogOpen()).toBe(true);
 
@@ -158,6 +169,68 @@ describe('StayPricingPage', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('blocks staff payments after a failed queued check and retries without losing the open dialog', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const current = { ...stay, agreedAmount: '20', status: 'CHECKED_IN' as const };
+      const oldRead = new Subject<Stay>();
+      api.getStayById
+        .mockReturnValueOnce(of(current))
+        .mockReturnValueOnce(oldRead)
+        .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })))
+        .mockReturnValueOnce(of({ ...current, agreedAmount: '13', status: 'CHECKED_OUT' }));
+      const fixture = TestBed.createComponent(StayPricingPage);
+      fixture.detectChanges();
+      const payments = fixture.debugElement.query(By.directive(StayPayments))
+        .componentInstance as StayPayments;
+      payments.startRegister();
+      const dialogData = dialog.open.mock.lastCall?.[1].data as PaymentActionDialogData;
+
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('focus'));
+      oldRead.next({ ...current, statusRefreshDelay: 40 } as Stay);
+      oldRead.complete();
+      fixture.detectChanges();
+      expect(dialogData.availability?.()).toBe('failed');
+      expect(payments.mutationLocked()).toBe(true);
+      vi.advanceTimersByTime(60_000);
+      expect(api.getStayById).toHaveBeenCalledTimes(3);
+
+      dialogData.retryAvailability?.();
+      fixture.detectChanges();
+      expect(api.getStayById).toHaveBeenCalledTimes(4);
+      expect(dialogData.availability?.()).toBe('forbidden');
+      expect(payments.actionDialogOpen()).toBe(true);
+      expect(fixture.componentInstance.stay()).toMatchObject({
+        stayId: 'stay-1',
+        agreedAmount: '20',
+        status: 'CHECKED_OUT',
+      });
+      fixture.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('coalesces window return events during the initial read when the price and status are unchanged', () => {
+    const current = { ...stay, agreedAmount: '20', status: 'CHECKED_IN' as const };
+    const oldRead = new Subject<Stay>();
+    api.getStayById.mockReturnValueOnce(oldRead).mockReturnValueOnce(of(current));
+    const fixture = TestBed.createComponent(StayPricingPage);
+    fixture.detectChanges();
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('focus'));
+    expect(api.getStayById).toHaveBeenCalledTimes(1);
+
+    oldRead.next(current);
+    oldRead.complete();
+    fixture.detectChanges();
+    expect(api.getStayById).toHaveBeenCalledTimes(2);
+    expect(fixture.componentInstance.stay()).toEqual(current);
+    expect(fixture.nativeElement.querySelector('[data-payment-action=register]')).not.toBeNull();
+    expect(dialog.open).not.toHaveBeenCalled();
   });
 
   it('suspends staff refresh while parked and checks the stay when the editor returns', () => {
@@ -175,6 +248,7 @@ describe('StayPricingPage', () => {
       fixture.detectChanges();
       window.dispatchEvent(new Event('focus'));
       expect(inFlight.observed).toBe(true);
+      document.dispatchEvent(new Event('visibilitychange'));
 
       const practiceReturn = TestBed.inject(PracticeReturn);
       practiceReturn.park();

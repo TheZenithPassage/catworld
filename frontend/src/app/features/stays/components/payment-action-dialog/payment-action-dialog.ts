@@ -1,6 +1,6 @@
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, type Signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { ErrorStateMatcher } from '@angular/material/core';
@@ -22,10 +22,14 @@ import { StayApiService } from '../../services/stay-api.service';
 import { formatPesos, sameWholeMoney } from '../../utils/stay-money.util';
 
 export type PaymentActionDialogMode = 'register' | 'edit' | 'annul';
+export type PaymentAvailability = 'loading' | 'failed' | 'forbidden' | null;
+
 export interface PaymentActionDialogData {
   stay: Stay;
   mode: PaymentActionDialogMode;
   payment?: StayPayment;
+  availability?: Signal<PaymentAvailability>;
+  retryAvailability?: () => void;
 }
 
 @Component({
@@ -62,6 +66,8 @@ export class PaymentActionDialog {
   readonly note = signal('');
   readonly reason = signal('');
   readonly submitting = signal(false);
+  readonly availability = computed(() => this.data.availability?.() ?? null);
+  readonly submitDisabled = computed(() => this.submitting() || this.availability() !== null);
   readonly attempted = signal(false);
   readonly error = createLanguageResetError(this.i18n.language);
   readonly amountValid = computed(() => /^(?!0+$)\d{1,19}$/.test(this.amount()));
@@ -85,7 +91,7 @@ export class PaymentActionDialog {
   }
 
   submit(): void {
-    if (this.submitting()) return;
+    if (this.submitDisabled()) return;
     this.attempted.set(true);
     this.error.set(null);
     if (!this.valid()) return;

@@ -23,6 +23,7 @@ import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { ScheduledStayDetail, StayApiService } from '../../services/stay-api.service';
+import { StayStatusReads } from '../../services/stay-status-reads';
 import { Stay } from '../../models/stay.model';
 import type { StayMovementType } from '../../models/stay-movement.model';
 import { StayEditor } from '../stay-editor/stay-editor';
@@ -35,7 +36,7 @@ import {
   MatDialogClose,
   MatDialogRef,
 } from '@angular/material/dialog';
-import { filter, fromEvent, merge, Subscription } from 'rxjs';
+import { filter, fromEvent, merge } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import {
@@ -85,7 +86,7 @@ export class StayDetail {
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
   private statusRefreshTimer?: ReturnType<typeof setTimeout>;
-  private statusRefresh?: Subscription;
+  private readonly statusReads = new StayStatusReads();
   private detailGeneration = 0;
   private operationalGeneration = 0;
   private pricingGeneration = 0;
@@ -138,6 +139,7 @@ export class StayDetail {
   constructor() {
     this.destroyRef.onDestroy(() => {
       clearTimeout(this.statusRefreshTimer);
+      this.statusReads.cancel();
       this.movementInfoRef?.close();
       this.detailGeneration++;
       this.pricingGeneration++;
@@ -171,13 +173,12 @@ export class StayDetail {
   }
   load(id = this.entityId()): void {
     clearTimeout(this.statusRefreshTimer);
-    this.statusRefresh?.unsubscribe();
     const generation = ++this.detailGeneration;
     const refreshing = this.loadedEntityId === id && this.detail() !== null;
     this.loading.set(true);
     this.refreshingChanged.emit(refreshing);
     this.error.set(false);
-    this.api.getStayDetail(id).subscribe({
+    this.statusReads.replace(this.api.getStayDetail(id), {
       next: (detail) => {
         if (generation !== this.detailGeneration || id !== this.entityId()) return;
         this.applyDetail(detail);
@@ -198,20 +199,18 @@ export class StayDetail {
     });
   }
   private refreshStatus(): void {
-    const id = this.entityId();
-    if (this.loading() || this.loadedEntityId !== id || this.statusRefresh?.closed === false)
-      return;
+    this.statusReads.afterCurrent(() => {
+      const id = this.entityId();
+      if (this.loading() || this.loadedEntityId !== id) return;
 
-    this.statusRefresh = this.api
-      .getStayDetail(id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
+      this.statusReads.replace(this.api.getStayDetail(id), {
         next: (detail) => {
           if (id === this.entityId()) this.applyDetail(detail);
         },
         // A background read failure keeps an open editor and its draft visible.
         error: () => undefined,
       });
+    });
   }
   private applyDetail(detail: ScheduledStayDetail): void {
     this.detail.set(detail);

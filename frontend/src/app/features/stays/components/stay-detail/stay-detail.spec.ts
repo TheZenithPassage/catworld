@@ -129,7 +129,7 @@ describe('StayDetail scheduled dates and recorded movements', () => {
     http.expectNone(url + '/detail');
   });
 
-  it('refreshes on window focus, keeps the active draft and disables saving when the server closes the stay', () => {
+  it('rechecks after a held refresh, keeps the active draft and disables saving when the stay closes', () => {
     respondWithStay('CHECKED_IN');
     fixture.componentRef.setInput('editing', true);
     fixture.detectChanges();
@@ -149,6 +149,8 @@ describe('StayDetail scheduled dates and recorded movements', () => {
     expect(editor.saveDisabled()).toBe(false);
 
     window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('focus'));
+    respondWithStay('CHECKED_IN', movements, undefined, false);
     const detail = respondWithStay('CHECKED_OUT', movements, undefined, false);
     expect(fixture.componentInstance.editor()).toBe(editor);
     expect(editor.notes()).toBe('Borrador por guardar');
@@ -156,6 +158,19 @@ describe('StayDetail scheduled dates and recorded movements', () => {
     expect(detail.textContent).toContain('Las estadías cerradas no se pueden modificar');
     editor.submit();
     http.expectNone((request) => request.method === 'PUT');
+  });
+
+  it('rechecks the same stay if the window returns during its initial read', () => {
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('focus'));
+    const detail = respondWithStay('CHECKED_IN');
+    expect(button(detail, 'Editar')).toBeDefined();
+
+    respondWithStay('CHECKED_OUT', movements, undefined, false);
+    expect(fixture.componentInstance.detail()?.stayId).toBe(stayId);
+    expect(detail.textContent).toContain('Finalizada');
+    expect(button(detail, 'Editar')).toBeUndefined();
+    expect(button(detail, 'Precio y pagos')).toBeDefined();
   });
 
   it('keeps historically recorded times and attribution available as read-only details', () => {

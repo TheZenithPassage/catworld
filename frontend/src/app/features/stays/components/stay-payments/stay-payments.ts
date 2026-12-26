@@ -18,7 +18,10 @@ import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { Stay, StayPayment } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { formatPesos } from '../../utils/stay-money.util';
-import { PaymentActionDialog } from '../payment-action-dialog/payment-action-dialog';
+import {
+  PaymentActionDialog,
+  type PaymentAvailability,
+} from '../payment-action-dialog/payment-action-dialog';
 
 import { ContextHelp } from '../../../../shared/guidance/context-help';
 
@@ -37,6 +40,8 @@ export class StayPayments {
 
   readonly stay = input.required<Stay>();
   readonly externalMutationLocked = input(false);
+  readonly confirmation = input<'loading' | 'failed' | null>(null);
+  readonly retryConfirmation = output<void>();
   readonly stayChange = output<Stay>();
   readonly mutationLockChange = output<boolean>();
   readonly text = this.i18n.text;
@@ -61,9 +66,13 @@ export class StayPayments {
     const status = this.stay().status;
     return this.authSession.hasRole('STAFF') && (status === 'RESERVED' || status === 'CHECKED_IN');
   });
+  private readonly availability = computed<PaymentAvailability>(
+    () => this.confirmation() ?? (this.canMutate() ? null : 'forbidden'),
+  );
   readonly mutationLocked = computed(
     () =>
       this.externalMutationLocked() ||
+      this.confirmation() !== null ||
       this.submitting() ||
       this.removalDialogOpen() ||
       this.actionDialogOpen(),
@@ -207,7 +216,13 @@ export class StayPayments {
       : '[data-payment-action="register"]';
     this.dialog
       .open(PaymentActionDialog, {
-        data: { stay: this.stay(), mode, payment },
+        data: {
+          stay: this.stay(),
+          mode,
+          payment,
+          availability: this.availability,
+          retryAvailability: () => this.retryConfirmation.emit(),
+        },
         panelClass: mode === 'annul' ? [] : 'cw-full-dialog',
         width: '36rem',
         maxWidth: 'calc(100vw - 2rem)',

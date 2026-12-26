@@ -116,6 +116,22 @@
         }
       </mat-form-field>
     }
+    @switch (availability()) {
+      @case ('loading') {
+        <app-ui-state kind="loading" [message]="text().stays.pricingPage.refreshing" />
+      }
+      @case ('failed') {
+        <app-ui-state
+          kind="error"
+          [message]="text().stays.pricingPage.refreshFailed"
+          [actionLabel]="text().entityDetail.retry"
+          (actionTriggered)="data.retryAvailability?.()"
+        />
+      }
+      @case ('forbidden') {
+        <app-ui-state kind="error" [message]="text().stays.payments.errors.permission" />
+      }
+    }
     @if (error(); as message) {
       <app-ui-state kind="error" [message]="message" data-practice="payment-form-error" />
     }
@@ -126,7 +142,7 @@
     ><button
       mat-flat-button
       type="submit"
-      [disabled]="submitting()"
+      [disabled]="submitDisabled()"
       [attr.data-practice]="data.mode === 'register' ? 'submit-payment' : null"
     >
       {{

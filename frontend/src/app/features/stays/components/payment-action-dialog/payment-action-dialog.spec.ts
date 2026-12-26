@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -7,7 +8,11 @@ import { vi } from 'vitest';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { PaymentActionDialog, PaymentActionDialogData } from './payment-action-dialog';
+import {
+  PaymentActionDialog,
+  PaymentActionDialogData,
+  type PaymentAvailability,
+} from './payment-action-dialog';
 
 describe('PaymentActionDialog', () => {
   const stay = {
@@ -69,6 +74,42 @@ describe('PaymentActionDialog', () => {
     });
     expect(ref.close).toHaveBeenCalledWith(stay);
   });
+  it('keeps an open payment draft while permission is rechecked and lets the operator retry in place', async () => {
+    const availability = signal<PaymentAvailability>('loading');
+    const retryAvailability = vi.fn();
+    const fixture = await createFixture({
+      stay,
+      mode: 'register',
+      availability,
+      retryAvailability,
+    });
+    const component = fixture.componentInstance;
+    component.amount.set('15000');
+    component.paymentDate.set('2026-08-23');
+    component.note.set('Initial deposit');
+    fixture.detectChanges();
+    const submit = fixture.nativeElement.querySelector('button[type=submit]') as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+
+    availability.set('failed');
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('app-ui-state [role=alert] button').click();
+    expect(retryAvailability).toHaveBeenCalledOnce();
+    component.submit();
+    expect(api.registerPayment).not.toHaveBeenCalled();
+
+    availability.set('forbidden');
+    fixture.detectChanges();
+    expect(submit.disabled).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain(
+      component.text().stays.payments.errors.permission,
+    );
+    expect(component.amount()).toBe('15000');
+    expect(component.paymentDate()).toBe('2026-08-23');
+    expect(component.note()).toBe('Initial deposit');
+    expect(ref.close).not.toHaveBeenCalled();
+  });
+
   it('shows who the payment is for and the current stay amounts while registering', async () => {
     const fixture = await createFixture({ stay, mode: 'register' });
     fixture.detectChanges();

@@ -96,7 +96,9 @@ describe('StayPayments', () => {
     host.querySelector<HTMLButtonElement>('[data-payment-action="register"]')!.click();
     expect(dialog.open).toHaveBeenCalledWith(
       PaymentActionDialog,
-      expect.objectContaining({ data: { stay, mode: 'register', payment: undefined } }),
+      expect.objectContaining({
+        data: expect.objectContaining({ stay, mode: 'register', payment: undefined }),
+      }),
     );
     expect(host.querySelector('form')).toBeNull();
   });
