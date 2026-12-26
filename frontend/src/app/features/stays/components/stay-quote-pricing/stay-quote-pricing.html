@@ -1,6 +1,7 @@
 <section class="quote-pricing">
   @let labels = copy();
   @let current = preview();
+  @let shown = displayedPreview();
   @let latest = latestPreview();
 
   <div class="quote-controls">
@@ -11,7 +12,10 @@
           <option value="" [selected]="!selectedRateEffectiveFrom()">
             {{ labels.rateDefault }}
           </option>
-          @for (option of latest?.rateOptions ?? []; track option.effectiveFrom) {
+          @for (
+            option of shown?.rateOptions ?? latest?.rateOptions ?? [];
+            track option.effectiveFrom
+          ) {
             <option
               [value]="option.effectiveFrom"
               [selected]="selectedRateEffectiveFrom() === option.effectiveFrom"
@@ -129,7 +133,7 @@
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
           }
         </mat-form-field>
-        @if (current?.litterEstimate; as estimate) {
+        @if (shown?.litterEstimate; as estimate) {
           @if (estimate.amount != null && estimate.ratePerKg != null) {
             <p data-practice="quote-litter-estimate">
               {{ formatQuantity(estimate.quantityKg) }} kg × {{ formatMoney(estimate.ratePerKg) }} =
@@ -173,9 +177,10 @@
   </div>
 
   <div class="quote-result">
+    @let inlineRefresh = referencePending() && loading() && shown?.subtotal != null;
     @let previewError =
       fieldValidation('manualTotal') || fieldValidation('adjustment') ? null : error();
-    @if (loading() || previewError || fieldValidation('preview')) {
+    @if (!inlineRefresh && (loading() || previewError || fieldValidation('preview'))) {
       <div data-quote-field="preview" tabindex="-1">
         @if (previewError) {
           <app-ui-state
@@ -190,27 +195,35 @@
       </div>
     }
 
-    @if (current) {
-      @if (current.transferRateUnavailable) {
+    @if (shown) {
+      @if (shown.transferRateUnavailable) {
         <p class="quote-warning">{{ labels.transferRateMissing }}</p>
       }
       @if (rateChoiceRequired() && !fieldValidation('rate')) {
         <p class="quote-warning">{{ labels.rateTie }}</p>
       } @else if (
-        !rateChoiceRequired() && current.nightlyAmount === null && !fieldValidation('special')
+        !rateChoiceRequired() && shown.nightlyAmount === null && !fieldValidation('special')
       ) {
         <p class="quote-warning">{{ labels.rateMissing }}</p>
       }
-      @if (current.subtotal !== null) {
+      @if (shown.subtotal !== null) {
         <div
           class="quote-summary"
           data-practice="quote-suggestion"
-          [attr.data-practice-amount]="current.subtotal"
-          [attr.data-practice-nights]="current.numberOfNights"
+          [attr.data-practice-amount]="current?.subtotal ?? null"
+          [attr.data-practice-nights]="current?.numberOfNights ?? null"
+          [attr.data-quote-field]="inlineRefresh ? 'preview' : null"
+          [attr.tabindex]="inlineRefresh ? '-1' : null"
         >
           <p>
-            <span>{{ labels.suggestion }}</span>
-            <strong>{{ formatMoney(current.subtotal) }}</strong>
+            <span [attr.role]="inlineRefresh ? 'status' : null">{{
+              inlineRefresh
+                ? labels.refreshing
+                : referencePending()
+                  ? labels.previousSuggestion
+                  : labels.suggestion
+            }}</span>
+            <strong>{{ formatMoney(shown.subtotal) }}</strong>
           </p>
           <button
             mat-button
@@ -225,16 +238,16 @@
         </div>
         @if (showBreakdown()) {
           <dl id="quote-breakdown" class="quote-breakdown" data-practice="quote-breakdown">
-            @if (current.accommodationAmount !== null && current.nightlyAmount !== null) {
+            @if (shown.accommodationAmount !== null && shown.nightlyAmount !== null) {
               <dt>
-                {{ labels.accommodation }} · {{ current.numberOfNights }}
-                {{ current.numberOfNights === 1 ? labels.night : labels.nights }} ×
-                {{ formatMoney(current.nightlyAmount) }}
+                {{ labels.accommodation }} · {{ shown.numberOfNights }}
+                {{ shown.numberOfNights === 1 ? labels.night : labels.nights }} ×
+                {{ formatMoney(shown.nightlyAmount) }}
               </dt>
-              <dd>{{ formatMoney(current.accommodationAmount) }}</dd>
+              <dd>{{ formatMoney(shown.accommodationAmount) }}</dd>
             }
             <dt>{{ labels.transfers }}</dt>
-            <dd>{{ formatMoney(current.transferAmount) }}</dd>
+            <dd>{{ formatMoney(shown.transferAmount) }}</dd>
             <dt>{{ labels.litter }}</dt>
             <dd>
               @switch (litterMode()) {
@@ -249,14 +262,14 @@
                 }
                 @case ('AMOUNT') {
                   {{
-                    litterAmount().trim() && current.litterAmount !== null
-                      ? formatMoney(current.litterAmount)
+                    litterAmount().trim() && shown.litterAmount !== null
+                      ? formatMoney(shown.litterAmount)
                       : labels.litterAmountPending
                   }}
                 }
                 @default {
-                  @if (current.litterAmount !== null) {
-                    {{ formatMoney(current.litterAmount) }}
+                  @if (shown.litterAmount !== null) {
+                    {{ formatMoney(shown.litterAmount) }}
                   }
                 }
               }
@@ -291,7 +304,7 @@
           }
         </div>
         @if (showRounding()) {
-          @if (current.rounding?.includesLitterEstimate) {
+          @if (shown.rounding?.includesLitterEstimate) {
             <p class="quote-note">{{ labels.roundingEstimate }}</p>
           }
           <div
@@ -299,14 +312,26 @@
             class="quote-options"
             data-practice="quote-rounding-options"
           >
-            @for (option of [current.rounding?.lower, current.rounding?.upper]; track $index) {
+            @for (option of [shown.rounding?.lower, shown.rounding?.upper]; track $index) {
               @if (option) {
-                <button mat-stroked-button type="button" (click)="applyRounding(option)">
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="!current"
+                  [disabledInteractive]="true"
+                  (click)="applyRounding(option)"
+                >
                   {{ formatMoney(option.total) }} ({{ formatMoney(option.adjustmentAmount, true) }})
                 </button>
               }
             }
-            <button mat-button type="button" (click)="applyRounding(null)">
+            <button
+              mat-button
+              type="button"
+              [disabled]="!current"
+              [disabledInteractive]="true"
+              (click)="applyRounding(null)"
+            >
               {{ labels.exactTotal }}
             </button>
           </div>

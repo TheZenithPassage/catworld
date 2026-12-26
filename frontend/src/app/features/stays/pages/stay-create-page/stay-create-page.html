@@ -297,9 +297,10 @@
           <app-first-price-fields
             [decision]="price.decision()"
             (decisionChange)="price.choose($event)"
-            [suggestion]="price.suggestion()"
-            [carryQuote]="price.carried()"
-            [disabled]="submitting() || !price.quote()"
+            [suggestion]="displayedPriceSuggestion()"
+            [carryQuote]="price.carriesAgainst(displayedPriceSuggestion())"
+            [disabled]="submitting() || (!quoteDraft() && !quoteReferencePending())"
+            [referencePending]="quoteReferencePending()"
           />
         </div>
         @if (!pricingBasis()) {

@@ -52,7 +52,7 @@ export class FirstPriceEditor {
   readonly decision = signal<FirstPriceDecision>({ agreedAmount: '' });
   readonly quote = signal<StayQuoteDraft | null>(null);
   readonly suggestion = computed(() => this.quote()?.preview.subtotal ?? null);
-  readonly carried = computed(() => this.decision().reasonCode === 'QUOTE_CARRIED');
+  readonly carried = computed(() => this.carriesAgainst(this.suggestion()));
   readonly request = computed(
     () =>
       this.quote() && firstPriceRequestDecision(this.decision(), this.suggestion(), this.carried()),
@@ -60,10 +60,22 @@ export class FirstPriceEditor {
   chosen = false;
   previous?: StayQuoteDraft;
   invalidEntry = false;
-  private quotedAdjustment: bigint | null = null;
+  private readonly quotedAdjustment = signal<bigint | null>(null);
 
   get fromQuote(): boolean {
-    return this.quotedAdjustment !== null;
+    return this.quotedAdjustment() !== null;
+  }
+
+  carriesAgainst(suggestion: string | null): boolean {
+    const { agreedAmount } = this.decision();
+    const adjustment = this.quotedAdjustment();
+    // A new reference can make the original quote's reason inapplicable without erasing it.
+    return (
+      adjustment !== null &&
+      suggestion !== null &&
+      isValidWholeMoney(agreedAmount) &&
+      BigInt(agreedAmount) - BigInt(suggestion) !== adjustment
+    );
   }
 
   restore(
@@ -75,13 +87,13 @@ export class FirstPriceEditor {
   ): void {
     this.previous = previous;
     this.chosen = chosen;
-    this.quotedAdjustment = quotedAdjustment === null ? null : BigInt(quotedAdjustment);
+    this.quotedAdjustment.set(quotedAdjustment === null ? null : BigInt(quotedAdjustment));
     this.invalidEntry = invalidEntry;
     this.decision.set(decision);
   }
 
   choose(decision: FirstPriceDecision): void {
-    this.quotedAdjustment = null;
+    this.quotedAdjustment.set(null);
     this.invalidEntry = !isValidWholeMoney(decision.agreedAmount);
     this.chosen = true;
     this.decision.set(decision);
@@ -89,7 +101,7 @@ export class FirstPriceEditor {
 
   round(selection: StayQuoteRoundingSelection | null): void {
     if (!selection) {
-      this.quotedAdjustment = null;
+      this.quotedAdjustment.set(null);
       this.chosen = false;
       this.invalidEntry = false;
       this.decision.set({ agreedAmount: this.suggestion() ?? '' });
@@ -162,17 +174,11 @@ export class FirstPriceEditor {
     ) {
       delta += BigInt(now.accommodationAmount) - BigInt(was.accommodationAmount);
     }
-    const agreedAmount = (BigInt(decision.agreedAmount) + delta).toString();
-    // The original adjustment keeps the comparison anchored even if a tariff
-    // disappears temporarily and the intervening preview has no subtotal.
-    if (
-      this.quotedAdjustment !== null &&
-      now.subtotal !== null &&
-      BigInt(now.subtotal) !== BigInt(agreedAmount) - this.quotedAdjustment
-    ) {
-      this.decision.set({ agreedAmount, reasonCode: 'QUOTE_CARRIED' });
-    } else if (delta !== 0n) {
-      this.decision.set({ ...decision, agreedAmount });
+    if (delta !== 0n) {
+      this.decision.set({
+        ...decision,
+        agreedAmount: (BigInt(decision.agreedAmount) + delta).toString(),
+      });
     }
   }
 }
@@ -216,8 +222,9 @@ export class FirstPriceEditor {
         <button
           mat-stroked-button
           type="button"
-          [disabled]="disabled()"
-          (click)="changeAmount(amount)"
+          [disabled]="disabled() || referencePending()"
+          [disabledInteractive]="referencePending() && !disabled()"
+          (click)="!referencePending() && changeAmount(amount)"
         >
           {{ copy.useSuggestedAmount(formatAmount(amount)) }}
         </button>
@@ -282,6 +289,7 @@ export class FirstPriceFields {
   readonly suggestion = input<string | null>(null);
   readonly carryQuote = input(false);
   readonly disabled = input(false);
+  readonly referencePending = input(false);
   readonly minimumAmount = input<string>();
   readonly visibleIssue = computed(() =>
     this.feedback.attempted() && !this.disabled()

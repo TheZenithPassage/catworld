@@ -1381,6 +1381,11 @@ describe('EntityDetailDialog', () => {
     expect(editor.foodBrand()).toBe(catalogText.foodBrand);
     expect(gallery.files()).toEqual([picture]);
     expect(indicator()).not.toBeNull();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(
+        editorNode().nativeElement.querySelector('input[name="breed"]'),
+      ),
+    );
 
     editor.submit();
     TestBed.tick();

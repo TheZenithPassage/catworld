@@ -46,6 +46,7 @@ import {
   ],
   templateUrl: './cat-profile-option-field.html',
   styleUrl: './cat-profile-option-field.scss',
+  host: { 'data-feedback-group': '' },
 })
 export class CatProfileOptionField {
   private readonly options = inject(CatProfileOptionsService);

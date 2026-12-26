@@ -2,11 +2,13 @@ import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-pick
 import { CatFormFeedback } from '../cat-form-feedback';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
   effect,
   inject,
+  Injector,
   input,
   output,
   signal,
@@ -40,6 +42,7 @@ import {
   Cat,
   CatCatalogSelection,
   CatCatalogSelectionField,
+  CatCatalogText,
   CatLitterPreference,
   Sex,
   UpdateCatRequest,
@@ -63,6 +66,15 @@ import { catPhotoRequestError } from '../../utils/cat-photo-file';
 
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { ContextHelp } from '../../../../shared/guidance/context-help';
+
+const CATALOG_CONTROL_NAMES = {
+  breed: 'breed',
+  foodBrand: 'foodBrand',
+  foodDetail: 'foodDetail',
+  litterDetail: 'litterBrand',
+  lastInternalDewormerName: 'lastInternalDewormerName',
+  lastExternalDewormerName: 'lastExternalDewormerName',
+} satisfies Record<CatCatalogSelectionField, string>;
 
 @Component({
   selector: 'app-cat-editor',
@@ -102,6 +114,7 @@ export class CatEditor {
   private initialCat: Cat | null = null;
   private readonly api = inject(CatApiService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly profileOptions = inject(CatProfileOptionsService);
   private readonly catalogTextConfirmation = inject(CatalogTextConfirmation);
   private readonly i18n = inject(I18nService);
@@ -345,7 +358,7 @@ export class CatEditor {
             photoMutation.removePhoto,
             attachments,
           ),
-        undefined,
+        (fields) => this.revealCatalogCorrection(fields),
         (fields) => this.catalogDraft.markRejected(fields),
       )
       .pipe(
@@ -380,6 +393,24 @@ export class CatEditor {
         },
       });
   }
+
+  private revealCatalogCorrection(fields: CatCatalogText): void {
+    const catalogFields = Object.keys(CATALOG_CONTROL_NAMES) as CatCatalogSelectionField[];
+    const controls = catalogFields
+      .filter((field) => fields[field])
+      .map((field) => `input[name="${CATALOG_CONTROL_NAMES[field]}"]`);
+    if (!controls.length) return;
+    const selector = controls.join(', ');
+    // ngModel re-enables inputs in a microtask after the submitting state renders.
+    afterNextRender(
+      () =>
+        queueMicrotask(() => {
+          if (!this.destroyRef.destroyed && !this.submitting()) this.feedback.report(selector);
+        }),
+      { injector: this.injector },
+    );
+  }
+
   cancel(): void {
     this.cancelled.emit();
   }

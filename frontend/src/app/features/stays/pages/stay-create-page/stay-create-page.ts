@@ -8,6 +8,7 @@ import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { StaySavedDialog } from './stay-saved-dialog';
 import { stayBookingConflictCatName, stayFormError } from '../../utils/stay-form-error';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DOCUMENT } from '@angular/common';
 import {
   afterRenderEffect,
   AfterViewInit,
@@ -46,6 +47,7 @@ import { BusinessTimeService } from '../../../../core/time/business-time.service
 import { DeceasedMarker } from '../../../../shared/deceased-marker/deceased-marker';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
+import { PracticeReturn } from '../../../../core/practice/practice-return';
 import { OwnerLookupAdapter } from '../../../../shared/entity-lookup/domain-lookup.adapters';
 import type { EntityLookupAdapter } from '../../../../shared/entity-lookup/entity-lookup.models';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
@@ -73,6 +75,7 @@ import {
   VaccineConflictResponse,
 } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
+import { stayForegroundReturns } from '../../services/stay-status-reads';
 import { stayCreationReturnUrl } from '../../utils/stay-return-url';
 import { isValidWholeMoney } from '../../utils/stay-money.util';
 import {
@@ -160,6 +163,15 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   readonly seedQuote = signal<StayQuoteDraft | undefined>(undefined);
   readonly seedInputs = signal<StayCreationDraft['pricingInputs']>(undefined);
   readonly stalePricing = signal(false);
+  protected readonly quoteReferencePending = computed(
+    () => this.quotePricing()?.referencePending() ?? false,
+  );
+  protected readonly quoteDraft = computed(() => this.quotePricing()?.draft() ?? null);
+  protected readonly displayedPriceSuggestion = computed(() =>
+    this.quoteReferencePending()
+      ? (this.price.previous?.preview.subtotal ?? null)
+      : (this.quoteDraft()?.preview.subtotal ?? null),
+  );
   readonly depositAmount = signal('');
   readonly depositDate = signal(this.defaultDepositDate());
   protected readonly depositDateDraft = signal<IncompleteTemporalDraft | undefined>(undefined);
@@ -288,6 +300,8 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     },
   };
   private ownerResetGeneration = 0;
+  private parked = false;
+  private confirmingVaccines = false;
   private vaccineOverrideRecoveryBasis: string | null = null;
   private returnQuerySelectionApplicable = true;
   private pendingRestoredRelationships: Pick<StayCreationDraft, 'ownerId' | 'catIds'> | null = null;
@@ -297,6 +311,20 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   );
 
   constructor() {
+    inject(PracticeReturn)
+      .parkingChanges(this.route)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((parked) => {
+        this.parked = parked;
+        this.quotePricing()?.setPreviewSuspended(parked);
+      });
+    stayForegroundReturns(inject(DOCUMENT))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (!this.parked && !this.practice() && !this.submitting() && !this.confirmingVaccines) {
+          this.quotePricing()?.refreshReference();
+        }
+      });
     afterRenderEffect({
       read: () => {
         const card = this.practiceInstruction();
@@ -818,6 +846,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
       canOverride,
     };
 
+    this.confirmingVaccines = true;
     this.dialog
       .open<VaccineConflictDialog, VaccineConflictDialogData, boolean>(VaccineConflictDialog, {
         data,
@@ -826,6 +855,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
       })
       .afterClosed()
       .subscribe((confirmed) => {
+        this.confirmingVaccines = false;
         if (
           confirmed !== true ||
           !canOverride ||
@@ -853,6 +883,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
       this.price.quote()?.request,
       this.pricingRequested(),
       this.price.decision(),
+      this.price.carried(),
       this.depositAmount(),
       this.depositDate(),
     ]);

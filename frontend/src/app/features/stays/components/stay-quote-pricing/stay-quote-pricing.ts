@@ -13,7 +13,7 @@ import {
 import { MatButton } from '@angular/material/button';
 import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
-import { Observable } from 'rxjs';
+import { Observable, Subject, takeUntil } from 'rxjs';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { FormFeedback } from '../../../../shared/forms/form-field-error';
@@ -114,6 +114,9 @@ export class StayQuotePricing implements OnInit {
   private readonly manualTotalEdit = signal<ManualTotalEdit | null>(null);
   private readonly result = signal<StayQuoteDraft | null>(null);
   private readonly refreshCount = signal(0);
+  private readonly suspended = signal(false);
+  private readonly stopPreview = new Subject<void>();
+  private readonly recheckingReference = signal<StayQuoteDraft | null>(null);
   private acceptedLitterAmount: string | null = null;
   readonly loading = signal(false);
   readonly error = signal<'loadError' | 'invalidAmounts' | 'unavailable' | null>(null);
@@ -214,15 +217,22 @@ export class StayQuotePricing implements OnInit {
     };
   });
 
+  readonly referencePending = computed(() => {
+    const reference = this.recheckingReference();
+    return reference !== null && reference.request === this.request();
+  });
   readonly latestPreview = computed(() => this.result()?.preview ?? null);
   readonly preview = computed(() => {
     const result = this.result();
     return result?.request === this.request() ? (result?.preview ?? null) : null;
   });
+  protected readonly displayedPreview = computed(() =>
+    this.referencePending() ? (this.recheckingReference()?.preview ?? null) : this.preview(),
+  );
   readonly displayedLitterQuantity = computed(
     () =>
       this.litterQuantityEdit()?.value ??
-      (this.litterQuantity() || this.preview()?.litterEstimate?.quantityKg || ''),
+      (this.litterQuantity() || this.displayedPreview()?.litterEstimate?.quantityKg || ''),
   );
   private readonly currentManualTotalEdit = computed(() => {
     const edit = this.manualTotalEdit();
@@ -325,16 +335,20 @@ export class StayQuotePricing implements OnInit {
     });
 
     effect((onCleanup) => {
+      if (this.suspended()) return;
       const request = this.request();
       const previewQuote = this.previewQuote();
-      this.refreshCount();
+      const refreshCount = this.refreshCount();
       this.error.set(null);
       this.loading.set(Boolean(request));
       if (!request) return;
 
-      const subscription = previewQuote(request).subscribe({
+      const stillCurrent = () => request === this.request() && refreshCount === this.refreshCount();
+      const read = previewQuote(request).pipe(takeUntil(this.stopPreview));
+      const subscription = read.subscribe({
         next: (preview) => {
-          if (request !== this.request()) return;
+          if (!stillCurrent()) return;
+          this.recheckingReference.set(null);
           if (
             request.litterMode === 'ESTIMATE_ACCEPTED' &&
             preview.litterAmount !== this.acceptedLitterAmount
@@ -363,16 +377,21 @@ export class StayQuotePricing implements OnInit {
           });
         },
         error: (error: unknown) => {
-          if (request !== this.request()) return;
-          this.loading.set(false);
+          if (!stillCurrent()) return;
           if (
             error instanceof HttpErrorResponse &&
             error.status === 409 &&
             request.selectedRateEffectiveFrom
           ) {
+            const previous = this.referencePending() ? this.recheckingReference() : null;
             this.selectedRate.set(null);
+            const replacement = this.request();
+            if (previous && replacement) {
+              this.recheckingReference.set({ request: replacement, preview: previous.preview });
+            }
             return;
           }
+          this.loading.set(false);
           if (
             this.pendingAgreement() &&
             (isStalePricingConfirmationError(error) ||
@@ -463,6 +482,19 @@ export class StayQuotePricing implements OnInit {
   refresh(): void {
     this.result.set(null);
     this.refreshCount.update((count) => count + 1);
+  }
+
+  setPreviewSuspended(suspended: boolean): void {
+    this.suspended.set(suspended);
+    // A parked view may not run its effects until it is attached again.
+    if (suspended) this.stopPreview.next();
+    else this.refreshReference();
+  }
+
+  refreshReference(): void {
+    const draft = this.draft();
+    if (draft) this.recheckingReference.set(draft);
+    this.refresh();
   }
 
   validate(): StayQuoteDraft | null {

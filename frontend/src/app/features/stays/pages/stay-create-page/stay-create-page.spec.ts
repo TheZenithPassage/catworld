@@ -5,6 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import {
   ActivatedRoute,
+  ActivatedRouteSnapshot,
   convertToParamMap,
   DefaultUrlSerializer,
   NavigationStart,
@@ -20,6 +21,7 @@ import {
 } from '../../../../core/creation-flow/creation-flow.models';
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { PracticeReturn } from '../../../../core/practice/practice-return';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
 import { calendarPracticeScenario } from '../../../calendar/practice/calendar-practice-scenario';
@@ -36,6 +38,7 @@ describe('StayCreatePage', () => {
   let component: StayCreatePage;
   let fixture: ComponentFixture<StayCreatePage>;
   let queryParams: Record<string, string>;
+  let route: { snapshot: ActivatedRouteSnapshot };
   let dialogClosed: Subject<boolean | undefined>;
 
   const owners: OwnerLookup[] = [
@@ -178,6 +181,15 @@ describe('StayCreatePage', () => {
       afterClosed: () => dialogClosed.asObservable(),
     });
     queryParams = {};
+    route = {
+      snapshot: {
+        component: StayCreatePage,
+        url: new DefaultUrlSerializer().parse('/stays/new').root.children['primary'].segments,
+        get queryParamMap() {
+          return convertToParamMap(queryParams);
+        },
+      } as ActivatedRouteSnapshot,
+    };
     ownerApiService.searchOwners.mockReturnValue(
       of({ items: owners, page: 0, pageSize: 5, totalElements: owners.length }),
     );
@@ -200,13 +212,7 @@ describe('StayCreatePage', () => {
         },
         {
           provide: ActivatedRoute,
-          useValue: {
-            snapshot: {
-              get queryParamMap() {
-                return convertToParamMap(queryParams);
-              },
-            },
-          },
+          useValue: route,
         },
         {
           provide: Router,
@@ -237,6 +243,22 @@ describe('StayCreatePage', () => {
 
   function selectOwner(owner = owners[0]): void {
     fixture.debugElement.query(By.directive(RemoteEntitySelector)).componentInstance.select(owner);
+  }
+
+  function parkBooking(): () => void {
+    const practiceReturn = TestBed.inject(PracticeReturn);
+    practiceReturn.park();
+    expect(practiceReturn.shouldDetach(route.snapshot)).toBe(true);
+    practiceReturn.store(route.snapshot, {});
+    return () => {
+      practiceReturn.restore();
+      const returningSnapshot = { ...route.snapshot } as ActivatedRouteSnapshot;
+      expect(practiceReturn.shouldAttach(returningSnapshot)).toBe(true);
+      // Reattaching replaces the retained route's snapshot before releasing its handle.
+      route.snapshot = returningSnapshot;
+      practiceReturn.store(returningSnapshot, null);
+      fixture.detectChanges();
+    };
   }
 
   function visitOwnerCreationAndReturn(): void {
@@ -863,7 +885,7 @@ describe('StayCreatePage', () => {
     );
   });
 
-  it('creates a direct stay without requesting or committing a rate', () => {
+  it('keeps a direct stay pending across focus and practice return and saves its deposit', () => {
     createComponent();
     stayApiService.createStay.mockReturnValue(of(createdStay));
     selectOwner();
@@ -872,6 +894,8 @@ describe('StayCreatePage', () => {
     component.endAt.set('2099-01-09T10:00');
     component.depositAmount.set('50000');
     component.depositDate.set('2099-01-01');
+    window.dispatchEvent(new Event('focus'));
+    parkBooking()();
     component.submit();
 
     expect(stayApiService.previewQuote).not.toHaveBeenCalled();
@@ -1372,6 +1396,165 @@ describe('StayCreatePage', () => {
     },
   );
 
+  it('rechecks a parked quote, retries a failed return in place and saves the carried amount', async () => {
+    TestBed.inject(I18nService).language.set('es');
+    const initialPreview = {
+      ...originalQuote.preview,
+      adjustmentAmount: '0',
+      adjustmentReason: null,
+      total: '169500',
+    };
+    stayApiService.previewQuote.mockReturnValue(of(initialPreview));
+    arriveFromQuote(originalQuote);
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    component.onCatToggle('cat-2', true);
+    component.notes.set('Call before arriving');
+    component.depositAmount.set('31000');
+    component.depositDate.set('2099-01-01');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.price.request()).toEqual({ agreedAmount: '170000', reasonCode: 'ROUNDING' });
+
+    const inFlight = new Subject<StayQuotePreview>();
+    stayApiService.previewQuote.mockReturnValueOnce(inFlight);
+    window.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    expect(inFlight.observed).toBe(true);
+    const restore = parkBooking();
+    expect(inFlight.observed).toBe(false);
+    const readsBeforePractice = stayApiService.previewQuote.mock.calls.length;
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    expect(stayApiService.previewQuote).toHaveBeenCalledTimes(readsBeforePractice);
+
+    stayApiService.previewQuote.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 503 })),
+    );
+    restore();
+    expect(stayApiService.previewQuote).toHaveBeenCalledTimes(readsBeforePractice + 1);
+    component.submit();
+    expect(stayApiService.createStay).not.toHaveBeenCalled();
+    const retry = fixture.nativeElement.querySelector('[data-quote-field="preview"] button');
+    expect(retry).toBeTruthy();
+    stayApiService.previewQuote.mockReturnValue(of(refreshedQuote));
+    retry.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const useSuggestion = fixture.nativeElement.querySelector('app-first-price-fields button');
+    expect(useSuggestion.textContent.trim()).toBe('Usar $\u00a0180.000');
+    expect(useSuggestion.disabled).toBe(false);
+    stayApiService.createStay.mockReturnValue(of(createdStay));
+    component.submit();
+    expect(stayApiService.createStay).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        ownerId: 'owner-1',
+        catIds: ['cat-1', 'cat-2'],
+        notes: 'Call before arriving',
+        deposit: { amount: '31000', paymentDate: '2099-01-01', note: null },
+        quote: expect.objectContaining({ litterAmount: '10500' }),
+        quoteVersion: 'new-version',
+        pricingDecision: { agreedAmount: '170000', reasonCode: 'QUOTE_CARRIED' },
+      }),
+    );
+  });
+
+  it('preserves the open breakdown and focus during a delayed reference refresh', async () => {
+    arriveFromQuote(originalQuote);
+    await fixture.whenStable();
+    const breakdown = fixture.nativeElement.querySelector('[data-practice="quote-show-breakdown"]');
+    breakdown.click();
+    fixture.detectChanges();
+    breakdown.focus();
+    const open = fixture.nativeElement.querySelector('#quote-breakdown');
+    const check = new Subject<StayQuotePreview>();
+    stayApiService.previewQuote.mockReturnValueOnce(check);
+
+    window.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    expect(document.activeElement === breakdown).toBe(true);
+    expect(fixture.nativeElement.querySelector('#quote-breakdown') === open).toBe(true);
+    expect(breakdown.getAttribute('aria-expanded')).toBe('true');
+    expect(fixture.nativeElement.querySelector('.quote-summary [role="status"]')).toBeTruthy();
+    expect(component.price.request()).toBeNull();
+
+    const notes = fixture.nativeElement.querySelector('textarea[name="notes"]');
+    notes.focus();
+    check.next(refreshedQuote);
+    check.complete();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#quote-breakdown') === open).toBe(true);
+    expect(document.activeElement === notes).toBe(true);
+    expect(fixture.nativeElement.querySelector('.quote-summary [role="status"]')).toBeNull();
+  });
+
+  it('keeps the active price reason editable while replacing an expired period on focus', async () => {
+    const period = '2098-12-01';
+    const selected = {
+      ...refreshedQuote,
+      selectedRateEffectiveFrom: period,
+      rateOptions: [{ effectiveFrom: period, nightlyRate: '21286', nights: 7 }],
+    };
+    stayApiService.previewQuote.mockReturnValueOnce(of(selected));
+    arriveFromQuote({
+      request: { ...originalQuote.request, selectedRateEffectiveFrom: period },
+      preview: originalQuote.preview,
+    });
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    component.onCatToggle('cat-2', true);
+    component.price.choose({ agreedAmount: '150000', reasonCode: 'OTHER', reason: 'Regular' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const reason = fixture.nativeElement.querySelector('[data-price-field="otherReason"]');
+    reason.focus();
+
+    const check = new Subject<StayQuotePreview>();
+    const replacement = new Subject<StayQuotePreview>();
+    stayApiService.previewQuote.mockReturnValueOnce(check).mockReturnValueOnce(replacement);
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    expect(check.observed).toBe(true);
+    expect(stayApiService.previewQuote).toHaveBeenCalledTimes(2);
+    const rate = fixture.nativeElement.querySelector('[data-quote-field="rate"]');
+    expect(rate.value).toBe(period);
+    expect(document.activeElement === reason).toBe(true);
+    expect(reason.disabled).toBe(false);
+    const useSuggestion = fixture.nativeElement.querySelector('app-first-price-fields button');
+    expect(useSuggestion.getAttribute('aria-disabled')).toBe('true');
+    useSuggestion.click();
+    expect(component.price.decision().agreedAmount).toBe('150000');
+
+    check.error(
+      new HttpErrorResponse({ status: 409, error: { code: 'STALE_PRICING_CONFIRMATION' } }),
+    );
+    fixture.detectChanges();
+    expect(replacement.observed).toBe(true);
+    expect(
+      stayApiService.previewQuote.mock.lastCall?.[0].selectedRateEffectiveFrom,
+    ).toBeUndefined();
+    expect(rate.value).toBe('');
+    expect(document.activeElement === reason).toBe(true);
+    expect(reason.disabled).toBe(false);
+    expect(fixture.nativeElement.querySelector('.quote-summary [role="status"]')).toBeTruthy();
+    expect(useSuggestion.getAttribute('aria-disabled')).toBe('true');
+    reason.value = 'Regular family price';
+    reason.dispatchEvent(new Event('input'));
+
+    replacement.next({ ...refreshedQuote, subtotal: '181500', total: '181500', version: 'latest' });
+    replacement.complete();
+    fixture.detectChanges();
+    expect(document.activeElement === reason).toBe(true);
+    expect(component.price.suggestion()).toBe('181500');
+    expect(component.price.request()).toEqual({
+      agreedAmount: '150000',
+      reasonCode: 'OTHER',
+      reason: 'Regular family price',
+    });
+  });
+
   it('keeps the signed adjustment when adding litter to a converted quote', async () => {
     const request = {
       ...originalQuote.request,
@@ -1460,6 +1643,13 @@ describe('StayCreatePage', () => {
       agreedAmount: '158000',
       reasonCode: 'QUOTE_CARRIED',
     });
+
+    stayApiService.previewQuote.mockReturnValue(
+      of({ ...preview, adjustmentAmount: '0', adjustmentReason: null, total: '159000' }),
+    );
+    restored.refresh();
+    fixture.detectChanges();
+    expect(component.price.request()).toEqual({ agreedAmount: '158000', reasonCode: 'DISCOUNT' });
   });
 
   it('keeps the quoted total and waits for acceptance of a changed litter estimate', () => {
