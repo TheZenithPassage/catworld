@@ -103,6 +103,7 @@ describe('StayCreatePage', () => {
   const authSessionService = {
     hasRole: vi.fn(),
     authenticated: vi.fn(),
+    idle: { locked: () => false },
   };
 
   const matDialog = {
