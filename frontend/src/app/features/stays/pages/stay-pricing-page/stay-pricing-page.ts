@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -7,6 +7,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { PracticeReturn } from '../../../../core/practice/practice-return';
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { Guidance } from '../../../../shared/guidance/guidance';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
@@ -48,6 +49,9 @@ export class StayPricingPage {
   private readonly businessTime = inject(BusinessTimeService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
+  private readonly feedback = new FormFeedback();
+  private readonly payments = viewChild(StayPayments);
+  private verifyingRegistration = false;
   private readonly stayId = this.route.snapshot.paramMap.get('id');
   private readonly origin = this.captureOrigin();
   private parked = false;
@@ -126,7 +130,22 @@ export class StayPricingPage {
   }
 
   retryRefresh(): void {
+    this.verifyingRegistration = !!this.payments()?.unconfirmedRegistration();
     if (this.refreshPhase() !== 'loading') this.refreshStay();
+  }
+
+  private finishRefresh(phase: 'failed' | null): void {
+    this.refreshPhase.set(phase);
+    if (!this.verifyingRegistration) return;
+    this.verifyingRegistration = false;
+    // The operator requested the history. A failed read needs the retry
+    // action instead. Leave focus alone if they already moved elsewhere.
+    this.feedback.report(
+      phase === 'failed'
+        ? '[data-refresh-error] [role="alert"]'
+        : '[data-unconfirmed-registration] [role="alert"]',
+      () => this.document.activeElement === this.document.body,
+    );
   }
 
   onWriteStateChanged(writing: boolean): void {
@@ -161,12 +180,12 @@ export class StayPricingPage {
               this.onStayChanged({ ...latest, status: refreshed.status });
           } else {
             this.stay.set(refreshed);
-            this.refreshPhase.set(null);
+            this.finishRefresh(null);
           }
           this.scheduleStatusRefresh(refreshed.statusRefreshDelay);
         },
         error: () => {
-          if (!statusOnly && !this.statusReads.refreshQueued) this.refreshPhase.set('failed');
+          if (!statusOnly && !this.statusReads.refreshQueued) this.finishRefresh('failed');
         },
       });
     });

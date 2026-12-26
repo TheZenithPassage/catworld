@@ -53,7 +53,7 @@
     </div>
   </dl>
 
-  @if (unconfirmedRegistration(); as registration) {
+  @if (confirmation() === null && unconfirmedRegistration(); as registration) {
     <app-ui-state
       kind="error"
       data-unconfirmed-registration

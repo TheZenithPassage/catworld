@@ -17,7 +17,10 @@ import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { StayPricingPage } from './stay-pricing-page';
 import { StayPayments } from '../../components/stay-payments/stay-payments';
-import type { PaymentActionDialogData } from '../../components/payment-action-dialog/payment-action-dialog';
+import type {
+  PaymentActionDialogData,
+  PaymentActionDialogResult,
+} from '../../components/payment-action-dialog/payment-action-dialog';
 import { CapturedQuoteBreakdown } from '../../components/captured-quote-breakdown/captured-quote-breakdown';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -47,7 +50,7 @@ describe('StayPricingPage', () => {
   };
   const api = { getStayById: vi.fn(() => of(stay)) };
   let role: 'ADMIN' | 'STAFF';
-  let dialogResult: Subject<Stay | undefined>;
+  let dialogResult: Subject<PaymentActionDialogResult | undefined>;
   const dialog = { open: vi.fn<(component: unknown, config: MatDialogConfig) => unknown>() };
   const serializer = new DefaultUrlSerializer();
   const route = {
@@ -214,6 +217,40 @@ describe('StayPricingPage', () => {
     read.complete();
     expect(fixture.componentInstance.stay()).toBe(currentServer);
     expect(data.availability?.()).toBeNull();
+  });
+
+  it('takes a payment check through a failed read and back to the updated history', () => {
+    role = 'ADMIN';
+    const current = { ...stay, agreedAmount: '20', remainingAmount: '20' };
+    const refreshed = { ...current, totalPaid: '7', remainingAmount: '13' };
+    const read = new Subject<Stay>();
+    api.getStayById
+      .mockReturnValueOnce(of(current))
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })))
+      .mockReturnValueOnce(read);
+    const fixture = TestBed.createComponent(StayPricingPage);
+    fixture.detectChanges();
+    const payments = fixture.debugElement.query(By.directive(StayPayments))
+      .componentInstance as StayPayments;
+    payments.startRegister();
+    dialogResult.next({
+      verifyRegistration: { amount: '7', paymentDate: '2026-01-02', note: 'Transferencia' },
+    });
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(document.activeElement).toBe(page.querySelector('[data-refresh-error] [role="alert"]'));
+    expect(payments.mutationLocked()).toBe(true);
+    page.querySelector<HTMLButtonElement>('[data-refresh-error] button')!.click();
+    fixture.detectChanges();
+    expect(page.querySelector('[data-unconfirmed-registration]')).toBeNull();
+    read.next(refreshed);
+    read.complete();
+    fixture.detectChanges();
+    const notice = page.querySelector('[data-unconfirmed-registration] [role="alert"]');
+    expect(document.activeElement).toBe(notice);
+    expect(notice?.textContent).toContain('Transferencia');
+    expect(payments.stay()).toBe(refreshed);
+    expect(dialog.open).toHaveBeenCalledTimes(1);
   });
 
   it('updates staff payment actions after a held refresh without dismissing the payment in progress', () => {

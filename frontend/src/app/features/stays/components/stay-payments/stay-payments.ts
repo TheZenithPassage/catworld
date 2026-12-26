@@ -271,10 +271,7 @@ export class StayPayments {
         }
         this.writeStateChange.emit(false);
         this.mutationLockChange.emit(false);
-        this.restoreActionFocus(
-          verification ? '[data-unconfirmed-registration] [role="alert"]' : selector,
-          payment?.paymentId,
-        );
+        if (!verification) this.restoreActionFocus(selector, payment?.paymentId);
       });
   }
 

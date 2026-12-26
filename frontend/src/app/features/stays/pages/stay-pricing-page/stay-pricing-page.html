@@ -34,6 +34,7 @@
       }
       @case ('failed') {
         <app-ui-state
+          data-refresh-error
           kind="error"
           [message]="text().stays.pricingPage.refreshFailed"
           [actionLabel]="text().entityDetail.retry"
