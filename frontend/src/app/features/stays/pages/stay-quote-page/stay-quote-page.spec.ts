@@ -16,6 +16,7 @@ import { filter, firstValueFrom } from 'rxjs';
 import { vi } from 'vitest';
 
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { OwnerCreatePage } from '../../../owners/pages/owner-create-page/owner-create-page';
 import { StayQuotePricing } from '../../components/stay-quote-pricing/stay-quote-pricing';
@@ -486,6 +487,414 @@ describe('StayQuotePage', () => {
     });
     fixture.detectChanges();
     expect(element<HTMLButtonElement>('quote-book').disabled).toBe(false);
+  });
+
+  it.each([false, true])(
+    'carries the written total into a booking after the new subtotal (commit before response: %s)',
+    (commitBeforeResponse) => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const capture = vi.spyOn(TestBed.inject(CreationFlowService), 'captureStay');
+      click('quote-custom-total');
+      const previous = commitBeforeResponse
+        ? { ...response, adjustmentAmount: '1000', adjustmentReason: 'Redondeo', total: '160000' }
+        : response;
+      if (commitBeforeResponse) {
+        change('quote-manual-total', '160000');
+        request().flush({ ...previous, adjustmentReason: null });
+        fixture.detectChanges();
+        change('quote-adjustment-reason', 'rounding');
+        request().flush(previous);
+        fixture.detectChanges();
+      }
+      change('quote-litter-mode', 'AMOUNT');
+      request().flush(previous);
+      change('quote-litter-amount', '10500');
+      const pending = request();
+      const field = element<HTMLInputElement>('quote-manual-total');
+      field.value = '150000';
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      http.expectNone('/api/stays/quote-preview');
+      if (commitBeforeResponse) {
+        field.dispatchEvent(new Event('blur'));
+        fixture.detectChanges();
+        http.expectNone('/api/stays/quote-preview');
+      }
+
+      let receiving = pending;
+      if (commitBeforeResponse) {
+        change('quote-adjustment-reason', 'special');
+        expect(pending.cancelled).toBe(true);
+        receiving = request();
+        change('quote-end-time', '');
+        expect(receiving.cancelled).toBe(true);
+        expect(field.value).toBe('150000');
+        expect(fixture.nativeElement.textContent).not.toContain('Confirmar importe');
+        change('quote-end-time', '10:00');
+        receiving = request();
+        expect(receiving.request.body.adjustmentReason).toBe('Precio especial');
+      }
+
+      const withLitter = {
+        ...previous,
+        litterMode: 'AMOUNT',
+        litterAmount: '10500',
+        adjustmentReason: commitBeforeResponse ? 'Precio especial' : null,
+        subtotal: '169500',
+        total: commitBeforeResponse ? '170500' : '169500',
+      };
+      receiving.flush(withLitter);
+      fixture.detectChanges();
+      expect(field.value).toBe('150000');
+      if (!commitBeforeResponse) change('quote-manual-total', '150000');
+      const adjusting = request();
+      expect(adjusting.request.body.adjustmentAmount).toBe('-19500');
+      expect(adjusting.request.body.adjustmentReason).toBe(
+        commitBeforeResponse ? 'Precio especial' : undefined,
+      );
+      click('quote-book');
+      expect(navigate).not.toHaveBeenCalled();
+      adjusting.flush({ ...withLitter, adjustmentAmount: '-19500', total: '150000' });
+      fixture.detectChanges();
+      if (!commitBeforeResponse) {
+        click('quote-book');
+        expect(navigate).not.toHaveBeenCalled();
+        change('quote-adjustment-reason', 'discount');
+        request().flush({
+          ...withLitter,
+          adjustmentAmount: '-19500',
+          adjustmentReason: 'Descuento',
+          total: '150000',
+        });
+        fixture.detectChanges();
+      }
+
+      click('quote-book');
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(capture).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          agreedAmount: '150000',
+          pricingReasonCode: commitBeforeResponse ? 'SPECIAL_PRICE' : 'DISCOUNT',
+        }),
+      );
+    },
+  );
+
+  it.each([false, true])(
+    'reconfirms the pending total against a new subtotal unless cleared (clear: %s)',
+    (clear) => {
+      click('quote-custom-total');
+      change('quote-manual-total', '158000');
+      request().flush({ ...response, adjustmentAmount: '-1000', total: '158000' });
+      fixture.detectChanges();
+      change('quote-adjustment-reason', 'discount');
+      request().flush(discounted());
+      fixture.detectChanges();
+
+      change('quote-litter-mode', 'AMOUNT');
+      request().flush(discounted());
+      change('quote-litter-amount', '10500');
+      const pending = request();
+      const total = element<HTMLInputElement>('quote-manual-total');
+      total.value = '150000';
+      total.dispatchEvent(new Event('input'));
+      change('quote-manual-total', '150000');
+
+      if (clear) clickAction('Quitar ajuste');
+      else change('quote-litter-mode', 'ESTIMATE_PENDING');
+      expect(pending.cancelled).toBe(true);
+      const replacement = request();
+      expect(replacement.request.body.adjustmentAmount).toBe(clear ? undefined : '-1000');
+      replacement.flush(
+        clear
+          ? {
+              ...response,
+              litterMode: 'AMOUNT',
+              litterAmount: '10500',
+              subtotal: '169500',
+              total: '169500',
+            }
+          : {
+              ...discounted(),
+              litterMode: 'ESTIMATE_PENDING',
+              litterEstimate: { quantityKg: '1.5', ratePerKg: '7000', amount: '10500' },
+            },
+      );
+      fixture.detectChanges();
+      if (clear) {
+        click('quote-custom-total');
+        expect(element<HTMLInputElement>('quote-manual-total').value).toBe('169500');
+      } else {
+        const content = fixture.nativeElement as HTMLElement;
+        expect(total.value).toBe('150000');
+        expect(content.textContent).not.toContain('Confirmar importe');
+        http.expectNone('/api/stays/quote-preview');
+        clickAction('Incluir importe estimado');
+        const included = {
+          ...discounted(),
+          litterMode: 'ESTIMATE_ACCEPTED',
+          litterQuantityKg: '1.5',
+          litterAmount: '10500',
+          subtotal: '169500',
+          total: '168500',
+        };
+        request().flush(included);
+        fixture.detectChanges();
+        expect(total.value).toBe('150000');
+        expect(content.textContent).toContain('Cambió la base de la cotización.');
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        click('quote-book');
+        expect(navigate).not.toHaveBeenCalled();
+        http.expectNone('/api/stays/quote-preview');
+        clickAction('Confirmar importe');
+        const confirmed = request();
+        expect(confirmed.request.body.adjustmentAmount).toBe('-19500');
+        confirmed.flush({ ...included, adjustmentAmount: '-19500', total: '150000' });
+        fixture.detectChanges();
+        expect(content.textContent).not.toContain('Cambió la base de la cotización.');
+      }
+      http.expectNone('/api/stays/quote-preview');
+    },
+  );
+
+  it('preserves the custom total while an expired rate falls back and lets the operator use the suggestion', () => {
+    click('quote-custom-total');
+    const host = fixture.nativeElement as HTMLElement;
+    const rate = host.querySelector<HTMLSelectElement>('[data-quote-field="rate"]')!;
+    rate.value = '2026-01-01';
+    rate.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const selected = request();
+    expect(selected.request.body.selectedRateEffectiveFrom).toBe('2026-01-01');
+
+    const total = element<HTMLInputElement>('quote-manual-total');
+    total.value = '150000';
+    total.dispatchEvent(new Event('input'));
+    total.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    selected.flush(null, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+    const fallback = request();
+    expect(fallback.request.body.selectedRateEffectiveFrom).toBeUndefined();
+    expect(total.value).toBe('150000');
+    expect(host.textContent).not.toContain('Confirmar importe');
+
+    fallback.flush(response);
+    fixture.detectChanges();
+    expect(total.value).toBe('150000');
+    expect(host.textContent).toContain('Cambió la base de la cotización.');
+    clickAction('Usar precio sugerido');
+    expect(element('quote-manual-total')).toBeNull();
+    http.expectNone('/api/stays/quote-preview');
+  });
+
+  it('reconfirms the written total if the rate changes before the server confirms the adjustment', () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const host = fixture.nativeElement as HTMLElement;
+    click('quote-custom-total');
+    change('quote-manual-total', '150000');
+    const attempted = request();
+    expect(attempted.request.body.adjustmentAmount).toBe('-9000');
+    change('quote-adjustment-reason', 'other');
+    const other = host.querySelector<HTMLInputElement>('[data-quote-field="otherReason"]')!;
+    other.value = 'Monto conversado con la familia';
+    other.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    http.expectNone('/api/stays/quote-preview');
+    const repriced = { ...response, nightlyAmount: '58000', subtotal: '174000', total: '174000' };
+    attempted.flush({ ...repriced, adjustmentAmount: '-9000', total: '165000' });
+    fixture.detectChanges();
+    const recovered = request();
+    expect(recovered.request.body.adjustmentAmount).toBeUndefined();
+    recovered.flush(repriced);
+    fixture.detectChanges();
+    expect(element<HTMLInputElement>('quote-manual-total').value).toBe('150000');
+    expect(host.querySelector('[data-quote-field="otherReason"]')).toBe(other);
+    expect(other.value).toBe('Monto conversado con la familia');
+    expect(host.querySelector('[data-practice="quote-final-total"]')).toBeNull();
+    click('quote-book');
+    expect(navigate).not.toHaveBeenCalled();
+    http.expectNone('/api/stays/quote-preview');
+
+    other.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    clickAction('Confirmar importe');
+    const confirmed = request();
+    expect(confirmed.request.body).toMatchObject({
+      adjustmentAmount: '-24000',
+      adjustmentReason: 'Monto conversado con la familia',
+    });
+    confirmed.flush({ ...repriced, adjustmentAmount: '-24000', total: '150000' });
+    fixture.detectChanges();
+    expect(host.querySelector('[data-practice="quote-final-total"]')?.textContent).toContain(
+      '150.000',
+    );
+  });
+
+  it('obtains a subtotal for the replacement total if the previous adjustment makes the new quote invalid', () => {
+    click('quote-custom-total');
+    change('quote-manual-total', '59000');
+    request().flush({ ...response, adjustmentAmount: '-100000', total: '59000' });
+    fixture.detectChanges();
+    change('quote-adjustment-reason', 'discount');
+    request().flush({
+      ...response,
+      adjustmentAmount: '-100000',
+      adjustmentReason: 'Descuento',
+      total: '59000',
+    });
+    fixture.detectChanges();
+
+    change('quote-end-date', '2026-12-16');
+    const withOldAdjustment = request();
+    expect(withOldAdjustment.request.body.adjustmentAmount).toBe('-100000');
+    const total = element<HTMLInputElement>('quote-manual-total');
+    total.value = '45000';
+    total.dispatchEvent(new Event('input'));
+    total.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    withOldAdjustment.flush(null, { status: 400, statusText: 'Bad Request' });
+    fixture.detectChanges();
+    const reference = request();
+    expect(reference.request.body.adjustmentAmount).toBeUndefined();
+    expect(total.value).toBe('45000');
+    const shorter = {
+      ...response,
+      numberOfNights: 1,
+      accommodationAmount: '53000',
+      subtotal: '53000',
+      total: '53000',
+    };
+    reference.flush(shorter);
+    fixture.detectChanges();
+    const confirmed = request();
+    expect(confirmed.request.body).toMatchObject({
+      adjustmentAmount: '-8000',
+      adjustmentReason: 'Descuento',
+    });
+    confirmed.flush({
+      ...shorter,
+      adjustmentAmount: '-8000',
+      adjustmentReason: 'Descuento',
+      total: '45000',
+    });
+    fixture.detectChanges();
+    expect(total.value).toBe('45000');
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-practice="quote-final-total"]')
+        ?.textContent,
+    ).toContain('45.000');
+  });
+
+  it.each([false, true])(
+    'waits for the missing amount before applying a custom total (special rate: %s)',
+    (specialRate) => {
+      click('quote-custom-total');
+      const host = fixture.nativeElement as HTMLElement;
+      if (specialRate) {
+        clickAction('Precio especial por noche');
+      } else {
+        change('quote-litter-mode', 'AMOUNT');
+        request().flush(response);
+        fixture.detectChanges();
+      }
+
+      const total = element<HTMLInputElement>('quote-manual-total');
+      total.value = '150000';
+      total.dispatchEvent(new Event('input'));
+      total.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      http.expectNone('/api/stays/quote-preview');
+      expect(total.value).toBe('150000');
+      expect(host.textContent).not.toContain('Confirmar importe');
+      expect(host.querySelector('[data-practice="quote-final-total"]')).toBeNull();
+
+      if (specialRate) {
+        const nightly = host.querySelector<HTMLInputElement>('[data-quote-field="nightly"]')!;
+        nightly.value = '56500';
+        nightly.dispatchEvent(new Event('change'));
+        fixture.detectChanges();
+      } else {
+        change('quote-litter-amount', '10500');
+      }
+      const reference = request();
+      expect(reference.request.body).toMatchObject(
+        specialRate ? { specialNightlyAmount: '56500' } : { litterAmount: '10500' },
+      );
+      expect(reference.request.body.adjustmentAmount).toBeUndefined();
+      const completed = {
+        ...response,
+        nightlyAmount: specialRate ? '56500' : '53000',
+        accommodationAmount: specialRate ? '169500' : '159000',
+        litterMode: specialRate ? 'OMITTED' : 'AMOUNT',
+        litterAmount: specialRate ? '0' : '10500',
+        subtotal: '169500',
+        total: '169500',
+      };
+      reference.flush(completed);
+      fixture.detectChanges();
+      const applied = request();
+      expect(applied.request.body.adjustmentAmount).toBe('-19500');
+      applied.flush({ ...completed, adjustmentAmount: '-19500', total: '150000' });
+      fixture.detectChanges();
+      expect(total.value).toBe('150000');
+      expect(host.textContent).not.toContain('Confirmar importe');
+      expect(host.querySelector('[data-practice="quote-final-total"]')?.textContent).toContain(
+        '150.000',
+      );
+    },
+  );
+
+  it('waits for the operator to resolve a rate tie before applying the written total', () => {
+    click('quote-custom-total');
+    change('quote-end-date', '2026-12-19');
+    const pending = request();
+    const total = element<HTMLInputElement>('quote-manual-total');
+    total.value = '150000';
+    total.dispatchEvent(new Event('input'));
+    total.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    pending.flush({
+      ...response,
+      rateOptions: [
+        { effectiveFrom: '2026-01-01', nights: 2, nightlyRate: '53000' },
+        { effectiveFrom: '2026-12-17', nights: 2, nightlyRate: '55000' },
+      ],
+      numberOfNights: 4,
+      rateTie: true,
+      selectedRateEffectiveFrom: null,
+      nightlyAmount: null,
+      accommodationAmount: null,
+      subtotal: null,
+      total: null,
+    });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    click('quote-book');
+    expect(host.textContent).toContain('Hay dos tarifas');
+    expect(host.textContent).not.toContain('Ingresá el precio final en pesos enteros');
+    expect(total.value).toBe('150000');
+    http.expectNone('/api/stays/quote-preview');
+
+    const rate = host.querySelector<HTMLSelectElement>('[data-quote-field="rate"]')!;
+    rate.value = '2026-01-01';
+    rate.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const chosen = request();
+    expect(chosen.request.body.selectedRateEffectiveFrom).toBe('2026-01-01');
+    const resolved = {
+      ...response,
+      numberOfNights: 4,
+      accommodationAmount: '212000',
+      subtotal: '212000',
+      total: '212000',
+    };
+    chosen.flush(resolved);
+    fixture.detectChanges();
+    const bounded = request();
+    expect(bounded.request.body.adjustmentAmount).toBe('-62000');
+    bounded.flush({ ...resolved, adjustmentAmount: '-62000', total: '150000' });
   });
 
   function discounted() {

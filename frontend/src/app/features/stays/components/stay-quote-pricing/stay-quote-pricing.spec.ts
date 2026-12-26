@@ -78,6 +78,19 @@ describe('StayQuotePricing', () => {
     previewRequest().flush(accepted);
     fixture.detectChanges();
     expect(pricing.displayedLitterQuantity()).toBe('1.5');
+    const host = fixture.nativeElement as HTMLElement;
+    const editing = host.querySelector<HTMLInputElement>('#quote-litter-quantity')!;
+    editing.value = '2,5';
+    editing.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(pricing.captureInputs()).toMatchObject({
+      litterMode: 'ESTIMATE_PENDING',
+      litterQuantity: '2,5',
+      acceptedLitterAmount: null,
+    });
+    expect(pricing.draft()).toBeNull();
+    http.expectNone('/api/stays/quote-preview');
+
     pricing.selectLitter('OMITTED');
     fixture.detectChanges();
     const omitted = previewRequest();
@@ -95,6 +108,163 @@ describe('StayQuotePricing', () => {
     });
     fixture.detectChanges();
     expect(input.value).toBe('3');
+  });
+
+  it('keeps an uncommitted quantity when the previous estimate arrives and refreshes on commit', () => {
+    previewRequest().flush(accepted);
+    fixture.detectChanges();
+    const pricing = fixture.componentInstance;
+    pricing.selectLitter('OMITTED');
+    pricing.selectLitter('ESTIMATE_PENDING');
+    fixture.detectChanges();
+    const previous = previewRequest();
+    expect(previous.request.body.litterQuantityKg).toBeUndefined();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const input = host.querySelector<HTMLInputElement>('#quote-litter-quantity')!;
+    const estimate = () => host.querySelector('[data-practice="quote-litter-estimate"]');
+    const include = () => host.querySelector('[data-practice="quote-include-estimate"]');
+    const rounding = () => host.querySelector('#quote-rounding-options');
+    const edit = (value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    const pending = {
+      ...accepted,
+      litterMode: 'ESTIMATE_PENDING' as const,
+      litterAmount: '0',
+      subtotal: '159000',
+      total: '158000',
+    };
+    const defaultEstimate = { ...pending, litterEstimate: accepted.litterEstimate };
+
+    edit('2,1');
+    // Let the earlier response arrive before change detection can cancel it.
+    previous.flush(defaultEstimate);
+    fixture.detectChanges();
+    expect(input.value).toBe('2,1');
+    expect(estimate()).toBeNull();
+    expect(include()).toBeNull();
+    expect(pricing.draft()).toBeNull();
+    http.expectNone('/api/stays/quote-preview');
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+    const edited = previewRequest();
+    expect(edited.request.body.litterQuantityKg).toBe('2.1');
+    input.dispatchEvent(new Event('change'));
+    input.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    http.expectNone('/api/stays/quote-preview');
+    edited.flush({
+      ...pending,
+      litterEstimate: { quantityKg: '2.1', ratePerKg: '7000', amount: '14700' },
+    });
+    fixture.detectChanges();
+    expect(input.value).toBe('2,1');
+    expect(estimate()?.textContent).toContain('2,1 kg');
+    host.querySelector<HTMLButtonElement>('[data-practice="quote-open-rounding"]')!.click();
+    fixture.detectChanges();
+    expect(rounding()).not.toBeNull();
+
+    edit('');
+    fixture.detectChanges();
+    expect(input.value).toBe('');
+    expect(estimate()).toBeNull();
+    expect(include()).toBeNull();
+    expect(rounding()).toBeNull();
+    http.expectNone('/api/stays/quote-preview');
+
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const reset = previewRequest();
+    expect(reset.request.body.litterQuantityKg).toBeUndefined();
+    reset.flush(defaultEstimate);
+    fixture.detectChanges();
+    expect(input.value).toBe('1.5');
+    expect(estimate()?.textContent).toContain('1,5 kg');
+
+    edit('3,');
+    fixture.detectChanges();
+    edit('1.5');
+    fixture.detectChanges();
+    http.expectNone('/api/stays/quote-preview');
+    input.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    const restored = previewRequest();
+    expect(restored.request.body.litterQuantityKg).toBeUndefined();
+    restored.flush(defaultEstimate);
+  });
+
+  it('keeps the exact kilograms when editing and accepting a litter estimate', () => {
+    previewRequest().flush(accepted);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const input = host.querySelector<HTMLInputElement>('#quote-litter-quantity')!;
+    const estimateText = () =>
+      host.querySelector('[data-practice="quote-litter-estimate"]')?.textContent;
+    expect(estimateText()).toContain('1,5 kg');
+
+    const amount = '9007199254740992000';
+    const edit = (value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+
+    edit('9007199254740992000,125');
+    const initial = previewRequest();
+    expect(initial.request.body.litterQuantityKg).toBe('9007199254740992000.125');
+    initial.flush({
+      ...accepted,
+      litterMode: 'ESTIMATE_PENDING',
+      litterAmount: '0',
+      litterEstimate: { quantityKg: '9007199254740992000.125', ratePerKg: '1', amount },
+      subtotal: '159000',
+      total: '158000',
+    });
+    fixture.detectChanges();
+    expect(estimateText()).toContain('9.007.199.254.740.992.000,125 kg');
+
+    edit('9007199254740992000,3751');
+    expect(host.querySelector('mat-hint[role="alert"]')?.textContent).toContain(
+      fixture.componentInstance.copy().litterQuantityInvalid,
+    );
+    http.expectNone('/api/stays/quote-preview');
+
+    const correctedQuantity = '9007199254740992000.375';
+    edit('9007199254740992000,375');
+    const corrected = previewRequest();
+    expect(corrected.request.body.litterQuantityKg).toBe(correctedQuantity);
+    const litterEstimate = { quantityKg: correctedQuantity, ratePerKg: '1', amount };
+    corrected.flush({
+      ...accepted,
+      litterMode: 'ESTIMATE_PENDING',
+      litterAmount: '0',
+      litterEstimate,
+      subtotal: '159000',
+      total: '158000',
+    });
+    fixture.detectChanges();
+    expect(host.querySelector('mat-hint[role="alert"]')).toBeNull();
+    expect(estimateText()).toContain('9.007.199.254.740.992.000,375 kg');
+
+    host.querySelector<HTMLButtonElement>('[data-practice="quote-include-estimate"]')!.click();
+    fixture.detectChanges();
+    const confirmed = previewRequest();
+    expect(confirmed.request.body).toMatchObject({
+      litterQuantityKg: correctedQuantity,
+      litterMode: 'ESTIMATE_ACCEPTED',
+    });
+    confirmed.flush({
+      ...accepted,
+      litterAmount: amount,
+      litterEstimate,
+      subtotal: '9007199254741151000',
+      total: '9007199254741150000',
+    });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.draft()?.request.litterQuantityKg).toBe(correctedQuantity);
   });
 
   it.each([false, true])(

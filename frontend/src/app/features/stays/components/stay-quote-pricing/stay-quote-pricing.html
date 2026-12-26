@@ -120,10 +120,10 @@
             id="quote-litter-quantity"
             inputmode="decimal"
             [value]="displayedLitterQuantity()"
+            (input)="editLitterQuantity(quantity.value)"
             (change)="updateLitterQuantity(quantity.value)"
-            (keydown.enter)="
-              quantity.value !== displayedLitterQuantity() && updateLitterQuantity(quantity.value)
-            "
+            (blur)="updateLitterQuantity(quantity.value)"
+            (keydown.enter)="updateLitterQuantity(quantity.value)"
           />
           @if (fieldValidation('litterQuantity'); as message) {
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
@@ -326,15 +326,27 @@
               id="quote-manual-total"
               data-practice="quote-manual-total"
               inputmode="numeric"
-              [value]="latest?.total ?? ''"
+              [value]="displayedManualTotal()"
+              (input)="editManualTotal(manualTotal.value)"
               (change)="updateTotal(manualTotal.value)"
+              (blur)="commitManualTotalEdit()"
             />
             @if (fieldValidation('manualTotal'); as message) {
               <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
             }
           </mat-form-field>
+          @if (manualTotalNeedsConfirmation()) {
+            <div class="quote-options quote-reconfirmation">
+              <button mat-stroked-button type="button" (click)="confirmManualTotal()">
+                {{ labels.manualTotalConfirm }}
+              </button>
+              <button mat-button type="button" (click)="clearAdjustment()">
+                {{ labels.manualTotalUseSuggestion }}
+              </button>
+            </div>
+          }
         }
-        @if (hasAdjustment()) {
+        @if (hasAdjustment() || (manualTotalUnresolved() && reasonChoice() !== '')) {
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ labels.adjustmentReason }}</mat-label>
             <select
@@ -382,23 +394,25 @@
               }
             </mat-form-field>
           }
-          <div class="quote-action" data-feedback-group>
-            <button
-              mat-button
-              type="button"
-              data-quote-field="adjustment"
-              (click)="clearAdjustment()"
-            >
-              {{ labels.clearAdjustment }}
-            </button>
-            @if (fieldValidation('adjustment'); as message) {
-              <p class="quote-warning" role="alert">{{ message }}</p>
-            }
-          </div>
+          @if (hasAdjustment() && !manualTotalNeedsConfirmation()) {
+            <div class="quote-action" data-feedback-group>
+              <button
+                mat-button
+                type="button"
+                data-quote-field="adjustment"
+                (click)="clearAdjustment()"
+              >
+                {{ labels.clearAdjustment }}
+              </button>
+              @if (fieldValidation('adjustment'); as message) {
+                <p class="quote-warning" role="alert">{{ message }}</p>
+              }
+            </div>
+          }
         }
       </div>
     }
-    @if (!firstPrice() && current && current.total !== null) {
+    @if (!firstPrice() && current && current.total !== null && !manualTotalUnresolved()) {
       <div
         class="quote-total"
         aria-live="polite"

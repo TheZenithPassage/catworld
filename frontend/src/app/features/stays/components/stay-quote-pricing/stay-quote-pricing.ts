@@ -35,7 +35,8 @@ import {
 } from '../../models/stay-quote.model';
 import { isStalePricingConfirmationError } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { formatPesos, isValidWholeMoney } from '../../utils/stay-money.util';
+import { formatPesos, isValidWholeMoney, sameWholeMoney } from '../../utils/stay-money.util';
+import { formatLitterQuantity } from '../../utils/stay-quantity.util';
 import { STAY_QUOTE_TRANSLATIONS, StayQuoteReason } from './stay-quote.translations';
 
 type QuoteField =
@@ -52,6 +53,23 @@ type QuoteField =
   | 'adjustment'
   | 'preview';
 type QuoteIssue = { field: QuoteField; message: string };
+type QuoteReference = Omit<StayQuotePreviewRequest, 'adjustmentAmount' | 'adjustmentReason'>;
+type ManualTotalEdit = {
+  reference: QuoteReference | null;
+  value: string;
+} & (
+  | { phase: 'applying'; adjustment: string }
+  | { phase: 'editing' | 'waiting' | 'reconfirm' | 'invalid'; referenceOnly?: boolean }
+);
+
+function sameQuoteReference(before: QuoteReference | null, after: QuoteReference | null): boolean {
+  if (before === after) return true;
+  if (before === null || after === null) return false;
+  const keys = Object.keys(before) as (keyof QuoteReference)[];
+  return (
+    keys.length === Object.keys(after).length && keys.every((key) => before[key] === after[key])
+  );
+}
 
 @Component({
   selector: 'app-stay-quote-pricing',
@@ -84,15 +102,16 @@ export class StayQuotePricing implements OnInit {
   readonly litterAmount = signal('');
   readonly litterQuantity = signal('');
   readonly litterEstimateRepriced = signal(false);
-  readonly adjustment = signal('0');
+  private readonly confirmedAdjustment = signal('0');
   readonly reasonChoice = signal<StayQuoteReason | ''>('');
   readonly otherReason = signal('');
   readonly showRounding = signal(false);
   readonly showCustomTotal = signal(false);
   readonly showBreakdown = signal(false);
-  readonly invalidManualTotal = signal(false);
 
   private readonly selectedRate = signal<StayQuoteInputs['selectedRate']>(null);
+  private readonly litterQuantityEdit = signal<{ original: string; value: string } | null>(null);
+  private readonly manualTotalEdit = signal<ManualTotalEdit | null>(null);
   private readonly result = signal<StayQuoteDraft | null>(null);
   private readonly refreshCount = signal(0);
   private acceptedLitterAmount: string | null = null;
@@ -107,9 +126,15 @@ export class StayQuotePricing implements OnInit {
   readonly selectedLitterMode = computed(() =>
     this.litterMode() === 'ESTIMATE_ACCEPTED' ? 'ESTIMATE_PENDING' : this.litterMode(),
   );
+  readonly adjustment = computed(() => {
+    const edit = this.completeQuoteReference() ? this.currentManualTotalEdit() : null;
+    if (edit?.phase === 'applying') return edit.adjustment;
+    return edit?.referenceOnly ? '0' : this.confirmedAdjustment();
+  });
   readonly hasAdjustment = computed(() => this.adjustment() !== '0');
   readonly reason = computed(() => {
     const choice = this.reasonChoice();
+    if (choice === 'discount' && !this.adjustment().startsWith('-')) return '';
     if (choice === 'other') return this.otherReason().trim();
     return choice ? this.copy().reasons[choice] : '';
   });
@@ -125,6 +150,10 @@ export class StayQuotePricing implements OnInit {
       ? this.litterQuantity().trim().replace(',', '.')
       : '',
   );
+  private readonly missingSpecialRate = computed(() => this.useSpecialRate() && !this.nightly());
+  private readonly missingLitterAmount = computed(
+    () => this.litterMode() === 'AMOUNT' && !this.manualLitter(),
+  );
 
   private readonly invalidInput = computed<QuoteIssue | null>(() => {
     const labels = this.copy();
@@ -137,15 +166,19 @@ export class StayQuotePricing implements OnInit {
       return { field: 'litterAmount', message: labels.litterAmountInvalid };
     }
     const quantity = this.estimateQuantity();
-    if (quantity && (!/^\d{1,19}(\.\d{1,3})?$/.test(quantity) || Number(quantity) <= 0)) {
+    if (
+      !this.litterQuantityEdit() &&
+      quantity &&
+      (!/^\d{1,19}(\.\d{1,3})?$/.test(quantity) || Number(quantity) <= 0)
+    ) {
       return { field: 'litterQuantity', message: labels.litterQuantityInvalid };
     }
     return null;
   });
 
-  private readonly request = computed<StayQuotePreviewRequest | null>(() => {
+  private readonly quoteReference = computed<QuoteReference | null>(() => {
     const basis = this.basis();
-    if (!basis || this.invalidInput()) return null;
+    if (!basis || this.litterQuantityEdit() || this.invalidInput()) return null;
     const nightly = this.nightly();
     const mode = this.litterMode();
     const litterAmount = this.manualLitter();
@@ -160,6 +193,22 @@ export class StayQuotePricing implements OnInit {
       litterMode: mode === 'AMOUNT' && !litterAmount ? 'OMITTED' : mode,
       ...(mode === 'AMOUNT' && litterAmount ? { litterAmount } : {}),
       ...(quantity ? { litterQuantityKg: quantity } : {}),
+    };
+  });
+
+  private readonly completeQuoteReference = computed(() =>
+    this.missingSpecialRate() ||
+    this.missingLitterAmount() ||
+    this.litterMode() === 'ESTIMATE_PENDING'
+      ? null
+      : this.quoteReference(),
+  );
+
+  private readonly request = computed<StayQuotePreviewRequest | null>(() => {
+    const reference = this.quoteReference();
+    if (!reference) return null;
+    return {
+      ...reference,
       ...(this.hasAdjustment() ? { adjustmentAmount: this.adjustment() } : {}),
       ...(this.hasAdjustment() && this.reason() ? { adjustmentReason: this.reason() } : {}),
     };
@@ -171,25 +220,61 @@ export class StayQuotePricing implements OnInit {
     return result?.request === this.request() ? (result?.preview ?? null) : null;
   });
   readonly displayedLitterQuantity = computed(
-    () => this.litterQuantity() || this.preview()?.litterEstimate?.quantityKg || '',
+    () =>
+      this.litterQuantityEdit()?.value ??
+      (this.litterQuantity() || this.preview()?.litterEstimate?.quantityKg || ''),
+  );
+  private readonly currentManualTotalEdit = computed(() => {
+    const edit = this.manualTotalEdit();
+    return edit &&
+      (edit.reference === null || sameQuoteReference(edit.reference, this.completeQuoteReference()))
+      ? edit
+      : null;
+  });
+  private readonly staleManualTotalEdit = computed(() => {
+    const edit = this.manualTotalEdit();
+    return (
+      !!edit &&
+      this.completeQuoteReference() !== null &&
+      (edit.phase === 'reconfirm' || !this.currentManualTotalEdit())
+    );
+  });
+  readonly manualTotalNeedsConfirmation = computed(
+    () =>
+      this.staleManualTotalEdit() &&
+      (this.preview()?.subtotal != null ||
+        (this.error() === 'invalidAmounts' && this.confirmedAdjustment() !== '0')),
+  );
+  readonly manualTotalUnresolved = computed(() => this.manualTotalEdit() !== null);
+  readonly displayedManualTotal = computed(
+    () => this.manualTotalEdit()?.value ?? this.latestPreview()?.total ?? '',
   );
   readonly rateChoiceRequired = computed(() => {
     const preview = this.preview();
     return preview?.rateTie && !preview.selectedRateEffectiveFrom && preview.nightlyAmount === null;
   });
-  private readonly manualTotalIssue = computed<QuoteIssue | null>(() =>
-    this.invalidManualTotal()
-      ? { field: 'manualTotal', message: this.copy().manualTotalInvalid }
-      : null,
-  );
+  private readonly manualTotalIssue = computed<QuoteIssue | null>(() => {
+    const labels = this.copy();
+    if (this.manualTotalNeedsConfirmation()) {
+      const message =
+        this.error() === 'invalidAmounts'
+          ? `${labels.invalidAmounts} ${labels.manualTotalReferenceChanged}`
+          : labels.manualTotalReferenceChanged;
+      return { field: 'manualTotal', message };
+    }
+    if (this.currentManualTotalEdit()?.phase === 'invalid') {
+      return { field: 'manualTotal', message: labels.manualTotalInvalid };
+    }
+    return null;
+  });
   private readonly issue = computed<QuoteIssue | null>(() => {
     const labels = this.copy();
     const invalid = this.invalidInput();
     if (invalid) return invalid;
-    if (this.useSpecialRate() && !this.nightly()) {
+    if (this.missingSpecialRate()) {
       return { field: 'nightly', message: labels.specialNightlyAmountInvalid };
     }
-    if (this.litterMode() === 'AMOUNT' && !this.manualLitter()) {
+    if (this.missingLitterAmount()) {
       return { field: 'litterAmount', message: labels.litterAmountPending };
     }
     const manualTotal = this.manualTotalIssue();
@@ -227,7 +312,9 @@ export class StayQuotePricing implements OnInit {
     }
     return null;
   });
-  readonly draft = computed(() => (this.issue() ? null : this.result()));
+  readonly draft = computed(() =>
+    this.issue() || this.manualTotalUnresolved() ? null : this.result(),
+  );
 
   constructor() {
     effect(() => {
@@ -259,6 +346,21 @@ export class StayQuotePricing implements OnInit {
           }
           this.result.set({ request, preview });
           this.loading.set(false);
+          untracked(() => {
+            const manualTotal = this.currentManualTotalEdit();
+            if (manualTotal?.phase === 'waiting' && this.completeQuoteReference()) {
+              this.updateTotal(manualTotal.value);
+            } else if (manualTotal?.phase === 'applying') {
+              if (
+                preview.total !== null &&
+                sameWholeMoney(preview.total, manualTotal.value.trim())
+              ) {
+                this.confirmManualAdjustment(manualTotal.adjustment);
+              } else {
+                this.manualTotalEdit.set({ ...manualTotal, phase: 'reconfirm' });
+              }
+            }
+          });
         },
         error: (error: unknown) => {
           if (request !== this.request()) return;
@@ -279,11 +381,9 @@ export class StayQuotePricing implements OnInit {
             this.error.set('unavailable');
             return;
           }
-          this.error.set(
-            error instanceof HttpErrorResponse && error.status === 400
-              ? 'invalidAmounts'
-              : 'loadError',
-          );
+          const invalidAmounts = error instanceof HttpErrorResponse && error.status === 400;
+          if (invalidAmounts && untracked(() => this.recoverManualTotalReference())) return;
+          this.error.set(invalidAmounts ? 'invalidAmounts' : 'loadError');
         },
       });
       onCleanup(() => subscription.unsubscribe());
@@ -339,22 +439,24 @@ export class StayQuotePricing implements OnInit {
     }
     // At agreement time the decision owns the adjustment. Request only the reference.
     if (this.firstPrice()) return;
-    this.adjustment.set(request.adjustmentAmount ?? '0');
+    this.confirmedAdjustment.set(request.adjustmentAmount ?? '0');
     this.showCustomTotal.set(this.hasAdjustment());
     if (this.hasAdjustment()) this.restoreReason(request.adjustmentReason);
   }
 
   // Inputs can be newer than the last preview while a date is incomplete or a request is in flight.
   captureInputs(): StayQuoteInputs {
+    const edit = this.litterQuantityEdit();
+    const changedQuantity = edit !== null && edit.value !== edit.original;
     return {
       selectedRate: this.selectedRate(),
       useSpecialRate: this.useSpecialRate(),
       specialNightlyAmount: this.specialNightlyAmount(),
-      litterMode: this.litterMode(),
+      litterMode: changedQuantity ? 'ESTIMATE_PENDING' : this.litterMode(),
       litterAmount: this.litterAmount(),
-      litterQuantity: this.litterQuantity(),
-      acceptedLitterAmount: this.acceptedLitterAmount,
-      litterEstimateRepriced: this.litterEstimateRepriced(),
+      litterQuantity: changedQuantity ? edit.value : this.litterQuantity(),
+      acceptedLitterAmount: changedQuantity ? null : this.acceptedLitterAmount,
+      litterEstimateRepriced: !changedQuantity && this.litterEstimateRepriced(),
     };
   }
 
@@ -364,6 +466,7 @@ export class StayQuotePricing implements OnInit {
   }
 
   validate(): StayQuoteDraft | null {
+    this.commitManualTotalEdit();
     const issue = this.issue();
     this.feedback.report(
       issue ? `[data-quote-field="${issue.field}"]` : null,
@@ -391,6 +494,7 @@ export class StayQuotePricing implements OnInit {
   }
 
   selectLitter(mode: string): void {
+    this.litterQuantityEdit.set(null);
     if (mode !== 'AMOUNT') this.litterAmount.set('');
     if (mode !== 'ESTIMATE_PENDING') this.litterQuantity.set('');
     this.acceptedLitterAmount = null;
@@ -399,7 +503,15 @@ export class StayQuotePricing implements OnInit {
     this.showRounding.set(false);
   }
 
+  editLitterQuantity(value: string): void {
+    const original = this.litterQuantityEdit()?.original ?? this.displayedLitterQuantity();
+    this.litterQuantityEdit.set({ original, value });
+  }
+
   updateLitterQuantity(value: string): void {
+    const original = this.litterQuantityEdit()?.original ?? this.displayedLitterQuantity();
+    this.litterQuantityEdit.set(null);
+    if (value === original) return;
     this.acceptedLitterAmount = null;
     this.litterEstimateRepriced.set(false);
     this.litterQuantity.set(value);
@@ -417,7 +529,7 @@ export class StayQuotePricing implements OnInit {
   }
 
   openRounding(): void {
-    if (this.litterMode() === 'AMOUNT' && !this.litterAmount().trim()) {
+    if (this.missingLitterAmount()) {
       this.selectLitter('ESTIMATE_PENDING');
     }
     this.showRounding.set(true);
@@ -426,6 +538,7 @@ export class StayQuotePricing implements OnInit {
   applyRounding(choice: StayQuoteRoundingChoice | null): void {
     const reference = this.result();
     if (!reference || !this.preview()) return;
+    this.manualTotalEdit.set(null);
     if (this.litterMode() === 'ESTIMATE_PENDING') this.acceptEstimate();
     if (this.firstPrice()) {
       this.rounded.emit(choice ? { total: choice.total, reference } : null);
@@ -433,28 +546,90 @@ export class StayQuotePricing implements OnInit {
       return;
     }
     const amount = choice?.adjustmentAmount ?? '0';
-    this.adjustment.set(amount);
+    this.confirmedAdjustment.set(amount);
     this.selectReason(amount === '0' ? '' : 'rounding');
-    this.invalidManualTotal.set(false);
     this.showRounding.set(false);
   }
 
+  editManualTotal(value: string): void {
+    const reference = this.completeQuoteReference() ?? this.manualTotalEdit()?.reference ?? null;
+    const edit = this.currentManualTotalEdit();
+    const referenceOnly = edit?.phase !== 'applying' && edit?.referenceOnly;
+    this.manualTotalEdit.set({ reference, value, phase: 'editing', referenceOnly });
+  }
+
+  commitManualTotalEdit(): void {
+    const edit = this.currentManualTotalEdit();
+    if (edit?.phase === 'editing') this.updateTotal(edit.value);
+  }
+
+  confirmManualTotal(): void {
+    const edit = this.manualTotalEdit();
+    if (!edit || !this.manualTotalNeedsConfirmation()) return;
+    this.applyManualTotal(edit.value);
+  }
+
   updateTotal(value: string): void {
-    const subtotal = this.preview()?.subtotal;
-    const valid = subtotal != null && isValidWholeMoney(value.trim());
-    this.invalidManualTotal.set(!valid);
-    if (!valid) return;
-    const adjustment = BigInt(value.trim()) - BigInt(subtotal);
-    this.adjustment.set(adjustment.toString());
-    if (adjustment === 0n || (adjustment > 0n && this.reasonChoice() === 'discount')) {
+    const edit = this.manualTotalEdit();
+    if (this.staleManualTotalEdit() && edit?.value === value) return;
+    this.applyManualTotal(value);
+  }
+
+  private applyManualTotal(value: string): void {
+    const completeReference = this.completeQuoteReference();
+    const edit = this.currentManualTotalEdit();
+    const referenceOnly =
+      (edit?.phase !== 'applying' && edit?.referenceOnly) ||
+      (this.error() === 'invalidAmounts' && this.confirmedAdjustment() !== '0');
+    const preview = completeReference ? this.preview() : null;
+    const subtotal = preview?.subtotal;
+    const reference =
+      subtotal === null && preview?.nightlyAmount === null
+        ? null
+        : (completeReference ?? this.manualTotalEdit()?.reference ?? null);
+    if (!isValidWholeMoney(value.trim())) {
+      this.manualTotalEdit.set({ reference, value, phase: 'invalid', referenceOnly });
+      return;
+    }
+    if (subtotal == null) {
+      this.manualTotalEdit.set({ reference, value, phase: 'waiting', referenceOnly });
+      return;
+    }
+    const adjustment = (BigInt(value.trim()) - BigInt(subtotal)).toString();
+    if (adjustment === this.adjustment()) this.confirmManualAdjustment(adjustment);
+    else this.manualTotalEdit.set({ reference, value, phase: 'applying', adjustment });
+  }
+
+  private confirmManualAdjustment(adjustment: string): void {
+    this.confirmedAdjustment.set(adjustment);
+    if (adjustment === '0' || (!adjustment.startsWith('-') && this.reasonChoice() === 'discount')) {
       this.selectReason('');
     }
+    this.manualTotalEdit.set(null);
+  }
+
+  private recoverManualTotalReference(): boolean {
+    if (!this.completeQuoteReference()) return false;
+    const edit = this.currentManualTotalEdit();
+    if (edit?.phase === 'applying') {
+      this.manualTotalEdit.set({ ...edit, phase: 'reconfirm', referenceOnly: true });
+      return edit.adjustment !== '0';
+    }
+    if (
+      (edit?.phase === 'waiting' || edit?.phase === 'reconfirm') &&
+      !edit.referenceOnly &&
+      this.confirmedAdjustment() !== '0'
+    ) {
+      this.manualTotalEdit.set({ ...edit, referenceOnly: true });
+      return true;
+    }
+    return false;
   }
 
   clearAdjustment(): void {
-    this.adjustment.set('0');
+    this.confirmedAdjustment.set('0');
     this.selectReason('');
-    this.invalidManualTotal.set(false);
+    this.manualTotalEdit.set(null);
     this.showCustomTotal.set(false);
   }
 
@@ -477,9 +652,7 @@ export class StayQuotePricing implements OnInit {
   }
 
   formatQuantity(value: string): string {
-    return new Intl.NumberFormat(this.i18n.formattingLocale(), { maximumFractionDigits: 3 }).format(
-      Number(value),
-    );
+    return formatLitterQuantity(value, this.i18n.formattingLocale());
   }
 
   private stayKey(basis: StayQuoteBasis | null): string {

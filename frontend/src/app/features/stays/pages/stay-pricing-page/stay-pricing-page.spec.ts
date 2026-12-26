@@ -20,6 +20,7 @@ import { StayPayments } from '../../components/stay-payments/stay-payments';
 import type { PaymentActionDialogData } from '../../components/payment-action-dialog/payment-action-dialog';
 import { CapturedQuoteBreakdown } from '../../components/captured-quote-breakdown/captured-quote-breakdown';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { I18nService } from '../../../../core/i18n/i18n.service';
 import { PracticeReturn } from '../../../../core/practice/practice-return';
 
 describe('StayPricingPage', () => {
@@ -396,6 +397,59 @@ describe('StayPricingPage', () => {
     expect(breakdown.nativeElement.textContent).toContain(component.formatMoney('20'));
     expect(fixture.nativeElement.querySelector('.economics-summary').textContent).toContain('30');
   });
+
+  it.each([
+    ['es', '2.5', '4000', '10000', '2,5 kg'],
+    [
+      'es',
+      '9007199254740992000.375',
+      '1',
+      '9007199254740992000',
+      '9.007.199.254.740.992.000,375 kg',
+    ],
+    [
+      'en',
+      '9007199254740992000.375',
+      '1',
+      '9007199254740992000',
+      '9,007,199,254,740,992,000.375 kg',
+    ],
+  ] as const)(
+    'shows the recorded litter quantity in %s for %s kg',
+    (language, quantity, rate, amount, label) => {
+      TestBed.inject(I18nService).language.set(language);
+      api.getStayById.mockReturnValue(
+        of<Stay>({
+          ...stay,
+          agreedAmount: amount,
+          originalAgreedAmount: amount,
+          quotePricing: {
+            numberOfNights: 7,
+            rateEffectiveFrom: null,
+            nightlyAmount: '0',
+            accommodationAmount: '0',
+            arrivalTransferRequired: false,
+            departureTransferRequired: false,
+            transferWaived: false,
+            transferRate: null,
+            transferAmount: '0',
+            litterMode: 'ESTIMATE_ACCEPTED',
+            litterAmount: amount,
+            litterQuantityKg: quantity,
+            litterRatePerKg: rate,
+            subtotal: amount,
+            adjustmentAmount: null,
+            adjustmentReason: null,
+            adjustmentReasonCode: null,
+          },
+        }),
+      );
+      const fixture = TestBed.createComponent(StayPricingPage);
+      fixture.detectChanges();
+      const breakdown = fixture.debugElement.query(By.directive(CapturedQuoteBreakdown));
+      expect(breakdown.nativeElement.textContent).toContain(label);
+    },
+  );
 
   it('replaces the authoritative displayed stay and uses a reliable captured origin for Back', () => {
     api.getStayById.mockReturnValue(of({ ...stay, agreedAmount: '9999999999999999999' }));

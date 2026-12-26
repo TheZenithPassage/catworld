@@ -63,6 +63,10 @@ export const STAY_QUOTE_TRANSLATIONS = {
     customTotal: 'Ingresar otro importe',
     manualTotal: 'Otro importe ($)',
     manualTotalInvalid: 'Ingresá el precio final en pesos enteros, desde $0.',
+    manualTotalReferenceChanged:
+      'Cambió la base de la cotización. Confirmá este importe o usá el sugerido.',
+    manualTotalConfirm: 'Confirmar importe',
+    manualTotalUseSuggestion: 'Usar precio sugerido',
     clearAdjustment: 'Quitar ajuste',
     total: 'Precio final',
     loading: 'Calculando la cotización…',
@@ -139,6 +143,10 @@ export const STAY_QUOTE_TRANSLATIONS = {
     customTotal: 'Enter a different total',
     manualTotal: 'Different total ($)',
     manualTotalInvalid: 'Enter the final price in whole pesos, starting at $0.',
+    manualTotalReferenceChanged:
+      'The quote basis changed. Confirm this amount or use the suggested price.',
+    manualTotalConfirm: 'Confirm amount',
+    manualTotalUseSuggestion: 'Use suggested price',
     clearAdjustment: 'Remove adjustment',
     total: 'Final price',
     loading: 'Calculating the quote…',

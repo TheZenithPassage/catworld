@@ -4,6 +4,7 @@ import { I18nService } from '../../../../core/i18n/i18n.service';
 import { STAY_BOOKING_TRANSLATIONS } from '../../models/stay-booking.translations';
 import type { StayQuotePricingSnapshot } from '../../models/stay.model';
 import { formatPesos } from '../../utils/stay-money.util';
+import { formatLitterQuantity } from '../../utils/stay-quantity.util';
 
 @Component({
   selector: 'app-captured-quote-breakdown',
@@ -66,6 +67,6 @@ export class CapturedQuoteBreakdown {
   }
 
   formatQuantity(value: string): string {
-    return new Intl.NumberFormat(this.i18n.formattingLocale()).format(Number(value));
+    return formatLitterQuantity(value, this.i18n.formattingLocale());
   }
 }
