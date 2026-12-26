@@ -297,6 +297,23 @@ describe('StayDetail scheduled dates and recorded movements', () => {
     expect(root.querySelector('.permanent-delete-action')).toBeNull();
   });
 
+  it('lets the operator retry the price check without closing the stay or exposing unverified actions', () => {
+    const root = respondWithStay('RESERVED', movements, undefined, false);
+    http.expectOne(url).flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(button(root, 'Precio y pagos')).toBeUndefined();
+    expect(root.querySelector('.permanent-delete-action')).toBeNull();
+    expect(root.textContent).toContain(
+      fixture.componentInstance.text().stays.pricingPage.loadFailed,
+    );
+    button(root, 'Reintentar')!.click();
+    fixture.detectChanges();
+    expect(button(root, 'Reintentar')).toBeUndefined();
+    respondWithStay('RESERVED');
+    expect(button(root, 'Precio y pagos')).toBeDefined();
+    expect(root.querySelector('.permanent-delete-action')).toBeNull();
+  });
+
   it('rechecks the same stay if the window returns during its initial read', () => {
     window.dispatchEvent(new Event('focus'));
     window.dispatchEvent(new Event('focus'));

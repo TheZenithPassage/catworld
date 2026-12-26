@@ -46,6 +46,14 @@
       </div>
     }
   } @else if (!error()) {
+    @if (pricingError()) {
+      <app-ui-state
+        kind="error"
+        [message]="text().stays.pricingPage.loadFailed"
+        [actionLabel]="text().stays.detail.retry"
+        (actionTriggered)="load()"
+      />
+    }
     @let movements = stay.actualMovements;
     @let movementLabels = text().stays.detail.movement;
     <ng-template #movementInfo>

@@ -121,6 +121,7 @@ export class StayDetail {
   readonly operationalLoading = signal(false);
   readonly operationalError = signal(false);
   readonly pricingStay = signal<Stay | null>(null);
+  readonly pricingError = signal(false);
   readonly cancellationContextLoading = signal(false);
   readonly cancellationContextError = signal(false);
   readonly deleting = signal(false);
@@ -175,6 +176,7 @@ export class StayDetail {
     clearTimeout(this.statusRefreshTimer);
     this.pricingGeneration++;
     this.pricingStay.set(null);
+    this.pricingError.set(false);
     const generation = ++this.detailGeneration;
     const refreshing = this.loadedEntityId === id && this.detail() !== null;
     this.loading.set(true);
@@ -243,7 +245,7 @@ export class StayDetail {
       },
       error: () => {
         if (generation === this.pricingGeneration && id === this.entityId())
-          this.pricingStay.set(null);
+          this.pricingError.set(true);
       },
     });
   }
@@ -327,6 +329,8 @@ export class StayDetail {
           stay.stayId !== stayId
         )
           return;
+        this.pricingGeneration++;
+        this.pricingError.set(false);
         this.pricingStay.set(stay);
         this.cancellationContextLoading.set(false);
         this.openCancellationDialog(detail, stay);
