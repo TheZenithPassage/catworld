@@ -12,6 +12,9 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { filter, firstValueFrom, Subject } from 'rxjs';
 import { vi } from 'vitest';
 
+import { STAFF_SESSION_URL } from '../../../../core/auth/auth-api.service';
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { BACKGROUND_READ } from '../../../../core/auth/background-read';
 import { API_BASE_URL } from '../../../../core/config/api.config';
 import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -164,6 +167,55 @@ describe('MonthlyPaymentsPage', () => {
       pendingPriceCount: 1,
     });
   }
+
+  it.each(['received', 'outstanding'] as const)(
+    'refreshes the same %s period and page on unlock without prolonging the session',
+    async (tab) => {
+      const harness = await RouterTestingHarness.create(
+        '/payments?month=2020-10&tab=' + tab + '&page=1',
+      );
+      if (tab === 'received') respondWithOctoberReceipts(1);
+      else respondWithCollections(1);
+      harness.detectChanges();
+      const originalUrl = router.url;
+      const auth = TestBed.inject(AuthSessionService);
+      const user = { accountId: 'operator-1', username: 'operator', role: 'ADMIN' } as const;
+      auth.login(user, 'token', { user, csrfToken: 'token', idleRemainingMillis: 0 });
+      const returning = auth.revalidate();
+      http
+        .expectOne(STAFF_SESSION_URL)
+        .flush({ user, csrfToken: 'token', idleRemainingMillis: null });
+      await returning;
+      TestBed.tick();
+      const request = expectPayments(tab, '2020-10', 1);
+      expect(request.request.context.get(BACKGROUND_READ)).toBe(true);
+      request.flush(
+        tab === 'received'
+          ? {
+              payments: {
+                items: [{ ...receipt, ownerName: 'Familia actualizada' }],
+                page: 1,
+                pageSize: 10,
+                totalElements: 11,
+              },
+              totalAmount: '35000',
+            }
+          : {
+              stays: {
+                items: [{ ...pendingStay, ownerName: 'Familia actualizada' }],
+                page: 1,
+                pageSize: 10,
+                totalElements: 11,
+              },
+              knownTotal: '2000',
+              pendingPriceCount: 1,
+            },
+      );
+      harness.detectChanges();
+      expect(router.url).toBe(originalUrl);
+      expect(harness.routeNativeElement?.textContent).toContain('Familia actualizada');
+    },
+  );
 
   it.each(['received', 'outstanding'] as const)(
     'marks the deceased owner and only the deceased cat in %s rows',

@@ -21,8 +21,11 @@ import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { catchError, EMPTY, map, of, startWith, switchMap } from 'rxjs';
+import { catchError, EMPTY, filter, map, merge, of, startWith, switchMap } from 'rxjs';
 
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { backgroundReadContext } from '../../../../core/auth/background-read';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { API_BASE_URL } from '../../../../core/config/api.config';
 import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -150,6 +153,7 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
 })
 export class MonthlyPaymentsPage {
   private readonly http = inject(HttpClient);
+  private readonly practice = inject(PracticeAccess, { optional: true });
   private readonly i18n = inject(I18nService);
   private readonly config = inject(RuntimeConfigService);
   private readonly route = inject(ActivatedRoute);
@@ -208,12 +212,19 @@ export class MonthlyPaymentsPage {
   }));
 
   readonly state = toSignal(
-    toObservable(this.query).pipe(
-      switchMap((query) => {
+    merge(
+      toObservable(this.query).pipe(map((query) => ({ query, resumed: false }))),
+      inject(AuthSessionService).sessionResumed.pipe(
+        filter(() => (this.practice?.current ?? 'ordinary') === 'ordinary'),
+        map(() => ({ query: this.query(), resumed: true })),
+      ),
+    ).pipe(
+      switchMap(({ query, resumed }) => {
         const { month, tab, page, scope, ownerId, catId, pricePendingOnly, retry } = query;
         const loaded = this.loadedQuery;
         // Replacing the URL after clamping can reuse the response already showing that page.
         if (
+          !resumed &&
           loaded?.month === month &&
           loaded.tab === tab &&
           loaded.page === page &&
@@ -231,9 +242,10 @@ export class MonthlyPaymentsPage {
         if (pricePendingOnly) params['pricePendingOnly'] = true;
         if (ownerId) params['ownerId'] = ownerId;
         if (catId) params['catId'] = catId;
+        const options = { params, context: backgroundReadContext(resumed) };
         const request =
           tab === 'received'
-            ? this.http.get<MonthlyReceipts>(`${API_BASE_URL}/payments/received`, { params }).pipe(
+            ? this.http.get<MonthlyReceipts>(`${API_BASE_URL}/payments/received`, options).pipe(
                 map(
                   (data): LoadedPayments => ({
                     status: 'loaded',
@@ -245,7 +257,7 @@ export class MonthlyPaymentsPage {
                 ),
               )
             : this.http
-                .get<MonthlyCollections>(`${API_BASE_URL}/payments/outstanding`, { params })
+                .get<MonthlyCollections>(`${API_BASE_URL}/payments/outstanding`, options)
                 .pipe(
                   map(
                     (data): LoadedPayments => ({
