@@ -91,6 +91,8 @@ export const copy = {
   catalogChanged: 'Las opciones de este dato cambiaron. Revisalo antes de enviar.',
   catalogRefreshError: 'No se pudieron actualizar las opciones. Volvé a intentar.',
   dateLimitsRefreshError: 'No se pudieron actualizar las fechas de la ficha. Volvé a intentar.',
+  pendingRefreshError:
+    'No pudimos comprobar qué datos siguen pendientes. Tus cambios siguen en la ficha. Volvé a intentar.',
   noNewData: 'No hay datos nuevos para enviar.',
   sending: 'Enviando…',
   receipt: 'Recibimos la ficha. Vamos a revisar los datos.',

@@ -805,18 +805,24 @@ test('marks blocking fields together before offering to send a partial answer', 
   assert.ok(await portal.confirmPartial());
 });
 
-test('rechecks vaccine dates after partial confirmation and uses the server bounds if they roll over again', async (t) => {
+test('distinguishes a partial date refresh failure from an uncertain submission and checks changed bounds', async (t) => {
   let vaccineDateRange = { min: '2025-11-21', max: '2026-11-21' };
+  let dateRefreshOffline = false;
+  let submissionResponseLost = false;
   const serverRange = { min: '2025-11-23', max: '2026-11-23' };
   const portal = await openForm(
     t,
-    () => ({
-      vaccineDateRange,
-      cats: [{ ...existing, requestedFields: ['lastRabiesDate', 'foodBrand'] }],
-    }),
+    () => {
+      if (dateRefreshOffline) throw new TypeError('Network unavailable');
+      return {
+        vaccineDateRange,
+        cats: [{ ...existing, requestedFields: ['lastRabiesDate', 'foodBrand'] }],
+      };
+    },
     {
-      submit: () =>
-        Response.json(
+      submit: () => {
+        if (submissionResponseLost) throw new TypeError('Submission response lost');
+        return Response.json(
           {
             code: 'CAT_INTAKE_VACCINE_DATE_OUT_OF_RANGE',
             vaccineDateRange: serverRange,
@@ -824,7 +830,8 @@ test('rechecks vaccine dates after partial confirmation and uses the server boun
             field: 'lastRabiesDate',
           },
           { status: 422 },
-        ),
+        );
+      },
     },
   );
   const { window } = portal;
@@ -833,7 +840,18 @@ test('rechecks vaccine dates after partial confirmation and uses the server boun
   const proof = cat.querySelector('input[multiple]');
   chooseFiles(window, proof, [new File(['proof'], 'proof.jpg', { type: 'image/jpeg' })]);
   const dialog = window.document.querySelector('#partial-submission');
+  const error = window.document.querySelector('#error');
 
+  assert.equal(await portal.submit(), undefined);
+  assert.equal(dialog.open, true);
+  dateRefreshOffline = true;
+  assert.equal(await portal.confirmPartial(), undefined);
+  assert.match(error.textContent, /No se pudieron actualizar las fechas de la ficha/);
+  assert.equal(portal.form.querySelector('fieldset').disabled, false);
+  assert.equal(dose.value, '2025-11-21');
+  assert.match(cat.querySelector('.selected-photos').textContent, /proof.jpg/);
+
+  dateRefreshOffline = false;
   assert.equal(await portal.submit(), undefined);
   assert.equal(dialog.open, true);
   vaccineDateRange = { min: '2025-11-22', max: '2026-11-22' };
@@ -852,6 +870,15 @@ test('rechecks vaccine dates after partial confirmation and uses the server boun
   assert.equal(dose.value, '2025-11-22');
   enter(window, cat, 'lastRabiesDate', serverRange.min);
   assert.equal(dose.hasAttribute('aria-invalid'), false);
+
+  vaccineDateRange = serverRange;
+  submissionResponseLost = true;
+  assert.equal(await portal.submit(), undefined);
+  assert.equal(dialog.open, true);
+  assert.ok(await portal.confirmPartial());
+  assert.match(error.textContent, /No se pudo confirmar el envío/);
+  assert.equal(dose.value, serverRange.min);
+  assert.match(cat.querySelector('.selected-photos').textContent, /proof.jpg/);
 });
 
 test('marks proposal edits and retained photo changes until they are undone', async (t) => {
@@ -2180,6 +2207,120 @@ test('an existing portrait can be sent independently of requested vaccine dates 
   const { cats } = JSON.parse(await post.body.get('submission').text());
   assert.deepEqual(cats[0].fields, {});
   assert.equal(post.body.get(cats[0].portraitKey).name, 'portrait.jpg');
+});
+
+test('a family sees only unanswered cats when other proposals were approved during editing', async (t) => {
+  const edited = { ...existing, requestedFields: ['careInstructions', 'profilePhoto'] };
+  const registered = {
+    catId: 'approved-existing',
+    fields: { name: 'Luna' },
+    requestedFields: ['personality'],
+    outstandingFields: ['personality'],
+  };
+  const newProposal = {
+    catId: null,
+    draftId: 'new-draft',
+    revision: 1,
+    proposedFields: { name: 'Nube' },
+    outstandingFields: ['careInstructions'],
+    status: 'SUBMITTED',
+  };
+  const needsReply = {
+    catId: 'still-open',
+    fields: { name: 'Coco' },
+    requestedFields: ['lastRabiesDate', 'vaccineEvidence'],
+    outstandingFields: ['lastRabiesDate', 'vaccineEvidence'],
+  };
+  let cats = [edited, registered, newProposal, needsReply];
+  const portal = await openForm(t, () => ({ cats, allowNewCats: true }));
+  const [card] = portal.entries();
+  const instructions = enter(portal.window, card, 'careInstructions', 'Come en dos porciones.');
+  chooseFiles(portal.window, card.querySelector('[name="profilePhoto"]'), [
+    new File(['portrait'], 'portrait.jpg', { type: 'image/jpeg' }),
+  ]);
+  cats = [edited, { ...registered, status: 'CLOSED', outstandingFields: [] }, needsReply];
+  assert.equal(await portal.submit(), undefined);
+  const dialog = portal.window.document.querySelector('#partial-submission');
+  assert.equal(dialog.open, true);
+  assert.deepEqual(
+    [...dialog.querySelectorAll('#partial-cats strong')].map((name) => name.textContent),
+    ['Coco'],
+  );
+  dialog.querySelector('#complete-partial').click();
+  assert.equal(instructions.value, 'Come en dos porciones.');
+  assert.ok(card.querySelector('.profile-photo img').getAttribute('src'));
+
+  cats = [edited, { ...needsReply, status: 'SUBMITTED', revision: 1, outstandingFields: [] }];
+  const post = await portal.submit();
+  assert.equal(dialog.open, false);
+  const { cats: submitted } = JSON.parse(await post.body.get('submission').text());
+  assert.equal(submitted.length, 1);
+  assert.equal(submitted[0].catId, edited.catId);
+  assert.deepEqual(submitted[0].fields, { careInstructions: 'Come en dos porciones.' });
+  assert.equal(post.body.get(submitted[0].portraitKey).name, 'portrait.jpg');
+});
+
+test('a failed pending check keeps the same draft available to retry without uploading', async (t) => {
+  const edited = { ...existing, requestedFields: ['careInstructions', 'profilePhoto'] };
+  const pending = {
+    catId: 'pending-cat',
+    fields: { name: 'Luna' },
+    requestedFields: ['personality'],
+    outstandingFields: ['personality'],
+  };
+  let offline = false;
+  const portal = await openForm(t, () => {
+    if (offline) throw new TypeError('Network unavailable');
+    return { cats: [edited, pending], allowNewCats: false };
+  });
+  const [card] = portal.entries();
+  const instructions = enter(portal.window, card, 'careInstructions', 'Come en dos porciones.');
+  const portraitPicker = card.querySelector('[name="profilePhoto"]');
+  chooseFiles(portal.window, portraitPicker, [
+    new File(['portrait'], 'portrait.jpg', { type: 'image/jpeg' }),
+  ]);
+  offline = true;
+  assert.equal(await portal.submit(), undefined);
+  assert.match(portal.form.querySelector('#error').textContent, /Tus cambios siguen en la ficha/);
+  assert.equal(portal.form.querySelector('fieldset').disabled, false);
+  assert.equal(instructions.value, 'Come en dos porciones.');
+  assert.equal(
+    portal.requests.some(
+      ({ path, method }) => path.startsWith('/api/intake/') && method === 'POST',
+    ),
+    false,
+  );
+
+  offline = false;
+  assert.equal(await portal.submit(), undefined);
+  const post = await portal.confirmPartial();
+  const { cats } = JSON.parse(await post.body.get('submission').text());
+  assert.equal(post.body.get(cats[0].portraitKey).name, 'portrait.jpg');
+  assert.equal(portal.requests.filter(({ path }) => path === '/api/intake/submissions').length, 1);
+});
+
+test('a date refresh detects that an edited cat was closed before sending its draft', async (t) => {
+  const edited = { ...existing, requestedFields: ['lastRabiesDate', 'vaccineEvidence'] };
+  let cats = [edited];
+  const portal = await openForm(t, () => ({
+    cats,
+    vaccineDateRange: { min: '2025-12-26', max: '2026-12-26' },
+  }));
+  const [card] = portal.entries();
+  const dose = enter(portal.window, card, 'lastRabiesDate', '2026-12-26');
+  chooseFiles(portal.window, card.querySelector('.attachments input'), [
+    new File(['proof'], 'vaccine.jpg', { type: 'image/jpeg' }),
+  ]);
+  cats = [{ ...edited, status: 'CLOSED', requestedFields: [], outstandingFields: [] }];
+  assert.equal(await portal.submit(), undefined);
+  assert.match(portal.window.document.querySelector('#status').textContent, /La ficha cambió/);
+  assert.equal(dose.value, '2026-12-26');
+  assert.equal(portal.entries()[0], card);
+  assert.match(card.querySelector('.selected-photos').textContent, /vaccine.jpg/);
+  assert.equal(
+    portal.requests.some(({ path }) => path === '/api/intake/submissions'),
+    false,
+  );
 });
 
 test('reopens a received cat with staged photos and clears the form when the server closes the link', async (t) => {

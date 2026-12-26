@@ -99,7 +99,7 @@ let catalogOptions = {};
 let foodVarieties = [];
 let vaccineDateRange;
 let dateLimitsTimer;
-let dateLimitsRequest;
+let invitationRequest;
 let allowNewCats = false;
 let newCatNumber = 0;
 let labelNumber = 0;
@@ -1483,7 +1483,7 @@ function setDateLimits(range, refreshAfterMs) {
   if (Number.isFinite(refreshAfterMs)) {
     clearTimeout(dateLimitsTimer);
     dateLimitsTimer = setTimeout(() => {
-      if (!form.hidden && token) void refreshDateLimits().catch(() => {});
+      if (!form.hidden && token) void refreshInvitation().catch(() => {});
     }, refreshAfterMs + 1);
   }
 }
@@ -1507,22 +1507,22 @@ function includesDateChange(entries) {
   );
 }
 
-function refreshDateLimits() {
-  dateLimitsRequest ??= request('/api/intake/request')
+function refreshInvitation() {
+  invitationRequest ??= request('/api/intake/request')
     .then(async (latest) => {
       if (unavailableStatus(latest.status)) {
         endAccess();
-        return false;
+        return;
       }
       if (!latest.ok) throw new Error('Request failed');
-      const { vaccineDateRange, dateLimitsRefreshAfterMs } = await latest.json();
-      setDateLimits(vaccineDateRange, dateLimitsRefreshAfterMs);
-      return true;
+      const invitation = await latest.json();
+      setDateLimits(invitation.vaccineDateRange, invitation.dateLimitsRefreshAfterMs);
+      return invitation;
     })
     .finally(() => {
-      dateLimitsRequest = undefined;
+      invitationRequest = undefined;
     });
-  return dateLimitsRequest;
+  return invitationRequest;
 }
 
 async function load() {
@@ -1784,6 +1784,47 @@ function missingFor({ card, fields, files, retainedPhotoIds }) {
   return { card, fields: missing };
 }
 
+function hasRemoteCard(card) {
+  return card.catId !== null || card.revision > 0;
+}
+
+function currentCat(invitation, card) {
+  return invitation.cats.find((cat) =>
+    card.catId === null
+      ? cat.catId === null && cat.draftId === card.draftId
+      : cat.catId === card.catId,
+  );
+}
+
+function unansweredFor(missing, invitation) {
+  const { card, changed } = missing;
+  if (!invitation || changed || !hasRemoteCard(card)) return missing;
+  const current = currentCat(invitation, card);
+  if (!current || current.status === 'CLOSED') return { ...missing, fields: [] };
+  if (!current.outstandingFields) return missing;
+  return {
+    ...missing,
+    fields: missing.fields.filter(([key]) => current.outstandingFields.includes(key)),
+  };
+}
+
+function hasStaleEdits(invitation, entries) {
+  return entries.some(({ card }) => {
+    if (!hasRemoteCard(card)) return !invitation.allowNewCats;
+    const current = currentCat(invitation, card);
+    return !current || current.status === 'CLOSED' || (current.revision ?? 0) !== card.revision;
+  });
+}
+
+function showStale() {
+  stale = true;
+  showStatus(copy.stale);
+  retry.textContent = copy.loadLatest;
+  retry.hidden = false;
+  retry.focus();
+  refreshActions();
+}
+
 function multipart(entries) {
   const body = new FormData();
   const updates = entries.map(
@@ -1910,40 +1951,62 @@ document.querySelector('#send-partial').addEventListener('click', () => {
   void submitDraft(body, entries, { hasProposals: true, recheckDateLimits: true });
 });
 
+async function checkInvitationBeforeSend(errorMessage) {
+  sending = true;
+  editable.disabled = true;
+  try {
+    return await refreshInvitation();
+  } catch {
+    showError(errorMessage);
+  } finally {
+    sending = false;
+    editable.disabled = false;
+  }
+}
+
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (sending || stale || partialDialog.open || photoViewer.open || cards.length === 0) return;
   showError('');
   const drafts = cards.map(submissionCard);
+  const entries = drafts.filter(({ changed }) => changed);
+  const hasProposals = entries.some(hasProposal);
+  let invitation;
   if (includesDateChange(drafts)) {
-    sending = true;
-    editable.disabled = true;
-    try {
-      if (!(await refreshDateLimits())) return;
-    } catch {
-      showError(copy.dateLimitsRefreshError);
-      return;
-    } finally {
-      sending = false;
-      editable.disabled = false;
-    }
+    invitation = await checkInvitationBeforeSend(copy.dateLimitsRefreshError);
+    if (!invitation) return;
   }
   const issues = validationIssues(drafts);
   updateValidationErrors(issues, true);
   if (issues.size) return;
-  const entries = drafts.filter(({ changed }) => changed);
   if (!entries.length) {
     showError(copy.noNewData);
     return;
   }
-  const proposals = entries.filter(hasProposal);
-  const body = multipart(entries);
-  const missing = drafts.map(missingFor).filter(({ fields }) => fields.length);
-  if (proposals.length && missing.length) {
-    showPartialSubmission(missing, body, entries);
+  const missing = drafts
+    .map((draft) => ({ ...missingFor(draft), changed: draft.changed }))
+    .filter(({ fields }) => fields.length);
+  if (
+    !invitation &&
+    hasProposals &&
+    missing.some(({ card, changed }) => !changed && hasRemoteCard(card))
+  ) {
+    invitation = await checkInvitationBeforeSend(copy.pendingRefreshError);
+    if (!invitation) return;
+  }
+  if (invitation && hasStaleEdits(invitation, entries)) {
+    showStale();
     return;
   }
-  void submitDraft(body, entries, { hasProposals: proposals.length > 0 });
+  const body = multipart(entries);
+  const unanswered = missing
+    .map((item) => unansweredFor(item, invitation))
+    .filter(({ fields }) => fields.length);
+  if (hasProposals && unanswered.length) {
+    showPartialSubmission(unanswered, body, entries);
+    return;
+  }
+  void submitDraft(body, entries, { hasProposals });
 });
 
 async function submitDraft(body, entries, { hasProposals, recheckDateLimits = false }) {
@@ -1952,7 +2015,14 @@ async function submitDraft(body, entries, { hasProposals, recheckDateLimits = fa
   send.textContent = copy.sending;
   try {
     if (recheckDateLimits && includesDateChange(entries)) {
-      if (!(await refreshDateLimits())) return;
+      const invitation = await refreshInvitation().catch(() => {
+        showError(copy.dateLimitsRefreshError);
+      });
+      if (!invitation) return;
+      if (hasStaleEdits(invitation, entries)) {
+        showStale();
+        return;
+      }
       editable.disabled = false;
       const issues = validationIssues(entries);
       if (issues.size) {
@@ -1976,11 +2046,7 @@ async function submitDraft(body, entries, { hasProposals, recheckDateLimits = fa
       endAccess();
     } else if (response.status === 409) {
       if (!(await refreshCatalogConflict(response, entries))) {
-        stale = true;
-        showStatus(copy.stale);
-        retry.textContent = copy.loadLatest;
-        retry.hidden = false;
-        retry.focus();
+        showStale();
       }
     } else if (response.status === 413) {
       showError(copy.payloadTooLarge(MAX_TOTAL_MIB));
