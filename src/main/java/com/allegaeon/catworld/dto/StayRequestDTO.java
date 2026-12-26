@@ -30,18 +30,28 @@ public class StayRequestDTO {
     @NotEmpty(message = "At least one cat id is required")
     private Set<UUID> catIds;
 
-    private boolean overrideVaccineConflicts;
+    private UUID ownerId;
+    @Getter(AccessLevel.NONE)
+    private Boolean overrideVaccineConflicts;
     private Boolean arrivalTransferRequired;
     private Boolean departureTransferRequired;
     private Boolean transferWaived;
     private Map<UUID, LitterChoice> litterChoices;
 
     @Valid
-    @NotNull(message = "pricingDecision is required")
     private PricingDecisionRequestDTO pricingDecision;
 
     @Valid
-    @NotNull(message = "confirmation is required")
     private CreationPricingConfirmationDTO confirmation;
 
+    @Valid
+    private StayQuoteRequestDTO quote;
+    private String quoteVersion;
+
+    @Valid
+    private PaymentRegistrationRequestDTO deposit;
+
+    public boolean isOverrideVaccineConflicts() {
+        return Boolean.TRUE.equals(overrideVaccineConflicts);
+    }
 }

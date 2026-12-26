@@ -10,6 +10,8 @@ import lombok.*;
 @Builder
 public class OwnerRequestDTO {
 
+    private Long expectedEditVersion;
+
     @NotBlank(message = "Full name is required")
     @Size(max = 100, message = "Full name must not exceed 100 characters")
     private String fullName;

@@ -3,9 +3,12 @@ import { AppLanguage } from '../app-language';
 export interface AppShellTranslations {
   brand: string;
   navigationLabel: string;
-  navigationMenuLabel: string;
+  expandNavigation: string;
+  collapseNavigation: string;
+  compactNavigation: string;
   nav: {
-    dashboard: string;
+    more: string;
+    operationsTasks: string;
     stays: string;
     calendar: string;
     cats: string;
@@ -13,13 +16,14 @@ export interface AppShellTranslations {
     owners: string;
     vets: string;
     accounts: string;
+    publicSite: string;
     catalogs: string;
     nightlyRates: string;
     payments: string;
     sensitiveActivity: string;
+    settings: string;
   };
   language: {
-    toggleLabel: string;
     switchToEnglish: string;
     switchToSpanish: string;
   };
@@ -35,9 +39,12 @@ export const APP_SHELL_TRANSLATIONS = {
   es: {
     brand: 'CatWorld',
     navigationLabel: 'Navegación principal',
-    navigationMenuLabel: 'Abrir navegación',
+    expandNavigation: 'Expandir menú',
+    collapseNavigation: 'Contraer menú',
+    compactNavigation: 'Navegación compacta',
     nav: {
-      dashboard: 'Panel de administración',
+      more: 'Más',
+      operationsTasks: 'Pendientes internos',
       stays: 'Estadías',
       calendar: 'Calendario',
       cats: 'Gatos',
@@ -45,15 +52,16 @@ export const APP_SHELL_TRANSLATIONS = {
       owners: 'Dueños',
       vets: 'Veterinarios',
       accounts: 'Cuentas',
+      publicSite: 'Web pública',
       catalogs: 'Catálogos',
       nightlyRates: 'Tarifas por noche',
       payments: 'Pagos',
-      sensitiveActivity: 'Actividad sensible',
+      sensitiveActivity: 'Historial de precios y pagos',
+      settings: 'Configuración',
     },
     language: {
-      toggleLabel: 'Cambiar idioma',
       switchToEnglish: 'Cambiar a inglés',
-      switchToSpanish: 'Cambiar a español',
+      switchToSpanish: 'Cambiar a español rioplatense',
     },
     logout: 'Cerrar sesión',
     theme: {
@@ -65,25 +73,29 @@ export const APP_SHELL_TRANSLATIONS = {
   en: {
     brand: 'CatWorld',
     navigationLabel: 'Primary navigation',
-    navigationMenuLabel: 'Open navigation',
+    expandNavigation: 'Expand menu',
+    collapseNavigation: 'Collapse menu',
+    compactNavigation: 'Compact navigation',
     nav: {
-      dashboard: 'Dashboard',
+      more: 'More',
+      operationsTasks: 'Internal tasks',
       stays: 'Stays',
       calendar: 'Calendar',
       cats: 'Cats',
-      catIntake: 'Cat submissions',
+      catIntake: 'Cat forms',
       owners: 'Owners',
       vets: 'Vets',
       accounts: 'Accounts',
+      publicSite: 'Public website',
       catalogs: 'Catalogs',
       nightlyRates: 'Nightly rates',
       payments: 'Payments',
-      sensitiveActivity: 'Sensitive activity',
+      sensitiveActivity: 'Price and payment history',
+      settings: 'Settings',
     },
     language: {
-      toggleLabel: 'Change language',
       switchToEnglish: 'Switch to English',
-      switchToSpanish: 'Switch to Spanish',
+      switchToSpanish: 'Switch to Rioplatense Spanish',
     },
     logout: 'Log out',
     theme: {

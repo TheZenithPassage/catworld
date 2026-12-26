@@ -5,6 +5,7 @@ import { API_BASE_URL } from '../../core/config/api.config';
 import {
   ActiveCatIntakeInvitation,
   CatIntakeApproval,
+  CatIntakeEligibleCat,
   CatIntakeInvitationRequest,
   CatIntakeReviewDetail,
   CatIntakeReviewItem,
@@ -20,6 +21,12 @@ export class CatIntakeApi {
   getActiveInvitation(ownerId: string) {
     return this.http.get<ActiveCatIntakeInvitation | null>(`${this.baseUrl}/invitations/active`, {
       params: { ownerId },
+    });
+  }
+
+  getEligibleCats(ownerId: string, stayId?: string) {
+    return this.http.get<{ cats: CatIntakeEligibleCat[] }>(`${this.baseUrl}/invitations/eligible`, {
+      params: stayId ? { ownerId, stayId } : { ownerId },
     });
   }
 

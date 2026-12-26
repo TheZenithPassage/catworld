@@ -1,11 +1,17 @@
-<section class="catalog-management">
-  <h2>{{ copy().title }}</h2>
-  <div class="selectors">
-    <mat-form-field appearance="outline">
+<section class="catalog-management cw-page cw-page--form">
+  <header class="page-header">
+    <div class="heading-with-help">
+      <h2>{{ copy().title }}</h2>
+      <app-section-help section="catalogs" />
+    </div>
+  </header>
+  <div class="selectors cw-control-help">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ copy().category }}</mat-label>
       <select
         #categorySelect
         matNativeControl
+        data-practice="catalog-category"
         [value]="field()"
         [disabled]="disabled()"
         (change)="selectField(categorySelect.value)"
@@ -15,45 +21,35 @@
         }
       </select>
     </mat-form-field>
+    <app-context-help topic="catalogOptions" />
   </div>
 
   @if (saved()) {
     <p class="feedback" role="status">{{ copy().saved }}</p>
   }
   @if (saveError(); as error) {
-    <p class="error" role="alert">{{ copy()[error] }}</p>
+    @if (!error.optionId) {
+      <p class="error catalog-error" role="alert" tabindex="-1">{{ errorText(error) }}</p>
+    }
   }
-  @if (inUse(); as option) {
-    <div class="feedback catalog-in-use">
-      <p role="alert">
-        {{
-          option.field === 'foodBrand' ? copy().brandInUse(option.name) : copy().inUse(option.name)
-        }}
-      </p>
-      @if (option.active) {
-        <button
-          mat-stroked-button
-          type="button"
-          [disabled]="disabled()"
-          (click)="hideInUse(option)"
-        >
-          {{ copy().hide }} {{ option.name }}
-        </button>
-      }
-    </div>
-  }
-  @if (loading()) {
+  @if (loading() && !loaded()) {
     <p role="status">{{ copy().loading }}</p>
-  } @else if (loadError()) {
+  }
+  @if (loadError()) {
     <div class="feedback">
       <p role="alert">{{ copy().loadError }}</p>
-      <button mat-stroked-button type="button" (click)="load()">{{ copy().retry }}</button>
+      <button mat-stroked-button type="button" class="catalog-load-retry" (click)="retryLoad()">
+        {{ copy().retry }}
+      </button>
     </div>
-  } @else {
+  }
+  @if (loaded()) {
     <ng-container *ngTemplateOutlet="addForm; context: { draft: name }" />
     @if (options().length) {
+      <app-context-help class="catalog-list-help" topic="catalogRemoval" />
       <ul class="options">
         @for (option of options(); track option.id) {
+          <ng-container *ngTemplateOutlet="removedOptionNotice; context: { $implicit: option }" />
           <li>
             <ng-container *ngTemplateOutlet="optionRow; context: { $implicit: option }" />
             @if (option.field === 'foodBrand' && brandId() === option.id) {
@@ -66,13 +62,16 @@
                   <ng-container
                     *ngTemplateOutlet="addForm; context: { draft: varietyName, brand: option }"
                   />
-                } @else {
+                } @else if (saveError()?.message !== 'varietyBlocked') {
                   <p class="feedback">{{ copy().hiddenBrandHelp }}</p>
                 }
                 @if (varieties().length) {
                   <ul class="options">
                     @for (variety of varieties(); track variety.id) {
-                      <li>
+                      <ng-container
+                        *ngTemplateOutlet="removedOptionNotice; context: { $implicit: variety }"
+                      />
+                      <li [attr.data-practice]="'catalog-variety-' + variety.id">
                         <ng-container
                           *ngTemplateOutlet="
                             optionRow;
@@ -82,7 +81,7 @@
                       </li>
                     }
                   </ul>
-                } @else {
+                } @else if (option.active) {
                   <p>{{ copy().empty }}</p>
                 }
               </section>
@@ -97,17 +96,23 @@
 </section>
 
 <ng-template #addForm let-draft="draft" let-brand="brand">
-  <form class="entry-form" (submit)="$event.preventDefault(); add(brand)">
-    <mat-form-field appearance="outline">
+  @let feedback = brand ? varietyFeedback : nameFeedback;
+  <form class="entry-form" (submit)="$event.preventDefault(); add(entryInput, brand)">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ brand ? copy().varietyName : copy().name }}</mat-label>
       <input
         matInput
         required
-        [maxLength]="brand ? 255 : 100"
-        [value]="draft()"
+        #entryInput
+        [errorStateMatcher]="feedback.matcher"
+        [ngModel]="draft()"
+        [ngModelOptions]="{ standalone: true }"
         [disabled]="disabled()"
-        (input)="draft.set($event.target.value)"
+        (ngModelChange)="draft.set($event)"
       />
+      @if (feedback.error(); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
     </mat-form-field>
     <button mat-flat-button [disabled]="disabled() || !draft().trim()">
       {{ brand ? copy().addVariety : copy().add }}
@@ -116,80 +121,134 @@
 </ng-template>
 
 <ng-template #optionRow let-option let-brand="brand">
-  @if (renameId() === option.id) {
-    <form class="entry-form" (submit)="$event.preventDefault(); rename(option)">
-      <mat-form-field appearance="outline">
-        <mat-label>{{ copy().name }}</mat-label>
-        <input
-          matInput
-          required
-          [maxLength]="brand ? 255 : 100"
-          [value]="renameName()"
-          [disabled]="disabled()"
-          (input)="renameName.set($event.target.value)"
-        />
-      </mat-form-field>
-      <button mat-flat-button [disabled]="disabled() || !renameName().trim()">
-        {{ copy().save }}
-      </button>
-      <button mat-button type="button" [disabled]="disabled()" (click)="cancelRename()">
-        {{ copy().cancel }}
-      </button>
-    </form>
-  } @else {
-    <div class="option">
-      <div>
-        <strong>{{ option.name }}</strong>
-        <small>{{
-          !option.active
-            ? copy().hidden
-            : brand && !brand.active
-              ? copy().hiddenBrand
-              : copy().visible
-        }}</small>
-      </div>
-      <div class="actions">
-        @if (option.field === 'foodBrand') {
+  <div class="catalog-row" [attr.data-catalog-option]="option.id">
+    @let offerHide = inUse() === option.id && option.active;
+    @if (renameId() === option.id) {
+      <form class="entry-form" (submit)="$event.preventDefault(); rename(option, renameInput)">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ copy().name }}</mat-label>
+          <input
+            matInput
+            required
+            #renameInput
+            data-catalog-action="name"
+            [errorStateMatcher]="renameFeedback.matcher"
+            [ngModel]="renameName()"
+            [ngModelOptions]="{ standalone: true }"
+            [disabled]="disabled()"
+            (ngModelChange)="renameName.set($event)"
+          />
+          @if (renameFeedback.error(); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
+        </mat-form-field>
+        <button mat-flat-button [disabled]="disabled() || !renameName().trim()">
+          {{ copy().save }}
+        </button>
+        <button mat-button type="button" [disabled]="disabled()" (click)="cancelRename(option)">
+          {{ copy().cancel }}
+        </button>
+      </form>
+    } @else {
+      <div class="option">
+        <div
+          [attr.data-practice]="'catalog-option-label-' + option.id"
+          data-catalog-action="label"
+          tabindex="-1"
+        >
+          <strong>{{ option.name }}</strong>
+          <small>{{
+            !option.active
+              ? copy().hidden
+              : brand && !brand.active
+                ? copy().hiddenBrand
+                : copy().visible
+          }}</small>
+        </div>
+        <div class="actions" [class.actions--fewer]="offerHide">
+          @if (option.field === 'foodBrand') {
+            <button
+              mat-stroked-button
+              type="button"
+              data-catalog-action="varieties"
+              [attr.data-practice]="'catalog-varieties-' + option.id"
+              [disabled]="disabled()"
+              [attr.aria-label]="copy().varieties + ': ' + option.name"
+              [attr.aria-expanded]="brandId() === option.id"
+              [attr.aria-controls]="brandId() === option.id ? 'varieties-' + option.id : null"
+              (click)="toggleBrand(option)"
+            >
+              {{ copy().varieties }}
+            </button>
+          }
           <button
-            mat-stroked-button
+            mat-button
+            type="button"
+            data-catalog-action="rename"
+            [disabled]="disabled()"
+            [attr.aria-label]="copy().edit + ' ' + option.name"
+            (click)="beginRename(option)"
+          >
+            {{ copy().edit }}
+          </button>
+          @if (!offerHide) {
+            <ng-container *ngTemplateOutlet="visibilityAction; context: { $implicit: option }" />
+          }
+          <button
+            mat-button
             type="button"
             [disabled]="disabled()"
-            [attr.aria-label]="copy().varieties + ': ' + option.name"
-            [attr.aria-expanded]="brandId() === option.id"
-            [attr.aria-controls]="brandId() === option.id ? 'varieties-' + option.id : null"
-            (click)="toggleBrand(option)"
+            [attr.aria-label]="copy().remove + ' ' + option.name"
+            (click)="deleteOption(option, brand)"
           >
-            {{ copy().varieties }}
+            {{ copy().remove }}
           </button>
-        }
-        <button
-          mat-button
-          type="button"
-          [disabled]="disabled()"
-          [attr.aria-label]="copy().edit + ' ' + option.name"
-          (click)="beginRename(option)"
-        >
-          {{ copy().edit }}
-        </button>
-        <button
-          mat-stroked-button
-          type="button"
-          [disabled]="disabled()"
-          [attr.aria-label]="(option.active ? copy().hide : copy().restore) + ' ' + option.name"
-          (click)="toggleVisibility(option)"
-        >
-          {{ option.active ? copy().hide : copy().restore }}
-        </button>
-        <button
-          mat-button
-          type="button"
-          [disabled]="disabled()"
-          [attr.aria-label]="copy().remove + ' ' + option.name"
-          (click)="deleteOption(option)"
-        >
-          {{ copy().remove }}
-        </button>
+        </div>
       </div>
-    </div>
+    }
+    @if (inUse() === option.id) {
+      <div class="feedback catalog-in-use">
+        <p role="alert" data-catalog-action="in-use" tabindex="-1">
+          {{
+            option.field === 'foodBrand'
+              ? copy().brandInUse(option.name)
+              : copy().inUse(option.name)
+          }}
+        </p>
+        @if (offerHide) {
+          <ng-container *ngTemplateOutlet="visibilityAction; context: { $implicit: option }" />
+        }
+      </div>
+    }
+    @if (saveError(); as error) {
+      @if (error.message !== 'optionUnavailable' && error.optionId === option.id) {
+        <p class="error" role="alert" data-catalog-action="error" tabindex="-1">
+          {{ errorText(error) }}
+        </p>
+      }
+    }
+  </div>
+</ng-template>
+
+<ng-template #visibilityAction let-option>
+  <button
+    mat-stroked-button
+    type="button"
+    data-catalog-action="visibility"
+    [disabled]="disabled()"
+    [attr.aria-label]="(option.active ? copy().hide : copy().restore) + ' ' + option.name"
+    (click)="toggleVisibility(option)"
+  >
+    {{ option.active ? copy().hide : copy().restore }}
+  </button>
+</ng-template>
+
+<ng-template #removedOptionNotice let-neighbor>
+  @if (saveError(); as error) {
+    @if (error.message === 'optionUnavailable' && error.optionId === neighbor.id) {
+      <li class="catalog-list-error">
+        <p class="error catalog-error" role="alert" tabindex="-1">{{ errorText(error) }}</p>
+      </li>
+    }
   }
 </ng-template>

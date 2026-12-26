@@ -1,0 +1,121 @@
+@if (guide.presentation(); as session) {
+  @if (guide.mode() === 'markers') {
+    @for (marker of markers(); track marker.point.topic) {
+      <button
+        type="button"
+        class="guide-marker"
+        [attr.data-topic]="marker.point.topic"
+        [style.left.px]="marker.left"
+        [style.top.px]="marker.top"
+        [attr.aria-label]="title(marker.point)"
+        [title]="title(marker.point)"
+        (click)="explain(marker.point.topic)"
+      >
+        <app-help-symbol />
+      </button>
+    }
+    <button type="button" mat-flat-button class="guide-hide" (click)="guide.close()">
+      {{ copy().hide }} ×
+    </button>
+  } @else if (guide.mode() === 'welcome' && session.welcome; as welcome) {
+    <div
+      class="guide-mask welcome-mask"
+      aria-hidden="true"
+      (wheel)="$event.preventDefault()"
+      (click)="dismiss()"
+    ></div>
+    <section
+      class="guide-card guide-welcome"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="welcome-title"
+      aria-describedby="welcome-body welcome-definition"
+      cdkTrapFocus
+      [cdkTrapFocusAutoCapture]="true"
+    >
+      <div class="welcome-mark">
+        <img src="/catworld-mark.svg" width="64" height="64" alt="" />
+      </div>
+      <h2 id="welcome-title">{{ welcome.title }}</h2>
+      <p id="welcome-body">{{ welcome.body }}</p>
+      <div id="welcome-definition">
+        <h3>{{ welcome.question }}</h3>
+        <p>{{ welcome.definition }}</p>
+      </div>
+      <div class="welcome-actions">
+        <button mat-flat-button type="button" cdkFocusInitial (click)="guide.mode.set('tour')">
+          {{ welcome.start }}
+        </button>
+        <button mat-button type="button" (click)="dismiss()">{{ welcome.skip }}</button>
+      </div>
+      @if (session.automatic) {
+        <mat-checkbox (change)="session.disable?.($event.checked)">
+          {{ copy().disable }}
+        </mat-checkbox>
+      }
+    </section>
+  } @else if (selected(); as point) {
+    @let tour = guide.mode() === 'tour';
+    @if (tour) {
+      <div
+        class="guide-mask"
+        (wheel)="$event.preventDefault()"
+        (click)="dismiss()"
+        aria-hidden="true"
+      ></div>
+    }
+    <div #halo class="guide-halo" [class.guide-halo--tour]="tour" aria-hidden="true"></div>
+    <section
+      #card
+      class="guide-card"
+      [attr.role]="tour ? 'dialog' : 'region'"
+      [attr.aria-modal]="tour ? 'true' : null"
+      aria-labelledby="guide-title"
+      aria-describedby="guide-body"
+      tabindex="-1"
+      [cdkTrapFocus]="tour"
+      [cdkTrapFocusAutoCapture]="tour"
+    >
+      <div class="guide-top">
+        <span
+          >{{ copy().help }}
+          @if (tour && steps().length > 1) {
+            · {{ index() + 1 }} {{ copy().of }} {{ steps().length }}
+          }
+        </span>
+        <button mat-button type="button" (click)="dismiss()">
+          {{ tour ? copy().exit : copy().close }} ×
+        </button>
+      </div>
+      <div aria-live="polite">
+        <h3 id="guide-title">{{ title(point) }}</h3>
+        <p id="guide-body">{{ body(point) }}</p>
+      </div>
+      @if (tour) {
+        @if (session.automatic && !session.welcome) {
+          <mat-checkbox (change)="session.disable?.($event.checked)">
+            {{ copy().disable }}
+          </mat-checkbox>
+        }
+        @if (index() === steps().length - 1 && session.task; as task) {
+          <button
+            type="button"
+            mat-stroked-button
+            class="guide-task"
+            (click)="guide.close(false); task.start()"
+          >
+            {{ task.label }}
+          </button>
+        }
+        <footer>
+          @if (index() > 0) {
+            <button mat-button type="button" (click)="step(-1)">{{ copy().back }}</button>
+          }
+          <button mat-flat-button type="button" (click)="step(1)">
+            {{ index() === steps().length - 1 ? copy().done : copy().next }}
+          </button>
+        </footer>
+      }
+    </section>
+  }
+}

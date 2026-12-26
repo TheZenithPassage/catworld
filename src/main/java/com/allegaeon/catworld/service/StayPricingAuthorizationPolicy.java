@@ -30,6 +30,12 @@ public class StayPricingAuthorizationPolicy {
         }
     }
 
+    public void authorizeFirstAgreement(UserAccount currentUser) {
+        if (!canCorrectAgreedAmount(currentUser)) {
+            throw new ForbiddenException("Only administrators can agree the first price of an existing stay");
+        }
+    }
+
     public void authorizeLitterChange(UserAccount currentUser) {
         if (!canChangeNightCount(currentUser)) {
             throw new ForbiddenException("Only administrators can change an existing stay's litter quantities");

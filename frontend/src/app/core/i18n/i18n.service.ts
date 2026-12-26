@@ -1,7 +1,13 @@
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 
-import { AppLanguage, DEFAULT_APP_LANGUAGE, isAppLanguage } from './app-language';
+import {
+  APP_LANGUAGES,
+  AppLanguage,
+  AppLocale,
+  DEFAULT_APP_LANGUAGE,
+  appLanguageFromPreference,
+} from './app-language';
 import { APP_TRANSLATIONS } from './app-translations';
 
 @Injectable({
@@ -13,14 +19,16 @@ export class I18nService {
 
   readonly language = signal<AppLanguage>(this.readStoredLanguage());
   readonly text = computed(() => APP_TRANSLATIONS[this.language()]);
-  readonly dateLocale = computed(() => (this.language() === 'es' ? 'es-AR' : 'en-GB'));
+  readonly interfaceLocale = computed(() => APP_LANGUAGES[this.language()].locale);
+  readonly formattingLocale = computed(() => APP_LANGUAGES[this.language()].formattingLocale);
+  readonly dateLocale = this.formattingLocale;
 
   constructor() {
     effect(() => {
-      const language = this.language();
+      const locale = this.interfaceLocale();
 
-      this.storeLanguage(language);
-      this.document.documentElement.lang = language === 'es' ? 'es-AR' : 'en';
+      this.storeLocale(locale);
+      this.document.documentElement.lang = locale;
     });
   }
 
@@ -30,17 +38,15 @@ export class I18nService {
 
   private readStoredLanguage(): AppLanguage {
     try {
-      const storedLanguage = localStorage.getItem(this.storageKey);
-
-      return isAppLanguage(storedLanguage) ? storedLanguage : DEFAULT_APP_LANGUAGE;
+      return appLanguageFromPreference(localStorage.getItem(this.storageKey));
     } catch {
       return DEFAULT_APP_LANGUAGE;
     }
   }
 
-  private storeLanguage(language: AppLanguage): void {
+  private storeLocale(locale: AppLocale): void {
     try {
-      localStorage.setItem(this.storageKey, language);
+      localStorage.setItem(this.storageKey, locale);
     } catch {
       return;
     }

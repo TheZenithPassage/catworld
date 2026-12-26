@@ -1,11 +1,14 @@
 import { Stay } from '../../../stays/models/stay.model';
 import { STAY_COLOR_PALETTE, StayCalendarColor } from './stay-calendar-colors';
 
-export function getStayColorAssignments(stays: Stay[]): Map<string, StayCalendarColor> {
+export function getStayColorAssignments(
+  stays: Stay[],
+  priorityStayId?: string | null,
+): Map<string, StayCalendarColor> {
   const assignments = new Map<string, StayCalendarColor>();
   const usedColorIndexesByMonth = new Map<string, Set<number>>();
 
-  getSortedStays(stays).forEach((stay) => {
+  getSortedStays(stays, priorityStayId).forEach((stay) => {
     const monthKeys = getStayMonthKeys(stay);
     const preferredColorIndex = getPreferredColorIndex(stay.stayId);
     const colorIndex = getAvailableColorIndex(
@@ -26,8 +29,12 @@ export function getStayColorAssignments(stays: Stay[]): Map<string, StayCalendar
   return assignments;
 }
 
-function getSortedStays(stays: Stay[]): Stay[] {
+function getSortedStays(stays: Stay[], priorityStayId?: string | null): Stay[] {
   return [...stays].sort((firstStay, secondStay) => {
+    const priorityComparison =
+      Number(secondStay.stayId === priorityStayId) - Number(firstStay.stayId === priorityStayId);
+    if (priorityComparison !== 0) return priorityComparison;
+
     const createdAtComparison = firstStay.createdAt.localeCompare(secondStay.createdAt);
 
     if (createdAtComparison !== 0) {

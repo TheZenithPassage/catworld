@@ -1,14 +1,17 @@
 <section class="payments-panel" aria-labelledby="payments-title">
   <header class="payments-header">
-    <div>
+    <div class="heading-with-help heading-with-help--start">
       <h3 id="payments-title">{{ text().stays.payments.title }}</h3>
-      <p>{{ text().stays.payments.description }}</p>
+      @if (canMutate()) {
+        <app-context-help topic="takePayment" />
+      }
     </div>
     @if (canMutate()) {
       <button
         mat-flat-button
         type="button"
         data-payment-action="register"
+        data-practice="register-payment"
         [disabled]="mutationLocked()"
         (click)="startRegister($event.currentTarget)"
       >
@@ -17,27 +20,52 @@
     }
   </header>
 
-  <dl class="economics-summary">
-    <div>
-      <dt>{{ text().stays.pricing.agreement }}</dt>
+  <dl
+    class="economics-summary"
+    data-practice="stay-payment-summary"
+    [attr.data-practice-price]="stay().agreedAmount"
+    [attr.data-practice-paid]="stay().totalPaid"
+    [attr.data-practice-balance]="stay().remainingAmount"
+  >
+    <div class="agreement" [cwHelp]="stay().pricePending ? 'pending' : 'agreed'">
+      <dt>
+        {{ text().stays.pricing.agreement }}
+        <app-context-help [topic]="stay().pricePending ? 'pending' : 'agreed'" />
+      </dt>
       <dd>
         {{
           stay().pricePending
             ? text().stays.pricing.pricePending
-            : (stay().agreedAmount ?? text().stays.pricing.unavailable)
+            : formatAmount(stay().agreedAmount)
         }}
       </dd>
     </div>
-    <div>
-      <dt>{{ text().stays.pricing.totalPaid }}</dt>
-      <dd>{{ stay().totalPaid }}</dd>
+    <div cwHelp="paid">
+      <dt>{{ text().stays.pricing.totalPaid }} <app-context-help topic="paid" /></dt>
+      <dd>{{ formatAmount(stay().totalPaid) }}</dd>
     </div>
-    <div>
-      <dt>{{ text().stays.pricing.remaining }}</dt>
-      <dd>{{ stay().remainingAmount ?? text().stays.pricing.unavailable }}</dd>
+    <div [cwHelp]="stay().pricePending ? 'pendingBalance' : 'balance'">
+      <dt>
+        {{ text().stays.pricing.remaining }}
+        <app-context-help [topic]="stay().pricePending ? 'pendingBalance' : 'balance'" />
+      </dt>
+      <dd>{{ formatAmount(stay().remainingAmount) }}</dd>
     </div>
   </dl>
 
+  @if (confirmation() === null && unconfirmedRegistration(); as registration) {
+    <app-ui-state
+      kind="error"
+      data-unconfirmed-registration
+      [message]="
+        text().stays.payments.findUnconfirmedRegistration(
+          formatAmount(registration.amount),
+          formatPaymentDate(registration.paymentDate),
+          registration.note
+        )
+      "
+    />
+  }
   @if (error(); as message) {
     <app-ui-state
       kind="error"
@@ -66,7 +94,7 @@
     <p class="empty-history">{{ text().stays.payments.empty }}</p>
   } @else {
     <ol class="payment-history">
-      @for (payment of stay().payments; track payment.paymentId) {
+      @for (payment of stay().payments; track payment.paymentId; let first = $first) {
         <li
           class="payment-row"
           [class.payment-annulled]="payment.state === 'ANNULLED'"
@@ -81,11 +109,14 @@
             }}
           </div>
           <dl>
-            <div>
+            <div
+              class="payment-amount"
+              [attr.data-practice]="'stay-payment-amount-' + payment.paymentId"
+            >
               <dt>{{ text().stays.payments.amount }}</dt>
-              <dd>{{ payment.amount }}</dd>
+              <dd>{{ formatAmount(payment.amount) }}</dd>
             </div>
-            <div>
+            <div [attr.data-practice]="'stay-payment-date-' + payment.paymentId">
               <dt>{{ text().stays.payments.date }}</dt>
               <dd>{{ formatPaymentDate(payment.paymentDate) }}</dd>
             </div>
@@ -124,28 +155,38 @@
               >
                 {{ text().stays.payments.edit }}
               </button>
-              <button
-                mat-stroked-button
-                type="button"
-                data-payment-action="annul"
-                [attr.data-payment-id]="payment.paymentId"
-                [disabled]="mutationLocked()"
-                (click)="startAnnul(payment, $event.currentTarget)"
-              >
-                {{ text().stays.payments.annul }}
-              </button>
+              <div class="payment-action cw-control-help">
+                <button
+                  mat-stroked-button
+                  type="button"
+                  data-payment-action="annul"
+                  [attr.data-payment-id]="payment.paymentId"
+                  [disabled]="mutationLocked()"
+                  (click)="startAnnul(payment, $event.currentTarget)"
+                >
+                  {{ text().stays.payments.annul }}
+                </button>
+                @if (payment.paymentId === firstActivePaymentId()) {
+                  <app-context-help topic="voidPayment" />
+                }
+              </div>
             }
             @if (isAdmin()) {
-              <button
-                mat-button
-                type="button"
-                data-payment-action="remove"
-                [attr.data-payment-id]="payment.paymentId"
-                [disabled]="mutationLocked()"
-                (click)="remove(payment, $event.currentTarget)"
-              >
-                {{ text().stays.payments.remove }}
-              </button>
+              <div class="payment-action cw-control-help">
+                <button
+                  mat-button
+                  type="button"
+                  data-payment-action="remove"
+                  [attr.data-payment-id]="payment.paymentId"
+                  [disabled]="mutationLocked()"
+                  (click)="remove(payment, $event.currentTarget)"
+                >
+                  {{ text().stays.payments.remove }}
+                </button>
+                @if (first) {
+                  <app-context-help topic="deletePayment" />
+                }
+              </div>
             }
           </div>
         </li>

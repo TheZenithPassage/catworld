@@ -1,18 +1,28 @@
-<section class="stay-create-page">
+<section #workspace class="stay-create-page cw-page cw-page--work">
   <header class="page-header create-page-header">
-    <div class="create-page-header__copy">
+    <div class="create-page-header__copy heading-with-help">
       <h2>{{ text().stays.create.title }}</h2>
-      <p>{{ text().stays.create.description }}</p>
+      @if (!practice()) {
+        <app-section-help
+          section="stay"
+          [taskLabel]="guide.step() ? undefined : help.text().accompany"
+          (task)="guide.start(!!selectedOwnerId(), !!selectedCatIds().length)"
+        />
+      }
     </div>
     <div class="form-actions create-page-actions--header">
-      <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
-        {{ text().stays.create.cancel }}
-      </button>
+      @if (!practice()) {
+        <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
+          {{ text().stays.create.cancel }}
+        </button>
+      }
       <button
+        #practiceSaveTop
         mat-flat-button
+        data-practice="stay-create-save-header"
         type="submit"
         form="stay-create-form"
-        [disabled]="submitting() || previewLoading() || !canSubmitPricing()"
+        [disabled]="submitting() || (practice() && !practiceReadyToSave())"
       >
         {{ submitting() ? text().stays.create.submitting : text().stays.create.submit }}
       </button>
@@ -20,37 +30,96 @@
   </header>
 
   <form id="stay-create-form" class="stay-form" (ngSubmit)="submit()">
-    @if (error(); as errorMessage) {
-      <app-ui-state kind="error" [message]="errorMessage"></app-ui-state>
+    @if (!practice()) {
+      @if (unconfirmedDeposit(); as deposit) {
+        <app-ui-state kind="error" [message]="text().stays.create.errors.depositOutcomeUnknown" />
+        @if (!demoMode()) {
+          <a
+            mat-stroked-button
+            routerLink="/stays"
+            [queryParams]="{
+              catId: deposit.catId,
+              dateFrom: deposit.date,
+              dateTo: deposit.date,
+              statusFilter: allStayStatuses,
+            }"
+            target="_blank"
+            rel="noopener"
+          >
+            {{ text().stays.create.errors.findUnconfirmedStay }}
+          </a>
+        }
+      } @else if (error(); as errorMessage) {
+        <app-ui-state
+          tabindex="-1"
+          kind="error"
+          data-practice="stay-create-error"
+          [message]="errorMessage"
+        ></app-ui-state>
+      }
     }
 
-    <div class="field-with-action">
-      <app-remote-entity-selector
-        [adapter]="ownerLookupAdapter"
-        [label]="text().stays.create.owner"
-        [required]="true"
-        (input)="onOwnerLookupInput()"
-        (valueChange)="onOwnerChange($event)"
-      />
+    <div class="field-with-action" cwHelp="owner">
+      <div class="cw-control-help">
+        <app-remote-entity-selector
+          #practiceOwner
+          data-practice="stay-owner-lookup"
+          [adapter]="practice() ? practiceOwnerLookupAdapter : ownerLookupAdapter"
+          [label]="text().stays.create.owner"
+          [required]="true"
+          [attr.inert]="submitting() || practiceOwnerLocked() ? '' : null"
+          (input)="onOwnerLookupInput()"
+          (valueChange)="onOwnerChange($event)"
+        />
+        <app-context-help topic="owner" practiceTask="task:choose-family" />
+      </div>
 
-      <a
-        mat-stroked-button
-        href="/owners/new"
-        (click)="createRelated('owner', $event)"
-        class="related-action"
-      >
-        {{ text().stays.create.createOwner }}
-      </a>
+      @if (!practice()) {
+        <a
+          mat-stroked-button
+          href="/owners/new"
+          data-practice="stay-create-owner"
+          (click)="createRelated('owner', $event)"
+          class="related-action"
+        >
+          {{ text().stays.create.createOwner }}
+        </a>
+      }
     </div>
 
+    @if (expectedCatCount(); as count) {
+      <p class="quoted-cat-count" data-practice="quote-carried-cat-count">
+        {{ bookingText().quoteCatCount(count) }}
+      </p>
+    }
+
     @if (selectedOwnerId()) {
-      <div class="cat-group">
-        <h3 id="stay-cat-selection-title" class="cat-group-title">
+      <div
+        #practiceCats
+        class="cat-group"
+        cwHelp="cats"
+        tabindex="-1"
+        role="group"
+        aria-labelledby="stay-cat-selection-title"
+        [attr.inert]="practiceCatsLocked() ? '' : null"
+        [attr.aria-describedby]="attempted() === 'cats' && catsIssue() ? 'cats-error' : null"
+      >
+        <h3
+          id="stay-cat-selection-title"
+          class="cat-group-title"
+          data-practice="stay-cat-selection-family"
+        >
           {{ text().stays.create.catsForOwner }} {{ selectedOwner()?.fullName
           }}<app-deceased-marker [deceased]="selectedOwner()?.deceased" />
+          @if (!practice()) {
+            <app-context-help topic="cats" />
+          }
         </h3>
 
-        <div class="cat-selection" role="group" aria-labelledby="stay-cat-selection-title">
+        @if (attempted() === 'cats' && catsIssue(); as issue) {
+          <p id="cats-error" role="alert" class="field-issue">{{ issue }}</p>
+        }
+        <div class="cat-selection">
           @if (availableCats().length === 0) {
             <p class="empty-options">{{ text().stays.create.noCatsForOwner }}</p>
           }
@@ -59,253 +128,306 @@
             @if (availableCats().length > 0) {
               @for (cat of availableCats(); track cat.id) {
                 <mat-checkbox
+                  cwChoice
                   class="cat-option"
+                  [attr.data-practice]="'stay-cat-option-' + cat.id"
+                  [disabled]="submitting()"
                   [checked]="isCatSelected(cat.id)"
-                  (click)="toggleCatFromPill($event, cat.id)"
                   (change)="onCatToggle(cat.id, $event.checked)"
                 >
-                  <span class="cat-option-label"
+                  <span
+                    class="cat-option-label cw-choice-label"
+                    [attr.data-practice]="
+                      isCatSelected(cat.id) ? 'stay-cat-selected-' + cat.id : null
+                    "
                     >{{ cat.name }}<app-deceased-marker [deceased]="cat.deceased"
                   /></span>
                 </mat-checkbox>
               }
             }
 
-            <a
-              mat-stroked-button
-              href="/cats/new"
-              (click)="createRelated('cat', $event)"
-              class="create-cat-option"
-            >
-              {{ text().stays.create.createCat }}
-            </a>
+            @if (!practice()) {
+              <a
+                mat-stroked-button
+                href="/cats/new"
+                data-practice="stay-create-cat"
+                (click)="createRelated('cat', $event)"
+                class="create-cat-option"
+              >
+                {{ text().stays.create.createCat }}
+              </a>
+            }
           </div>
         </div>
       </div>
+    } @else {
+      <p class="select-owner-hint">{{ text().stays.create.selectOwnerForCats }}</p>
     }
 
     <div class="date-transfer-row">
-      <mat-form-field appearance="outline">
-        <mat-label>{{ text().stays.create.startDateTime }}</mat-label>
-        <input
-          matInput
-          type="datetime-local"
-          name="startAt"
-          required
-          [ngModel]="startAt()"
-          (ngModelChange)="onStartAtChange($event)"
-        />
-      </mat-form-field>
+      <div
+        #practiceDates
+        class="booking-period"
+        data-practice="stay-create-dates"
+        data-feedback-group
+        cwHelp="dates"
+        [attr.inert]="practiceDatesLocked() ? '' : null"
+      >
+        @if (practice() && error(); as errorMessage) {
+          <app-ui-state class="practice-date-error" kind="error" [message]="errorMessage" />
+        }
+        <div class="cw-control-help">
+          <div class="dates">
+            <mat-form-field appearance="outline">
+              <mat-label>{{ text().stays.create.startDateTime }}</mat-label>
+              <app-temporal-picker
+                type="datetime-local"
+                [aria-describedby]="
+                  attempted() === 'dates' && dateIssue() ? 'dates-error' : undefined
+                "
+                name="startAt"
+                [target]="correction()?.startAt"
+                guidance="navigate"
+                required
+                [readOnly]="submitting()"
+                [ngModel]="startAt()"
+                (ngModelChange)="onStartAtChange($event)"
+              />
+            </mat-form-field>
 
-      <mat-form-field appearance="outline">
-        <mat-label>{{ text().stays.create.endDateTime }}</mat-label>
-        <input
-          matInput
-          type="datetime-local"
-          name="endAt"
-          required
-          [ngModel]="endAt()"
-          (ngModelChange)="onEndAtChange($event)"
-        />
-      </mat-form-field>
-
-      <div class="transfer-assistance-control">
+            <mat-form-field appearance="outline">
+              <mat-label>{{ text().stays.create.endDateTime }}</mat-label>
+              <app-temporal-picker
+                type="datetime-local"
+                [aria-describedby]="
+                  attempted() === 'dates' && dateIssue() ? 'dates-error' : undefined
+                "
+                name="endAt"
+                [target]="correction()?.endAt"
+                guidance="navigate"
+                [reference]="startAt()"
+                required
+                [readOnly]="submitting()"
+                [ngModel]="endAt()"
+                (ngModelChange)="onEndAtChange($event)"
+              />
+            </mat-form-field>
+          </div>
+          <app-context-help topic="dates" />
+        </div>
+        @if (attempted() === 'dates' && dateIssue(); as issue) {
+          <p id="dates-error" role="alert" class="field-issue">{{ issue.message }}</p>
+        }
+      </div>
+      <div
+        class="transfer-assistance-control"
+        cwHelp="transfer"
+        [attr.inert]="practice() ? '' : null"
+      >
         <mat-checkbox
+          cwChoice
           class="transfer-option"
+          [disabled]="submitting()"
           [checked]="transferAssistanceActive()"
-          (click)="toggleTransferAssistanceFromPill($event)"
           (change)="onTransferAssistanceChange($event.checked)"
-          >{{ text().stays.pricing.transferAssistance }}</mat-checkbox
         >
+          <span class="cw-choice-label">{{ text().stays.pricing.transferAssistance }}</span>
+        </mat-checkbox>
+        @if (!practice()) {
+          <app-context-help topic="transfer" />
+        }
       </div>
     </div>
 
     @if (transferAssistanceActive()) {
-      <section
+      <fieldset
         class="transfer-options-container"
-        role="group"
-        [attr.aria-label]="text().stays.pricing.transferAssistance"
+        cwTask="transfer"
+        data-feedback-group
+        [disabled]="submitting()"
       >
-        <div class="transfer-options">
-          <mat-checkbox
-            class="transfer-option"
-            [checked]="arrivalTransferRequired()"
-            (click)="toggleTransferFromPill($event, 'arrival')"
-            (change)="onTransferChange('arrival', $event.checked)"
-            >{{ text().stays.pricing.arrivalTransfer }}</mat-checkbox
-          >
-          <mat-checkbox
-            class="transfer-option"
-            [checked]="departureTransferRequired()"
-            (click)="toggleTransferFromPill($event, 'departure')"
-            (change)="onTransferChange('departure', $event.checked)"
-            >{{ text().stays.pricing.departureTransfer }}</mat-checkbox
-          >
-          <mat-checkbox
-            class="transfer-option"
-            [checked]="transferWaived()"
-            (click)="toggleTransferFromPill($event, 'waived')"
-            (change)="onTransferChange('waived', $event.checked)"
-            >{{ text().stays.pricing.transferWaived }}</mat-checkbox
-          >
-        </div>
-      </section>
-    }
-
-    <section class="pricing-panel" aria-live="polite">
-      <div class="pricing-panel-heading">
-        <h3>{{ text().stays.pricing.title }}</h3>
-        @if (previewLoading() && pricingPreview()) {
-          <mat-spinner
-            [diameter]="18"
-            [attr.aria-label]="text().stays.pricing.loading"
-          ></mat-spinner>
-        }
-      </div>
-      @if (previewLoading() && !pricingPreview()) {
-        <app-ui-state kind="loading" [message]="text().stays.pricing.loading"></app-ui-state>
-      } @else if (previewError()) {
-        <app-ui-state kind="error" [message]="previewError() ?? ''"></app-ui-state>
-      } @else if (pricingPreview(); as preview) {
-        <dl class="pricing-summary">
-          <div>
-            <dt>{{ text().stays.pricing.nights }}</dt>
-            <dd>{{ preview.numberOfNights }}</dd>
-          </div>
-          <div>
-            <dt>{{ text().stays.pricing.retainedRate }}</dt>
-            <dd>{{ preview.retainedNightlyRate ?? text().stays.pricing.unavailable }}</dd>
-          </div>
-          <div>
-            <dt>{{ text().stays.pricing.accommodation }}</dt>
-            <dd>{{ preview.accommodationSuggestedAmount ?? text().stays.pricing.unavailable }}</dd>
-          </div>
-          <div>
-            <dt>{{ text().stays.pricing.transferRate }}</dt>
-            <dd>{{ displayedTransferRate() ?? text().stays.pricing.unavailable }}</dd>
-          </div>
-          <div>
-            <dt>{{ text().stays.pricing.transfer }}</dt>
-            <dd>{{ preview.transferSuggestedAmount }}</dd>
-          </div>
-          @if (preview.litter; as litter) {
-            <div>
-              <dt>{{ text().stays.pricing.litter.title }}</dt>
-              <dd>{{ litter.subtotal ?? text().stays.pricing.unavailable }}</dd>
-            </div>
-          }
-          <div>
-            <dt>{{ text().stays.pricing.suggestion }}</dt>
-            <dd>{{ preview.suggestedAmount ?? text().stays.pricing.unavailable }}</dd>
-          </div>
-        </dl>
-        @if (preview.litter; as litter) {
-          <app-stay-litter
-            [litter]="litter"
-            [cats]="selectedCats()"
-            [editable]="true"
-            [disabled]="submitting()"
-            [updating]="previewLoading()"
-            [choices]="litterChoices()"
-            (choiceChange)="changeLitterChoice($event)"
-          />
-        }
-        @if (preview.transferRateUnavailable) {
-          <p class="pricing-warning" role="status">
-            {{ text().stays.pricing.transferUnavailable }}
+        <legend>{{ text().stays.pricing.transferLegs }}</legend>
+        @if (transferErrorVisible()) {
+          <p id="stay-create-transfer-error" class="field-issue" role="alert">
+            {{ text().stays.pricing.selectTransferLeg }}
           </p>
         }
-        @if (stalePricing()) {
-          <p class="pricing-warning" role="alert">{{ text().stays.pricing.stale }}</p>
-        }
-        <mat-checkbox [checked]="pricePending()" (change)="setPricePending($event.checked)">
-          {{ text().stays.pricing.pricePending }}
-        </mat-checkbox>
-        @if (!pricePending()) {
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>{{ text().stays.pricing.agreement }}</mat-label>
-            <input
-              matInput
-              name="agreedAmount"
-              inputmode="numeric"
-              [ngModel]="agreedAmount()"
-              (ngModelChange)="onAgreedAmountChange($event)"
-            />
-            @if (agreedAmount() && !amountValid()) {
-              <mat-error>{{ text().stays.pricing.errors.invalidAmount }}</mat-error>
-            }
-          </mat-form-field>
-          @if (preview.suggestedAmount !== null) {
-            <button
-              mat-stroked-button
-              type="button"
-              (click)="useSuggestedAmount()"
-              [disabled]="previewLoading()"
-            >
-              {{ text().stays.pricing.useSuggestedAmount }}
-            </button>
-          }
-          <mat-form-field appearance="outline" subscriptSizing="dynamic">
-            <mat-label>{{ text().stays.pricing.reason }}</mat-label>
-            <textarea
-              matInput
-              name="pricingReason"
-              rows="2"
-              [placeholder]="pricingReasonPlaceholder()"
-              [ngModel]="pricingReason()"
-              (ngModelChange)="pricingReason.set($event); onPricingDecisionChange()"
-            ></textarea>
-            @if (reasonRequired() && !pricingReason().trim()) {
-              <mat-error>{{ text().stays.pricing.errors.reasonRequired }}</mat-error>
-            }
-          </mat-form-field>
-          <button
-            mat-stroked-button
-            type="button"
-            (click)="confirmPricing()"
-            [disabled]="previewLoading() || !decisionValid() || pricingConfirmed()"
+        <div class="transfer-options">
+          <mat-checkbox
+            cwChoice
+            class="transfer-option"
+            [checked]="arrivalTransferRequired()"
+            [aria-describedby]="transferErrorVisible() ? 'stay-create-transfer-error' : ''"
+            (change)="onTransferChange('arrival', $event.checked)"
           >
-            {{
-              pricingConfirmed()
-                ? text().stays.pricing.confirmed
-                : reasonRequired() && !pricingReason().trim()
-                  ? text().stays.pricing.confirmAfterReason
-                  : text().stays.pricing.confirm
-            }}
+            <span class="cw-choice-label">{{ text().stays.pricing.arrivalTransfer }}</span>
+          </mat-checkbox>
+          <mat-checkbox
+            cwChoice
+            class="transfer-option"
+            [checked]="departureTransferRequired()"
+            (change)="onTransferChange('departure', $event.checked)"
+          >
+            <span class="cw-choice-label">{{ text().stays.pricing.departureTransfer }}</span>
+          </mat-checkbox>
+          <mat-checkbox
+            cwChoice
+            class="transfer-option"
+            [checked]="transferWaived()"
+            [disabled]="!hasTransferLeg()"
+            (change)="onTransferChange('waived', $event.checked)"
+          >
+            <span class="cw-choice-label">{{ text().stays.pricing.transferWaived }}</span>
+          </mat-checkbox>
+        </div>
+      </fieldset>
+    }
+
+    <section
+      class="pricing-panel"
+      cwTask="price"
+      aria-live="polite"
+      [attr.inert]="practice() ? '' : null"
+    >
+      <div
+        class="pricing-panel-heading"
+        cwTask=""
+        [cwHelp]="pricingRequested() ? 'agreement' : 'price'"
+      >
+        <h3>{{ bookingText().price }}</h3>
+        <app-context-help [topic]="pricingRequested() ? 'agreement' : 'price'" />
+      </div>
+      @if (pricingRequested()) {
+        @if (stalePricing()) {
+          <p class="pricing-warning" tabindex="-1" role="status">
+            {{ text().stays.pricing.stale }}
+          </p>
+        }
+        <div class="price-editor" [hidden]="!pricingBasis()">
+          <app-stay-quote-pricing
+            [attr.inert]="submitting() ? '' : null"
+            [basis]="pricingBasis()"
+            [initialRequest]="seedQuote()?.request"
+            [initialPreview]="seedQuote()?.preview"
+            [initialInputs]="seedInputs()"
+            [firstPrice]="true"
+            (rounded)="price.round($event)"
+            (draftChange)="price.update($event)"
+          />
+          <app-first-price-fields
+            [decision]="price.decision()"
+            (decisionChange)="price.choose($event)"
+            [suggestion]="displayedPriceSuggestion()"
+            [carryQuote]="price.carriesAgainst(displayedPriceSuggestion())"
+            [disabled]="submitting() || (!quoteDraft() && !quoteReferencePending())"
+            [referencePending]="quoteReferencePending()"
+          />
+        </div>
+        @if (!pricingBasis()) {
+          <p>{{ text().stays.pricing.enterInputs }}</p>
+        }
+        @if (!sourceQuote()) {
+          <button
+            mat-button
+            type="button"
+            [disabled]="submitting()"
+            (click)="setPricingRequested(false)"
+          >
+            {{ bookingText().returnToPending }}
           </button>
         }
       } @else {
-        <p>{{ text().stays.pricing.enterInputs }}</p>
+        <p>{{ text().stays.pricing.pricePending }}</p>
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="submitting()"
+          (click)="setPricingRequested(true)"
+        >
+          {{ bookingText().definePrice }}
+        </button>
       }
     </section>
 
-    <mat-form-field appearance="outline">
+    <div class="deposit" data-feedback-group cwHelp="deposit" [attr.inert]="practice() ? '' : null">
+      <div class="cw-control-help">
+        <div class="deposit-fields">
+          <mat-form-field appearance="outline">
+            <mat-label>{{ bookingText().deposit }}</mat-label>
+            <input
+              matInput
+              [attr.aria-describedby]="
+                attempted() === 'deposit' && depositIssue() ? 'deposit-error' : null
+              "
+              name="depositAmount"
+              inputmode="numeric"
+              [readonly]="submitting()"
+              [ngModel]="depositAmount()"
+              (ngModelChange)="onDepositAmountChange($event)"
+              (blur)="onDepositAmountBlur()"
+            />
+          </mat-form-field>
+          @if (depositAmount().trim()) {
+            <mat-form-field appearance="outline">
+              <mat-label>{{ bookingText().depositDate }}</mat-label>
+              <app-temporal-picker
+                #depositDatePicker
+                type="date"
+                [aria-describedby]="
+                  attempted() === 'deposit' && depositIssue() ? 'deposit-error' : undefined
+                "
+                name="depositDate"
+                required
+                [readOnly]="submitting()"
+                [restoredDraft]="depositDateDraft()"
+                [ngModel]="depositDate()"
+                (ngModelChange)="depositDate.set($event); depositDateDraft.set(undefined)"
+              />
+            </mat-form-field>
+          }
+        </div>
+        <app-context-help topic="deposit" />
+      </div>
+      @if (attempted() === 'deposit' && depositIssue(); as issue) {
+        <p id="deposit-error" role="alert" class="field-issue">{{ issue.message }}</p>
+      }
+    </div>
+
+    <mat-form-field appearance="outline" [attr.inert]="practice() ? '' : null">
       <mat-label>{{ text().stays.create.notes }}</mat-label>
       <textarea
         matInput
         name="notes"
         rows="4"
+        [readonly]="submitting()"
         [errorStateMatcher]="notesErrorStateMatcher"
         [ngModel]="notes()"
-        (ngModelChange)="updateNotes($event)"
+        (ngModelChange)="notes.set($event)"
       ></textarea>
       @if (notesError(); as message) {
         <mat-error>{{ message }}</mat-error>
       }
     </mat-form-field>
 
-    <div class="form-actions create-page-actions--bottom">
-      <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
-        {{ text().stays.create.cancel }}
-      </button>
+    <div class="form-actions create-page-actions--bottom" cwTask="save">
+      @if (!practice()) {
+        <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
+          {{ text().stays.create.cancel }}
+        </button>
+      }
       <button
+        #practiceSaveBottom
         id="create-stay-submit"
+        data-practice="stay-create-save-footer"
         mat-flat-button
         type="submit"
-        [disabled]="submitting() || previewLoading() || !canSubmitPricing()"
+        [disabled]="submitting() || (practice() && !practiceReadyToSave())"
       >
         {{ submitting() ? text().stays.create.submitting : text().stays.create.submit }}
       </button>
     </div>
   </form>
 </section>
+@if (!practice()) {
+  <app-stay-tip [area]="workspace" [pricing]="pricingRequested()" (move)="moveGuide($event)" />
+}

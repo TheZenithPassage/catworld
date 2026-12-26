@@ -1,20 +1,45 @@
-<section class="operations-tasks">
-  <header class="page-header">
-    <h2>{{ copy().title }}</h2>
-    <button mat-flat-button type="button" (click)="openCreate()">{{ copy().newTask }}</button>
+<section class="operations-tasks cw-page">
+  <header class="page-header page-header--split">
+    <div class="heading-with-help">
+      <h2 class="cw-wrap-page-title">{{ copy().title }}</h2>
+      <app-section-help section="tasks" />
+    </div>
+    <button mat-flat-button type="button" data-practice="task-new" (click)="openCreate()">
+      {{ copy().newTask }}
+    </button>
   </header>
 
-  <nav mat-tab-nav-bar [tabPanel]="taskPanel" [attr.aria-label]="copy().tabsLabel">
-    @for (filter of tabs; track filter) {
-      <button mat-tab-link type="button" [active]="tab() === filter" (click)="tab.set(filter)">
-        {{ filter === 'ALL' ? copy().all : copy().buckets[filter] }}
-      </button>
-    }
-  </nav>
+  <div class="cw-control-help">
+    <nav
+      class="cw-wrapping-tabs"
+      mat-tab-nav-bar
+      [disablePagination]="true"
+      [tabPanel]="taskPanel"
+      [attr.aria-label]="copy().tabsLabel"
+    >
+      <div class="tab-grid">
+        @for (filter of tabs; track filter) {
+          <button
+            #taskTab
+            mat-tab-link
+            type="button"
+            [attr.data-practice]="'task-tab-' + filter"
+            [active]="tab() === filter"
+            (click)="tab.set(filter)"
+          >
+            {{ filter === 'ALL' ? copy().all : copy().buckets[filter] }}
+          </button>
+        }
+      </div>
+    </nav>
+    <app-context-help topic="taskBuckets" practiceTask="task:reopen-task" />
+  </div>
 
   <mat-tab-nav-panel #taskPanel class="task-list" [attr.aria-busy]="loading() && !loaded()">
     @if (resolutionError(); as error) {
-      <p class="field-error" role="alert">{{ copy()[error] }}</p>
+      @if (error !== 'resolutionConflict' || unconfirmedTasks().size === 0) {
+        <p class="field-error" role="alert">{{ copy()[error] }}</p>
+      }
     }
     @if (loadError()) {
       <app-ui-state
@@ -41,34 +66,74 @@
         <ul class="task-items">
           @for (task of group.tasks; track task.id) {
             @let action = task.bucket === 'RESOLVED' ? copy().reopen : copy().resolve;
-            <li class="task-item">
-              <div class="task-copy">
+            @let stayId = task.stayId;
+            @let summary = stayId ? (staySummary(stayId) | async) : null;
+            @let stayLabelId = summary ? 'task-stay-' + task.id : null;
+            @let unconfirmed = unconfirmedTasks().has(task.id);
+            <li #taskRow class="task-item" [attr.data-practice]="'task-row-' + task.id">
+              <div class="task-copy" [attr.data-practice]="'task-copy-' + task.id">
                 <p class="task-description">{{ task.description }}</p>
+                @if (summary?.stay; as stay) {
+                  <p class="task-stay-link" [id]="stayLabelId">
+                    <span>{{ staySummaryName(stay) }}</span>
+                    <span>{{ staySummaryDates(stay) }}</span>
+                  </p>
+                } @else if (summary && stayId) {
+                  <div class="task-stay-unavailable">
+                    <p [id]="stayLabelId" role="status">{{ copy().staySummaryUnavailable }}</p>
+                    <button
+                      mat-button
+                      type="button"
+                      [attr.aria-describedby]="stayLabelId"
+                      (click)="retryStaySummary(stayId, $event.currentTarget, taskRow)"
+                    >
+                      {{ copy().retry }}
+                    </button>
+                  </div>
+                }
                 <div class="task-meta">
                   @if (task.dueDate; as dueDate) {
-                    <time [attr.datetime]="dueDate">{{ displayDueDate(dueDate) }}</time>
+                    <span>
+                      {{ copy().dueDateLabel }} ·
+                      <time [attr.datetime]="dueDate">{{ displayDueDate(dueDate) }}</time>
+                    </span>
                   }
                   <span>{{ attribution(task) }}</span>
                 </div>
+                @if (unconfirmed) {
+                  <p class="field-error" role="status">
+                    {{ loading() ? copy().resolutionRefreshing : copy().resolutionUnconfirmed }}
+                  </p>
+                }
               </div>
               <div class="task-actions">
                 @if (linkFor(task); as link) {
                   @let linkLabel = copy().openLink[link.entityType];
                   <button
                     mat-button
+                    class="task-open-link"
                     type="button"
                     (click)="openLink(link)"
                     [attr.aria-label]="linkLabel + ' · ' + task.description"
+                    [attr.aria-describedby]="stayLabelId"
                   >
                     {{ linkLabel }}
                   </button>
                 }
                 <button
+                  #resolutionAction
                   mat-stroked-button
+                  class="cw-async-action"
                   type="button"
-                  [disabled]="changingId() !== null"
+                  [attr.data-practice]="
+                    (task.bucket === 'RESOLVED' ? 'task-reopen-' : 'task-resolve-') + task.id
+                  "
+                  [disabled]="changingId() !== null || unconfirmed"
+                  [disabledInteractive]="true"
+                  [attr.data-task-id]="task.id"
                   [attr.aria-label]="action + ' · ' + task.description"
-                  (click)="toggleResolution(task)"
+                  [attr.aria-describedby]="stayLabelId"
+                  (click)="toggleResolution(task, $event.currentTarget)"
                 >
                   {{ action }}
                 </button>

@@ -3,6 +3,8 @@ package com.allegaeon.catworld.service;
 import com.allegaeon.catworld.exception.ResourceNotFoundException;
 import com.allegaeon.catworld.model.Cat;
 import com.allegaeon.catworld.model.LitterPreference;
+import com.allegaeon.catworld.model.StaySchedule;
+import com.allegaeon.catworld.model.StayStatus;
 import com.allegaeon.catworld.repository.CatPhotoRepository;
 import com.allegaeon.catworld.repository.CatRepository;
 import com.allegaeon.catworld.repository.StayCatRepository;
@@ -13,7 +15,6 @@ import org.springframework.util.StringUtils;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -40,9 +41,12 @@ public class HouseholdIntakePreparation {
     }
 
     public Map<UUID, Preparation> prepare(UUID ownerId, List<Cat> cats, UUID stayId) {
-        LocalDateTime now = LocalDateTime.now(clock);
-        if (stayId != null && !stays.isPendingArrivalForOwner(stayId, ownerId)) {
-            throw new ResourceNotFoundException("Stay", stayId);
+        StaySchedule schedule = StaySchedule.at(clock);
+        if (stayId != null) {
+            stays.findById(stayId)
+                    .filter(stay -> stay.getOwner().getId().equals(ownerId)
+                            && stay.statusAt(schedule) == StayStatus.RESERVED)
+                    .orElseThrow(() -> new ResourceNotFoundException("Stay", stayId));
         }
 
         List<Cat> household = cats.stream()
@@ -55,7 +59,8 @@ public class HouseholdIntakePreparation {
         List<UUID> catIds = household.stream().map(Cat::getId).toList();
         var photographed = photos.findPresentCatIds(catIds);
         Map<UUID, LocalDate> departures = new HashMap<>();
-        for (var stay : stayCats.findPreparationStaysForOwnerCats(ownerId, catIds, now, stayId)) {
+        for (var stay : stayCats.findPreparationStaysForOwnerCats(ownerId, catIds, schedule.cutoff())) {
+            if (schedule.hasReached(stay.getStartAt())) continue;
             LocalDate departure = stay.getEndAt().toLocalDate();
             if (stay.getStayId().equals(stayId)) {
                 departures.put(stay.getCatId(), departure);
@@ -64,9 +69,10 @@ public class HouseholdIntakePreparation {
             }
         }
 
+        LocalDate today = schedule.now().atZone(clock.getZone()).toLocalDate();
         Map<UUID, Preparation> result = new LinkedHashMap<>();
         for (Cat cat : household) {
-            LocalDate through = departures.getOrDefault(cat.getId(), now.toLocalDate());
+            LocalDate through = departures.getOrDefault(cat.getId(), today);
             var missing = new ArrayList<>(missingProfileFields(cat, photographed.contains(cat.getId())));
             if (cat.getLitterPreference() == LitterPreference.OWN && !StringUtils.hasText(cat.getDisplayedLitterDetail())) {
                 missing.add("litterDetail");

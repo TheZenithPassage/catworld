@@ -1,34 +1,43 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
+import { DirectoryDetailReturn } from '../../../../shared/entity-detail/directory-detail-return';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { VetOverviewItem } from '../../models/vet.model';
 import { VetApiService } from '../../services/vet-api.service';
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-vets-overview-page',
   imports: [
+    SectionHelp,
+    ContextHelp,
     MatButton,
     MatFormField,
+    MatSuffix,
     MatInput,
     MatLabel,
     MatPaginator,
+    PaginatorLayout,
     RouterLink,
     UiStateComponent,
   ],
   templateUrl: './vets-overview-page.html',
-  styleUrl: './vets-overview-page.scss',
 })
 export class VetsOverviewPage {
   private readonly api = inject(VetApiService);
   private readonly i18n = inject(I18nService);
   private readonly details = inject(EntityDetailDialogService);
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('q');
   private request?: Subscription;
   private emptyStateRequest?: Subscription;
   private timer?: ReturnType<typeof setTimeout>;
@@ -53,12 +62,12 @@ export class VetsOverviewPage {
     });
     this.loadVets();
   }
-  loadVets(page = this.page()): void {
+  loadVets(page = this.page(), refresh?: DirectoryDetailReturn): void {
     if (this.destroyed) return;
     const id = ++this.requestId;
     this.request?.unsubscribe();
     this.emptyStateRequest?.unsubscribe();
-    this.loading.set(true);
+    if (!refresh) this.loading.set(true);
     this.error.set(null);
     const query = this.searchText().trim();
     this.request = this.api.getVetOverview(page, query).subscribe({
@@ -66,9 +75,10 @@ export class VetsOverviewPage {
         if (id !== this.requestId) return;
         const lastValidPage = Math.max(0, Math.ceil(r.totalElements / this.pageSize) - 1);
         if (page > lastValidPage) {
-          this.loadVets(lastValidPage);
+          this.loadVets(lastValidPage, refresh);
           return;
         }
+        refresh?.replacing(r.items);
         this.vets.set(r.items);
         this.page.set(r.page);
         this.totalElements.set(r.totalElements);
@@ -81,6 +91,7 @@ export class VetsOverviewPage {
       },
       error: () => {
         if (id === this.requestId) {
+          refresh?.replacing([]);
           this.error.set(this.text().vets.overview.errorLoading);
           this.loading.set(false);
         }
@@ -112,13 +123,17 @@ export class VetsOverviewPage {
   formatOptionalValue(v: string | null): string {
     return v || this.text().vets.emptyValue;
   }
-  openVet(v: VetOverviewItem): void {
-    this.details.open({ entityType: 'vet', entityId: v.id }).subscribe(() => this.loadVets());
+  openVet(v: VetOverviewItem, trigger?: EventTarget | null): void {
+    const focus = new DirectoryDetailReturn(v.id, trigger, () => this.searchInput()?.nativeElement);
+    this.details.open({ entityType: 'vet', entityId: v.id }).subscribe({
+      next: () => this.loadVets(this.page(), focus),
+      complete: () => focus.closed(),
+    });
   }
   activateVet(e: KeyboardEvent, v: VetOverviewItem): void {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      this.openVet(v);
+      this.openVet(v, e.currentTarget);
     }
   }
   private resolveGlobalEmptyState(id: number): void {

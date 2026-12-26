@@ -30,8 +30,8 @@ export const DELETION_TRANSLATIONS = {
     },
     confirmation: {
       title: 'Eliminar de forma permanente',
-      descriptionPrefix: 'Vas a eliminar de forma permanente',
-      descriptionSuffix: 'Esta acción no se puede deshacer.',
+      descriptionPrefix: 'Vas a eliminar',
+      descriptionSuffix: 'Una vez eliminado, no se puede recuperar.',
       actions: {
         cancel: 'Cancelar',
         deletePermanently: 'Eliminar de forma permanente',
@@ -40,7 +40,7 @@ export const DELETION_TRANSLATIONS = {
     errors: {
       forbidden: 'Ya no tenés permiso para eliminar este registro.',
       notFound: 'Este registro ya no existe.',
-      conflict: 'Este registro no se puede eliminar porque está siendo utilizado.',
+      conflict: 'Este registro está vinculado a otros datos y no se puede eliminar.',
       generic: 'No se pudo eliminar el registro. Intentá de nuevo.',
     },
   },
@@ -51,8 +51,8 @@ export const DELETION_TRANSLATIONS = {
     },
     confirmation: {
       title: 'Delete permanently',
-      descriptionPrefix: 'You are about to permanently delete',
-      descriptionSuffix: 'This action cannot be undone.',
+      descriptionPrefix: 'You’re about to delete',
+      descriptionSuffix: 'You can’t recover it after deleting it.',
       actions: {
         cancel: 'Cancel',
         deletePermanently: 'Delete permanently',
@@ -61,7 +61,7 @@ export const DELETION_TRANSLATIONS = {
     errors: {
       forbidden: 'You no longer have permission to delete this record.',
       notFound: 'This record no longer exists.',
-      conflict: 'This record cannot be deleted because it is in use.',
+      conflict: 'This record is linked to other information and can’t be deleted.',
       generic: 'The record could not be deleted. Try again.',
     },
   },

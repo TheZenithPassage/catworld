@@ -1,3 +1,5 @@
+@use '../../../../shared/record-layout';
+
 :host {
   display: block;
 }
@@ -6,21 +8,21 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+  container: payments / inline-size;
 }
 
 .page-header h2,
-.page-header p,
 .monthly-total {
   margin: 0;
 }
 
 .page-header p {
-  margin-top: 0.4rem;
+  margin: 0.4rem auto 0;
   color: var(--mat-sys-on-surface-variant);
 }
 
 .payments-panel {
-  padding: 1rem;
+  padding: clamp(0.5rem, 3cqi, 1rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -31,6 +33,21 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem 1rem;
+}
+
+.payment-month {
+  display: grid;
+  gap: 0.35rem;
+  flex: 1 1 12rem;
+  max-width: 18rem;
+}
+
+.payment-month > label {
+  display: none;
+}
+
+.payment-filters mat-button-toggle {
+  white-space: normal;
 }
 
 .payment-results {
@@ -51,36 +68,62 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.5rem 1rem;
-  padding: 0.9rem 1rem;
-  background: var(--mat-sys-surface-container);
-  border-radius: 0.75rem;
+  justify-content: space-between;
+  padding: 0.8rem clamp(0.5rem, 3cqi, 1rem);
+  background: var(--color-plum-soft);
+  color: var(--color-text-heading);
+  border-radius: var(--radius-md);
 }
 
 .monthly-total strong {
-  font-size: 1.3rem;
+  font-size: clamp(1.25rem, 3vw, 1.65rem);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.total-explanation {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.pending-price-filter button {
+  max-inline-size: 100%;
 }
 
 .table-scroll {
   max-width: 100%;
-  overflow-x: auto;
   border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
 }
 
 table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
 th,
 td {
-  padding: 0.65rem 0.8rem;
+  padding: 0.65rem clamp(0.45rem, 3cqi - 1.1rem, 0.8rem);
   text-align: start;
   border-bottom: 1px solid var(--mat-sys-outline-variant);
 }
 
+.owner,
+.cats {
+  overflow-wrap: anywhere;
+}
+
+.record-names {
+  min-inline-size: 0;
+}
+
 th {
-  background: var(--mat-sys-surface-container);
+  background: var(--color-surface-muted);
+  color: var(--color-text-heading);
+  font-size: 0.85rem;
+  font-weight: 650;
 }
 
 tr:last-child td {
@@ -91,7 +134,12 @@ tr:last-child td {
   background: color-mix(in srgb, var(--color-surface-muted) 55%, var(--color-surface));
 }
 
-.started-label {
+.date-value,
+.status-label {
+  white-space: nowrap;
+}
+
+.status-label {
   display: block;
   margin-top: 0.2rem;
   color: var(--color-text-muted);
@@ -101,7 +149,16 @@ tr:last-child td {
 .money {
   text-align: end;
   font-variant-numeric: tabular-nums;
+}
+
+td.money {
+  font-weight: 650;
   white-space: nowrap;
+
+  &.pending-price {
+    white-space: normal;
+    text-wrap: balance;
+  }
 }
 
 .notes {
@@ -109,4 +166,167 @@ tr:last-child td {
   max-inline-size: 22rem;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.cell-label {
+  display: none;
+}
+
+@container record-list (width > #{record-layout.$wide}) {
+  .owner,
+  .cats {
+    min-width: 8.5rem;
+  }
+}
+
+.table-scroll a[mat-button] {
+  padding-inline: 0.65rem;
+  white-space: nowrap;
+}
+
+th:last-child {
+  padding-inline-start: calc(clamp(0.45rem, 3cqi - 1.1rem, 0.8rem) + 0.65rem);
+}
+
+.date-context {
+  line-height: 1.4;
+}
+
+@container payments (max-width: 30rem) {
+  .payment-filters .cw-control-help,
+  .payment-filters mat-button-toggle-group {
+    width: 100%;
+    min-inline-size: 0;
+  }
+
+  .payment-filters mat-button-toggle {
+    flex: 1 1 auto;
+  }
+
+  .payment-month {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+@container payments (max-width: 19rem) {
+  .payment-filters mat-button-toggle-group {
+    flex-direction: column;
+  }
+
+  .payment-month > label {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+  }
+
+  .payment-month mat-label {
+    display: none;
+  }
+}
+
+@container record-list (max-width: #{record-layout.$wide}) {
+  td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  td.money {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+
+  td:not(:last-child) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    font-size: 0.94rem;
+  }
+
+  .cell-label {
+    display: inline;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+
+  td.owner {
+    grid-row: 1;
+    font-size: 1.04rem;
+    font-weight: 700;
+    color: var(--color-text-heading);
+  }
+
+  .cats {
+    grid-row: 2;
+  }
+
+  .date {
+    grid-row: 3;
+  }
+
+  .date-context {
+    display: grid;
+    gap: 0.125rem;
+  }
+
+  .status-label {
+    margin: 0;
+  }
+
+  td.row-total {
+    border-top: 1px solid var(--color-border);
+    padding-top: 0.5rem;
+    font-size: 1.12rem;
+    color: var(--color-text-heading);
+  }
+
+  td.notes {
+    min-inline-size: 0;
+    max-inline-size: none;
+    white-space: pre-wrap;
+  }
+
+  td:last-child {
+    justify-self: end;
+  }
+}
+
+@container record-list (max-width: 13rem) {
+  td:not(:last-child) {
+    display: grid;
+    gap: 0.2rem;
+  }
+
+  td:last-child,
+  td:last-child a {
+    width: 100%;
+  }
+}
+
+@container record-list (36rem <= width <= #{record-layout.$wide}) {
+  table {
+    --record-columns: repeat(2, minmax(0, 1fr));
+  }
+  tbody tr {
+    column-gap: 2rem;
+    align-items: baseline;
+  }
+  .owner,
+  .cats,
+  .date {
+    grid-column: 1;
+  }
+  .money,
+  td:last-child {
+    grid-column: 2;
+  }
+  .cats + .row-total {
+    padding-top: 0;
+    border: 0;
+  }
 }

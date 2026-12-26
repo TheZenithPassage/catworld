@@ -1,27 +1,38 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal, type Signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 
+import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import {
   isPermanentDeletionConfirmed,
   PermanentDeletionConfirmationDialog,
+  type DeletionConfirmationBlock,
+  type PermanentDeletionConfirmationDialogData,
   PermanentDeletionConfirmationResult,
 } from '../../../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
-import { Stay, StayPayment } from '../../models/stay.model';
+import { PaymentRegistrationRequest, Stay, StayPayment } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { getStayStatus } from '../../utils/stay-status.util';
-import { PaymentActionDialog } from '../payment-action-dialog/payment-action-dialog';
+import { formatPesos } from '../../utils/stay-money.util';
+import {
+  PaymentActionDialog,
+  type PaymentActionDialogData,
+  type PaymentActionDialogResult,
+  type PaymentAvailability,
+} from '../payment-action-dialog/payment-action-dialog';
+
+import { ContextHelp } from '../../../../shared/guidance/context-help';
 
 @Component({
   selector: 'app-stay-payments',
-  imports: [MatButton, UiStateComponent],
+  imports: [ContextHelp, HelpTarget, MatButton, UiStateComponent],
   templateUrl: './stay-payments.html',
   styleUrl: './stay-payments.scss',
 })
@@ -31,11 +42,17 @@ export class StayPayments {
   private readonly dialog = inject(MatDialog);
   private readonly i18n = inject(I18nService);
   private readonly businessTime = inject(BusinessTimeService);
+  private readonly practice = inject(PracticeAccess, { optional: true });
 
-  readonly stay = input.required<Stay>();
+  readonly stayRecord = input.required<Signal<Stay>>();
+  readonly stay = computed(() => this.stayRecord()());
   readonly externalMutationLocked = input(false);
+  readonly refresh = input<Signal<'loading' | 'failed' | null>>();
+  readonly confirmation = computed(() => this.refresh()?.() ?? null);
+  readonly retryConfirmation = output<void>();
   readonly stayChange = output<Stay>();
   readonly mutationLockChange = output<boolean>();
+  readonly writeStateChange = output<boolean>();
   readonly text = this.i18n.text;
   readonly dateLocale = this.i18n.dateLocale;
 
@@ -45,36 +62,42 @@ export class StayPayments {
   readonly error = createLanguageResetError(this.i18n.language);
   readonly removalPayment = signal<StayPayment | null>(null);
   readonly removalReason = signal('');
+  readonly unconfirmedRegistration = signal<PaymentRegistrationRequest | null>(null);
 
   private removalReturnFocusSelector: string | null = null;
   private removalReturnFocusPaymentId: string | null = null;
 
   readonly isAdmin = computed(() => this.authSession.hasRole('ADMIN'));
+  readonly firstActivePaymentId = computed(
+    () => this.stay().payments.find((payment) => payment.state === 'ACTIVE')?.paymentId,
+  );
   readonly canMutate = computed(() => {
+    if (this.stay().agreedAmount === null && !this.stay().pricePending) return false;
     if (this.isAdmin()) return true;
-    const status = getStayStatus(this.stay(), this.businessTime.currentLocalDateTime());
-    return status === 'reserved' || status === 'checked-in';
+    const status = this.stay().status;
+    return this.authSession.hasRole('STAFF') && (status === 'RESERVED' || status === 'CHECKED_IN');
   });
+  private readonly availability = computed<PaymentAvailability>(
+    () => this.confirmation() ?? (this.canMutate() ? null : 'forbidden'),
+  );
   readonly mutationLocked = computed(
     () =>
       this.externalMutationLocked() ||
+      this.confirmation() !== null ||
       this.submitting() ||
       this.removalDialogOpen() ||
       this.actionDialogOpen(),
   );
 
   startRegister(trigger?: EventTarget | null): void {
-    if (this.mutationLocked()) return;
     this.openActionDialog('register');
   }
 
   startEdit(payment: StayPayment, trigger?: EventTarget | null): void {
-    if (this.mutationLocked()) return;
     this.openActionDialog('edit', payment);
   }
 
   startAnnul(payment: StayPayment, trigger?: EventTarget | null): void {
-    if (this.mutationLocked()) return;
     this.openActionDialog('annul', payment);
   }
 
@@ -91,22 +114,19 @@ export class StayPayments {
     this.mutationLockChange.emit(true);
 
     const copy = this.text().stays.payments;
+    const confirmationBlock = () => this.removalConfirmationBlock(payment);
     this.dialog
       .open<
         PermanentDeletionConfirmationDialog,
-        {
-          subject: string;
-          reasonLabel: string;
-          reasonRequiredMessage: string;
-          initialReason: string;
-        },
+        PermanentDeletionConfirmationDialogData,
         boolean | PermanentDeletionConfirmationResult
       >(PermanentDeletionConfirmationDialog, {
         data: {
-          subject: `${copy.removingSubject} ${payment.amount} · ${this.formatPaymentDate(payment.paymentDate)}`,
+          subject: `${copy.removingSubject} ${this.formatAmount(payment.amount)} · ${this.formatPaymentDate(payment.paymentDate)}`,
           reasonLabel: copy.removalReason,
           reasonRequiredMessage: copy.errors.reasonRequired,
           initialReason: this.removalReason(),
+          confirmationBlock,
         },
         width: '36rem',
         maxWidth: 'calc(100vw - 2rem)',
@@ -120,8 +140,15 @@ export class StayPayments {
           return;
         }
         this.removalReason.set(result.reason);
+        const block = confirmationBlock();
+        if (block) {
+          this.error.set(block.message);
+          this.mutationLockChange.emit(false);
+          return;
+        }
         this.error.set(null);
         this.submitting.set(true);
+        this.writeStateChange.emit(true);
         this.api
           .removePayment(this.stay().stayId, payment.paymentId, { reason: result.reason })
           .subscribe({
@@ -137,8 +164,14 @@ export class StayPayments {
 
   retryRemoval(): void {
     if (this.mutationLocked()) return;
-    const payment = this.removalPayment();
-    if (payment) this.remove(payment);
+    const previous = this.removalPayment();
+    if (!previous) return;
+    const current = this.stay().payments.find(({ paymentId }) => paymentId === previous.paymentId);
+    if (current) this.remove(current);
+    else {
+      this.clearRemovalAttempt(true);
+      this.error.set(this.text().stays.payments.targetChanged);
+    }
   }
 
   abandonRemoval(): void {
@@ -159,9 +192,16 @@ export class StayPayments {
     return formatLocalDate(value, this.dateLocale());
   }
 
+  formatAmount(value: string | null): string {
+    return value === null
+      ? this.text().stays.pricing.unavailable
+      : formatPesos(value, this.i18n.formattingLocale());
+  }
+
   private completeRemoval(stay: Stay): void {
     this.submitting.set(false);
     this.stayChange.emit(stay);
+    this.writeStateChange.emit(false);
     this.restoreRemovalFocus();
     this.mutationLockChange.emit(false);
   }
@@ -169,6 +209,7 @@ export class StayPayments {
   private failRemoval(error: unknown): void {
     this.submitting.set(false);
     this.error.set(this.errorMessage(error));
+    this.writeStateChange.emit(false);
     this.mutationLockChange.emit(false);
   }
 
@@ -188,6 +229,8 @@ export class StayPayments {
   }
 
   private openActionDialog(mode: 'register' | 'edit' | 'annul', payment?: StayPayment): void {
+    if (!this.canMutate() || this.mutationLocked()) return;
+    if (mode === 'register') this.unconfirmedRegistration.set(null);
     this.clearRemovalAttempt(false);
     this.error.set(null);
     this.actionDialogOpen.set(true);
@@ -196,20 +239,57 @@ export class StayPayments {
       ? `[data-payment-id="${payment.paymentId}"][data-payment-action="${mode}"]`
       : '[data-payment-action="register"]';
     this.dialog
-      .open(PaymentActionDialog, {
-        data: { stay: this.stay(), mode, payment },
-        width: '36rem',
-        maxWidth: 'calc(100vw - 2rem)',
-        autoFocus: 'first-tabbable',
-        restoreFocus: false,
-      })
+      .open<PaymentActionDialog, PaymentActionDialogData, PaymentActionDialogResult>(
+        PaymentActionDialog,
+        {
+          data: {
+            stay: this.stay(),
+            mode,
+            payment,
+            currentStay: this.stay,
+            availability: this.availability,
+            practice: typeof this.practice?.current === 'object',
+            retryAvailability: () => this.retryConfirmation.emit(),
+            writeStateChange: (writing: boolean) => this.writeStateChange.emit(writing),
+          },
+          panelClass: mode === 'annul' ? [] : 'cw-full-dialog',
+          width: '36rem',
+          maxWidth: 'calc(100vw - 2rem)',
+          autoFocus: 'first-tabbable',
+          restoreFocus: false,
+        },
+      )
       .afterClosed()
-      .subscribe((stay: Stay | undefined) => {
+      .subscribe((result) => {
         this.actionDialogOpen.set(false);
-        if (stay) this.stayChange.emit(stay);
+        const verification = result && 'verifyRegistration' in result;
+        if (verification) {
+          this.unconfirmedRegistration.set(result.verifyRegistration);
+          this.retryConfirmation.emit();
+        } else if (result) {
+          this.stayChange.emit(result);
+        }
+        this.writeStateChange.emit(false);
         this.mutationLockChange.emit(false);
-        this.restoreActionFocus(selector, payment?.paymentId);
+        if (!verification) this.restoreActionFocus(selector, payment?.paymentId);
       });
+  }
+
+  private removalConfirmationBlock(payment: StayPayment): DeletionConfirmationBlock | null {
+    const copy = this.text();
+    if (this.confirmation() === 'loading')
+      return { kind: 'loading', message: copy.stays.pricingPage.refreshing };
+    if (this.confirmation() === 'failed')
+      return {
+        kind: 'error',
+        message: copy.stays.pricingPage.refreshFailed,
+        actionLabel: copy.entityDetail.retry,
+        retry: () => this.retryConfirmation.emit(),
+      };
+    const current = this.stay().payments.find(({ paymentId }) => paymentId === payment.paymentId);
+    return JSON.stringify(current) !== JSON.stringify(payment)
+      ? { kind: 'error', message: copy.stays.payments.targetChanged }
+      : null;
   }
 
   private restoreActionFocus(selector: string, paymentId?: string): void {

@@ -1,60 +1,7 @@
-.vet-edit-page {
-  display: grid;
-  gap: 1.5rem;
-}
+@use '../../../../shared/profile-form';
 
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: flex-start;
-}
-
-.page-header h2 {
-  margin-bottom: 0.25rem;
-}
-
-.page-header p {
-  margin-bottom: 0;
-}
-
-.form-back-link {
-  flex: 0 0 auto;
-}
+@include profile-form.page;
 
 .vet-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-  width: 100%;
-  padding: 1.35rem;
-  border: 1px solid color-mix(in srgb, var(--color-border) 95%, transparent);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
-
-.vet-form mat-form-field {
-  width: 100%;
-}
-
-.vet-form .form-actions,
-.vet-form app-ui-state {
-  grid-column: 1 / -1;
-}
-
-@media (max-width: 900px) {
-  .page-header {
-    flex-direction: column;
-  }
-}
-
-@media (max-width: 700px) {
-  .vet-form {
-    grid-template-columns: 1fr;
-  }
-
-  .vet-form .form-actions,
-  .vet-form app-ui-state {
-    grid-column: auto;
-  }
+  @include profile-form.layout;
 }

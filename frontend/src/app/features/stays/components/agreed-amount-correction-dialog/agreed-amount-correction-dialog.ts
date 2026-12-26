@@ -1,5 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+  type Signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
@@ -13,12 +21,18 @@ import {
   MatDialogRef,
   MatDialogTitle,
 } from '@angular/material/dialog';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
+import { CapturedQuoteBreakdown } from '../captured-quote-breakdown/captured-quote-breakdown';
+import { STAY_BOOKING_TRANSLATIONS } from '../../models/stay-booking.translations';
+import { FirstPriceFields, FirstPriceEditor } from '../first-price-fields/first-price-fields';
 import { StayLitter } from '../stay-litter/stay-litter';
+import { StayQuotePricing } from '../stay-quote-pricing/stay-quote-pricing';
+import type { StayQuotePreviewRequest } from '../../models/stay-quote.model';
 import {
   isStalePricingConfirmationError,
   PendingPricePreview,
@@ -28,11 +42,20 @@ import {
   StayLitterChoices,
 } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { sameWholeMoney } from '../../utils/stay-money.util';
+import { stayCatMembership } from '../../utils/stay-cat-membership';
+import { formatPesos, sameWholeMoney } from '../../utils/stay-money.util';
+import { quoteWithCapturedLitter, stayQuoteBasis } from '../../utils/stay-pricing-preview.util';
 
 type PreviewState =
   | { status: 'loading' | 'error' | 'no-longer-pending' }
   | { status: 'loaded'; price: PendingPricePreview };
+
+export type AgreedAmountCorrectionDialogData = Stay & {
+  currentStay?: Signal<Stay | null>;
+  confirmation?: Signal<'loading' | 'failed' | null>;
+  retryConfirmation?: () => void;
+  writeStateChange?: (writing: boolean) => void;
+};
 
 @Component({
   selector: 'app-agreed-amount-correction-dialog',
@@ -46,9 +69,13 @@ type PreviewState =
     MatDialogTitle,
     MatError,
     MatFormField,
+    MatHint,
     MatInput,
     MatLabel,
+    FirstPriceFields,
+    CapturedQuoteBreakdown,
     StayLitter,
+    StayQuotePricing,
     UiStateComponent,
   ],
   templateUrl: './agreed-amount-correction-dialog.html',
@@ -57,12 +84,57 @@ type PreviewState =
 export class AgreedAmountCorrectionDialog {
   private readonly api = inject(StayApiService);
   private readonly ref = inject(MatDialogRef<AgreedAmountCorrectionDialog, Stay | 'reload'>);
-  readonly stay = inject<Stay>(MAT_DIALOG_DATA);
+  readonly stay = inject<AgreedAmountCorrectionDialogData>(MAT_DIALOG_DATA);
   private readonly i18n = inject(I18nService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly feedback = new FormFeedback();
+  private readonly quotePricing = viewChild(StayQuotePricing);
+  private readonly firstPriceFields = viewChild(FirstPriceFields);
+  readonly firstPriceUnavailable = computed(() => this.quotePricing()?.unavailable() ?? false);
   readonly text = this.i18n.text;
+  readonly bookingText = computed(
+    () => STAY_BOOKING_TRANSLATIONS[this.i18n.language() === 'en' ? 'en' : 'es'],
+  );
+  readonly firstPrice = this.stay.firstPricePending === true;
+  readonly currentStay = computed(() => this.stay.currentStay?.() ?? this.stay);
+  readonly confirmation = computed(() => this.stay.confirmation?.() ?? null);
+  private readonly originalBasis = this.contextBasis(this.stay);
+  readonly contextUnavailable = computed(
+    () => this.contextBasis(this.currentStay()) !== this.originalBasis,
+  );
+  private readonly originalAmounts = this.amountsKey(this.stay);
+  private readonly reviewedAmounts = signal(this.originalAmounts);
+  readonly currentAmounts = computed(() => this.amountsKey(this.currentStay()));
+  readonly amountsChanged = computed(() => this.currentAmounts() !== this.originalAmounts);
+  readonly needsReview = computed(() => this.currentAmounts() !== this.reviewedAmounts());
+  readonly confirmationBlocked = computed(
+    () => this.confirmation() !== null || this.contextUnavailable() || this.needsReview(),
+  );
+  readonly price = new FirstPriceEditor();
+  readonly waiveTransfer = signal(Boolean(stayQuoteBasis(this.stay).transferWaived));
+  readonly quoteBasis = computed(() => ({
+    ...stayQuoteBasis(this.stay),
+    transferWaived: this.waiveTransfer(),
+  }));
+  private readonly referenceAmount = signal<string | null>(null);
+  readonly correctionSuggestion = computed(() => {
+    const reference = this.referenceAmount();
+    return reference !== null && !sameWholeMoney(reference, this.currentStay().agreedAmount ?? '')
+      ? reference
+      : null;
+  });
+  readonly previewFirstPrice = (request: StayQuotePreviewRequest) =>
+    this.api.previewFirstPrice(this.stay.stayId, request);
   readonly pricePending = signal(false);
-  readonly amount = signal(this.stay.agreedAmount ?? '');
+  private readonly enteredAmount = signal<string | null>(null);
+  readonly amount = computed(() => this.enteredAmount() ?? this.currentStay().agreedAmount ?? '');
+  readonly updatedAmountNeedsEntry = computed(
+    () =>
+      !this.stay.pricePending &&
+      !this.pricePending() &&
+      this.enteredAmount() === null &&
+      this.currentStay().agreedAmount !== this.stay.agreedAmount,
+  );
   readonly reason = signal('');
   readonly attempted = signal(false);
   readonly submitting = signal(false);
@@ -76,13 +148,13 @@ export class AgreedAmountCorrectionDialog {
     return state.status === 'loaded' ? state.price : null;
   });
   readonly amountValid = computed(() => /^\d{1,19}$/.test(this.amount()));
-  readonly changed = computed(
-    () =>
+  readonly changed = computed(() => {
+    const amount = this.currentStay().agreedAmount;
+    return (
       this.pricePending() ||
-      (this.amountValid() &&
-        (this.stay.agreedAmount === null ||
-          !sameWholeMoney(this.amount(), this.stay.agreedAmount))),
-  );
+      (this.amountValid() && (amount === null || !sameWholeMoney(this.amount(), amount)))
+    );
+  });
   readonly reasonRequired = computed(() => {
     if (!this.stay.pricePending) return this.changed();
     const preview = this.preview();
@@ -99,7 +171,16 @@ export class AgreedAmountCorrectionDialog {
   };
 
   constructor() {
-    if (this.stay.pricePending) this.loadPreview();
+    if (this.stay.pricePending && !this.firstPrice) this.loadPreview();
+    if (!this.stay.pricePending) {
+      this.api
+        .previewQuote(quoteWithCapturedLitter(this.stay))
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: ({ total }) => this.referenceAmount.set(total),
+          error: () => this.referenceAmount.set(null),
+        });
+    }
   }
 
   loadPreview(): void {
@@ -139,10 +220,49 @@ export class AgreedAmountCorrectionDialog {
   formatAmount(value: string | null): string {
     return value === null
       ? this.text().stays.pricing.unavailable
-      : new Intl.NumberFormat(this.i18n.dateLocale()).format(BigInt(value));
+      : formatPesos(value, this.i18n.formattingLocale());
+  }
+
+  setAmount(amount: string): void {
+    this.enteredAmount.set(amount);
+  }
+
+  reviewCurrentAmounts(visibleAmounts: string): void {
+    if (
+      this.confirmation() !== null ||
+      this.contextUnavailable() ||
+      visibleAmounts !== this.currentAmounts()
+    )
+      return;
+    this.reviewedAmounts.set(visibleAmounts);
+    if (this.stay.pricePending && !this.firstPrice) this.loadPreview();
+  }
+
+  private contextBasis(stay: Stay): string {
+    return JSON.stringify([
+      stay.ownerId,
+      stayCatMembership(stay.catIds),
+      stayQuoteBasis(stay),
+      stay.pricePending === true,
+      stay.firstPricePending === true,
+      stay.agreedAmount === null,
+      stay.originalAgreedAmount,
+      stay.quotePricing,
+      stay.litter,
+      stay.suggestedAmount,
+    ]);
+  }
+
+  private amountsKey(stay: Stay): string {
+    return JSON.stringify([stay.agreedAmount, stay.totalPaid, stay.remainingAmount]);
   }
 
   submit(): void {
+    if (this.confirmationBlocked() || this.updatedAmountNeedsEntry()) return;
+    if (this.firstPrice) {
+      this.agreeFirstPrice();
+      return;
+    }
     const preview = this.preview();
     if (this.submitting() || (this.stay.pricePending && (!preview || this.previewRefreshing())))
       return;
@@ -156,6 +276,7 @@ export class AgreedAmountCorrectionDialog {
     const reason = this.stay.pricePending && !this.reasonRequired() ? null : this.reason().trim();
     this.submitting.set(true);
     this.ref.disableClose = true;
+    this.stay.writeStateChange?.(true);
     this.api
       .correctAgreedAmount(
         this.stay.stayId,
@@ -175,12 +296,49 @@ export class AgreedAmountCorrectionDialog {
         error: (error) => {
           this.submitting.set(false);
           this.ref.disableClose = false;
+          this.stay.writeStateChange?.(false);
           if (preview && isStalePricingConfirmationError(error)) {
             this.error.set(this.text().stays.pricing.staleUpdate);
             this.loadPreview();
             return;
           }
           this.error.set(this.errorMessage(error));
+        },
+      });
+  }
+
+  private agreeFirstPrice(): void {
+    if (this.submitting() || this.firstPriceUnavailable()) return;
+    const pricing = this.quotePricing();
+    const fields = this.firstPriceFields();
+    if (!pricing || !fields || !this.price.validate(pricing, fields)) return;
+    const draft = this.price.quote();
+    const pricingDecision = this.price.request();
+    if (!draft || !pricingDecision) return;
+    this.error.set(null);
+    this.submitting.set(true);
+    this.ref.disableClose = true;
+    this.stay.writeStateChange?.(true);
+    this.api
+      .agreeFirstPrice(this.stay.stayId, {
+        quote: draft.request,
+        quoteVersion: draft.preview.version,
+        pricingDecision,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (stay) => this.ref.close(stay),
+        error: (error) => {
+          this.submitting.set(false);
+          this.ref.disableClose = false;
+          this.stay.writeStateChange?.(false);
+          const stale = isStalePricingConfirmationError(error);
+          this.error.set(stale ? this.text().stays.pricing.staleUpdate : this.errorMessage(error));
+          if (stale) {
+            this.price.refresh();
+            this.quotePricing()?.refresh();
+          }
+          this.feedback.report('[data-first-price-error]');
         },
       });
   }

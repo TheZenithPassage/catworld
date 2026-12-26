@@ -6,7 +6,12 @@
   [attr.aria-busy]="loading()"
 >
   <header>
-    <h3>{{ t.title }}</h3>
+    <div class="heading-with-help heading-with-help--start">
+      <h3>{{ t.title }}</h3>
+      @if (editable()) {
+        <app-context-help topic="privatePhotos" />
+      }
+    </div>
     @if (editable()) {
       <input #fileInput type="file" hidden [accept]="acceptedFormats" (change)="select($event)" />
       <button
@@ -41,6 +46,7 @@
               class="view-photo"
               type="button"
               [disabled]="disabled()"
+              [attr.data-photo-id]="photo.id"
               (click)="showSaved(photo.id)"
             >
               <span #thumbnail class="thumbnail">
@@ -143,17 +149,19 @@
 </section>
 
 <ng-template #preview>
-  <h2 mat-dialog-title>{{ t.photo }}</h2>
-  <mat-dialog-content>
-    @if (previewUrl(); as url) {
-      <img class="enlarged-photo" [src]="url" [alt]="t.photo" (error)="previewUrl.set(null)" />
-    } @else if (previewLoading()) {
-      <p role="status">{{ t.loading }}</p>
-    } @else {
-      <p role="status">{{ t.previewUnavailable }}</p>
-    }
-  </mat-dialog-content>
-  <mat-dialog-actions align="end">
-    <button mat-button mat-dialog-close type="button">{{ t.close }}</button>
-  </mat-dialog-actions>
+  <div class="photo-dialog">
+    <h2 mat-dialog-title>{{ t.photo }}</h2>
+    <mat-dialog-content class="photo-stage">
+      @if (previewUrl(); as url) {
+        <img class="enlarged-photo" [src]="url" [alt]="t.photo" (error)="previewUrl.set(null)" />
+      } @else if (previewLoading()) {
+        <p role="status">{{ t.loading }}</p>
+      } @else {
+        <p role="status">{{ t.previewUnavailable }}</p>
+      }
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button mat-dialog-close type="button">{{ t.close }}</button>
+    </mat-dialog-actions>
+  </div>
 </ng-template>

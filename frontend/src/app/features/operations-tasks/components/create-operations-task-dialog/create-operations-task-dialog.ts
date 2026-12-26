@@ -1,3 +1,5 @@
+import { fieldErrorMatcher, FormFeedback } from '../../../../shared/forms/form-field-error';
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -10,7 +12,6 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule, NgForm } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
-import { ErrorStateMatcher } from '@angular/material/core';
 import {
   MatDialogActions,
   MatDialogClose,
@@ -22,7 +23,6 @@ import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { NativeBadInputDirective } from '../../../../shared/forms/native-bad-input.directive';
 import {
   OperationsTask,
   OperationsTaskApiService,
@@ -30,11 +30,12 @@ import {
 } from '../../data-access/operations-task-api.service';
 import { OperationsTaskLinkPicker } from '../operations-task-link-picker/operations-task-link-picker';
 
-type CreateError = 'invalidDate' | 'createFailed' | 'linkMissing';
+type CreateError = 'createFailed' | 'linkMissing';
 
 @Component({
   selector: 'app-create-operations-task-dialog',
   imports: [
+    TemporalPicker,
     FormsModule,
     MatButton,
     MatDialogActions,
@@ -45,7 +46,7 @@ type CreateError = 'invalidDate' | 'createFailed' | 'linkMissing';
     MatFormField,
     MatInput,
     MatLabel,
-    NativeBadInputDirective,
+
     OperationsTaskLinkPicker,
   ],
   templateUrl: './create-operations-task-dialog.html',
@@ -57,42 +58,35 @@ export class CreateOperationsTaskDialog {
   private readonly i18n = inject(I18nService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly dialogRef = inject(MatDialogRef<CreateOperationsTaskDialog, OperationsTask>);
-  private readonly descriptionAttempted = signal(false);
+  private readonly feedback = new FormFeedback();
   private selectedLink: OperationsTaskLinkTarget | null = null;
 
   readonly copy = computed(() => this.i18n.text().operationsTasks);
   readonly description = signal('');
+  readonly descriptionError = computed(() => {
+    if (this.description().length > 500) return this.copy().descriptionTooLong;
+    return this.feedback.attempted() && !this.description().trim()
+      ? this.copy().descriptionRequired
+      : null;
+  });
   readonly dueDate = signal('');
   readonly saving = signal(false);
   readonly createError = signal<CreateError | null>(null);
 
-  readonly descriptionErrorMatcher: ErrorStateMatcher = {
-    isErrorState: (control) =>
-      this.descriptionAttempted() &&
-      (!this.description().trim() || !!control?.hasError('maxlength')),
-  };
-
-  updateDescription(value: string): void {
-    this.description.set(value);
-    if (value.trim()) this.descriptionAttempted.set(false);
-  }
+  readonly descriptionErrorMatcher = fieldErrorMatcher(this.descriptionError);
 
   setLink(link: OperationsTaskLinkTarget | null): void {
     this.selectedLink = link;
     if (this.createError() === 'linkMissing') this.createError.set(null);
   }
 
-  create(form: NgForm, descriptionInput: HTMLTextAreaElement, dateInput: HTMLInputElement): void {
+  create(form: NgForm, dateInput: HTMLInputElement): void {
     if (this.saving()) return;
     this.createError.set(null);
+    if (!this.feedback.validate(this.descriptionError)) return;
     const description = this.description().trim();
-    if (!description || form.controls['description']?.hasError('maxlength')) {
-      this.descriptionAttempted.set(true);
-      descriptionInput.focus();
-      return;
-    }
     if (!dateInput.validity.valid) {
-      this.createError.set('invalidDate');
+      this.feedback.revealFirstError();
       return;
     }
     if (form.invalid) return;

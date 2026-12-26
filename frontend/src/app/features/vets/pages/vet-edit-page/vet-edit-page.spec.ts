@@ -1,3 +1,4 @@
+import { EDIT_CONFLICT_TRANSLATIONS } from '../../../../core/i18n/translations/edit-conflict.translations';
 import { HttpErrorResponse } from '@angular/common/http';
 import { NgModel } from '@angular/forms';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -8,6 +9,7 @@ import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { Vet } from '../../models/vet.model';
+import { I18nService } from '../../../../core/i18n/i18n.service';
 import { VetApiService } from '../../services/vet-api.service';
 import { VetEditor } from '../../components/vet-editor/vet-editor';
 
@@ -18,6 +20,7 @@ describe('VetEditor', () => {
 
   const vet: Vet = {
     id: 'vet-1',
+    editVersion: 0,
     name: 'Dr. Whiskers',
     address: 'Clinic Street 1',
     phoneNumber: '555-3333',
@@ -132,7 +135,7 @@ describe('VetEditor', () => {
     await submitRenderedForm();
 
     expect(vetApiService.updateVet).not.toHaveBeenCalled();
-    expect(component.nameError()).toBe(component.text().vets.edit.errors.nameRequired);
+    expect(component.fields.name.error()).toBe(component.text().vets.edit.errors.nameRequired);
     expect(getMaterialErrorText()).toContain(component.text().vets.edit.errors.nameRequired);
     expect(component.error()).toBeNull();
   });
@@ -152,6 +155,7 @@ describe('VetEditor', () => {
     component.submit();
 
     expect(vetApiService.updateVet).toHaveBeenCalledWith('vet-1', {
+      expectedEditVersion: 0,
       name: 'Dr. Whiskers',
       address: null,
       phoneNumber: '555-4444',
@@ -161,6 +165,79 @@ describe('VetEditor', () => {
     expect(saved).toHaveBeenCalledWith(vet);
     expect(router.navigate).not.toHaveBeenCalled();
     expect(component.submitting()).toBe(false);
+  });
+
+  it('keeps a conflicting draft on a failed check and reviews a later change before retrying', async () => {
+    const second = { ...vet, editVersion: 1, phoneNumber: null, address: 'New address' };
+    const third = { ...second, editVersion: 2, phoneNumber: '555-7777' };
+    const stale = new HttpErrorResponse({ status: 409, error: { code: 'CONTACT_EDIT_STALE' } });
+    vetApiService.getVetById
+      .mockReturnValueOnce(of(vet))
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })))
+      .mockReturnValueOnce(of(second))
+      .mockReturnValueOnce(of(third));
+    vetApiService.updateVet.mockReturnValue(throwError(() => stale));
+    createComponent();
+    component.address.set('My address');
+    component.notes.set('Call in the morning');
+
+    await submitRenderedForm();
+    const root = fixture.nativeElement as HTMLElement;
+    const panel = root.querySelector('app-edit-conflict-review')!;
+    expect(panel.querySelector('[role="alert"]')).not.toBeNull();
+    expect(component.notes()).toBe('Call in the morning');
+    expect(component.saveDisabled()).toBe(true);
+
+    panel.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(panel.querySelectorAll('mat-radio-group')).toHaveLength(1);
+    const i18n = TestBed.inject(I18nService);
+    i18n.language.set('en');
+    fixture.detectChanges();
+    expect(panel.textContent).toContain(EDIT_CONFLICT_TRANSLATIONS.en.compare);
+    expect(panel.querySelector('dl')?.textContent).toContain(EDIT_CONFLICT_TRANSLATIONS.en.empty);
+    i18n.language.set('es');
+    fixture.detectChanges();
+    expect(panel.textContent).toContain(EDIT_CONFLICT_TRANSLATIONS.es.compare);
+    expect(panel.querySelector('dl')?.textContent).toContain(EDIT_CONFLICT_TRANSLATIONS.es.empty);
+    panel.querySelector<HTMLInputElement>('input[value="draft"]')!.click();
+    fixture.detectChanges();
+    expect(panel.querySelector('button')?.disabled).toBe(false);
+
+    setInputValue('phoneNumber', '555-4444');
+    const groups = panel.querySelectorAll('mat-radio-group');
+    expect(groups).toHaveLength(2);
+    fixture.detectChanges();
+    expect(panel.querySelector('button')?.disabled).toBe(true);
+    groups[1].querySelector<HTMLInputElement>('input[value="saved"]')!.click();
+    fixture.detectChanges();
+    expect(panel.querySelector('button')?.disabled).toBe(false);
+
+    setInputValue('phoneNumber', '555-5555');
+    expect(panel.querySelector('button')?.disabled).toBe(true);
+    expect(component.phoneNumber()).toBe('555-5555');
+    groups[1].querySelector<HTMLInputElement>('input[value="saved"]')!.click();
+    fixture.detectChanges();
+    panel.querySelector('button')!.click();
+    fixture.detectChanges();
+
+    expect(component.phoneNumber()).toBe('');
+    expect(component.address()).toBe('My address');
+    await submitRenderedForm();
+    expect(vetApiService.updateVet).toHaveBeenLastCalledWith(
+      vet.id,
+      expect.objectContaining({
+        expectedEditVersion: 1,
+        phoneNumber: null,
+        address: 'My address',
+        notes: 'Call in the morning',
+      }),
+    );
+    expect(panel.textContent).toContain('555-7777');
+    expect(panel.textContent).not.toContain('New address');
+    expect(panel.querySelector('mat-radio-group')).toBeNull();
+    expect(component.saveDisabled()).toBe(true);
+    expect(component.notes()).toBe('Call in the morning');
   });
 
   it('shows a localized Material error and does not update for overlong notes', async () => {
@@ -198,6 +275,41 @@ describe('VetEditor', () => {
     );
   });
 
+  it('updates registration feedback while editing and keeps unrelated field errors', async () => {
+    createComponent();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const registration = root.querySelector<HTMLInputElement>('input[name="registrationNumber"]')!;
+    const notes = root.querySelector<HTMLTextAreaElement>('textarea[name="notes"]')!;
+    const edit = (control: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+      control.value = value;
+      control.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const copy = component.text().vets.edit.errors;
+    edit(registration, 'R'.repeat(102));
+    edit(notes, 'n'.repeat(10001));
+    await submitRenderedForm();
+    expect(getMaterialErrorText()).toContain(copy.registrationNumberTooLong);
+    expect(getMaterialErrorText()).toContain(copy.notesTooLong);
+
+    edit(registration, 'R'.repeat(101));
+    expect(getMaterialErrorText()).toContain(copy.registrationNumberTooLong);
+    edit(registration, 'R'.repeat(100));
+    expect(getMaterialErrorText()).not.toContain(copy.registrationNumberTooLong);
+    expect(getMaterialErrorText()).toContain(copy.notesTooLong);
+    expect(vetApiService.updateVet).not.toHaveBeenCalled();
+
+    vetApiService.updateVet.mockReturnValue(of(vet));
+    edit(notes, 'day shift');
+    await submitRenderedForm();
+    expect(vetApiService.updateVet).toHaveBeenCalledWith(
+      'vet-1',
+      expect.objectContaining({ registrationNumber: 'R'.repeat(100), notes: 'day shift' }),
+    );
+  });
+
   it('shows load errors through shared Material error state', () => {
     vetApiService.getVetById.mockReturnValue(
       throwError(
@@ -218,7 +330,7 @@ describe('VetEditor', () => {
     );
   });
 
-  it('shows update errors through shared Material error state', () => {
+  it('distinguishes a long name from an unrecognized rejection of a populated name', () => {
     createComponent();
     vetApiService.updateVet.mockReturnValue(
       throwError(
@@ -230,15 +342,28 @@ describe('VetEditor', () => {
       ),
     );
 
+    const { validation, vets } = component.text();
+    component.name.set('S'.repeat(101));
+    component.submit();
+    fixture.detectChanges();
+    expect(vetApiService.updateVet).not.toHaveBeenCalled();
+    expect(getMaterialErrorText()).toBe(validation.maxLength(vets.form.name, 100));
     component.name.set('Dr. Whiskers');
-
     component.submit();
     fixture.detectChanges();
 
-    expect(component.error()).toBe(component.text().vets.edit.errors.nameRequired);
+    expect(component.error()).toBeNull();
     expect(component.name()).toBe('Dr. Whiskers');
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      component.text().vets.edit.errors.nameRequired,
+    expect(getMaterialErrorText()).toBe(validation.checkField(vets.form.name));
+    const i18n = TestBed.inject(I18nService);
+    i18n.toggleLanguage();
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe(
+      component.text().validation.checkField(component.text().vets.form.name),
     );
+    i18n.toggleLanguage();
+    component.name.set('New name');
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe('');
   });
 });

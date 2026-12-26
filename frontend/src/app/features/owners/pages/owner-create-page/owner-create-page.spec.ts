@@ -111,7 +111,9 @@ describe('OwnerCreatePage', () => {
     await submitRenderedForm();
 
     expect(ownerApiService.createOwner).not.toHaveBeenCalled();
-    expect(component.fullNameError()).toBe(component.text().owners.create.errors.fullNameRequired);
+    expect(component.fields.fullName.error()).toBe(
+      component.text().owners.create.errors.fullNameRequired,
+    );
     expect(getMaterialErrorText()).toContain(
       component.text().owners.create.errors.fullNameRequired,
     );
@@ -125,7 +127,7 @@ describe('OwnerCreatePage', () => {
     await submitRenderedForm();
 
     expect(ownerApiService.createOwner).not.toHaveBeenCalled();
-    expect(component.primaryPhoneError()).toBe(
+    expect(component.fields.primaryPhone.error()).toBe(
       component.text().owners.create.errors.primaryPhoneRequired,
     );
     expect(getMaterialErrorText()).toContain(
@@ -174,19 +176,19 @@ describe('OwnerCreatePage', () => {
   });
 
   it('shows and clears the notes boundary error immediately without creating', async () => {
-    component.updateNotes('x'.repeat(10000));
+    component.notes.set('x'.repeat(10000));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(getMaterialErrorText()).not.toContain(
       component.text().owners.create.errors.notesTooLong,
     );
 
-    component.updateNotes('x'.repeat(10001));
+    component.notes.set('x'.repeat(10001));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(getMaterialErrorText()).toContain(component.text().owners.create.errors.notesTooLong);
 
-    component.updateNotes('x'.repeat(10000));
+    component.notes.set('x'.repeat(10000));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(getMaterialErrorText()).not.toContain(
@@ -293,12 +295,47 @@ describe('OwnerCreatePage', () => {
     });
   });
 
-  it('shows backend validation errors through shared Material error state', () => {
+  it('blocks overlong profile values without clipping and keeps independent errors on correction', async () => {
+    fixture.detectChanges();
+    component.fullName.set('A'.repeat(101));
+    component.primaryPhone.set('1'.repeat(22));
+    component.secondaryPhone.set('2'.repeat(21));
+    component.address.set('Street');
+    component.submit();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const { validation, owners } = component.text();
+    expect(ownerApiService.createOwner).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelectorAll('mat-error')).toHaveLength(3);
+    expect(document.activeElement?.getAttribute('name')).toBe('fullName');
+    expect(component.primaryPhone()).toHaveLength(22);
+    component.fullName.set('  ' + 'A'.repeat(100) + ' ');
+    component.primaryPhone.set('1'.repeat(21));
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).not.toContain(validation.maxLength(owners.form.fullName, 100));
+    expect(getMaterialErrorText()).toContain(validation.maxLength(owners.form.primaryPhone, 20));
+    component.primaryPhone.set('1'.repeat(20));
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe(validation.maxLength(owners.form.secondaryPhone, 20));
+    component.secondaryPhone.set('   ');
+    ownerApiService.createOwner.mockReturnValue(of({ id: 'owner-1' }));
+    component.submit();
+    expect(ownerApiService.createOwner).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        fullName: 'A'.repeat(100),
+        primaryPhone: '1'.repeat(20),
+        secondaryPhone: null,
+        address: 'Street',
+      }),
+    );
+  });
+
+  it('associates a backend correction with the submitted phone until it changes', () => {
     ownerApiService.createOwner.mockReturnValue(
       throwError(
         () =>
           new HttpErrorResponse({
-            error: { fullName: 'already exists' },
+            error: { primaryPhone: 'Primary phone must not exceed 20 characters' },
             status: 400,
           }),
       ),
@@ -310,9 +347,27 @@ describe('OwnerCreatePage', () => {
     component.submit();
     fixture.detectChanges();
 
-    expect(component.error()).toBe('fullName: already exists');
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      'fullName: already exists',
+    const message = component
+      .text()
+      .validation.maxLength(component.text().owners.form.primaryPhone, 20);
+    expect(component.error()).toBeNull();
+    expect(getMaterialErrorText()).toBe(message);
+
+    component.primaryPhone.set(' 555-1111 ');
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe(message);
+    component.primaryPhone.set('555-2222');
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe('');
+
+    component.primaryPhone.set('');
+    component.submit();
+    fixture.detectChanges();
+    expect(ownerApiService.createOwner).toHaveBeenCalledOnce();
+    expect(component.error()).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain(message);
+    expect(getMaterialErrorText()).toContain(
+      component.text().owners.create.errors.primaryPhoneRequired,
     );
   });
 

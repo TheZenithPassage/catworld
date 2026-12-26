@@ -91,6 +91,13 @@ class ReleasePairConsumptionTest(unittest.TestCase):
             "-f", str(Path("/opt/catworld/compose.public-gallery.yml")),
             "-f", str(Path("/opt/catworld/compose.cat-intake.yml")),
         ])
+        editor_prefix, _ = assert_compose(
+            "/opt/catworld/compose.prod.yml", ".env.production", "test", record,
+            public_site_editor=True, run_command=run_for([admin]),
+        )
+        self.assertEqual(editor_prefix[-2:], [
+            "-f", str(Path("/opt/catworld/compose.public-site-admin.yml")),
+        ])
         for enabled, ports in [
             ((), [admin, gallery]),
             (("gallery",), [admin, intake]),
@@ -153,14 +160,14 @@ class ReleasePairConsumptionTest(unittest.TestCase):
         self.assertEqual(calls[0][:3], ["docker", "image", "ls"])
 
     def test_linux_runbook_shell_examples_are_valid(self):
-        documentation = (Path(__file__).resolve().parents[1] / "docs/OPERATIONS.md").read_text()
+        documentation = (Path(__file__).resolve().parents[1] / "docs/OPERATIONS.md").read_text(encoding="utf-8")
         bash_blocks = re.findall(r"```bash\n(.*?)```", documentation, re.DOTALL)
         self.assertGreaterEqual(len(bash_blocks), 5)
         for index, block in enumerate(bash_blocks):
             with self.subTest(block=index):
                 validation = subprocess.run(
-                    ["bash", "-n"], input=block, text=True, capture_output=True)
-                self.assertEqual(validation.returncode, 0, validation.stderr)
+                    ["bash", "-n"], input=block.encode("utf-8"), capture_output=True)
+                self.assertEqual(validation.returncode, 0, validation.stderr.decode("utf-8", errors="replace"))
         self.assertNotIn("New-Item", documentation)
         self.assertNotIn("Get-Date", documentation)
         self.assertIn("catworld-delivery.json", bash_blocks[0])

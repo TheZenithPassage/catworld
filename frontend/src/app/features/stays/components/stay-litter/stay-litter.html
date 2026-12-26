@@ -1,6 +1,6 @@
 <div class="litter-details">
   @if (litter().ratePerKg !== null) {
-    <p>{{ copy().perKg(format(litter().ratePerKg!)) }}</p>
+    <p>{{ copy().perKg(formatAmount(litter().ratePerKg!)) }}</p>
   }
   <ul class="litter-cats" [attr.aria-label]="copy().title">
     @for (row of rows(); track row.catId) {
@@ -52,11 +52,7 @@
         @if (!updating() && row.totalKg !== null) {
           <small>
             {{ copy().totalKg(format(row.totalKg!)) }} ·
-            {{
-              row.suggestedAmount === null
-                ? unavailable()
-                : copy().charge(format(row.suggestedAmount))
-            }}
+            {{ row.suggestedAmount === null ? unavailable() : formatAmount(row.suggestedAmount) }}
           </small>
         }
       </li>

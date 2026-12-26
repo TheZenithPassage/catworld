@@ -1,9 +1,9 @@
-<section class="cat-edit-page">
+<section class="cat-edit-page cw-page cw-page--form">
   @if (routed()) {
-    <header class="page-header">
-      <div>
+    <header class="page-header page-header--split">
+      <div class="heading-with-help">
         <h2>{{ text().cats.edit.title }}</h2>
-        <p>{{ text().cats.edit.description }}</p>
+        <app-section-help section="cats" />
       </div>
 
       <a mat-stroked-button routerLink="/cats" class="form-back-link">
@@ -26,28 +26,34 @@
   }
 
   @for (revision of catLoaded() ? [formRevision()] : []; track revision) {
-    <form class="cat-form" [attr.inert]="loadingData() ? '' : null" (ngSubmit)="submit()">
+    <form
+      class="cat-form"
+      [class.cat-form--in-dialog]="!routed()"
+      [attr.inert]="loadingData() || submitting() ? '' : null"
+      (ngSubmit)="submit()"
+    >
       <mat-form-field appearance="outline">
         <mat-label>{{ text().cats.form.name }}</mat-label>
         <input
           matInput
           type="text"
           name="name"
+          [errorStateMatcher]="feedback.nameMatcher"
           required
           appTrimRequired
           [ngModel]="name()"
-          (ngModelChange)="name.set($event)"
-        />
-        @if (nameError(); as message) {
+          (ngModelChange)="name.set($event)" />
+        @if (feedback.nameError(); as message) {
           <mat-error>{{ message }}</mat-error>
         }
-      </mat-form-field>
+        <app-context-help matIconSuffix topic="catProfile"
+      /></mat-form-field>
 
       <app-cat-birth-field
         [(birthDate)]="birthDate"
         [(birthYear)]="birthYear"
         [(yearOnly)]="yearOnly"
-        [(error)]="birthDateError"
+        [error]="feedback.birthDateError()"
         [disabled]="submitting()"
       />
 
@@ -56,6 +62,7 @@
         <select
           matNativeControl
           name="sex"
+          [errorStateMatcher]="feedback.sexMatcher"
           required
           [ngModel]="sex()"
           (ngModelChange)="sex.set($event)"
@@ -64,7 +71,7 @@
           <option value="MALE">{{ text().cats.form.male }}</option>
           <option value="FEMALE">{{ text().cats.form.female }}</option>
         </select>
-        @if (sexError(); as message) {
+        @if (feedback.sexError(); as message) {
           <mat-error>{{ message }}</mat-error>
         }
       </mat-form-field>
@@ -79,6 +86,8 @@
 
       <app-remote-entity-selector
         #vetSelector
+        data-practice="cat-vet-lookup"
+        [attr.data-practice-selected]="vetId() || null"
         [adapter]="vetLookup"
         [label]="text().cats.form.vet"
         (stateChange)="vetChanged($event)"
@@ -87,9 +96,13 @@
       <app-cat-profile-option-field
         field="breed"
         [label]="text().cats.form.breed"
-        [(value)]="breed"
+        [value]="breed()"
         [optionId]="catalogSelection().breed"
-        (optionIdChange)="setCatalogSelection('breed', $event)"
+        [retainEquivalentSelection]="true"
+        (textEdited)="catalogDraft.edit('breed', breed, $event)"
+        (optionChosen)="catalogDraft.choose('breed', breed, $event)"
+        [selectionUnavailable]="catalogDraft.unavailableFields().includes('breed')"
+        [selectionChanged]="catalogDraft.changedField() === 'breed'"
         [disabled]="submitting()"
       />
 
@@ -108,27 +121,43 @@
 
       <mat-form-field appearance="outline">
         <mat-label>{{ text().cats.form.color }}</mat-label>
-        <input matInput type="text" name="color" maxlength="100" [(ngModel)]="color" />
+        <input
+          matInput
+          type="text"
+          name="color"
+          [errorStateMatcher]="feedback.colorMatcher"
+          [(ngModel)]="color"
+        />
+        @if (feedback.colorError(); as message) {
+          <mat-error>{{ message }}</mat-error>
+        }
       </mat-form-field>
 
       <app-cat-profile-option-field
         field="foodBrand"
         [label]="text().cats.form.foodBrand"
         [value]="foodBrand()"
-        (valueChange)="changeFoodBrand($event)"
+        [retainEquivalentSelection]="true"
+        (textEdited)="catalogDraft.editBrand($event)"
         [optionId]="catalogSelection().foodBrand"
-        (optionIdChange)="setCatalogSelection('foodBrand', $event)"
+        (optionChosen)="catalogDraft.chooseBrand($event)"
+        [selectionUnavailable]="catalogDraft.unavailableFields().includes('foodBrand')"
+        [selectionChanged]="catalogDraft.changedField() === 'foodBrand'"
         [disabled]="submitting()"
       />
 
       <app-cat-profile-option-field
         field="foodDetail"
         [label]="text().cats.form.foodDetail"
-        [brandId]="foodBrandId()"
+        [brandId]="catalogDraft.brandId()"
         [brandName]="foodBrand()"
-        [(value)]="foodDetail"
+        [value]="foodDetail()"
+        [retainEquivalentSelection]="true"
+        (textEdited)="catalogDraft.editDetail($event)"
         [optionId]="catalogSelection().foodDetail"
-        (optionIdChange)="setCatalogSelection('foodDetail', $event)"
+        (optionChosen)="catalogDraft.chooseDetail($event)"
+        [selectionUnavailable]="catalogDraft.unavailableFields().includes('foodDetail')"
+        [selectionChanged]="catalogDraft.changedField() === 'foodDetail'"
         [disabled]="submitting()"
       />
 
@@ -137,7 +166,11 @@
         [(litterBrand)]="litterBrand"
         [(litterPreference)]="litterPreference"
         [litterOptionId]="catalogSelection().litterDetail"
-        (litterOptionIdChange)="setCatalogSelection('litterDetail', $event)"
+        (litterTextEdited)="catalogDraft.edit('litterDetail', litterBrand, $event)"
+        (litterOptionChosen)="catalogDraft.choose('litterDetail', litterBrand, $event)"
+        (litterSelectionCleared)="catalogDraft.clear('litterDetail')"
+        [selectionUnavailable]="catalogDraft.unavailableFields().includes('litterDetail')"
+        [selectionChanged]="catalogDraft.changedField() === 'litterDetail'"
       />
 
       <mat-form-field appearance="outline">
@@ -145,10 +178,14 @@
         <textarea
           matInput
           name="personality"
+          [errorStateMatcher]="feedback.personalityMatcher"
           rows="4"
           [ngModel]="personality()"
           (ngModelChange)="personality.set($event)"
         ></textarea>
+        @if (feedback.personalityError(); as message) {
+          <mat-error>{{ message }}</mat-error>
+        }
       </mat-form-field>
 
       <mat-form-field appearance="outline">
@@ -156,12 +193,13 @@
         <textarea
           matInput
           name="careInstructions"
+          data-practice="cat-care-input"
           rows="4"
-          [errorStateMatcher]="careInstructionsErrorStateMatcher"
+          [errorStateMatcher]="feedback.careInstructionsMatcher"
           [ngModel]="careInstructions()"
-          (ngModelChange)="updateCareInstructions($event)"
+          (ngModelChange)="careInstructions.set($event)"
         ></textarea>
-        @if (careInstructionsError(); as message) {
+        @if (feedback.careInstructionsError(); as message) {
           <mat-error>{{ message }}</mat-error>
         }
       </mat-form-field>
@@ -169,63 +207,83 @@
       <app-cat-profile-option-field
         field="lastInternalDewormerName"
         [label]="text().cats.form.lastInternalDewormerName"
-        [(value)]="lastInternalDewormerName"
+        [value]="lastInternalDewormerName()"
         [optionId]="catalogSelection().lastInternalDewormerName"
-        (optionIdChange)="setCatalogSelection('lastInternalDewormerName', $event)"
+        [retainEquivalentSelection]="true"
+        (textEdited)="
+          catalogDraft.edit('lastInternalDewormerName', lastInternalDewormerName, $event)
+        "
+        (optionChosen)="
+          catalogDraft.choose('lastInternalDewormerName', lastInternalDewormerName, $event)
+        "
+        [selectionUnavailable]="
+          catalogDraft.unavailableFields().includes('lastInternalDewormerName')
+        "
+        [selectionChanged]="catalogDraft.changedField() === 'lastInternalDewormerName'"
         [disabled]="submitting()"
       />
 
       <mat-form-field appearance="outline">
         <mat-label>{{ text().cats.form.lastInternalDewormingDate }}</mat-label>
-        <input
-          matInput
+        <app-temporal-picker
           type="date"
           name="lastInternalDewormingDate"
           [ngModel]="lastInternalDewormingDate()"
           (ngModelChange)="lastInternalDewormingDate.set($event)"
         />
+        <mat-error>{{ text().validation.invalidDate }}</mat-error>
       </mat-form-field>
 
       <app-cat-profile-option-field
         field="lastExternalDewormerName"
         [label]="text().cats.form.lastExternalDewormerName"
-        [(value)]="lastExternalDewormerName"
+        [value]="lastExternalDewormerName()"
         [optionId]="catalogSelection().lastExternalDewormerName"
-        (optionIdChange)="setCatalogSelection('lastExternalDewormerName', $event)"
+        [retainEquivalentSelection]="true"
+        (textEdited)="
+          catalogDraft.edit('lastExternalDewormerName', lastExternalDewormerName, $event)
+        "
+        (optionChosen)="
+          catalogDraft.choose('lastExternalDewormerName', lastExternalDewormerName, $event)
+        "
+        [selectionUnavailable]="
+          catalogDraft.unavailableFields().includes('lastExternalDewormerName')
+        "
+        [selectionChanged]="catalogDraft.changedField() === 'lastExternalDewormerName'"
         [disabled]="submitting()"
       />
 
       <mat-form-field appearance="outline">
         <mat-label>{{ text().cats.form.lastExternalDewormingDate }}</mat-label>
-        <input
-          matInput
+        <app-temporal-picker
           type="date"
           name="lastExternalDewormingDate"
           [ngModel]="lastExternalDewormingDate()"
           (ngModelChange)="lastExternalDewormingDate.set($event)"
         />
+        <mat-error>{{ text().validation.invalidDate }}</mat-error>
       </mat-form-field>
 
       <mat-form-field appearance="outline">
         <mat-label>{{ text().cats.form.lastTripleFelineDate }}</mat-label>
-        <input
-          matInput
+        <app-temporal-picker
           type="date"
           name="lastTripleFelineDate"
           [ngModel]="lastTripleFelineDate()"
           (ngModelChange)="lastTripleFelineDate.set($event)"
         />
+        <mat-error>{{ text().validation.invalidDate }}</mat-error>
       </mat-form-field>
 
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" data-practice="cat-rabies-date">
         <mat-label>{{ text().cats.form.lastRabiesDate }}</mat-label>
-        <input
-          matInput
+        <app-temporal-picker
           type="date"
           name="lastRabiesDate"
           [ngModel]="lastRabiesDate()"
           (ngModelChange)="lastRabiesDate.set($event)"
         />
+        <mat-error>{{ text().validation.invalidDate }}</mat-error>
       </mat-form-field>
 
       <mat-form-field appearance="outline">
@@ -234,11 +292,11 @@
           matInput
           name="notes"
           rows="5"
-          [errorStateMatcher]="notesErrorStateMatcher"
+          [errorStateMatcher]="feedback.notesMatcher"
           [ngModel]="notes()"
-          (ngModelChange)="updateNotes($event)"
+          (ngModelChange)="notes.set($event)"
         ></textarea>
-        @if (notesError(); as message) {
+        @if (feedback.notesError(); as message) {
           <mat-error>{{ message }}</mat-error>
         }
       </mat-form-field>
@@ -252,6 +310,7 @@
         [catId]="entityId()"
         [editable]="true"
         [disabled]="submitting()"
+        [closePreviewOnNavigation]="routed()"
       />
 
       <fieldset class="record-status">
@@ -263,6 +322,7 @@
         >
           {{ text().entityDetail.noLongerWithUs }}
         </mat-checkbox>
+        <app-context-help topic="deceasedRecord" />
       </fieldset>
 
       <div class="form-actions">
@@ -271,7 +331,12 @@
             {{ text().cats.detail.cancel }}
           </button>
         }
-        <button mat-flat-button type="submit" [disabled]="saveDisabled()">
+        <button
+          mat-flat-button
+          type="submit"
+          data-practice="cat-editor-save"
+          [disabled]="saveDisabled()"
+        >
           {{ submitting() ? text().cats.edit.submitting : text().cats.edit.submit }}
         </button>
       </div>

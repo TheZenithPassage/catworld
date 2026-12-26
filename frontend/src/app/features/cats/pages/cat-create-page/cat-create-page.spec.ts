@@ -30,6 +30,7 @@ import { OwnerLookup } from '../../../owners/models/owner.model';
 import { VetLookup } from '../../../vets/models/vet.model';
 import type { CatCreationDraft } from '../../../../core/creation-flow/creation-flow.models';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
 
 describe('CatCreatePage', () => {
@@ -40,6 +41,7 @@ describe('CatCreatePage', () => {
   const owners: Owner[] = [
     {
       id: 'owner-1',
+      editVersion: 0,
       fullName: 'Ada Lovelace',
       address: null,
       primaryPhone: '555-1111',
@@ -54,6 +56,7 @@ describe('CatCreatePage', () => {
   const vets: Vet[] = [
     {
       id: 'vet-1',
+      editVersion: 0,
       name: 'Dr. Vet',
       address: null,
       phoneNumber: null,
@@ -95,6 +98,8 @@ describe('CatCreatePage', () => {
   const profileOptions = {
     load: vi.fn(),
     loadVarieties: vi.fn(),
+    refreshOptions: vi.fn(),
+    refreshVarieties: vi.fn(),
     publish: vi.fn(),
     varieties: signal([
       { id: 'variety-royal-kitten', brandId: 'brand-1', name: 'Kitten' },
@@ -302,12 +307,79 @@ describe('CatCreatePage', () => {
         foodBrandId: 'brand-1',
         foodDetail: 'Kitten',
         foodVarietyId: 'variety-royal-kitten',
+        foodVarietyBrandId: 'brand-1',
         litterBrand: 'Usa las de CatWorld',
       }),
       null,
       [],
     );
   });
+
+  it.each(['restored', 'replacement'])(
+    'requires a fresh variety choice after choosing the %s brand with the original name',
+    async (change) => {
+      const catalog = profileOptions.catalog();
+      const varieties = profileOptions.varieties();
+      const originalBrand = catalog.foodBrand[0]!;
+      const newBrand = {
+        ...originalBrand,
+        id: change === 'restored' ? originalBrand.id : 'replacement-brand',
+      };
+      try {
+        createComponent();
+        component.name.set('Milo');
+        component.birthDate.set('2020-01-02');
+        component.sex.set('MALE');
+        component.ownerId.set('owner-1');
+        catApiService.createCat.mockReturnValue(of(createdCat));
+        const loader = TestbedHarnessEnvironment.loader(fixture);
+        const food = await loader.getHarness(
+          MatAutocompleteHarness.with({ selector: '[name=foodBrand]' }),
+        );
+        const variety = await loader.getHarness(
+          MatAutocompleteHarness.with({ selector: '[name=foodDetail]' }),
+        );
+        await food.enterText('Royal');
+        await food.selectOption({ text: originalBrand.name });
+        await variety.enterText('Kit');
+        await variety.selectOption({ text: 'Kitten' });
+
+        profileOptions.catalog.set({ ...catalog, foodBrand: [] });
+        profileOptions.varieties.set([]);
+        await fixture.whenStable();
+        expect(component.foodBrand()).toBe(originalBrand.name);
+        expect(component.foodDetail()).toBe('Kitten');
+        const root = fixture.nativeElement as HTMLElement;
+        const fields = root.querySelectorAll(
+          'app-cat-profile-option-field[field^=food] .selection-unavailable',
+        );
+        expect(fields).toHaveLength(2);
+        expect(
+          root.querySelectorAll('app-cat-profile-option-field[field^=food] .lookup-success'),
+        ).toHaveLength(0);
+
+        profileOptions.catalog.set({ ...catalog, foodBrand: [newBrand] });
+        profileOptions.varieties.set([
+          { ...varieties[0]!, id: 'offered-variety', brandId: newBrand.id },
+        ]);
+        await fixture.whenStable();
+        expect(
+          root.querySelectorAll('app-cat-profile-option-field[field^=food] .lookup-success'),
+        ).toHaveLength(0);
+        await (await food.host()).focus();
+        await food.selectOption({ text: newBrand.name });
+        expect(component.foodDetail()).toBe('');
+        await submitRenderedForm();
+        const request = catApiService.createCat.mock.lastCall?.[0];
+        expect(request).toMatchObject({ foodBrand: newBrand.name, foodBrandId: newBrand.id });
+        expect(request).not.toHaveProperty('foodVarietyId');
+        expect(request).not.toHaveProperty('unavailableCatalogFields');
+      } finally {
+        profileOptions.catalog.set(catalog);
+        profileOptions.varieties.set(varieties);
+      }
+    },
+  );
 
   it('links an explicitly selected own-litter option when creating a cat', async () => {
     createComponent();
@@ -341,6 +413,41 @@ describe('CatCreatePage', () => {
       [],
     );
   });
+
+  it.each(['shared', ''])(
+    'does not restore a discarded litter option after selecting "%s"',
+    async (other) => {
+      createComponent();
+      fixture.detectChanges();
+      catApiService.createCat.mockReturnValue(of(createdCat));
+      component.name.set('Milo');
+      component.birthDate.set('2020-01-02');
+      component.sex.set('MALE');
+      component.ownerId.set('owner-1');
+      const root = fixture.nativeElement as HTMLElement;
+      const select = root.querySelector<HTMLSelectElement>('[name=litterChoice]')!;
+      const choose = (value: string) => {
+        select.value = value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        fixture.detectChanges();
+      };
+      choose('own');
+      const litter = await TestbedHarnessEnvironment.loader(fixture).getHarness(
+        MatAutocompleteHarness.with({ selector: '[name=litterBrand]' }),
+      );
+      await litter.enterText('pine');
+      await litter.selectOption({ text: 'Pine pellets' });
+      expect(component.catalogSelection().litterDetail).toBe('pine');
+      choose(other);
+      choose('own');
+      await fixture.whenStable();
+      expect(root.querySelector<HTMLInputElement>('[name=litterBrand]')!.value).toBe('');
+      component.submit();
+      const request = catApiService.createCat.mock.lastCall?.[0];
+      expect(request).toMatchObject({ litterPreference: 'OWN', litterDetail: null });
+      expect(request?.catalogOptionIds?.litterDetail).toBeUndefined();
+    },
+  );
 
   it('marks an explicitly selected catalog value and clears its text and ID together', async () => {
     createComponent();
@@ -377,7 +484,10 @@ describe('CatCreatePage', () => {
   it('publishes only an explicitly selected catalog field as an administrator', async () => {
     const session = TestBed.inject(AuthSessionService);
     const credentials = { username: 'operator', password: 'password' };
-    session.login({ username: credentials.username, role: 'STAFF' }, credentials);
+    session.login(
+      { accountId: credentials.username, username: credentials.username, role: 'STAFF' },
+      'test-csrf',
+    );
     createComponent();
     fixture.detectChanges();
     catApiService.createCat.mockReturnValue(of(createdCat));
@@ -397,16 +507,22 @@ describe('CatCreatePage', () => {
       );
     expect(breedApproval()).toBeNull();
 
-    session.login({ username: credentials.username, role: 'ADMIN' }, credentials);
+    session.login(
+      { accountId: credentials.username, username: credentials.username, role: 'ADMIN' },
+      'test-csrf',
+    );
     fixture.detectChanges();
-    expect(breedApproval()?.textContent).toContain('Agregar «Mixed» a Razas');
+    const form = component.text().cats.form;
+    expect(breedApproval()?.textContent).toContain(
+      form.publishOption('Mixed', form.catalogNames.breed),
+    );
     expect(profileOptions.publish).not.toHaveBeenCalled();
     breedApproval()!.click();
     await fixture.whenStable();
     expect(profileOptions.publish).not.toHaveBeenCalled();
     const publication = document.querySelector('mat-dialog-container')!;
     expect(publication.textContent).toContain('Mixed');
-    expect(publication.textContent).toContain('Razas');
+    expect(publication.textContent).toContain(form.catalogNames.breed);
     publication.querySelector<HTMLButtonElement>('mat-dialog-actions button:last-child')!.click();
     await fixture.whenStable();
     expect(profileOptions.publish).toHaveBeenCalledWith('breed', 'Mixed', undefined);
@@ -472,6 +588,36 @@ describe('CatCreatePage', () => {
     ]);
   });
 
+  it('accepts the new birth year on retry once it is the year at the boarding business', () => {
+    const clock = vi
+      .spyOn(TestBed.inject(BusinessTimeService), 'currentLocalDateTime')
+      .mockReturnValue('2098-12-31T23:59:59');
+    try {
+      createComponent();
+      fixture.detectChanges();
+      catApiService.createCat.mockReturnValue(of(createdCat));
+      component.name.set('Milo');
+      component.sex.set('MALE');
+      component.ownerId.set('owner-1');
+      component.yearOnly.set(true);
+      component.birthYear.set('2099');
+
+      component.submit();
+      expect(catApiService.createCat).not.toHaveBeenCalled();
+      expect(component.feedback.birthDateError()).toBe(component.text().cats.form.birthYearInvalid);
+
+      clock.mockReturnValue('2099-01-01T00:00:00');
+      component.submit();
+      expect(catApiService.createCat).toHaveBeenCalledOnce();
+      expect(catApiService.createCat.mock.lastCall?.[0]).toMatchObject({
+        birthDate: null,
+        birthYear: 2099,
+      });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('submits only the known birth year and keeps tutor instructions separate from notes', async () => {
     createComponent();
     fixture.detectChanges();
@@ -489,9 +635,20 @@ describe('CatCreatePage', () => {
     component.birthYear.set('999');
     component.submit();
     expect(catApiService.createCat).not.toHaveBeenCalled();
-    expect(component.birthDateError()).toBe(component.text().cats.form.birthYearInvalid);
+    expect(component.feedback.birthDateError()).toBe(component.text().cats.form.birthYearInvalid);
 
     const year = form.querySelector<HTMLInputElement>('input[name="birthYear"]')!;
+    expect(year.hasAttribute('maxlength')).toBe(false);
+    year.value = '20205';
+    year.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toContain(component.text().cats.form.birthYearInvalid);
+    component.submit();
+    fixture.detectChanges();
+    expect(year.value).toBe('20205');
+    expect(getMaterialErrorText()).toContain(component.text().cats.form.birthYearInvalid);
+    expect(catApiService.createCat).not.toHaveBeenCalled();
+
     year.value = '2020';
     year.dispatchEvent(new Event('input'));
     const care = form.querySelector<HTMLTextAreaElement>('textarea[name="careInstructions"]')!;
@@ -510,6 +667,137 @@ describe('CatCreatePage', () => {
       null,
       [],
     );
+  });
+
+  it('keeps an explicit catalog decision pending if a match appears during text confirmation', async () => {
+    createComponent();
+    component.name.set('Milo');
+    component.birthDate.set('2020-01-01');
+    component.sex.set('MALE');
+    component.ownerId.set('owner-1');
+    component.breed.set('Unlisted breed');
+    const textWarning = new HttpErrorResponse({
+      status: 409,
+      error: {
+        code: 'CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED',
+        fields: { breed: 'Unlisted breed' },
+      },
+    });
+    const catalogChanged = new HttpErrorResponse({
+      status: 409,
+      error: { code: 'CAT_CATALOG_SELECTION_CHANGED', field: 'breed', reason: 'selectAgain' },
+    });
+    catApiService.createCat
+      .mockReturnValueOnce(throwError(() => textWarning))
+      .mockReturnValue(throwError(() => catalogChanged));
+
+    await submitRenderedForm();
+    document.querySelector<HTMLButtonElement>('mat-dialog-actions button:last-child')!.click();
+    await fixture.whenStable();
+    expect(component.breed()).toBe('Unlisted breed');
+    expect(component.catalogSelection().breed).toBeUndefined();
+    await submitRenderedForm();
+    expect(catApiService.createCat).toHaveBeenCalledTimes(2);
+    setInputValue('breed', 'Unlisted breed revised');
+    await submitRenderedForm();
+    expect(catApiService.createCat).toHaveBeenCalledTimes(3);
+    expect(catApiService.createCat.mock.lastCall?.[0]).toMatchObject({
+      breed: 'Unlisted breed revised',
+    });
+    expect(catApiService.createCat.mock.lastCall?.[0]).not.toHaveProperty(
+      'unavailableCatalogFields',
+    );
+  });
+
+  it('keeps the removed brand and variety identities on the explicit text confirmation', async () => {
+    const catalog = profileOptions.catalog();
+    const varieties = profileOptions.varieties();
+    const brand = catalog.foodBrand[0]!;
+    const variety = varieties[0]!;
+    const fields = { foodBrand: brand.name, foodDetail: variety.name };
+    try {
+      createComponent();
+      component.name.set('Milo');
+      component.birthDate.set('2020-01-01');
+      component.sex.set('MALE');
+      component.ownerId.set('owner-1');
+      component.foodBrand.set(brand.name);
+      component.foodDetail.set(variety.name);
+      component.catalogSelection.set({ foodBrand: brand.id, foodDetail: variety.id });
+      profileOptions.catalog.set({ ...catalog, foodBrand: [{ ...brand, id: 'brand-homonym' }] });
+      profileOptions.varieties.set([
+        { ...variety, id: 'variety-homonym', brandId: 'brand-homonym' },
+      ]);
+      catApiService.createCat
+        .mockReturnValueOnce(
+          throwError(
+            () =>
+              new HttpErrorResponse({
+                status: 409,
+                error: { code: 'CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED', fields },
+              }),
+          ),
+        )
+        .mockReturnValueOnce(of(createdCat));
+
+      await submitRenderedForm();
+      const request = catApiService.createCat.mock.lastCall?.[0];
+      expect(request).toMatchObject({
+        ...fields,
+        foodBrandId: brand.id,
+        foodVarietyId: variety.id,
+        foodVarietyBrandId: brand.id,
+      });
+      const dialog = document.querySelector('mat-dialog-container')!;
+      expect(dialog.textContent).toContain(brand.name);
+      expect(dialog.textContent).toContain(variety.name);
+      dialog.querySelector<HTMLButtonElement>('mat-dialog-actions button:last-child')!.click();
+      await fixture.whenStable();
+      expect(catApiService.createCat.mock.lastCall?.[0]).toEqual({
+        ...request,
+        confirmedCatalogText: fields,
+      });
+    } finally {
+      profileOptions.catalog.set(catalog);
+      profileOptions.varieties.set(varieties);
+    }
+  });
+
+  it('derives the year from the current exact date when changing the birth precision', async () => {
+    createComponent();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const form = fixture.nativeElement as HTMLElement;
+    const toggle = form.querySelector<HTMLInputElement>('app-cat-birth-field mat-checkbox input')!;
+    const changePrecision = async () => {
+      toggle.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    const updateBirth = (name: string, value: string) => {
+      const field = form.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+    };
+    const displayedValue = (name: string) =>
+      form.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value;
+
+    await changePrecision();
+    updateBirth('birthYear', '2020');
+    await changePrecision();
+    await changePrecision();
+    expect(displayedValue('birthYear')).toBe('');
+
+    await changePrecision();
+    updateBirth('birthDate', '2001-02-03');
+    await changePrecision();
+    expect(displayedValue('birthYear')).toBe('2001');
+    updateBirth('birthYear', '2020');
+    await changePrecision();
+    expect(displayedValue('birthDate')).toBe('2001-02-03');
+    updateBirth('birthDate', '1999-02-03');
+    await changePrecision();
+    expect(displayedValue('birthYear')).toBe('1999');
   });
 
   it('renders Material cat create fields, selects, links and submit action', () => {
@@ -539,7 +827,7 @@ describe('CatCreatePage', () => {
     await submitRenderedForm();
 
     expect(catApiService.createCat).not.toHaveBeenCalled();
-    expect(component.nameError()).toBe(component.text().cats.create.errors.nameRequired);
+    expect(component.feedback.nameError()).toBe(component.text().cats.create.errors.nameRequired);
     expect(getMaterialErrorText()).toContain(component.text().cats.create.errors.nameRequired);
     expect(component.error()).toBeNull();
   });
@@ -596,6 +884,46 @@ describe('CatCreatePage', () => {
     );
     expect(router.navigate).toHaveBeenCalledWith(['/cats']);
     expect(component.submitting()).toBe(false);
+  });
+
+  it('keeps overlong profile text and corrects only the field that now fits', async () => {
+    createComponent();
+    fixture.detectChanges();
+    catApiService.createCat.mockReturnValue(of(createdCat));
+    component.name.set('Milo');
+    component.birthDate.set('2020-01-02');
+    component.sex.set('MALE');
+    component.ownerId.set('owner-1');
+    component.color.set('c'.repeat(102));
+    component.foodDetail.set('d'.repeat(256));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await submitRenderedForm();
+    const root: HTMLElement = fixture.nativeElement;
+    const color = root.querySelector<HTMLInputElement>('input[name="color"]')!;
+    const detail = root.querySelector<HTMLInputElement>('input[name="foodDetail"]')!;
+    for (const field of [color, detail]) expect(field.hasAttribute('maxlength')).toBe(false);
+    const labels = component.text().cats.form;
+    const maxLength = component.text().validation.maxLength;
+    const colorMessage = maxLength(labels.color, 100);
+    const detailMessage = maxLength(labels.foodDetail, 255);
+    expect(color.value).toHaveLength(102);
+    expect(detail.value).toHaveLength(256);
+    expect(getMaterialErrorText()).toContain(colorMessage);
+    expect(getMaterialErrorText()).toContain(detailMessage);
+    setInputValue('color', 'c'.repeat(101));
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toContain(colorMessage);
+    setInputValue('color', 'c'.repeat(100));
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).not.toContain(colorMessage);
+    expect(getMaterialErrorText()).toContain(detailMessage);
+    await submitRenderedForm();
+    expect(catApiService.createCat).not.toHaveBeenCalled();
+    component.foodDetail.set('');
+    fixture.detectChanges();
+    await submitRenderedForm();
+    expect(catApiService.createCat.mock.lastCall?.[0].color).toBe('c'.repeat(100));
   });
 
   it('shows a localized Material error and does not create for overlong notes', async () => {
@@ -1031,6 +1359,42 @@ describe('CatCreatePage', () => {
     expect(component.vetId()).toBe('vet-1');
   });
 
+  it('keeps each unfinished cat date and returns to the vet action after canceling vet creation', async () => {
+    createComponent();
+    await fixture.whenStable();
+    function dayInput(name: string): HTMLInputElement {
+      const root = fixture.nativeElement.querySelector(`input[name="${name}"]`).parentElement;
+      return root.querySelector('[data-part="day"]');
+    }
+    const dates = {
+      birthDate: '11',
+      lastInternalDewormingDate: '12',
+      lastExternalDewormingDate: '13',
+      lastTripleFelineDate: '14',
+      lastRabiesDate: '23',
+    } as const;
+    for (const [name, value] of Object.entries(dates)) {
+      const day = dayInput(name);
+      day.value = value;
+      day.dispatchEvent(new Event('input'));
+    }
+    component.createRelated('vet', cancelableClick());
+    returnFromCancelledRelated('vet', latestCreatedFlowId());
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    for (const name of Object.keys(dates) as (keyof typeof dates)[]) {
+      expect(component[name]()).toBe('');
+      expect(dayInput(name).value).toBe(dates[name]);
+      expect(
+        dayInput(name).closest('app-temporal-picker')?.querySelector('input')?.validity.valid,
+      ).toBe(false);
+    }
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('.related-action[href="/vets/new"]'),
+    );
+  });
+
   it('clears a pending committed Owner after explicit selector clearing', () => {
     const ownerResolution = new Subject<OwnerLookup>();
     queryParams = { ownerId: 'owner-1', vetId: 'vet-1' };
@@ -1246,10 +1610,9 @@ describe('CatCreatePage', () => {
     component.submit();
     fixture.detectChanges();
 
-    expect(component.error()).toBe('name: already exists');
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      'name: already exists',
-    );
+    const message = component.text().validation.checkField(component.text().cats.form.name);
+    expect(component.error()).toBe(message);
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(message);
   });
 
   it('renders equivalent header and bottom actions with shared submission state', () => {
@@ -1258,18 +1621,28 @@ describe('CatCreatePage', () => {
     const submit = vi.spyOn(component, 'submit').mockImplementation(() => undefined);
     const groups = fixture.nativeElement.querySelectorAll(
       '.create-page-actions--header, .create-page-actions--bottom',
-    );
+    ) as NodeListOf<HTMLElement>;
     expect(groups).toHaveLength(2);
     for (const group of groups) {
       expect(
         [...group.querySelectorAll('button')].map((button) => button.textContent?.trim()),
       ).toEqual([component.text().cats.create.cancel, component.text().cats.create.submit]);
-      group.querySelector('button[type="submit"]')?.click();
+      group.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     }
     expect(submit).toHaveBeenCalledTimes(2);
+    const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
+    expect(form.hasAttribute('inert')).toBe(false);
     component.submitting.set(true);
+    fixture.detectChanges();
+    expect(form.hasAttribute('inert')).toBe(true);
+    for (const group of groups) {
+      expect(group.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+    }
     component.cancel();
     expect(router.navigate).not.toHaveBeenCalled();
+    component.submitting.set(false);
+    fixture.detectChanges();
+    expect(form.hasAttribute('inert')).toBe(false);
   });
 });
 

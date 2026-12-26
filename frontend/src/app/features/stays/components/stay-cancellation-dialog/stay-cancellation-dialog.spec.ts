@@ -1,5 +1,4 @@
-import { TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Subject, throwError } from 'rxjs';
@@ -43,22 +42,33 @@ describe('StayCancellationDialog', () => {
     return fixture;
   }
 
+  function action(fixture: ComponentFixture<StayCancellationDialog>, label: string) {
+    const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+      'mat-dialog-actions button',
+    );
+    const button = Array.from(buttons).find((candidate) => candidate.textContent.trim() === label);
+    expect(button).toBeDefined();
+    return button!;
+  }
+
   it('dismisses without sending a cancellation request', async () => {
     const fixture = await render();
 
-    fixture.debugElement.queryAll(By.css('button'))[0].nativeElement.click();
+    action(fixture, 'Keep stay').click();
 
     expect(api.cancelStay).not.toHaveBeenCalled();
     expect(dialogRef.close).toHaveBeenCalledWith(false);
     expect(fixture.nativeElement.textContent).toContain('Milo, Nina (Ada Lovelace)');
-    expect(fixture.nativeElement.textContent).toContain('distinct from permanent deletion');
+    expect(fixture.nativeElement.textContent).toContain(
+      'will be marked as cancelled and will remain in the history',
+    );
   });
 
   it('locks duplicate submission and closes positively only after success', async () => {
     const pending = new Subject<void>();
     api.cancelStay.mockReturnValue(pending);
     const fixture = await render();
-    const confirm = fixture.debugElement.queryAll(By.css('button'))[1].nativeElement;
+    const confirm = action(fixture, 'Cancel stay');
 
     confirm.click();
     confirm.click();
@@ -79,7 +89,7 @@ describe('StayCancellationDialog', () => {
   it('keeps a failed cancellation open and retryable', async () => {
     api.cancelStay.mockReturnValueOnce(throwError(() => new Error('failed')));
     const fixture = await render();
-    const confirm = fixture.debugElement.queryAll(By.css('button'))[1].nativeElement;
+    const confirm = action(fixture, 'Cancel stay');
 
     confirm.click();
     fixture.detectChanges();
@@ -89,7 +99,7 @@ describe('StayCancellationDialog', () => {
     expect(confirm.disabled).toBe(false);
     expect(confirm.textContent).toContain('Retry cancellation');
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      'could not be cancelled',
+      'We couldn’t cancel the stay. Try again.',
     );
   });
 });

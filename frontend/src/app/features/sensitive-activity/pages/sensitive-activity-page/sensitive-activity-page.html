@@ -1,7 +1,17 @@
-<section class="activity-page">
+<section class="activity-page cw-page">
   <header class="page-header">
-    <h2>{{ text().sensitiveActivity.title }}</h2>
-    <p>{{ text().sensitiveActivity.description }}</p>
+    <div class="heading-with-help">
+      <h2>{{ text().sensitiveActivity.title }}</h2>
+      <app-section-help
+        section="activity"
+        [ready]="!loading() && !loadError()"
+        [intro]="['history', 'events', 'visit', 'period']"
+      />
+    </div>
+    <p [cwHelp]="events().length ? undefined : 'history'">
+      {{ text().sensitiveActivity.description }}
+      <app-context-help topic="history" />
+    </p>
   </header>
 
   <div class="filter-container">
@@ -10,8 +20,6 @@
       class="filters"
       role="search"
       [attr.aria-label]="text().sensitiveActivity.filters.label"
-      (input)="captureOccurrenceValidity($event)"
-      (focusout)="captureOccurrenceValidity($event)"
       (ngSubmit)="applyFilters(filtersForm)"
     >
       @if (
@@ -39,16 +47,17 @@
           />
         </div>
       </section>
-      <section class="filter-group" aria-labelledby="occurred-heading">
-        <h3 id="occurred-heading">{{ text().sensitiveActivity.filters.eventOccurred }}</h3>
+      <section class="filter-group" cwHelp="events" aria-labelledby="occurred-heading">
+        <div class="heading-with-help heading-with-help--start">
+          <h3 id="occurred-heading">{{ text().sensitiveActivity.filters.eventOccurred }}</h3>
+          <app-context-help topic="events" />
+        </div>
         <div class="filter-grid">
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ text().sensitiveActivity.filters.occurredFrom }}</mat-label>
-            <input
+            <app-temporal-picker
               id="sensitive-occurred-from"
               #occurredFromModel="ngModel"
-              appNativeBadInput
-              matInput
               type="datetime-local"
               [errorStateMatcher]="filterErrorStateMatchers.occurredFrom"
               [ngModel]="filters().occurredFrom"
@@ -68,11 +77,9 @@
           </mat-form-field>
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ text().sensitiveActivity.filters.occurredTo }}</mat-label>
-            <input
+            <app-temporal-picker
               id="sensitive-occurred-to"
               #occurredToModel="ngModel"
-              appNativeBadInput
-              matInput
               type="datetime-local"
               [errorStateMatcher]="filterErrorStateMatchers.occurredTo"
               [ngModel]="filters().occurredTo"
@@ -151,7 +158,10 @@
           }
           <span class="stay-subtitle">{{ text().sensitiveActivity.filters.staySubtitle }}</span>
         </summary>
-        <h3>{{ text().sensitiveActivity.filters.stayPeriod }}</h3>
+        <div class="heading-with-help heading-with-help--start">
+          <h3 cwHelp="visit">{{ text().sensitiveActivity.filters.stayPeriod }}</h3>
+          <app-context-help topic="visit" />
+        </div>
         <app-stay-date-filters
           [filters]="dateFilters()"
           (filtersChange)="updateStayDates($event)"
@@ -215,14 +225,19 @@
                   </li>
                 }
               </ul>
-              <mat-paginator
-                [length]="candidateTotal()"
-                [pageIndex]="candidatePage()"
-                [pageSize]="5"
-                [hidePageSize]="true"
+              <app-paginator-layout
+                role="group"
                 [attr.aria-label]="text().sensitiveActivity.filters.candidates"
-                (page)="findStay($event.pageIndex, filtersForm)"
-              />
+              >
+                <mat-paginator
+                  [length]="candidateTotal()"
+                  [pageIndex]="candidatePage()"
+                  [pageSize]="5"
+                  [hidePageSize]="true"
+                  [attr.aria-label]="text().sensitiveActivity.filters.candidates"
+                  (page)="findStay($event.pageIndex, filtersForm)"
+                />
+              </app-paginator-layout>
             }
           </section>
         }
@@ -302,7 +317,14 @@
         @for (event of events(); track event.eventId) {
           <li>
             <article
+              cwHelp="history"
               tabindex="0"
+              [attr.data-practice]="
+                'history-event-' +
+                event.eventType +
+                '-' +
+                (event.affectedContext?.stayId ?? event.eventId)
+              "
               [attr.aria-label]="text().sensitiveActivity.openDetail + ': ' + eventLabel(event)"
               (click)="openDetail(event)"
               (keydown)="activateDetail($event, event)"
@@ -316,8 +338,12 @@
                   <p class="summary-actor">{{ event.actor.username }}</p>
                   @if (event.eventType === 'NIGHTLY_RATE_CHANGED') {
                     <p class="summary-context">
-                      {{ categoryLabel(event.category) }} · {{ display(event.previousRate) }} →
-                      {{ display(event.newRate) }}
+                      {{ categoryLabel(event.category) }} ·
+                      @if (event.effectiveFrom; as effectiveFrom) {
+                        {{ ratePeriodLabel(effectiveFrom) }} ·
+                      }
+                      {{ rateLabel(event.previousRate) }} →
+                      {{ rateLabel(event.newRate) }}
                     </p>
                   } @else {
                     <p class="summary-context">
@@ -333,14 +359,16 @@
           </li>
         }
       </ol>
-      <mat-paginator
-        [length]="totalElements()"
-        [pageIndex]="page()"
-        [pageSize]="pageSize"
-        [hidePageSize]="true"
-        [showFirstLastButtons]="true"
-        (page)="pageChanged($event)"
-      />
+      <app-paginator-layout>
+        <mat-paginator
+          [length]="totalElements()"
+          [pageIndex]="page()"
+          [pageSize]="pageSize"
+          [hidePageSize]="true"
+          [showFirstLastButtons]="true"
+          (page)="pageChanged($event)"
+        />
+      </app-paginator-layout>
     }
   </div>
 </section>

@@ -25,6 +25,7 @@ import { ErrorStateMatcher, MatOption } from '@angular/material/core';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { Subscription } from 'rxjs';
 
+import { FormFeedback } from '../forms/form-field-error';
 import { DeceasedMarker } from '../deceased-marker/deceased-marker';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../core/i18n/language-reset-error';
@@ -64,6 +65,7 @@ export class RemoteEntitySelector<T> {
   readonly adapter = input.required<EntityLookupAdapter<T>>();
   readonly label = input.required<string>();
   readonly required = input(false);
+  readonly selectionInstruction = input<string>();
   readonly valueChange = output<T | null>();
   readonly selectedIdChange = output<string | null>();
   readonly stateChange = output<EntityLookupState<T>>();
@@ -80,13 +82,16 @@ export class RemoteEntitySelector<T> {
   readonly searched = signal(false);
   readonly submitted = signal(false);
   readonly error = createLanguageResetError(inject(I18nService).language);
+  readonly awaitingSelection = computed(
+    () => this.selectedId() === null && this.query().length > 0,
+  );
   readonly valid = computed(
-    () => this.selectedId() !== null || (!this.required() && this.query().length === 0),
+    () => this.selectedId() !== null || (!this.required() && !this.awaitingSelection()),
   );
   readonly validationMessage = computed(() =>
     this.required() && this.query().length === 0
       ? this.text().entityLookup.required
-      : this.text().entityLookup.unresolved,
+      : (this.selectionInstruction() ?? this.text().entityLookup.unresolved),
   );
   readonly noResults = computed(
     () =>
@@ -293,9 +298,12 @@ export class RemoteEntitySelector<T> {
     });
   }
 
-  markSubmitted(): boolean {
+  private readonly feedback = new FormFeedback();
+
+  markSubmitted(focusInvalid = false): boolean {
     this.submitted.set(true);
     this.emitValidity();
+    if (focusInvalid && !this.valid()) this.feedback.report('input');
     return this.valid();
   }
 

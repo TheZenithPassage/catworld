@@ -18,9 +18,14 @@ import { Cat } from '../../models/cat.model';
 import { CatApiService } from '../../services/cat-api.service';
 import { CatEditor } from '../../components/cat-editor/cat-editor';
 import { CatPhotoInput } from '../../components/cat-photo-input/cat-photo-input';
-import { CatProfileOptionsService } from '../../../../shared/cat-profile-options/cat-profile-options.service';
+import {
+  CatProfileOptions,
+  CatProfileOptionsService,
+  FoodVarietyOption,
+} from '../../../../shared/cat-profile-options/cat-profile-options.service';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { BusinessTimeService } from '../../../../core/time/business-time.service';
 
 describe('CatEditor', () => {
   let component: CatEditor;
@@ -30,6 +35,7 @@ describe('CatEditor', () => {
   const owners: Owner[] = [
     {
       id: 'owner-1',
+      editVersion: 0,
       fullName: 'Ada Lovelace',
       address: null,
       primaryPhone: '555-1111',
@@ -44,6 +50,7 @@ describe('CatEditor', () => {
   const vets: Vet[] = [
     {
       id: 'vet-1',
+      editVersion: 0,
       name: 'Dr. Vet',
       address: null,
       phoneNumber: null,
@@ -90,8 +97,10 @@ describe('CatEditor', () => {
   const profileOptions = {
     load: vi.fn(),
     loadVarieties: vi.fn(),
-    catalog: signal(null),
-    varieties: signal([]),
+    refreshOptions: vi.fn(),
+    refreshVarieties: vi.fn(),
+    catalog: signal<CatProfileOptions | null>(null),
+    varieties: signal<FoodVarietyOption[]>([]),
   };
 
   const ownerApiService = {
@@ -112,7 +121,10 @@ describe('CatEditor', () => {
 
   beforeEach(async () => {
     vi.resetAllMocks();
+    localStorage.removeItem('catworld.language');
     router.navigate.mockResolvedValue(true);
+    profileOptions.catalog.set(null);
+    profileOptions.varieties.set([]);
     routeParams = { id: 'cat-1' };
     catApiService.getCatById.mockReturnValue(of(cat));
     catApiService.listInformationalPhotos.mockReturnValue(
@@ -266,7 +278,7 @@ describe('CatEditor', () => {
 
   it('opens an enlarged attachment without replacing the editor and releases images on session loss', async () => {
     const auth = TestBed.inject(AuthSessionService);
-    auth.login({ username: 'operator', role: 'STAFF' }, { username: 'operator', password: 'pass' });
+    auth.login({ accountId: 'operator', username: 'operator', role: 'STAFF' }, 'test-csrf');
     createComponent();
     fixture.componentRef.setInput('routed', false);
     component.name.set('Milo draft');
@@ -365,6 +377,64 @@ describe('CatEditor', () => {
     expect(fixture.nativeElement.querySelector('.page-header')).toBeNull();
   });
 
+  it('uses the business year for both the edit error and the saved value', async () => {
+    const clock = vi
+      .spyOn(TestBed.inject(BusinessTimeService), 'currentLocalDateTime')
+      .mockReturnValue('2098-12-31T23:59:59');
+    try {
+      createComponent();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      catApiService.updateCat.mockReturnValue(of(cat));
+      component.yearOnly.set(true);
+      component.birthYear.set('2099');
+
+      component.submit();
+      expect(catApiService.updateCat).not.toHaveBeenCalled();
+      expect(component.feedback.birthDateError()).toBe(component.text().cats.form.birthYearInvalid);
+
+      clock.mockReturnValue('2099-01-01T00:00:00');
+      component.submit();
+      expect(catApiService.updateCat).toHaveBeenCalledOnce();
+      expect(catApiService.updateCat.mock.lastCall?.[1]).toMatchObject({
+        birthDate: null,
+        birthYear: 2099,
+      });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('keeps an unchanged saved birth year if a different value would still be in the future', async () => {
+    const clock = vi
+      .spyOn(TestBed.inject(BusinessTimeService), 'currentLocalDateTime')
+      .mockReturnValue('2098-12-31T23:59:59');
+    try {
+      const saved = { ...cat, birthDate: null, birthYear: 2099 };
+      catApiService.getCatById.mockReturnValue(of(saved));
+      catApiService.updateCat.mockReturnValue(of(saved));
+      createComponent();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      component.careInstructions.set('Keep her blanket');
+
+      component.birthYear.set('2100');
+      component.submit();
+      expect(catApiService.updateCat).not.toHaveBeenCalled();
+
+      component.birthYear.set('2099');
+      component.submit();
+      expect(catApiService.updateCat).toHaveBeenCalledOnce();
+      expect(catApiService.updateCat.mock.lastCall?.[1]).toMatchObject({
+        birthDate: null,
+        birthYear: 2099,
+        careInstructions: 'Keep her blanket',
+      });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('loads year-only precision, rejects overlong care instructions and clears them explicitly', async () => {
     const yearOnlyCat = {
       ...cat,
@@ -384,13 +454,26 @@ describe('CatEditor', () => {
     expect(component.birthYear()).toBe('2020');
     expect(component.careInstructions()).toBe('Separate meals');
 
-    component.updateCareInstructions('x'.repeat(2001));
+    component.careInstructions.set('x'.repeat(2001));
     component.submit();
     fixture.detectChanges();
     expect(getMaterialErrorText()).toContain(component.text().cats.form.careInstructionsTooLong);
     expect(catApiService.updateCat).not.toHaveBeenCalled();
 
-    component.updateCareInstructions(' ');
+    component.careInstructions.set(' ');
+    const year = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      'input[name="birthYear"]',
+    )!;
+    year.value = '20205';
+    year.dispatchEvent(new Event('input'));
+    component.submit();
+    fixture.detectChanges();
+    expect(year.value).toBe('20205');
+    expect(getMaterialErrorText()).toContain(component.text().cats.form.birthYearInvalid);
+    expect(catApiService.updateCat).not.toHaveBeenCalled();
+
+    year.value = '2020';
+    year.dispatchEvent(new Event('input'));
     component.submit();
     expect(catApiService.updateCat).toHaveBeenCalledWith(
       cat.id,
@@ -454,7 +537,8 @@ describe('CatEditor', () => {
     expect(catApiService.getCatById).not.toHaveBeenCalled();
     const reload = () =>
       fixture.nativeElement.querySelector('[role="alert"] button') as HTMLButtonElement;
-    expect(reload().textContent?.trim()).toBe('Recargar ficha');
+    expect(document.activeElement).toBe(reload().closest('[role="alert"]'));
+    expect(reload().textContent?.trim()).toBe(component.text().cats.edit.reload);
     expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(true);
 
     reload().click();
@@ -465,7 +549,11 @@ describe('CatEditor', () => {
     expect(component.name()).toBe('Draft name');
     expect(photoInput.mutation().photo).toBe(draftPhoto);
     expect(ownerSelector().selectedId()).toBe('draft-owner');
-    expect(reload().textContent?.trim()).toBe('Recargar ficha');
+    expect(reload().textContent?.trim()).toBe(component.text().cats.edit.reload);
+    expect(document.activeElement).toBe(reload().closest('[role="alert"]'));
+    expect(document.activeElement?.textContent).toContain(
+      component.text().cats.edit.errors.staleReloadFailed,
+    );
 
     reload().click();
     fixture.detectChanges();
@@ -501,7 +589,7 @@ describe('CatEditor', () => {
     await submitRenderedForm();
 
     expect(catApiService.updateCat).not.toHaveBeenCalled();
-    expect(component.nameError()).toBe(component.text().cats.edit.errors.nameRequired);
+    expect(component.feedback.nameError()).toBe(component.text().cats.edit.errors.nameRequired);
     expect(getMaterialErrorText()).toContain(component.text().cats.edit.errors.nameRequired);
     expect(component.error()).toBeNull();
   });
@@ -595,6 +683,31 @@ describe('CatEditor', () => {
     expect(catApiService.updateCat.mock.lastCall?.[1]).not.toHaveProperty('litterBrand');
   });
 
+  it('checks a visible option and the free text limit before saving an edited profile', async () => {
+    createComponent();
+    catApiService.updateCat.mockReturnValue(of(cat));
+    component.litterPreference.set('OWN');
+    component.litterBrand.set('l'.repeat(101));
+    component.personality.set('p'.repeat(256));
+    fixture.detectChanges();
+    await submitRenderedForm();
+    expect(catApiService.updateCat).not.toHaveBeenCalled();
+    expect(getMaterialErrorText()).toContain(
+      component.text().validation.maxLength(component.text().cats.form.personality, 255),
+    );
+    component.personality.set('p'.repeat(255));
+    fixture.detectChanges();
+    await submitRenderedForm();
+    expect(catApiService.updateCat).not.toHaveBeenCalled();
+    expect(getMaterialErrorText()).toContain(
+      component.text().validation.maxLength(component.text().cats.form.ownLitterDetail, 100),
+    );
+    component.litterBrand.set('');
+    fixture.detectChanges();
+    await submitRenderedForm();
+    expect(catApiService.updateCat.mock.lastCall?.[1].personality).toBe('p'.repeat(255));
+  });
+
   it('shows a localized Material error and does not update for overlong notes', async () => {
     createComponent();
     component.notes.set('x'.repeat(10001));
@@ -608,17 +721,17 @@ describe('CatEditor', () => {
   it('shows and clears the notes boundary error immediately without updating', async () => {
     createComponent();
 
-    component.updateNotes('x'.repeat(10000));
+    component.notes.set('x'.repeat(10000));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(getMaterialErrorText()).not.toContain(component.text().cats.edit.errors.notesTooLong);
 
-    component.updateNotes('x'.repeat(10001));
+    component.notes.set('x'.repeat(10001));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(getMaterialErrorText()).toContain(component.text().cats.edit.errors.notesTooLong);
 
-    component.updateNotes('x'.repeat(10000));
+    component.notes.set('x'.repeat(10000));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(getMaterialErrorText()).not.toContain(component.text().cats.edit.errors.notesTooLong);
@@ -683,6 +796,131 @@ describe('CatEditor', () => {
     component.submit();
     expect(catApiService.updateCat).toHaveBeenCalledTimes(2);
     expect(catApiService.updateCat.mock.lastCall?.[1]).not.toHaveProperty('confirmedCatalogText');
+  });
+
+  it('lets an operator review the literal after a selected breed is removed', async () => {
+    profileOptions.catalog.set({
+      breed: [{ id: 'breed-persian', name: 'Persian' }],
+      coat: [],
+      color: [],
+      foodBrand: [],
+      lastInternalDewormerName: [],
+      lastExternalDewormerName: [],
+    });
+    createComponent();
+    component.breed.set('Persian');
+    component.setCatalogSelection('breed', 'breed-persian');
+    const fields = { breed: 'Persian' };
+    const confirmation = new HttpErrorResponse({
+      status: 409,
+      error: { code: 'CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED', fields },
+    });
+    catApiService.updateCat
+      .mockReturnValueOnce(throwError(() => confirmation))
+      .mockReturnValueOnce(throwError(() => confirmation))
+      .mockReturnValueOnce(EMPTY);
+
+    await submitRenderedForm();
+    expect(catApiService.updateCat.mock.lastCall?.[1]).toMatchObject({
+      breed: 'Persian',
+      catalogOptionIds: { breed: 'breed-persian' },
+    });
+    expect(component.breed()).toBe('Persian');
+    expect(component.catalogSelection().breed).toBe('breed-persian');
+    const root = fixture.nativeElement as HTMLElement;
+    const control = root.querySelector('app-cat-profile-option-field[field=breed]')!;
+    expect(control.querySelector('.lookup-success')).toBeNull();
+    expect(control.querySelector('.selection-unavailable')?.textContent).toContain(
+      component.text().cats.form.catalogSelectionUnavailable,
+    );
+    document.querySelector<HTMLButtonElement>('mat-dialog-actions button:first-child')!.click();
+    await fixture.whenStable();
+    expect(catApiService.updateCat).toHaveBeenCalledTimes(1);
+
+    await submitRenderedForm();
+    const unlinked = catApiService.updateCat.mock.lastCall?.[1];
+    expect(unlinked).toMatchObject({
+      breed: 'Persian',
+      catalogOptionIds: { breed: 'breed-persian' },
+      unavailableCatalogFields: ['breed'],
+    });
+    document.querySelector<HTMLButtonElement>('mat-dialog-actions button:last-child')!.click();
+    await fixture.whenStable();
+    expect(catApiService.updateCat.mock.lastCall?.[1]).toEqual({
+      ...unlinked,
+      confirmedCatalogText: fields,
+    });
+  });
+
+  it.each(['selected', 'typed'])(
+    'sends a retyped variety with the same spelling under a %s replacement brand',
+    async (replacement) => {
+      catApiService.getCatById.mockReturnValue(
+        of({
+          ...cat,
+          foodBrand: 'Marca A',
+          foodBrandId: 'brand-a',
+          foodDetail: 'Kitten',
+          catalogOptionIds: { foodDetail: 'kitten-a' },
+        }),
+      );
+      catApiService.updateCat.mockReturnValue(EMPTY);
+      createComponent();
+      component.changeFoodBrand('Marca B');
+      if (replacement === 'selected') component.setCatalogSelection('foodBrand', 'brand-b');
+      expect(component.foodDetail()).toBe('');
+      fixture.detectChanges();
+      setInputValue('foodDetail', 'Kitten');
+      await submitRenderedForm();
+
+      const request = catApiService.updateCat.mock.lastCall?.[1];
+      expect(request).toMatchObject({ foodBrand: 'Marca B', foodDetail: 'Kitten' });
+      if (replacement === 'selected') expect(request?.foodBrandId).toBe('brand-b');
+      else expect(request).not.toHaveProperty('foodBrandId');
+      expect(request).not.toHaveProperty('foodVarietyId');
+      expect(request).not.toHaveProperty('foodVarietyBrandId');
+    },
+  );
+
+  it('omits untouched historical food and litter selections even when absent from the active catalog', async () => {
+    profileOptions.catalog.set({
+      breed: [],
+      coat: [],
+      color: [],
+      foodBrand: [],
+      litterDetail: [],
+      lastInternalDewormerName: [],
+      lastExternalDewormerName: [],
+    });
+    catApiService.getCatById.mockReturnValue(
+      of({
+        ...cat,
+        foodBrand: 'Old brand',
+        foodBrandId: 'old-brand',
+        foodDetail: 'Old variety',
+        litterPreference: 'OWN',
+        litterDetail: 'Old litter',
+        catalogOptionIds: { foodDetail: 'old-variety', litterDetail: 'old-litter' },
+      }),
+    );
+    catApiService.updateCat.mockReturnValue(EMPTY);
+    createComponent();
+    component.color.set('Black');
+    await submitRenderedForm();
+    const request = catApiService.updateCat.mock.lastCall?.[1];
+    expect(request).toMatchObject({ color: 'Black' });
+    for (const field of [
+      'foodBrand',
+      'foodBrandId',
+      'foodDetail',
+      'foodVarietyId',
+      'litterDetail',
+      'litterPreference',
+      'catalogOptionIds',
+      'unavailableCatalogFields',
+    ]) {
+      expect(request).not.toHaveProperty(field);
+    }
   });
 
   it('preserves a saved photo after rejecting an oversized replacement and retains fields', () => {

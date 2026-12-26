@@ -1,0 +1,250 @@
+.heading-with-help {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem 0.65rem;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+
+  > .cw-wrap-page-title {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+}
+
+.heading-with-help--start {
+  justify-content: flex-start;
+  gap: 0.35rem;
+
+  &:has(> app-context-help:not([hidden])) {
+    flex-wrap: nowrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+// Center in the space left by navigation. The room a task can use varies
+// independently of the size of the viewport.
+.cw-page {
+  container-type: inline-size;
+  margin-inline: auto;
+  max-inline-size: 68rem;
+
+  &--form {
+    max-inline-size: 56rem;
+  }
+
+  &--work {
+    max-inline-size: 72rem;
+  }
+
+  &--wide {
+    max-inline-size: none;
+  }
+
+  > .page-header {
+    text-align: center;
+    text-wrap: balance;
+
+    > p {
+      margin-inline: auto;
+    }
+  }
+
+  > :is(.page-header--split, .create-page-header) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.85rem 1rem;
+
+    > * {
+      min-inline-size: 0;
+      max-inline-size: 100%;
+    }
+  }
+
+  .create-page-actions--header {
+    justify-content: flex-end;
+    padding-top: 0;
+  }
+}
+
+// A long title and a group of actions need separate lines before the
+// actions themselves need the full width of the page.
+@mixin center-header {
+  justify-content: center;
+
+  .heading-with-help {
+    flex-basis: 100%;
+  }
+}
+
+@container (max-width: 36rem) {
+  .cw-page > .page-header--split:has(> button, > .page-action, .form-back-link) {
+    @include center-header;
+  }
+}
+
+@container (max-width: 42rem) {
+  .cw-page > .create-page-header {
+    @include center-header;
+  }
+}
+
+@container (max-width: 48rem) {
+  .cw-page > .page-header--split:has(.page-actions) {
+    @include center-header;
+  }
+}
+
+@mixin stack-actions {
+  justify-content: center;
+
+  > :last-child {
+    width: 100%;
+  }
+}
+
+@container (max-width: 34rem) {
+  .cw-page > .create-page-header,
+  .cw-page > .page-header--split:has(.page-actions, .form-back-link) {
+    @include stack-actions;
+  }
+
+  .cw-page .create-page-actions--header {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  }
+
+  .cw-page .page-actions > * {
+    flex: 1 0 auto;
+  }
+}
+
+@container (max-width: 28rem) {
+  .cw-page > .page-header--split:has(> button, > .page-action, app-section-help) {
+    @include stack-actions;
+  }
+}
+
+@container (max-width: 16rem) {
+  .cw-page > .page-header--split {
+    @include stack-actions;
+  }
+}
+
+.cw-directory {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+
+  .overview-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: clip;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  .overview-card {
+    position: relative;
+    padding: 0.75rem 2.45rem 0.75rem 1rem;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset-inline-end: 1.15rem;
+      top: 50%;
+      width: 0.45rem;
+      height: 0.45rem;
+      border-inline-end: 1px solid currentColor;
+      border-block-start: 1px solid currentColor;
+      color: var(--color-text-heading);
+      transform: translateY(-50%) rotate(45deg);
+      pointer-events: none;
+    }
+
+    & + .overview-card {
+      border-block-start: 1px solid var(--color-border);
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        background: var(--color-surface-muted);
+      }
+    }
+
+    &.selected-row {
+      background: var(--color-secondary-soft);
+      box-shadow: inset 0 0 0 2px var(--color-secondary);
+    }
+
+    h3 {
+      font-size: 1rem;
+      font-weight: 650;
+      margin: 0;
+    }
+
+    p {
+      margin: 0.25rem 0 0;
+      color: var(--color-text-muted);
+      font-size: 0.875rem;
+    }
+  }
+
+  @container (max-width: 16rem) {
+    .overview-card {
+      padding-inline: 0.55rem 1.55rem;
+      &::after {
+        inset-inline-end: 0.8rem;
+      }
+    }
+  }
+}
+
+.cw-page > .overview-search {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  border-block-end: 1px solid var(--color-border);
+  padding-block-end: 0.75rem;
+
+  .search-field {
+    flex: 1 1 16rem;
+    min-inline-size: 0;
+  }
+
+  @container (max-width: 23rem) {
+    .clear-action {
+      width: 100%;
+    }
+  }
+}
+
+.cw-control-help {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+@container (max-width: 16rem) {
+  .cw-control-help:has(app-context-help:not([hidden])),
+  .heading-with-help--start:has(> app-context-help:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    --cw-topic-label: inline;
+    > app-context-help {
+      justify-self: center;
+    }
+  }
+}

@@ -27,7 +27,7 @@ describe('deletion error handling', () => {
       'You no longer have permission to delete this record.',
     );
     expect(deletionErrorMessage(conflict, DELETION_TRANSLATIONS.es)).toBe(
-      'Este registro no se puede eliminar porque está siendo utilizado.',
+      'Este registro está vinculado a otros datos y no se puede eliminar.',
     );
   });
 });

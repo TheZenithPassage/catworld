@@ -1,62 +1,98 @@
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
+import { formatPesos } from '../../utils/stay-money.util';
 import { stayFormError } from '../../utils/stay-form-error';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
+  afterRenderEffect,
   Component,
   computed,
+  DestroyRef,
   effect,
+  ElementRef,
   inject,
   input,
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
+import { Choice } from '../../../../shared/forms/choice.directive';
+import {
+  EditConflictReview,
+  EditReviewChoice,
+  EditReviewComparison,
+  EditReviewState,
+} from '../../../../shared/forms/edit-conflict-review';
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
+import { keepsMatchingDraftEdit } from '../../../../shared/forms/matching-draft-edit';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
-import { MatProgressSpinner } from '@angular/material/progress-spinner';
 
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
-import { TransferRateApiService } from '../../../nightly-rates/services/transfer-rate-api.service';
-import { StayLitter } from '../stay-litter/stay-litter';
+import { STAY_BOOKING_TRANSLATIONS } from '../../models/stay-booking.translations';
+import type { StayQuotePreview } from '../../models/stay-quote.model';
 import {
   VaccineConflictDialog,
   VaccineConflictDialogData,
 } from '../../components/vaccine-conflict-dialog/vaccine-conflict-dialog';
 import {
   isVaccineConflictError,
-  isStalePricingConfirmationError,
   Stay,
-  StayDatePricingPreview,
-  StayLitterChoice,
-  StayLitterChoices,
   UpdateStayRequest,
   VaccineConflictResponse,
 } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { calculateStayNights } from '../../utils/stay-nights.util';
 import { canModifyStay } from '../../utils/stay-status.util';
-import { isValidWholeMoney, sameWholeMoney } from '../../utils/stay-money.util';
+import { quoteWithCapturedLitter } from '../../utils/stay-pricing-preview.util';
+
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
+interface TransferDraft {
+  arrival: boolean;
+  departure: boolean;
+  waived: boolean;
+}
+
+interface StayEditFields {
+  startAt: string;
+  endAt: string;
+  notes: string;
+  transfer: TransferDraft;
+}
+
+const STAY_EDIT_FIELDS = ['startAt', 'endAt', 'transfer', 'notes'] as const;
+type EditFieldValue = StayEditFields[keyof StayEditFields];
+type ConflictRow = EditReviewComparison & {
+  key: keyof StayEditFields;
+  draftValue: EditFieldValue;
+  choiceRequired: boolean;
+};
+type ComparedChoice = { choice: EditReviewChoice; draft: EditFieldValue };
 
 @Component({
   selector: 'app-stay-editor',
   imports: [
+    TemporalPicker,
+    ContextHelp,
     FormsModule,
     MatButton,
     MatCheckbox,
+    Choice,
+    EditConflictReview,
     MatError,
     MatFormField,
     MatInput,
     MatLabel,
-    MatProgressSpinner,
-    StayLitter,
     UiStateComponent,
   ],
   templateUrl: './stay-editor.html',
@@ -64,14 +100,19 @@ import { isValidWholeMoney, sameWholeMoney } from '../../utils/stay-money.util';
 })
 export class StayEditor {
   private readonly stayApiService = inject(StayApiService);
-  private readonly transferRateApiService = inject(TransferRateApiService);
   private readonly i18nService = inject(I18nService);
   private readonly businessTime = inject(BusinessTimeService);
   private readonly authSessionService = inject(AuthSessionService);
   private readonly dialog = inject(MatDialog);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly feedback = new FormFeedback();
 
   readonly text = this.i18nService.text;
+  readonly bookingText = computed(
+    () => STAY_BOOKING_TRANSLATIONS[this.i18nService.language() === 'en' ? 'en' : 'es'],
+  );
   readonly entity = input.required<Stay>();
+  readonly editAllowed = input(true);
   readonly showCancel = input(false);
   readonly saved = output<Stay>();
   readonly cancelled = output<void>();
@@ -84,56 +125,63 @@ export class StayEditor {
   readonly endAt = signal('');
   readonly endBeforeActualArrival = signal(false);
   readonly notes = signal('');
-  readonly agreedAmount = signal('');
-  readonly pricingReason = signal('');
-  readonly transferAssistanceActive = signal(false);
   readonly arrivalTransferRequired = signal(false);
   readonly departureTransferRequired = signal(false);
   readonly transferWaived = signal(false);
-  readonly litterChoices = signal<StayLitterChoices>({});
-  readonly pricingReasonContext = signal<'untouched' | 'manual' | 'suggested'>('untouched');
-  readonly pricingPreview = signal<StayDatePricingPreview | null>(null);
-  readonly currentTransferRate = signal<string | null>(null);
-  readonly displayedTransferRate = computed(() => {
-    const preview = this.pricingPreview();
-
-    if (!preview) return null;
-
-    if (preview.retainedTransferRate !== null && preview.retainedTransferRate !== undefined) {
-      return preview.retainedTransferRate;
-    }
-
-    return !preview.arrivalTransferRequired && !preview.departureTransferRequired
-      ? this.currentTransferRate()
-      : null;
-  });
-  readonly workingRetainedNightlyRate = signal<string | null>(null);
-  readonly selectedNightlyRate = signal<string | null>(null);
-  readonly selectedTransferRate = signal<string | null>(null);
+  readonly transferAssistanceActive = signal(false);
+  readonly hasTransferLeg = computed(
+    () => this.arrivalTransferRequired() || this.departureTransferRequired(),
+  );
+  private readonly transferLegsMissing = computed(
+    () => this.transferAssistanceActive() && !this.hasTransferLeg(),
+  );
+  protected readonly transferErrorVisible = computed(
+    () => this.feedback.attempted() && this.transferLegsMissing(),
+  );
+  readonly pricingRequested = signal(false);
+  readonly pricingPreview = signal<StayQuotePreview | null>(null);
   readonly previewLoading = signal(false);
   readonly previewError = createLanguageResetError(this.i18nService.language);
-  readonly pricingConfirmed = signal(false);
-  readonly stalePricing = signal(false);
-  readonly pricingConfirmationRequired = computed(() => {
-    const preview = this.pricingPreview();
-    return preview?.pricingDecisionRequired === true && !preview.currentPricePending;
-  });
-  readonly numberOfNights = computed(() => calculateStayNights(this.startAt(), this.endAt()));
-  readonly nightCountLabel = computed(() => {
-    const numberOfNights = this.numberOfNights();
-
-    if (numberOfNights === null) {
-      return '';
-    }
-
-    const unit =
-      numberOfNights === 1 ? this.text().stays.nights.singular : this.text().stays.nights.plural;
-
-    return `${numberOfNights} ${unit}`;
-  });
-
-  readonly loading = signal(false);
+  readonly datesValid = computed(
+    () =>
+      Boolean(this.startAt() && this.endAt()) &&
+      Date.parse(this.endAt() + 'Z') > Date.parse(this.startAt() + 'Z') &&
+      !this.arrivalDayChanged(),
+  );
   readonly submitting = signal(false);
+  protected readonly reviewState = signal<EditReviewState | null>(null);
+  private readonly latestStay = signal<Stay | null>(null);
+  private readonly reviewChoices = signal<Partial<Record<keyof StayEditFields, ComparedChoice>>>(
+    {},
+  );
+  // Matching a saved value during review can still reflect a deliberate draft edit.
+  private readonly matchingEdits = signal<ReadonlySet<keyof StayEditFields>>(new Set());
+  // Selecting a leg after removing the whole transfer starts a new choice.
+  private readonly transferWasRemoved = signal(false);
+  private readonly restartsTransferSelection = computed(() => {
+    const saved = this.stay();
+    return (
+      Boolean(saved?.arrivalTransferRequired || saved?.departureTransferRequired) &&
+      this.transferWasRemoved() &&
+      this.hasTransferLeg()
+    );
+  });
+  private readonly closedReviewNotice =
+    viewChild<ElementRef<HTMLParagraphElement>>('closedReviewNotice');
+  protected readonly reviewClosed = computed(
+    () => this.reviewState() !== null && (!this.canEditStay() || !this.editAllowed()),
+  );
+  protected readonly reviewComparisons = computed(() => this.compareEdit());
+  protected readonly reviewReady = computed(
+    () =>
+      this.reviewState() === 'comparing' &&
+      !this.reviewClosed() &&
+      this.reviewComparisons().every((row) => !row.choiceRequired || row.choice !== undefined),
+  );
+  private readonly reviewPending = computed(() => {
+    const state = this.reviewState();
+    return state !== null && state !== 'ready';
+  });
   readonly error = createLanguageResetError(this.i18nService.language);
   readonly notesError = createLanguageResetError(this.i18nService.language);
   readonly notesErrorStateMatcher: ErrorStateMatcher = {
@@ -147,7 +195,7 @@ export class StayEditor {
   readonly stayLoaded = signal(false);
   readonly stay = signal<Stay | null>(null);
   readonly canEditStay = computed(() => {
-    const current = this.stay();
+    const current = this.latestStay() ?? this.stay();
     return current !== null && canModifyStay(current, this.businessTime.currentLocalDateTime());
   });
   readonly lockedArrivalDay = computed(() => {
@@ -158,153 +206,29 @@ export class StayEditor {
     const day = this.lockedArrivalDay();
     return day !== null && !!this.startAt() && this.startAt().slice(0, 10) !== day;
   });
-  readonly isAdmin = computed(() => this.authSessionService.hasRole('ADMIN'));
   readonly saveDisabled = computed(
-    () =>
-      this.loading() ||
-      !this.canEditStay() ||
-      this.submitting() ||
-      this.previewLoading() ||
-      this.endBeforeActualArrival() ||
-      (this.pricingPreview()?.pricingDecisionRequired === true && !this.isAdmin()) ||
-      (this.pricingConfirmationRequired() && !this.pricingConfirmed()),
+    () => this.formLocked() || !this.datesValid() || this.endBeforeActualArrival(),
   );
-  readonly applicableCurrentRate = computed(() => {
-    const preview = this.pricingPreview();
-    const currentRate = preview?.currentApplicableNightlyRate ?? null;
-
-    if (
-      !preview?.pricingDecisionRequired ||
-      preview.currentNumberOfNights === preview.numberOfNights ||
-      currentRate === null ||
-      !isValidWholeMoney(currentRate) ||
-      /^0+$/.test(currentRate) ||
-      (this.stay()?.retainedNightlyRate != null &&
-        sameWholeMoney(currentRate, this.stay()!.retainedNightlyRate!))
-    ) {
-      return null;
-    }
-
-    return currentRate;
-  });
-  readonly applicableCurrentTransferRate = computed(() => {
-    const preview = this.pricingPreview();
-    const stay = this.stay();
-    const currentRate = this.currentTransferRate();
-
-    if (!preview?.pricingDecisionRequired || stay === null || currentRate === null) {
-      return null;
-    }
-
-    const existingLegs =
-      (stay.arrivalTransferRequired ? 1 : 0) + (stay.departureTransferRequired ? 1 : 0);
-    const requestedLegs =
-      (this.arrivalTransferRequired() ? 1 : 0) + (this.departureTransferRequired() ? 1 : 0);
-    const transferChanged =
-      this.arrivalTransferRequired() !== Boolean(stay.arrivalTransferRequired) ||
-      this.departureTransferRequired() !== Boolean(stay.departureTransferRequired) ||
-      this.transferWaived() !== Boolean(stay.transferWaived);
-    const previousTransferSuggestion = stay.transferSuggestedAmount ?? '0';
-
-    if (
-      existingLegs === 0 ||
-      requestedLegs === 0 ||
-      !transferChanged ||
-      !isValidWholeMoney(currentRate) ||
-      /^0+$/.test(currentRate) ||
-      (stay.retainedTransferRate !== null &&
-        stay.retainedTransferRate !== undefined &&
-        sameWholeMoney(currentRate, stay.retainedTransferRate)) ||
-      (this.selectedTransferRate() === null &&
-        sameWholeMoney(preview.transferSuggestedAmount, previousTransferSuggestion))
-    ) {
-      return null;
-    }
-
-    return currentRate;
-  });
-  readonly workingSuggestedAmount = computed(() => {
-    const preview = this.pricingPreview();
-    return preview?.suggestedAmount ?? null;
-  });
-  readonly retainedRateActionLabel = computed(() => {
-    const current = this.applicableCurrentRate();
-    if (current === null) return null;
-    const original = this.stay()?.retainedNightlyRate ?? null;
-    const working = this.workingRetainedNightlyRate();
-    if (working === null || !sameWholeMoney(working, current)) {
-      return this.text().stays.pricing.useCurrentRate;
-    }
-    return original === null
-      ? this.text().stays.pricing.returnWithoutRate
-      : this.text().stays.pricing.useOriginalRate;
-  });
-  readonly transferRateActionLabel = computed(() => {
-    const current = this.applicableCurrentTransferRate();
-    if (current === null) return null;
-    return this.selectedTransferRate() !== null
-      ? this.text().stays.pricing.useCapturedTransferRate
-      : this.text().stays.pricing.useCurrentTransferRate;
-  });
-  readonly reasonRequired = computed(() => {
-    const suggestion = this.workingSuggestedAmount();
-    return (
-      suggestion !== null &&
-      suggestion !== undefined &&
-      !sameWholeMoney(this.agreedAmount(), suggestion)
-    );
-  });
-  readonly decisionValid = computed(
-    () =>
-      isValidWholeMoney(this.agreedAmount()) &&
-      (!this.reasonRequired() || !!this.pricingReason().trim()),
+  protected readonly formLocked = computed(
+    () => this.submitting() || this.reviewPending() || !this.canEditStay() || !this.editAllowed(),
   );
-  readonly amountValid = computed(() => isValidWholeMoney(this.agreedAmount()));
-  readonly pricingReasonPlaceholder = computed(() => {
-    if (this.pricingReasonContext() === 'suggested') {
-      return this.text().stays.pricing.reasonSuggestedPlaceholder;
-    }
-    if (this.pricingReasonContext() === 'manual') {
-      return this.text().stays.pricing.reasonDifferentPlaceholder;
-    }
-    return '';
-  });
 
   private get stayId(): string {
     return this.entity().stayId;
   }
   private previewRequestSequence = 0;
-  private vaccineOverrideRecoveryBasis: string | null = null;
-  private agreedAmountBeforeCurrentRate: string | null = null;
-  private lastKnownPricePending = false;
+  private reviewRequestSequence = 0;
 
   constructor() {
-    this.loadCurrentTransferRate();
+    afterRenderEffect(() => this.closedReviewNotice()?.nativeElement.focus());
     effect(() => {
       const entity = this.entity();
       untracked(() => this.setFormValues(entity));
     });
   }
 
-  private loadCurrentTransferRate(onSettled?: () => void): void {
-    this.transferRateApiService.getCurrentRate().subscribe({
-      next: ({ transferRate }) => {
-        this.currentTransferRate.set(transferRate);
-        onSettled?.();
-      },
-      error: () => {
-        this.currentTransferRate.set(null);
-        onSettled?.();
-      },
-    });
-  }
-
-  private reloadCurrentPricingRates(onSettled: () => void): void {
-    this.loadCurrentTransferRate(onSettled);
-  }
-
   submit(): void {
-    if (this.submitting()) return;
+    if (this.submitting() || this.reviewPending()) return;
     this.error.set(null);
     this.notesError.set(null);
 
@@ -318,7 +242,7 @@ export class StayEditor {
       return;
     }
 
-    if (!this.canEditStay()) {
+    if (!this.canEditStay() || !this.editAllowed()) {
       this.showError(this.text().stays.edit.errors.closedCannotBeModified);
       return;
     }
@@ -344,50 +268,37 @@ export class StayEditor {
     }
 
     if (this.endBeforeActualArrival()) return;
-    const preview = this.pricingPreview();
-    if (this.previewLoading() || !preview) {
-      this.showError(this.text().stays.pricing.errors.previewRequired);
+    if (this.transferLegsMissing()) {
+      this.feedback.report('.transfer-options input', () => this.transferErrorVisible());
       return;
     }
 
-    if (preview.pricingDecisionRequired && !this.isAdmin()) {
-      this.showError(this.text().stays.pricing.errors.adminRequired);
+    const revision = this.stay()?.editRevision;
+    if (!revision) {
+      this.reviewLatest();
       return;
     }
-
-    if (this.pricingConfirmationRequired() && (!this.pricingConfirmed() || !this.decisionValid())) {
-      this.showError(this.text().stays.pricing.errors.confirmationRequired);
-      return;
-    }
-
-    const basis = this.currentPreviewBasis();
-    const overrideVaccineConflicts = this.vaccineOverrideRecoveryBasis === basis;
+    const draft = this.draftFields();
     const request: UpdateStayRequest = {
-      startAt: this.startAt(),
-      endAt: this.endAt(),
-      notes: this.notes().trim() || null,
-      overrideVaccineConflicts,
+      expectedEditRevision: revision,
+      startAt: draft.startAt,
+      endAt: draft.endAt,
+      notes: draft.notes.trim() || null,
+      overrideVaccineConflicts: false,
       ...this.transferInputs(),
-      ...this.litterInputs(),
-      ...(preview.pricingDecisionRequired
-        ? {
-            ...(preview.currentPricePending
-              ? {}
-              : {
-                  pricingDecision: {
-                    agreedAmount: this.agreedAmount(),
-                    reason: this.pricingReason().trim() || null,
-                  },
-                }),
-            confirmation: preview.confirmation,
-          }
-        : {}),
+      ...(this.restartsTransferSelection() ? { restartTransferSelection: true } : {}),
+      keepAgreedPrice: true,
     };
 
-    this.saveStay(request, !overrideVaccineConflicts, basis);
+    this.saveStay(request, true, this.currentEditBasis());
   }
 
   private saveStay(request: UpdateStayRequest, showVaccineConflict: boolean, basis: string): void {
+    if (this.reviewPending()) return;
+    if (!this.canEditStay() || !this.editAllowed()) {
+      this.showError(this.text().stays.edit.errors.closedCannotBeModified);
+      return;
+    }
     if (!this.stayId) {
       this.showError(this.text().stays.edit.errors.stayIdMissing);
       return;
@@ -395,48 +306,45 @@ export class StayEditor {
 
     this.setSubmitting(true);
 
-    this.stayApiService.updateStay(this.stayId, request).subscribe({
-      next: (updated) => {
-        this.setSubmitting(false);
-        this.stay.set(updated);
-        this.saved.emit(updated);
-      },
-      error: (error: unknown) => {
-        if (isStalePricingConfirmationError(error)) {
-          const preserveVaccineOverride = request.overrideVaccineConflicts;
-          this.previewLoading.set(true);
+    this.stayApiService
+      .updateStay(this.stayId, request)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => {
           this.setSubmitting(false);
-          this.stalePricing.set(true);
-          this.pricingConfirmed.set(false);
-          this.workingRetainedNightlyRate.set(this.stay()?.retainedNightlyRate ?? null);
-          this.selectedNightlyRate.set(null);
-          this.selectedTransferRate.set(null);
-          this.agreedAmountBeforeCurrentRate = null;
-          this.vaccineOverrideRecoveryBasis = preserveVaccineOverride
-            ? this.currentPreviewBasis()
-            : null;
-          this.reloadCurrentPricingRates(() => this.refreshPricingPreview());
-          return;
-        }
-        if (showVaccineConflict && isVaccineConflictError(error)) {
-          this.setSubmitting(false);
-          this.openVaccineConflictDialog(error.error, request, basis);
-          return;
-        }
+          this.matchingEdits.set(new Set());
+          this.transferWasRemoved.set(false);
+          this.stay.set(updated);
+          this.saved.emit(updated);
+        },
+        error: (error: unknown) => {
+          if (
+            error instanceof HttpErrorResponse &&
+            error.status === 409 &&
+            error.error?.code === 'STAY_EDIT_STALE'
+          ) {
+            this.setSubmitting(false);
+            this.reviewLatest();
+            return;
+          }
+          if (showVaccineConflict && isVaccineConflictError(error)) {
+            this.setSubmitting(false);
+            this.openVaccineConflictDialog(error.error, request, basis);
+            return;
+          }
 
-        if (request.overrideVaccineConflicts) {
-          this.clearVaccineOverrideRecovery();
-        }
-        if (this.isEndBeforeActualArrivalError(error)) {
-          this.endBeforeActualArrival.set(true);
-        } else {
-          this.showError(
-            this.getApiErrorMessage(error, this.text().stays.edit.errors.updateFailed),
-          );
-        }
-        this.setSubmitting(false);
-      },
-    });
+          if (this.isEndBeforeActualArrivalError(error)) {
+            this.endBeforeActualArrival.set(true);
+          } else {
+            this.showError(
+              error instanceof HttpErrorResponse && error.status === 403
+                ? this.text().stays.pricing.errors.adminRequired
+                : this.getApiErrorMessage(error, this.text().stays.edit.errors.updateFailed),
+            );
+          }
+          this.setSubmitting(false);
+        },
+      });
   }
 
   private openVaccineConflictDialog(
@@ -457,8 +365,15 @@ export class StayEditor {
         maxWidth: 'calc(100vw - 2rem)',
       })
       .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((confirmed) => {
-        if (confirmed !== true || !canOverride || !this.authSessionService.hasRole('ADMIN')) {
+        if (
+          confirmed !== true ||
+          !canOverride ||
+          this.submitting() ||
+          !this.authSessionService.hasRole('ADMIN') ||
+          basis !== this.currentEditBasis()
+        ) {
           return;
         }
 
@@ -467,282 +382,297 @@ export class StayEditor {
   }
 
   private setFormValues(stay: Stay): void {
+    this.reviewRequestSequence++;
+    this.reviewState.set(null);
+    this.latestStay.set(null);
+    this.matchingEdits.set(new Set());
+    this.transferWasRemoved.set(false);
     this.stay.set(stay);
     this.stayLoaded.set(true);
     this.ownerName.set(stay.ownerName);
     this.catNames.set(stay.cats.map((cat) => cat.name).join(', '));
-    this.startAt.set(this.toDateTimeLocalValue(stay.startAt));
-    this.endAt.set(this.toDateTimeLocalValue(stay.endAt));
-    this.notes.set(stay.notes ?? '');
-    this.agreedAmount.set(stay.agreedAmount ?? '');
-    this.lastKnownPricePending = stay.pricePending === true;
-    this.workingRetainedNightlyRate.set(stay.retainedNightlyRate);
-    this.selectedNightlyRate.set(null);
-    this.selectedTransferRate.set(null);
-    this.transferAssistanceActive.set(
-      Boolean(stay.arrivalTransferRequired || stay.departureTransferRequired),
-    );
-    this.arrivalTransferRequired.set(Boolean(stay.arrivalTransferRequired));
-    this.departureTransferRequired.set(Boolean(stay.departureTransferRequired));
-    this.transferWaived.set(Boolean(stay.transferWaived));
-    this.litterChoices.set({});
-    this.agreedAmountBeforeCurrentRate = null;
-    this.refreshPricingPreview();
+    this.pricingRequested.set(false);
+    this.setEditableValues(this.savedFields(stay));
   }
 
-  onStayChanged(stay: Stay): void {
-    this.stay.set(stay);
+  private setEditableValues(fields: StayEditFields): void {
+    this.startAt.set(fields.startAt);
+    this.endAt.set(fields.endAt);
+    this.updateNotes(fields.notes);
+    this.arrivalTransferRequired.set(fields.transfer.arrival);
+    this.departureTransferRequired.set(fields.transfer.departure);
+    this.transferAssistanceActive.set(this.hasTransferLeg());
+    this.transferWaived.set(fields.transfer.waived);
+    this.feedback.report(null);
+    this.onScheduleChange();
+  }
+
+  protected reviewLatest(): void {
+    if (this.reviewClosed()) return;
+    const sequence = ++this.reviewRequestSequence;
+    this.reviewState.set('loading');
+    this.latestStay.set(null);
+    this.reviewChoices.set({});
+    this.error.set(null);
+    this.stayApiService
+      .getStayById(this.stayId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (stay) => {
+          if (sequence !== this.reviewRequestSequence) return;
+          this.latestStay.set(stay);
+          if (!stay.editRevision) {
+            this.reviewState.set('failed');
+            return;
+          }
+          this.reviewState.set('comparing');
+        },
+        error: () => {
+          if (sequence === this.reviewRequestSequence) this.reviewState.set('failed');
+        },
+      });
+  }
+
+  protected chooseComparedValue(
+    event: { index: number; choice: EditReviewChoice },
+    renderedRows: ConflictRow[],
+  ): void {
+    if (this.reviewClosed()) return;
+    const row = renderedRows[event.index];
+    if (row?.choiceRequired) {
+      this.reviewChoices.update((choices) => ({
+        ...choices,
+        [row.key]: { choice: event.choice, draft: row.draftValue },
+      }));
+    }
+  }
+
+  protected applyReview(): void {
+    const original = this.stay();
+    const latest = this.latestStay();
+    if (!original || !latest || !this.reviewReady()) return;
+    const base = this.savedFields(original);
+    const draft = this.draftFields();
+    const saved = this.savedFields(latest);
+    const useSaved = new Set(
+      this.reviewComparisons()
+        .filter((row) => !row.choiceRequired || row.choice === 'saved')
+        .map((row) => row.key),
+    );
+    this.matchingEdits.set(
+      new Set(
+        STAY_EDIT_FIELDS.filter(
+          (key) =>
+            !useSaved.has(key) &&
+            keepsMatchingDraftEdit(
+              draft[key],
+              base[key],
+              saved[key],
+              this.hasExplicitDraftChoice(key),
+              this.sameEditValue,
+            ),
+        ),
+      ),
+    );
+    if (useSaved.has('transfer')) this.transferWasRemoved.set(false);
+    const resolve = <K extends keyof StayEditFields>(key: K): StayEditFields[K] => {
+      return useSaved.has(key) ? saved[key] : draft[key];
+    };
+    this.stay.set(latest);
+    this.setEditableValues({
+      startAt: resolve('startAt'),
+      endAt: resolve('endAt'),
+      notes: resolve('notes'),
+      transfer: resolve('transfer'),
+    });
+    this.latestStay.set(null);
+    this.reviewState.set('ready');
+  }
+
+  private compareEdit(): ConflictRow[] {
+    const latest = this.latestStay();
+    const original = this.stay();
+    if (!original || !latest) return [];
+
+    const base = this.savedFields(original);
+    const saved = this.savedFields(latest);
+    const draft = this.draftFields();
+    const { edit, pricing } = this.text().stays;
+    const labels = {
+      startAt: edit.startDateTime,
+      endAt: edit.endDateTime,
+      notes: edit.notes,
+      transfer: pricing.transferAssistance,
+    };
+    return STAY_EDIT_FIELDS.flatMap((key) => {
+      if (this.sameEditValue(saved[key], base[key]) || this.sameEditValue(saved[key], draft[key]))
+        return [];
+      const selected = this.reviewChoices()[key];
+      return [
+        {
+          key,
+          label: labels[key],
+          saved: this.formatComparison(key, saved),
+          draft: this.formatComparison(key, draft),
+          draftValue: draft[key],
+          choiceRequired:
+            selected !== undefined ||
+            this.hasExplicitDraftChoice(key) ||
+            !this.sameEditValue(draft[key], base[key]),
+          choice:
+            selected && this.sameEditValue(selected.draft, draft[key])
+              ? selected.choice
+              : undefined,
+        },
+      ];
+    });
+  }
+
+  private hasExplicitDraftChoice(key: keyof StayEditFields): boolean {
+    return (
+      this.matchingEdits().has(key) || (key === 'transfer' && this.restartsTransferSelection())
+    );
+  }
+
+  private sameEditValue(first: EditFieldValue, second: EditFieldValue): boolean {
+    if (typeof first === 'string' || typeof second === 'string') return first === second;
+    return (
+      first.arrival === second.arrival &&
+      first.departure === second.departure &&
+      first.waived === second.waived
+    );
+  }
+
+  private formatComparison(key: keyof StayEditFields, fields: StayEditFields): string {
+    if (key === 'notes') return fields.notes;
+    if (key === 'transfer') {
+      const { arrival, departure, waived } = fields.transfer;
+      const { pricing, edit } = this.text().stays;
+      if (!arrival && !departure) return edit.noTransfer;
+      return [
+        arrival && pricing.arrivalTransfer,
+        departure && pricing.departureTransfer,
+        waived ? pricing.transferWaived : edit.transferNotWaived,
+      ]
+        .filter(Boolean)
+        .join('\n');
+    }
+    const dateTime = fields[key];
+    if (!dateTime) return '';
+    return (
+      this.businessTime.formatLocalDateTime(dateTime, this.i18nService.dateLocale()) +
+      dateTime.slice(16)
+    );
+  }
+
+  private savedFields(stay: Stay): StayEditFields {
+    const arrival = Boolean(stay.arrivalTransferRequired);
+    const departure = Boolean(stay.departureTransferRequired);
+    return {
+      startAt: this.editableDate(stay.startAt),
+      endAt: this.editableDate(stay.endAt),
+      notes: stay.notes ?? '',
+      transfer: {
+        arrival,
+        departure,
+        waived: (arrival || departure) && Boolean(stay.transferWaived),
+      },
+    };
+  }
+
+  private draftFields(): StayEditFields {
+    return {
+      startAt: this.startAt(),
+      endAt: this.endAt(),
+      notes: this.notes(),
+      transfer: {
+        arrival: this.arrivalTransferRequired(),
+        departure: this.departureTransferRequired(),
+        waived: this.transferWaived(),
+      },
+    };
   }
 
   onStartAtChange(value: string): void {
-    this.clearVaccineOverrideRecovery();
     this.startAt.set(value);
-    this.clearNightlySelectionWhenAdoptionIsIneligible();
-    this.refreshPricingPreview(true);
+    this.onScheduleChange();
   }
 
   onEndAtChange(value: string): void {
-    this.clearVaccineOverrideRecovery();
     this.endAt.set(value);
-    this.clearNightlySelectionWhenAdoptionIsIneligible();
-    this.refreshPricingPreview(true);
+    this.onScheduleChange();
   }
 
   onTransferAssistanceChange(active: boolean): void {
     this.transferAssistanceActive.set(active);
+    if (active) return;
 
-    if (active) {
-      const transferStateChanged =
-        !this.arrivalTransferRequired() ||
-        !this.departureTransferRequired() ||
-        this.transferWaived();
-      this.arrivalTransferRequired.set(true);
-      this.departureTransferRequired.set(true);
-      this.transferWaived.set(false);
-      this.selectedTransferRate.set(null);
-
-      if (transferStateChanged) {
-        this.clearVaccineOverrideRecovery();
-        this.refreshPricingPreview();
-      }
-      return;
-    }
-
-    const transferStateChanged =
-      this.arrivalTransferRequired() || this.departureTransferRequired() || this.transferWaived();
+    const hadTransfer = this.hasTransferLeg();
     this.arrivalTransferRequired.set(false);
     this.departureTransferRequired.set(false);
     this.transferWaived.set(false);
-    this.selectedTransferRate.set(null);
-
-    if (transferStateChanged) {
-      this.clearVaccineOverrideRecovery();
-      this.refreshPricingPreview();
+    this.feedback.report(null);
+    if (hadTransfer) {
+      this.transferWasRemoved.set(true);
+      this.onScheduleChange();
     }
-  }
-
-  toggleTransferAssistanceFromPill(event: MouseEvent): void {
-    if (event.target !== event.currentTarget) return;
-
-    this.onTransferAssistanceChange(!this.transferAssistanceActive());
   }
 
   onTransferChange(kind: 'arrival' | 'departure' | 'waived', value: boolean): void {
+    if (!this.transferAssistanceActive()) return;
+    const hadTransfer = this.hasTransferLeg();
     if (kind === 'arrival') this.arrivalTransferRequired.set(value);
     else if (kind === 'departure') this.departureTransferRequired.set(value);
-    else this.transferWaived.set(value);
-    this.selectedTransferRate.set(null);
-    this.clearVaccineOverrideRecovery();
+    else if (this.hasTransferLeg()) this.transferWaived.set(value);
+    if (!this.hasTransferLeg()) {
+      this.transferWaived.set(false);
+      if (hadTransfer) this.transferWasRemoved.set(true);
+    }
+    this.onScheduleChange();
+  }
+
+  requestCurrentPricing(): void {
+    this.pricingRequested.set(true);
     this.refreshPricingPreview();
   }
 
-  changeLitterChoice({ catId, choice }: { catId: string; choice: StayLitterChoice }): void {
-    this.clearVaccineOverrideRecovery();
-    this.litterChoices.update((choices) => ({ ...choices, [catId]: choice }));
-    this.refreshPricingPreview();
+  formatMoney(value: string): string {
+    return formatPesos(value, this.i18nService.formattingLocale());
   }
 
-  toggleTransferFromPill(event: MouseEvent, kind: 'arrival' | 'departure' | 'waived'): void {
-    if (event.target !== event.currentTarget) return;
-
-    const currentValue =
-      kind === 'arrival'
-        ? this.arrivalTransferRequired()
-        : kind === 'departure'
-          ? this.departureTransferRequired()
-          : this.transferWaived();
-    this.onTransferChange(kind, !currentValue);
-  }
-
-  onPricingDecisionChange(): void {
-    this.pricingConfirmed.set(false);
-  }
-
-  onAgreedAmountChange(value: string): void {
-    this.agreedAmount.set(value);
-    this.pricingReasonContext.set('manual');
-    this.onPricingDecisionChange();
-  }
-
-  confirmPricing(): void {
-    if (
-      !this.previewLoading() &&
-      this.isAdmin() &&
-      this.pricingConfirmationRequired() &&
-      this.decisionValid()
-    ) {
-      this.pricingConfirmed.set(true);
-      this.stalePricing.set(false);
-    }
-  }
-
-  toggleRetainedRate(): void {
-    const currentRate = this.applicableCurrentRate();
-    const originalRate = this.stay()?.retainedNightlyRate ?? null;
-    const preview = this.pricingPreview();
-    if (
-      this.previewLoading() ||
-      !this.isAdmin() ||
-      currentRate === null ||
-      !preview?.pricingDecisionRequired ||
-      preview.currentNumberOfNights === preview.numberOfNights
-    ) {
-      return;
-    }
-
-    const workingRate = this.workingRetainedNightlyRate();
-    if (workingRate === null || !sameWholeMoney(workingRate, currentRate)) {
-      if (originalRate === null) this.agreedAmountBeforeCurrentRate = this.agreedAmount();
-      this.selectedNightlyRate.set(currentRate);
-      this.workingRetainedNightlyRate.set(currentRate);
-    } else {
-      this.selectedNightlyRate.set(null);
-      this.workingRetainedNightlyRate.set(originalRate);
-    }
-    this.pricingReason.set('');
-    this.refreshPricingPreview(false, true);
-  }
-
-  toggleTransferRate(): void {
-    const currentRate = this.applicableCurrentTransferRate();
-    const preview = this.pricingPreview();
-    if (
-      this.previewLoading() ||
-      !this.isAdmin() ||
-      currentRate === null ||
-      !preview?.pricingDecisionRequired
-    ) {
-      return;
-    }
-
-    this.selectedTransferRate.set(this.selectedTransferRate() === null ? currentRate : null);
-    this.pricingReason.set('');
-    this.refreshPricingPreview(false, true);
-  }
-
-  private refreshPricingPreview(
-    resetAgreementForNightChange = false,
-    synchronizeHelperAgreement = false,
-  ): void {
-    if (this.pricingReasonContext() === 'suggested') this.pricingReasonContext.set('manual');
-    this.pricingConfirmed.set(false);
-    this.previewError.set(null);
+  private onScheduleChange(): void {
     this.endBeforeActualArrival.set(false);
+    this.refreshPricingPreview();
+  }
+
+  private refreshPricingPreview(): void {
     const sequence = ++this.previewRequestSequence;
+    const stay = this.stay();
+    this.pricingPreview.set(null);
+    this.previewError.set(null);
+    this.previewLoading.set(false);
+    if (!stay || !this.pricingRequested() || !this.datesValid()) return;
 
-    if (
-      !this.stayId ||
-      !this.startAt() ||
-      !this.endAt() ||
-      this.arrivalDayChanged() ||
-      Date.parse(this.endAt() + 'Z') <= Date.parse(this.startAt() + 'Z')
-    ) {
-      this.pricingPreview.set(null);
-      this.previewLoading.set(false);
-      return;
-    }
-
-    const basis = this.currentPreviewBasis();
     this.previewLoading.set(true);
     this.stayApiService
-      .previewDateChangePricing(this.stayId, {
-        startAt: this.startAt(),
-        endAt: this.endAt(),
-        ...this.transferInputs(),
-        ...this.litterInputs(),
-        ...(this.selectedNightlyRate() !== null
-          ? { selectedNightlyRate: this.selectedNightlyRate() }
-          : {}),
-        ...(this.selectedTransferRate() !== null
-          ? { selectedTransferRate: this.selectedTransferRate() }
-          : {}),
-      })
+      .previewQuote(
+        quoteWithCapturedLitter(stay, {
+          startAt: this.startAt(),
+          endAt: this.endAt(),
+          catCount: stay.catIds.length,
+          ...this.transferInputs(),
+        }),
+      )
       .subscribe({
         next: (preview) => {
-          if (sequence !== this.previewRequestSequence || basis !== this.currentPreviewBasis())
-            return;
-          const priceStateChanged = preview.currentPricePending !== this.lastKnownPricePending;
-          if (priceStateChanged) {
-            this.lastKnownPricePending = preview.currentPricePending;
-            this.agreedAmount.set(preview.currentAgreedAmount ?? '');
-            this.pricingReason.set('');
-            this.pricingReasonContext.set('untouched');
-            this.agreedAmountBeforeCurrentRate = null;
-            this.stalePricing.set(true);
-          }
-
+          if (sequence !== this.previewRequestSequence) return;
           this.pricingPreview.set(preview);
-          if (this.selectedNightlyRate() === null) {
-            this.workingRetainedNightlyRate.set(preview.retainedNightlyRate);
-          }
-          const canAdjustAgreement =
-            preview.pricingDecisionRequired && !preview.currentPricePending && !priceStateChanged;
-          if (
-            this.selectedNightlyRate() === null &&
-            this.pricingReasonContext() === 'suggested' &&
-            canAdjustAgreement
-          ) {
-            this.agreedAmount.set(preview.suggestedAmount ?? preview.currentAgreedAmount ?? '');
-          }
-          if (!preview.pricingDecisionRequired) {
-            this.selectedNightlyRate.set(null);
-            this.selectedTransferRate.set(null);
-            this.workingRetainedNightlyRate.set(this.stay()?.retainedNightlyRate ?? null);
-            this.agreedAmountBeforeCurrentRate = null;
-          }
-          if (synchronizeHelperAgreement && canAdjustAgreement) {
-            const helperAgreement = preview.suggestedAmount ?? this.agreedAmountBeforeCurrentRate;
-            if (helperAgreement !== null) {
-              this.agreedAmount.set(helperAgreement);
-            }
-            this.pricingReasonContext.set(
-              preview.suggestedAmount === null ? 'manual' : 'suggested',
-            );
-          }
-          if (resetAgreementForNightChange && canAdjustAgreement) {
-            this.agreedAmount.set(preview.suggestedAmount ?? preview.currentAgreedAmount ?? '');
-            this.pricingReasonContext.set(
-              preview.suggestedAmount === null ? 'manual' : 'suggested',
-            );
-            if (this.stay()?.retainedNightlyRate === null) {
-              this.agreedAmountBeforeCurrentRate = preview.currentAgreedAmount ?? '';
-            }
-          }
           this.previewLoading.set(false);
         },
-        error: (error: unknown) => {
+        error: () => {
           if (sequence !== this.previewRequestSequence) return;
-          this.pricingPreview.set(null);
           this.previewLoading.set(false);
-          if (this.isEndBeforeActualArrivalError(error)) {
-            this.endBeforeActualArrival.set(true);
-            return;
-          }
-          this.previewError.set(
-            !this.isAdmin() && error instanceof HttpErrorResponse && error.status === 403
-              ? this.text().stays.pricing.errors.adminRequired
-              : this.text().stays.pricing.errors.previewFailed,
-          );
+          this.previewError.set(this.text().stays.pricing.errors.previewFailed);
         },
       });
   }
@@ -753,17 +683,16 @@ export class StayEditor {
     );
   }
 
-  private currentPreviewBasis(): string {
+  private currentEditBasis(): string {
     return JSON.stringify([
       this.stayId,
+      this.stay()?.editRevision,
       this.startAt(),
       this.endAt(),
-      this.arrivalTransferRequired(),
-      this.departureTransferRequired(),
-      this.transferWaived(),
-      this.selectedNightlyRate(),
-      this.selectedTransferRate(),
-      this.litterChoices(),
+      this.notes(),
+      this.transferAssistanceActive(),
+      this.transferInputs(),
+      this.restartsTransferSelection(),
     ]);
   }
 
@@ -782,25 +711,8 @@ export class StayEditor {
     };
   }
 
-  private litterInputs(): { litterChoices?: StayLitterChoices } {
-    const litterChoices = this.litterChoices();
-    return Object.keys(litterChoices).length ? { litterChoices } : {};
-  }
-
-  private clearNightlySelectionWhenAdoptionIsIneligible(): void {
-    if (this.numberOfNights() !== this.pricingPreview()?.numberOfNights) {
-      this.selectedNightlyRate.set(null);
-      this.workingRetainedNightlyRate.set(this.stay()?.retainedNightlyRate ?? null);
-      this.agreedAmountBeforeCurrentRate = null;
-    }
-  }
-
-  private clearVaccineOverrideRecovery(): void {
-    this.vaccineOverrideRecoveryBasis = null;
-  }
-
-  private toDateTimeLocalValue(value: string): string {
-    return value.slice(0, 16);
+  private editableDate(value: string): string {
+    return /^:00(?:\.0+)?$/.test(value.slice(16)) ? value.slice(0, 16) : value;
   }
 
   private showError(message: string): void {
@@ -813,6 +725,6 @@ export class StayEditor {
   }
 
   private getApiErrorMessage(error: unknown, fallbackMessage: string): string {
-    return stayFormError(error, fallbackMessage, this.text().stays.create.errors.bookingConflict);
+    return stayFormError(error, fallbackMessage, this.text());
   }
 }

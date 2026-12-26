@@ -13,6 +13,7 @@ import com.allegaeon.catworld.model.Cat;
 import com.allegaeon.catworld.model.FoodBrand;
 import com.allegaeon.catworld.model.FoodVariety;
 import com.allegaeon.catworld.repository.CatIntakeReviewRepository;
+import com.allegaeon.catworld.repository.CatProfileOptionRepository;
 import com.allegaeon.catworld.repository.FoodBrandRepository;
 import com.allegaeon.catworld.repository.FoodVarietyRepository;
 import com.allegaeon.catworld.repository.CatRepository;
@@ -27,6 +28,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.allegaeon.catworld.service.CatIntakeCatalog.FOOD_BRAND;
+import static com.allegaeon.catworld.service.CatIntakeCatalog.FOOD_DETAIL;
 import static com.allegaeon.catworld.service.CatProfileOptionService.hiddenName;
 import static com.allegaeon.catworld.service.CatalogOptionName.binaryId;
 import static com.allegaeon.catworld.service.CatalogOptionName.cleanName;
@@ -36,8 +39,13 @@ import static com.allegaeon.catworld.service.CatalogOptionName.sameName;
 @Service
 @RequiredArgsConstructor
 public class FoodBrandService {
+    private static final String BRAND_UNAVAILABLE = "The selected food brand is unavailable";
+    private static final String VARIETY_UNAVAILABLE = "The selected food variety is unavailable";
+    private static final String WRONG_VARIETY_BRAND = "The selected variety belongs to a different food brand";
+
     private final FoodBrandRepository brands;
     private final FoodVarietyRepository varieties;
+    private final CatProfileOptionRepository profileOptions;
     private final CatRepository cats;
     private final CatIntakeReviewRepository reviews;
 
@@ -138,39 +146,61 @@ public class FoodBrandService {
                 variety.getBrandId(), variety.isActive());
     }
 
-    void applyProfile(Cat cat, CatRequestDTO request, Map<String, UUID> reviewedOptions) {
+    boolean applyProfile(Cat cat, CatRequestDTO request, Map<String, UUID> reviewedOptions,
+                         CatCatalogTextResolution textResolution) {
         UUID previousBrand = cat.getFoodBrandId();
-        applyBrand(cat, request, reviewedOptions.get(CatIntakeCatalog.FOOD_BRAND));
-        boolean brandChanged = !Objects.equals(previousBrand, cat.getFoodBrandId());
-        if (brandChanged) {
+        String previousBrandName = cat.getDisplayedFoodBrand();
+        UUID varietyBrand = applyBrand(cat, request, reviewedOptions.get(FOOD_BRAND), textResolution);
+        boolean linkedBrandChanged = !Objects.equals(previousBrand, cat.getFoodBrandId());
+        boolean brandChanged = linkedBrandChanged || (previousBrand == null
+                && !sameName(previousBrandName, cat.getDisplayedFoodBrand()));
+        if (linkedBrandChanged) {
             cat.setFoodDetail(cat.getDisplayedFoodDetail());
             cat.setFoodVarietyId(null);
         }
-        applyVariety(cat, request, reviewedOptions.get(CatIntakeCatalog.FOOD_DETAIL), brandChanged);
+        applyVariety(cat, request, reviewedOptions.get(FOOD_DETAIL), brandChanged, varietyBrand, textResolution);
+        return brandChanged;
     }
 
-    private void applyBrand(Cat cat, CatRequestDTO request, UUID reviewedId) {
+    boolean containsFoodOption(UUID id) {
+        return brands.existsById(id) || varieties.existsById(id);
+    }
+
+    private UUID applyBrand(Cat cat, CatRequestDTO request, UUID reviewedId, CatCatalogTextResolution textResolution) {
+        String supplied = request.getFoodBrand();
         UUID brandId = reviewedId == null ? request.getFoodBrandId() : reviewedId;
         if (brandId != null) {
-            if (brandId.equals(cat.getFoodBrandId())) return;
-            var brand = brands.findLockedById(brandId).filter(entry -> reviewedId != null || entry.isActive())
-                    .orElseThrow(() -> new BadRequestException("The selected food brand is unavailable"));
-            cat.setFoodBrand(brand.getName());
-            cat.setFoodBrandId(brand.getId());
-            return;
+            if (brandId.equals(cat.getFoodBrandId())) return brandId;
+            var brand = brands.findLockedById(brandId).orElse(null);
+            if (brand == null || (!brand.isActive() && reviewedId == null)) {
+                if (brand == null && (varieties.existsById(brandId) || profileOptions.existsById(brandId))) {
+                    throw new BadRequestException(BRAND_UNAVAILABLE);
+                }
+                textResolution.addUnavailableSelection(FOOD_BRAND, supplied, BRAND_UNAVAILABLE);
+                cat.setFoodBrand(supplied);
+                cat.setFoodBrandId(null);
+            } else {
+                textResolution.checkLinkAllowed(FOOD_BRAND, textResolution.isResolvingSelectionAsText(FOOD_BRAND));
+                cat.setFoodBrand(brand.getName());
+                cat.setFoodBrandId(brand.getId());
+            }
+            // A variety selected with an unavailable brand still belongs to the submitted brand ID.
+            return brandId;
         }
-        if (!request.hasFoodBrandUpdate()) return;
-        String supplied = request.getFoodBrand();
-        boolean unlinked = request.isUnlinkedIntakeOption(CatIntakeCatalog.FOOD_BRAND);
+        if (!request.hasFoodBrandUpdate()) return cat.getFoodBrandId();
+        boolean confirmingText = textResolution.isConfirmingText(FOOD_BRAND);
+        boolean unlinked = request.isUnlinkedIntakeOption(FOOD_BRAND);
         if (!unlinked && sameName(cat.getDisplayedFoodBrand(), supplied)) {
-            return;
+            return cat.getFoodBrandId();
         }
 
         String name = cleanName(supplied);
         var brand = name == null || unlinked ? null
                 : brands.findLockedByNormalizedKey(key(name)).filter(FoodBrand::isActive).orElse(null);
+        if (brand != null) textResolution.checkLinkAllowed(FOOD_BRAND, confirmingText);
         cat.setFoodBrand(brand == null ? (name == null ? null : supplied) : brand.getName());
         cat.setFoodBrandId(brand == null ? null : brand.getId());
+        return cat.getFoodBrandId();
     }
 
     private FoodBrand findOrPublishBrand(String name) {
@@ -182,22 +212,44 @@ public class FoodBrandService {
         return brand;
     }
 
-    private void applyVariety(Cat cat, CatRequestDTO request, UUID reviewedId, boolean brandChanged) {
+    private void applyVariety(Cat cat, CatRequestDTO request, UUID reviewedId, boolean brandChanged,
+                              UUID varietyBrand, CatCatalogTextResolution textResolution) {
+        String supplied = request.getFoodDetail();
         UUID selectedId = reviewedId == null ? request.getFoodVarietyId() : reviewedId;
         if (selectedId != null) {
-            if (selectedId.equals(cat.getFoodVarietyId())) return;
-            requireSelectableBrand(cat.getFoodBrandId(), reviewedId != null);
-            var variety = varieties.findLockedById(selectedId).filter(entry -> reviewedId != null || entry.isActive())
-                    .orElseThrow(() -> new BadRequestException("The selected food variety is unavailable"));
-            if (!Objects.equals(variety.getBrandId(), cat.getFoodBrandId())) {
-                throw new BadRequestException("The selected variety belongs to a different food brand");
+            UUID submittedParent = request.getFoodVarietyBrandId();
+            if (submittedParent != null && !submittedParent.equals(varietyBrand)) {
+                throw new BadRequestException(WRONG_VARIETY_BRAND);
             }
-            setVariety(cat, variety);
+            if (selectedId.equals(cat.getFoodVarietyId())) return;
+            if (varietyBrand == null) throw new BadRequestException(BRAND_UNAVAILABLE);
+            FoodBrand brand = cat.getFoodBrandId() == null ? null
+                    : requireVarietyBrand(varietyBrand, reviewedId == null
+                    && !textResolution.canResolveUnavailableSelection(FOOD_DETAIL));
+            var variety = varieties.findLockedById(selectedId).orElse(null);
+            if (variety == null && (brands.existsById(selectedId) || profileOptions.existsById(selectedId))) {
+                throw new BadRequestException(VARIETY_UNAVAILABLE);
+            }
+            if (variety == null && submittedParent == null) {
+                textResolution.checkUnavailableIntakeReplacement(FOOD_DETAIL);
+                throw new BadRequestException(VARIETY_UNAVAILABLE);
+            }
+            if (variety != null && !variety.getBrandId().equals(varietyBrand)) {
+                throw new BadRequestException(WRONG_VARIETY_BRAND);
+            }
+            if (variety == null || (reviewedId == null && (!variety.isActive() || brand == null || !brand.isActive()))) {
+                textResolution.addUnavailableSelection(FOOD_DETAIL, supplied, VARIETY_UNAVAILABLE);
+                cat.setFoodDetail(supplied);
+                cat.setFoodVarietyId(null);
+            } else {
+                textResolution.checkLinkAllowed(FOOD_DETAIL, textResolution.isResolvingSelectionAsText(FOOD_DETAIL));
+                setVariety(cat, variety);
+            }
             return;
         }
         if (!request.hasFoodDetailUpdate()) return;
-        String supplied = request.getFoodDetail();
-        boolean unlinked = request.isUnlinkedIntakeOption(CatIntakeCatalog.FOOD_DETAIL);
+        boolean confirmingText = textResolution.isConfirmingText(FOOD_DETAIL);
+        boolean unlinked = request.isUnlinkedIntakeOption(FOOD_DETAIL);
         if (!brandChanged && !unlinked && sameName(cat.getDisplayedFoodDetail(), supplied)) {
             return;
         }
@@ -211,6 +263,7 @@ public class FoodBrandService {
                     .filter(FoodVariety::isActive).orElse(null);
         }
         if (variety != null) {
+            textResolution.checkLinkAllowed(FOOD_DETAIL, confirmingText);
             setVariety(cat, variety);
         } else {
             cat.setFoodDetail(name == null ? null : supplied.strip());
@@ -218,10 +271,11 @@ public class FoodBrandService {
         }
     }
 
-    private void requireSelectableBrand(UUID brandId, boolean reviewed) {
-        if (brandId == null || brands.findLockedById(brandId).filter(brand -> reviewed || brand.isActive()).isEmpty()) {
-            throw new BadRequestException("The selected food brand is unavailable");
-        }
+    private FoodBrand requireVarietyBrand(UUID brandId, boolean requireActive) {
+        var unavailable = new BadRequestException(BRAND_UNAVAILABLE);
+        if (brandId == null) throw unavailable;
+        return brands.findLockedById(brandId).filter(brand -> !requireActive || brand.isActive())
+                .orElseThrow(() -> unavailable);
     }
 
     private FoodVariety findOrPublishVariety(String name, UUID brandId) {

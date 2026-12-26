@@ -2,6 +2,8 @@ package com.allegaeon.catworld.exception;
 
 import com.allegaeon.catworld.dto.VaccineConflictResponseDTO;
 import com.allegaeon.catworld.dto.StalePricingConfirmationResponseDTO;
+import com.allegaeon.catworld.practice.PracticeError;
+import com.allegaeon.catworld.practice.PracticeRuns;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import com.allegaeon.catworld.dto.CatPhotoErrorResponse;
+import com.allegaeon.catworld.dto.CatIntakeDtos.SubmittedPhotoError;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -18,9 +21,19 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(PracticeRuns.Failure.class)
+    public ResponseEntity<PracticeError.Response> handlePracticeFailure(PracticeRuns.Failure failure) {
+        return ResponseEntity.status(failure.error().status()).body(new PracticeError.Response(failure.error()));
+    }
+
     @ExceptionHandler(CatPhotoException.class)
     public ResponseEntity<CatPhotoErrorResponse> handleCatPhoto(CatPhotoException exception) {
         return ResponseEntity.badRequest().body(new CatPhotoErrorResponse(exception.getCode().name()));
+    }
+
+    @ExceptionHandler(CatIntakePhotoException.class)
+    public ResponseEntity<SubmittedPhotoError> handleIntakePhoto(CatIntakePhotoException exception) {
+        return ResponseEntity.badRequest().body(new SubmittedPhotoError(exception.getCode().name(), exception.getPhoto()));
     }
 
     @ExceptionHandler(DemoPhotoUploadLimitException.class)
@@ -51,6 +64,11 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errors);
 
+    }
+
+    @ExceptionHandler(CatDateValidationException.class)
+    public ResponseEntity<Map<String, String>> handleCatDateValidation(CatDateValidationException exception) {
+        return ResponseEntity.badRequest().body(exception.getErrors());
     }
 
     @ExceptionHandler(BadRequestException.class)
@@ -93,6 +111,13 @@ public class GlobalExceptionHandler {
                 .body(Map.of("code", "CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED", "fields", exception.getFields()));
     }
 
+    @ExceptionHandler(CatCatalogSelectionChangedException.class)
+    public ResponseEntity<Map<String, String>> handleCatalogSelectionChanged(
+            CatCatalogSelectionChangedException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code", "CAT_CATALOG_SELECTION_CHANGED",
+                "field", exception.getField(), "reason", exception.getReason()));
+    }
+
     @ExceptionHandler(CatIntakeCatalogChangedException.class)
     public ResponseEntity<Map<String, String>> handleIntakeCatalogChanged(CatIntakeCatalogChangedException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
@@ -102,6 +127,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(StaleCatEditException.class)
     public ResponseEntity<Map<String, String>> handleStaleCatEdit(StaleCatEditException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code", "CAT_EDIT_STALE"));
+    }
+
+    @ExceptionHandler(StaleContactEditException.class)
+    public ResponseEntity<Map<String, String>> handleStaleContactEdit(StaleContactEditException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code", "CONTACT_EDIT_STALE"));
+    }
+
+    @ExceptionHandler(StaleStayEditException.class)
+    public ResponseEntity<Map<String, String>> handleStaleStayEdit() {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code", "STAY_EDIT_STALE"));
     }
 
     @ExceptionHandler(StalePricingConfirmationException.class)

@@ -7,6 +7,8 @@ import com.allegaeon.catworld.model.CatIntakeInvitation;
 import com.allegaeon.catworld.model.CatIntakePhoto;
 import com.allegaeon.catworld.model.CatIntakeReview;
 import com.allegaeon.catworld.model.CatPhoto;
+import com.allegaeon.catworld.model.CatPhotoFrame;
+import com.allegaeon.catworld.model.LitterPreference;
 import com.allegaeon.catworld.model.Owner;
 import com.allegaeon.catworld.model.Sex;
 import com.allegaeon.catworld.model.UserAccount;
@@ -139,9 +141,47 @@ class CatIntakeControllerTest {
     }
 
     @Test
+    void explicitRequestsShareOnlySelectedCatsAndFieldsAndRejectEmptyReplacements() throws Exception {
+        var owner = owner();
+        var selected = cat(owner, "Requested cat");
+        var excluded = cat(owner, "Unrequested cat");
+        mvc.perform(get(INVITATIONS + "/eligible").with(admin()).param("ownerId", owner.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cats[?(@.catId == '%s')].updateFields[*]".formatted(selected.getId()), hasItem("coat")));
+        var invite = issue(owner, false, List.of(Map.of("catId", selected.getId(), "fields", List.of("coat"))));
+        mvc.perform(post(INVITATIONS).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("ownerId", owner.getId(), "allowNewCats", false,
+                                "requests", List.of()))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cats.length()").value(1))
+                .andExpect(jsonPath("$.cats[0].fields.coat").value("Corto"))
+                .andExpect(jsonPath("$.cats[0].fields.foodBrand").doesNotExist())
+                .andExpect(jsonPath("$.cats[0].fields.litterBrand").doesNotExist())
+                .andExpect(jsonPath("$.cats[0].requestedFields[0]").value("coat"))
+                .andExpect(jsonPath("$.cats[0].optionalFields").isEmpty())
+                .andExpect(jsonPath("$.cats[0].status").value("REQUESTED"));
+        mvc.perform(submission(invite, List.of(Map.of("catId", excluded.getId(), "fields", Map.of("coat", "Largo")))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(submission(invite, List.of(Map.of("catId", selected.getId(), "fields", Map.of("breed", "Different")))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(submission(invite, List.of(Map.of("catId", selected.getId(), "fields", Map.of("coat", "Largo")))))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cats[0].status").value("SUBMITTED"))
+                .andExpect(jsonPath("$.cats[0].outstandingFields").isEmpty());
+        var reviewId = rowFor(reviewList(), owner.getId(), selected.getName()).get("id").asString();
+        mvc.perform(get(INVITATIONS + "/eligible").with(admin()).param("ownerId", owner.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cats[?(@.catId == '%s')].pendingReviewId".formatted(selected.getId()), hasItem(reviewId)));
+    }
+
+    @Test
     @Sql(statements = "insert into litter_rates (id) "
             + "select 1 where not exists (select 1 from litter_rates where id = 1)")
-    void exposesTheExactLitterReferenceThroughThePrivateForm() throws Exception {
+    void keepsTheLitterReferenceOnTheAdministrationOrigin() throws Exception {
         Owner owner = owner();
         cat(owner, "Fictional cat");
         var invite = issue(owner, false);
@@ -155,8 +195,8 @@ class CatIntakeControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.catalogOptions").isMap())
                     .andExpect(jsonPath("$.foodVarieties").isArray())
-                    .andExpect(jsonPath("$.litterRatePerKg").isString())
-                    .andExpect(jsonPath("$.litterRatePerKg").value(rate));
+                    .andExpect(jsonPath("$.catalogOptions.litterDetail").doesNotExist())
+                    .andExpect(jsonPath("$.litterRatePerKg").doesNotExist());
             mvc.perform(get("/api/litter-rate").header(HttpHeaders.AUTHORIZATION, invite.authorization()))
                     .andExpect(status().isUnauthorized());
         } finally {
@@ -252,6 +292,65 @@ class CatIntakeControllerTest {
         var replacement = registered.stream().filter(cat -> cat.getName().equals("Use a new diet option")).findFirst().orElseThrow();
         assertThat(replacement.getFoodBrandId()).isEqualTo(replacementBrand);
         assertThat(replacement.getFoodVarietyId()).isEqualTo(replacementVariety);
+    }
+
+    @Test
+    void adjustedApprovalKeepsTheChosenWordingDespiteAReusedCatalogName() throws Exception {
+        String originalWording = "Breed chosen for review";
+        UUID selected = publishCatalog("breed", originalWording, null);
+        Owner owner = owner();
+        Cat cat = cat(owner, "Review with an unavailable replacement");
+        var proposed = Map.of("breed", "Household breed");
+        mvc.perform(submission(issue(owner, false), List.of(Map.of("catId", cat.getId(), "fields", proposed))))
+                .andExpect(status().isNoContent());
+        var review = detail(rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString());
+        String endpoint = REVIEW + "/" + review.get("id").asString() + "/approve";
+        var body = new HashMap<String, Object>(Map.of(
+                "fields", Map.of("breed", originalWording),
+                "catalogOptionIds", Map.of("breed", selected),
+                "expectedCatUpdatedAt", review.get("catUpdatedAt").asString(),
+                "expectedReviewRevision", review.get("revision").asLong()));
+
+        mvc.perform(patch(catalogPath("breed", selected)).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":false}"))
+                .andExpect(status().isOk());
+        renameCatalog("breed", selected, "Hidden breed name");
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_INTAKE_CATALOG_CHANGED"))
+                .andExpect(jsonPath("$.field").value("breed"));
+
+        body.put("unavailableCatalogFields", List.of("breed"));
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED"))
+                .andExpect(jsonPath("$.fields.breed").value(originalWording));
+
+        UUID homonym = publishCatalog("breed", originalWording, null);
+        assertThat(homonym).isNotEqualTo(selected);
+        body.put("confirmedCatalogText", Map.of("breed", originalWording));
+        mvc.perform(patch(catalogPath("breed", selected)).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":true}"))
+                .andExpect(status().isOk());
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_SELECTION_CHANGED"))
+                .andExpect(jsonPath("$.field").value("breed"))
+                .andExpect(jsonPath("$.reason").value("selectAgain"));
+        assertThat(cats.findById(cat.getId()).orElseThrow().getBreedOptionId()).isNull();
+
+        mvc.perform(patch(catalogPath("breed", selected)).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":false}"))
+                .andExpect(status().isOk());
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isNoContent());
+        Cat approved = cats.findById(cat.getId()).orElseThrow();
+        assertThat(approved.getBreed()).isEqualTo(originalWording);
+        assertThat(approved.getBreedOptionId()).isNull();
     }
 
     @Test
@@ -425,21 +524,25 @@ class CatIntakeControllerTest {
     }
 
     @Test
-    void aNewOwnLitterSuggestionCanBeApprovedAsLocalText() throws Exception {
+    void preservesAnEarlierLitterSuggestionPrivatelyAfterACorrection() throws Exception {
         Owner owner = owner();
         Cat cat = cat(owner, "Litter suggestion cat");
-        var invite = issue(owner, false);
+        var invite = issue(owner, false, List.of(Map.of("catId", cat.getId(), "fields", List.of("careInstructions"))));
+        var invitation = invitations.findById(UUID.fromString(invite.id())).orElseThrow();
+        jdbc.update("update cat_intake_invitations set explicit_requests = false where id = ?", uuidBytes(invitation.getId()));
         var proposal = Map.of("litterBrand", "Porous pellets", "litterDetail", "Porous pellets");
-        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "fields",
-                        Map.of("litterBrand", "Usa las de CatWorld", "litterDetail", "Porous pellets")))))
-                .andExpect(status().isBadRequest());
-        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "fields", proposal,
-                        "optionIds", Map.of("litterDetail", UUID.randomUUID())))))
-                .andExpect(status().isConflict());
-        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "fields", proposal))))
+        var prior = reviews.saveAndFlush(new CatIntakeReview(invitation, cat.getId(), UUID.randomUUID(), cat.getName(),
+                json.writeValueAsString(Map.of("litterBrand", cat.getStoredLitterValue())), json.writeValueAsString(proposal), NOW));
+        mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cats[0].proposedFields.litterBrand").doesNotExist())
+                .andExpect(jsonPath("$.cats[0].proposedFields.litterDetail").doesNotExist());
+        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "draftId", prior.getDraftId(),
+                        "revision", prior.getRevision(), "fields", proposal)))).andExpect(status().isBadRequest());
+        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "draftId", prior.getDraftId(),
+                        "revision", prior.getRevision(), "fields", Map.of("careInstructions", "Use the supplied pellets")))))
                 .andExpect(status().isNoContent());
-        assertThat(recipientForm(invite).get("catalogOptions").get("litterDetail")).isEmpty();
-        var review = detail(rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString());
+        var review = detail(prior.getId().toString());
         assertThat(review.get("proposed").get("litterDetail").asString()).isEqualTo("Porous pellets");
         approve(review, proposal, List.of(), review.get("catUpdatedAt").asString(), 204);
         var registered = cats.findById(cat.getId()).orElseThrow();
@@ -591,7 +694,7 @@ class CatIntakeControllerTest {
         mvc.perform(patch(change).with(admin()).contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsBytes(Map.of("name", "Intermediate name"))))
                 .andExpect(status().isOk());
-        var proposal = Map.of("foodDetail", "A new variety", "litterBrand", "Own litter");
+        var proposal = Map.of("foodDetail", "A new variety", "careInstructions", "Use own litter");
         mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "fields", proposal))))
                 .andExpect(status().isNoContent());
         var row = rowFor(reviewList(), owner.getId(), "Linked diet");
@@ -610,6 +713,122 @@ class CatIntakeControllerTest {
     }
 
     @Test
+    void householdProfileDatesUseTheBusinessDayAtSubmissionAndApproval() throws Exception {
+        when(clock.instant()).thenReturn(Instant.parse("2027-01-01T02:59:59Z"));
+        var owner = owner();
+        var exact = cat(owner, "Exact birth date");
+        var yearOnly = cat(owner, "Birth year only");
+        var exactFields = Map.of("birthDate", "2027-01-01", "lastInternalDewormingDate", "2027-01-01",
+                "lastExternalDewormingDate", "2027-01-01");
+        var yearFields = Map.of("birthYear", "2027");
+        var invite = issue(owner, false, List.of(
+                Map.of("catId", exact.getId(), "fields", List.copyOf(exactFields.keySet())),
+                Map.of("catId", yearOnly.getId(), "fields", List.of("birthDate"))));
+
+        mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vaccineDateRange.max").value("2026-12-31"))
+                .andExpect(jsonPath("$.dateLimitsRefreshAfterMs").value(1000));
+        for (String field : exactFields.keySet()) {
+            mvc.perform(submission(invite, List.of(Map.of("catId", exact.getId(),
+                            "fields", Map.of(field, "2027-01-01")))))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(submission(invite, List.of(Map.of("catId", yearOnly.getId(), "fields", yearFields))))
+                .andExpect(status().isBadRequest());
+
+        when(clock.instant()).thenReturn(Instant.parse("2027-01-01T03:00:00Z"));
+        mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.vaccineDateRange.min").value("2026-01-01"))
+                .andExpect(jsonPath("$.vaccineDateRange.max").value("2027-01-01"))
+                .andExpect(jsonPath("$.dateLimitsRefreshAfterMs").value(86400000));
+        mvc.perform(submission(invite, List.of(Map.of("catId", exact.getId(), "fields", exactFields),
+                        Map.of("catId", yearOnly.getId(), "fields", yearFields))))
+                .andExpect(status().isNoContent());
+
+        var pending = reviewList();
+        var exactReview = detail(rowFor(pending, owner.getId(), exact.getName()).get("id").asString());
+        var yearReview = detail(rowFor(pending, owner.getId(), yearOnly.getName()).get("id").asString());
+        approve(exactReview, exactFields, List.of(), exactReview.get("catUpdatedAt").asString(), 204);
+        approve(yearReview, yearFields, List.of(), yearReview.get("catUpdatedAt").asString(), 204);
+        var savedExact = cats.findById(exact.getId()).orElseThrow();
+        assertThat(savedExact.getBirthDate()).isEqualTo(LocalDate.parse("2027-01-01"));
+        assertThat(savedExact.getLastInternalDewormingDate()).isEqualTo(savedExact.getBirthDate());
+        assertThat(savedExact.getLastExternalDewormingDate()).isEqualTo(savedExact.getBirthDate());
+        var savedYear = cats.findById(yearOnly.getId()).orElseThrow();
+        assertThat(savedYear.getBirthYear()).isEqualTo(2027);
+        assertThat(savedYear.getBirthDate()).isNull();
+    }
+
+    @Test
+    void keepsDatesSavedByThePreviousClockWhenApprovingAnUnrelatedHouseholdUpdate() throws Exception {
+        when(clock.instant()).thenReturn(Instant.parse("2027-01-01T02:59:59Z"));
+        var owner = owner();
+        var existing = cat(owner, "Dates already recorded");
+        LocalDate retained = LocalDate.parse("2027-01-01");
+        existing.setBirthDate(retained);
+        existing.setLastInternalDewormingDate(retained);
+        existing.setLastExternalDewormingDate(retained);
+        existing.setLastRabiesDate(retained);
+        existing.setLastTripleFelineDate(retained);
+        cats.saveAndFlush(existing);
+        var invite = issue(owner, false, List.of(Map.of("catId", existing.getId(), "fields",
+                List.of("birthDate", "lastInternalDewormingDate", "lastExternalDewormingDate", "careInstructions"))));
+        mvc.perform(submission(invite, List.of(Map.of("catId", existing.getId(),
+                        "fields", Map.of("lastExternalDewormingDate", "2027-01-02")))))
+                .andExpect(status().isBadRequest());
+
+        var note = Map.of("careInstructions", "Keep her blanket");
+        mvc.perform(submission(invite, List.of(Map.of("catId", existing.getId(), "fields", note))))
+                .andExpect(status().isNoContent());
+        var review = detail(rowFor(reviewList(), owner.getId(), existing.getName()).get("id").asString());
+        approve(review, note, List.of(), review.get("catUpdatedAt").asString(), 204);
+
+        var saved = cats.findById(existing.getId()).orElseThrow();
+        assertThat(saved.getCareInstructions()).isEqualTo("Keep her blanket");
+        assertThat(saved.getBirthDate()).isEqualTo(retained);
+        assertThat(saved.getLastInternalDewormingDate()).isEqualTo(retained);
+        assertThat(saved.getLastExternalDewormingDate()).isEqualTo(retained);
+        assertThat(saved.getLastRabiesDate()).isEqualTo(retained);
+        assertThat(saved.getLastTripleFelineDate()).isEqualTo(retained);
+    }
+
+    @Test
+    void internalCatEditKeepsUnchangedDatesFromThePreviousClock() throws Exception {
+        when(clock.instant()).thenReturn(Instant.parse("2027-01-01T02:59:59Z"));
+        var existing = cat(owner(), "Dates already recorded");
+        LocalDate retained = LocalDate.parse("2027-01-01");
+        existing.setBirthDate(null);
+        existing.setBirthYear(2027);
+        existing.setLastInternalDewormingDate(retained);
+        existing.setLastExternalDewormingDate(retained);
+        existing.setLastRabiesDate(retained);
+        existing.setLastTripleFelineDate(retained);
+        cats.saveAndFlush(existing);
+        var current = mvc.perform(get("/api/cats/{id}", existing.getId()).with(admin()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        String version = json.readTree(current).get("updatedAt").asString();
+        var change = new HashMap<String, Object>(Map.of("birthYear", 2028, "careInstructions", "Keep her blanket",
+                "lastInternalDewormingDate", retained, "lastExternalDewormingDate", retained));
+
+        mvc.perform(internalCatEdit(existing, existing.getCoat(), version, change))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.birthYearPastOrPresent").value("Birth year cannot be in the future"));
+
+        change.put("birthYear", 2027);
+        mvc.perform(internalCatEdit(existing, existing.getCoat(), version, change))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.birthYear").value(2027))
+                .andExpect(jsonPath("$.careInstructions").value("Keep her blanket"));
+        var saved = cats.findById(existing.getId()).orElseThrow();
+        assertThat(saved.getLastInternalDewormingDate()).isEqualTo(retained);
+        assertThat(saved.getLastExternalDewormingDate()).isEqualTo(retained);
+        assertThat(saved.getLastRabiesDate()).isEqualTo(retained);
+        assertThat(saved.getLastTripleFelineDate()).isEqualTo(retained);
+    }
+
+    @Test
     void householdVaccineWindowUsesTheBusinessDayAndLeavesHistoricalCorrectionsToAdmin() throws Exception {
         when(clock.instant()).thenReturn(Instant.parse("2026-11-22T01:00:00Z"));
         Owner owner = owner();
@@ -617,6 +836,10 @@ class CatIntakeControllerTest {
         UUID litter = publishCatalog("litterDetail", "Paper pellets", null);
         existing.setLastRabiesDate(LocalDate.parse("2024-10-20"));
         existing.setLastTripleFelineDate(null);
+        existing.setLitterBrand("Paper pellets");
+        existing.setLitterPreference(LitterPreference.OWN);
+        existing.setLitterDetail("Paper pellets");
+        existing.setLitterDetailOptionId(litter);
         cats.saveAndFlush(existing);
         var invite = issue(owner, false);
         mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
@@ -645,13 +868,10 @@ class CatIntakeControllerTest {
         when(clock.instant()).thenReturn(Instant.parse("2026-11-22T03:00:00Z"));
         mvc.perform(submission(invite, List.of(Map.of("catId", existing.getId(),
                         "revision", first.get("revision").asLong(), "retainedPhotoIds", List.of(retained),
-                        "fields", Map.of("lastTripleFelineDate", "2025-11-21", "careInstructions", "Give dry food",
-                                "litterBrand", "Paper pellets", "litterDetail", "Paper pellets"),
-                        "optionIds", Map.of("litterDetail", litter)))))
+                        "fields", Map.of("lastTripleFelineDate", "2025-11-21", "careInstructions", "Give dry food")))))
                 .andExpect(status().isNoContent());
         var updated = detail(row.get("id").asString());
-        approve(updated, Map.of("lastTripleFelineDate", "2024-11-20",
-                        "litterBrand", "Paper pellets", "litterDetail", "Paper pellets"), List.of(retained),
+        approve(updated, Map.of("lastTripleFelineDate", "2024-11-20"), List.of(retained),
                 updated.get("catUpdatedAt").asString(), 204);
         var approved = cats.findById(existing.getId()).orElseThrow();
         assertThat(approved.getLastTripleFelineDate()).isEqualTo(LocalDate.parse("2024-11-20"));
@@ -787,7 +1007,7 @@ class CatIntakeControllerTest {
         mvc.perform(get(REVIEW + "/{id}", row.get("id").asString()).with(admin()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.unansweredRequestedFields",
-                        org.hamcrest.Matchers.hasItems("profilePhoto", "foodDetail", "litterBrand", "lastRabiesDate", "lastTripleFelineDate")));
+                        org.hamcrest.Matchers.hasItems("profilePhoto", "foodDetail", "vaccineEvidence", "lastRabiesDate", "lastTripleFelineDate")));
     }
 
     @Test
@@ -805,20 +1025,21 @@ class CatIntakeControllerTest {
                 .andExpect(status().isNoContent());
         assertThat(reviewList().valueStream().noneMatch(row -> owner.getId().toString().equals(row.get("ownerId").asString())))
                 .isTrue();
-        mvc.perform(submission(invite, List.of(Map.of("catId", first.getId(), "fields", Map.of("litterBrand", "Pellets")))))
+        mvc.perform(submission(invite, List.of(Map.of("catId", first.getId(), "fields", Map.of("careInstructions", "Pellets")))))
                 .andExpect(status().isNoContent());
 
         var firstReview = detail(rowFor(reviewList(), owner.getId(), "First").get("id").asString());
-        approve(firstReview, Map.of("litterBrand", "Pellets"), List.of(), firstReview.get("catUpdatedAt").asString(), 204);
+        approve(firstReview, Map.of("careInstructions", "Pellets"), List.of(), firstReview.get("catUpdatedAt").asString(), 204);
         mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.cats.length()").value(1))
-                .andExpect(jsonPath("$.cats[0].catId").value(second.getId().toString()));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cats.length()").value(2))
+                .andExpect(jsonPath("$.cats[*].catId", hasItem(second.getId().toString())))
+                .andExpect(jsonPath("$.cats[*].status", hasItem("CLOSED")));
         mvc.perform(submission(invite, List.of(Map.of("catId", first.getId(), "revision", 1,
-                        "fields", Map.of("litterBrand", "Clay")))))
+                        "fields", Map.of("careInstructions", "Clay")))))
                 .andExpect(status().isConflict());
 
         mvc.perform(submission(invite, List.of(Map.of("catId", second.getId(),
-                        "fields", Map.of("litterBrand", "Other pellets", "coat", "Sin pelo")))))
+                        "fields", Map.of("careInstructions", "Other pellets", "coat", "Sin pelo")))))
                 .andExpect(status().isNoContent());
         var secondReview = detail(rowFor(reviewList(), owner.getId(), "Second").get("id").asString());
         mvc.perform(delete(INVITATIONS + "/{id}", invite.id()).with(admin())).andExpect(status().isNoContent());
@@ -841,7 +1062,7 @@ class CatIntakeControllerTest {
         doReturn(new NormalizedCatPhoto(JPEG, 10, 10, "a".repeat(64))).when(normalizer).normalize(any());
         mvc.perform(submission(invite, List.of(
                         Map.of("draftId", draftId, "fields", newFields, "photoKeys", List.of("new-proof")),
-                        Map.of("catId", existing.getId(), "fields", Map.of("litterBrand", "Pellets",
+                        Map.of("catId", existing.getId(), "fields", Map.of("careInstructions", "Pellets",
                                 "lastRabiesDate", "2026-09-20"), "photoKeys", List.of("existing-proof"))),
                 new MockMultipartFile("new-proof", "new.jpg", "image/jpeg", JPEG),
                 new MockMultipartFile("existing-proof", "existing.jpg", "image/jpeg", JPEG)))
@@ -865,25 +1086,26 @@ class CatIntakeControllerTest {
                 .extracting(Cat::getId).containsExactlyInAnyOrder(existing.getId(), other.getId());
 
         var existingTimestamp = existingReview.get("catUpdatedAt").asString();
-        approve(existingReview, Map.of("litterBrand", "  "), List.of(), existingTimestamp, 400);
+        approve(existingReview, Map.of("careInstructions", "  "), List.of(), existingTimestamp, 400);
         String existingPhoto = existingReview.get("photos").get(0).get("id").asString();
         mvc.perform(submission(invite, List.of(Map.of("catId", existing.getId(),
                         "revision", existingReview.get("revision").asLong(), "retainedPhotoIds", List.of(existingPhoto),
-                        "fields", Map.of("litterBrand", "New pellets", "lastRabiesDate", "2026-09-20")))))
+                        "fields", Map.of("careInstructions", "New pellets", "lastRabiesDate", "2026-09-20")))))
                 .andExpect(status().isNoContent());
         dismiss(existingReview, 409);
         var corrected = detail(existingReview.get("id").asString());
-        assertThat(corrected.get("proposed").get("litterBrand").asString()).isEqualTo("New pellets");
+        assertThat(corrected.get("proposed").get("careInstructions").asString()).isEqualTo("New pellets");
         dismiss(corrected, 204);
         mvc.perform(submission(invite, List.of(Map.of("catId", existing.getId(),
-                        "revision", corrected.get("revision").asLong(), "fields", Map.of("litterBrand", "Replay")))))
+                        "revision", corrected.get("revision").asLong(), "fields", Map.of("careInstructions", "Replay")))))
                 .andExpect(status().isConflict());
         mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.cats.length()").value(1))
-                .andExpect(jsonPath("$.cats[0].catId").value(other.getId().toString()));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cats.length()").value(2))
+                .andExpect(jsonPath("$.cats[*].catId", hasItem(other.getId().toString())))
+                .andExpect(jsonPath("$.cats[*].status", hasItem("CLOSED")));
 
         var persisted = cats.findById(existing.getId()).orElseThrow();
-        assertThat(persisted.getLitterBrand()).isNull();
+        assertThat(persisted.getCareInstructions()).isNull();
         assertThat(persisted.getLastRabiesDate()).isEqualTo(LocalDate.of(2026, 8, 12));
         assertThat(photos.findGallery(existing.getId())).isEmpty();
         for (var row : List.of(newReview, existingReview)) {
@@ -895,7 +1117,7 @@ class CatIntakeControllerTest {
         }
         assertThat(reviewList().valueStream().noneMatch(row -> owner.getId().toString().equals(row.get("ownerId").asString())))
                 .isTrue();
-        mvc.perform(submission(invite, List.of(Map.of("catId", other.getId(), "fields", Map.of("litterBrand", "Pellets")))))
+        mvc.perform(submission(invite, List.of(Map.of("catId", other.getId(), "fields", Map.of("careInstructions", "Pellets")))))
                 .andExpect(status().isNoContent());
         var last = detail(rowFor(reviewList(), owner.getId(), "Other").get("id").asString());
         dismiss(last, 204);
@@ -972,7 +1194,7 @@ class CatIntakeControllerTest {
         var invite = issue(owner, false);
         doReturn(new NormalizedCatPhoto(JPEG, 10, 10, "a".repeat(64))).when(normalizer).normalize(any());
         mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "fields",
-                        Map.of("litterBrand", "Pellets", "lastRabiesDate", "2026-08-30"),
+                        Map.of("careInstructions", "Pellets", "lastRabiesDate", "2026-08-30"),
                         "photoKeys", List.of("proof"))),
                 new MockMultipartFile("proof", "record.jpg", "image/jpeg", JPEG)))
                 .andExpect(status().isNoContent());
@@ -985,19 +1207,102 @@ class CatIntakeControllerTest {
                 .andExpect(status().isNoContent());
         mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.cats[0].requestedFields", hasItem("litterBrand")))
+                .andExpect(jsonPath("$.cats[0].requestedFields", hasItem("careInstructions")))
                 .andExpect(jsonPath("$.cats[0].proposedFields").isEmpty())
                 .andExpect(jsonPath("$.cats[0].photos").isEmpty());
         mvc.perform(get(REVIEW + "/{id}", row.get("id").asString()).with(admin()))
                 .andExpect(status().isNotFound());
         mvc.perform(get("/api/intake/photos/{id}", photoId).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
                 .andExpect(status().isNotFound());
-        assertThat(cats.findById(cat.getId()).orElseThrow().getLitterBrand()).isNull();
+        assertThat(cats.findById(cat.getId()).orElseThrow().getCareInstructions()).isNull();
 
         mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "fields",
-                        Map.of("litterBrand", "Clay")))))
+                        Map.of("careInstructions", "Clay")))))
                 .andExpect(status().isNoContent());
         assertThat(rowFor(reviewList(), owner.getId(), cat.getName()).get("id")).isNotEqualTo(row.get("id"));
+    }
+
+    @Test
+    void validOlderLinksKeepTheirSelectedCatsWhenNoPublicFieldsWereRequested() throws Exception {
+        var owner = owner();
+        var complete = cat(owner, "Complete profile");
+        var litterOnly = cat(owner, "Litter only");
+        var excluded = cat(owner, "Outside this link");
+        var expiry = NOW.plus(2, ChronoUnit.DAYS);
+        var invite = legacyLink(owner, Map.of(
+                complete.getId(), Map.of("name", complete.getName(), "coat", "Corto", "notes", "Private notes"),
+                litterOnly.getId(), Map.of("name", litterOnly.getName(), "litterBrand", "Pellets")),
+                Map.of(complete.getId(), List.of(), litterOnly.getId(), List.of("litterDetail")), expiry);
+
+        mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.expiresAt").value(expiry.toString()))
+                .andExpect(jsonPath("$.allowNewCats").value(false))
+                .andExpect(jsonPath("$.cats[*].catId", containsInAnyOrder(complete.getId().toString(), litterOnly.getId().toString())))
+                .andExpect(jsonPath("$.cats[*].requestedFields[*]").isEmpty())
+                .andExpect(jsonPath("$.cats[*].outstandingFields[*]").isEmpty())
+                .andExpect(jsonPath("$.cats[*].status", containsInAnyOrder("NO_REQUESTS", "NO_REQUESTS")))
+                .andExpect(jsonPath("$.cats[*].optionalFields[*]", hasItem("coat")))
+                .andExpect(jsonPath("$.cats[*].fields.notes").isEmpty())
+                .andExpect(jsonPath("$.cats[*].fields.litterBrand").isEmpty());
+        mvc.perform(submission(invite, List.of(Map.of("catId", litterOnly.getId(),
+                        "fields", Map.of("litterDetail", "Clay")))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(submission(invite, List.of(Map.of("catId", excluded.getId(), "fields", Map.of("coat", "Largo")))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(submission(invite, List.of(Map.of("catId", complete.getId(), "fields", Map.of("coat", "Largo")))))
+                .andExpect(status().isNoContent());
+        var reviewId = rowFor(reviewList(), owner.getId(), complete.getName()).get("id").asString();
+        when(clock.instant()).thenReturn(expiry);
+        mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
+                .andExpect(status().isNotFound());
+        var review = detail(reviewId);
+        assertThat(review.get("proposed").get("coat").asString()).isEqualTo("Largo");
+        assertThat(review.get("unansweredRequestedFields")).isEmpty();
+    }
+
+    @Test
+    void olderProposalsCanReplaceTheirStagedPortraitWithoutChangingOtherCards() throws Exception {
+        var owner = owner();
+        var first = cat(owner, "Older portrait");
+        var second = cat(owner, "Other request");
+        var originalFrame = new CatPhotoFrame(50, 50, 100);
+        profilePhotos.saveAndFlush(CatPhoto.builder().catId(first.getId()).content(JPEG)
+                .width(10).height(10).byteSize(JPEG.length).sha256("c".repeat(64)).frame(originalFrame).build());
+        var invite = legacyLink(owner, Map.of(first.getId(), Map.of("name", first.getName()),
+                        second.getId(), Map.of("name", second.getName())),
+                Map.of(first.getId(), List.of(), second.getId(), List.of("careInstructions")), NOW.plus(1, ChronoUnit.DAYS));
+        var invitation = invitations.findById(UUID.fromString(invite.id())).orElseThrow();
+        var prior = reviews.saveAndFlush(new CatIntakeReview(invitation, first.getId(), UUID.randomUUID(),
+                first.getName(), "{}", "{}", NOW));
+        var oldPhoto = intakePhotos.saveAndFlush(new CatIntakePhoto(prior, JPEG, originalFrame, 10, 10, "a".repeat(64)));
+        doReturn(new NormalizedCatPhoto(JPEG, 10, 10, "b".repeat(64))).when(normalizer).normalize(any());
+
+        mvc.perform(get("/api/intake/photos/{id}", oldPhoto.getId()).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
+                .andExpect(status().isOk()).andExpect(content().bytes(JPEG));
+        mvc.perform(submission(invite, List.of(Map.of("catId", first.getId(), "revision", prior.getRevision(),
+                        "fields", Map.of(), "portraitKey", "portrait",
+                        "portraitFrame", Map.of("frameX", 20, "frameY", 60, "frameZoom", 135))), proof("portrait")))
+                .andExpect(status().isNoContent());
+        var form = recipientForm(invite);
+        var revised = form.get("cats").valueStream()
+                .filter(item -> first.getId().toString().equals(item.get("catId").asString())).findFirst().orElseThrow();
+        var untouched = form.get("cats").valueStream()
+                .filter(item -> second.getId().toString().equals(item.get("catId").asString())).findFirst().orElseThrow();
+        assertThat(revised.get("photos").get(0).get("id").asString()).isNotEqualTo(oldPhoto.getId().toString());
+        assertThat(revised.get("photos").get(0).get("frame").get("frameZoom").asInt()).isEqualTo(135);
+        assertThat(profilePhotos.findById(first.getId()).orElseThrow().getFrame()).isEqualTo(originalFrame);
+        assertThat(untouched.get("outstandingFields").valueStream().map(JsonNode::asString))
+                .containsExactly("careInstructions");
+    }
+
+    private Invite legacyLink(Owner owner, Map<UUID, Map<String, String>> scope,
+                              Map<UUID, List<String>> requests, Instant expiresAt) throws Exception {
+        var token = Base64.getUrlEncoder().withoutPadding().encodeToString(new SecureRandom().generateSeed(32));
+        var hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.US_ASCII)));
+        var saved = invitations.saveAndFlush(new CatIntakeInvitation(owner, hash, false,
+                json.writeValueAsString(scope), json.writeValueAsString(requests), expiresAt));
+        return new Invite(saved.getId().toString(), "Bearer " + token);
     }
 
     @Test
@@ -1085,24 +1390,24 @@ class CatIntakeControllerTest {
     }
 
     @Test
-    void partialApprovalOfOwnLitterKeepsExistingFoodAndDoesNotPublishTheOmittedBrand() throws Exception {
+    void partialApprovalOfCareInstructionsKeepsExistingFoodAndDoesNotPublishTheOmittedBrand() throws Exception {
         var owner = owner();
         var existing = cat(owner, "Litter review");
         existing.setFoodBrand("Purina Pro Plan");
         existing.setLitterBrand(null);
         cats.saveAndFlush(existing);
         var invite = issue(owner, false);
-        var proposed = Map.of("foodBrand", "Hola", "litterBrand", "Trae sus propias piedritas");
+        var proposed = Map.of("foodBrand", "Hola", "careInstructions", "Trae sus propias piedritas");
         mvc.perform(submission(invite, List.of(Map.of("catId", existing.getId(), "fields", proposed))))
                 .andExpect(status().isNoContent());
 
         var review = detail(rowFor(reviewList(), owner.getId(), existing.getName()).get("id").asString());
-        approve(review, Map.of("litterBrand", "Trae sus propias piedritas"), List.of(),
+        approve(review, Map.of("careInstructions", "Trae sus propias piedritas"), List.of(),
                 review.get("catUpdatedAt").asString(), 204);
 
         var updated = cats.findById(existing.getId()).orElseThrow();
         assertThat(updated.getFoodBrand()).isEqualTo("Purina Pro Plan");
-        assertThat(updated.getLitterBrand()).isEqualTo("Trae sus propias piedritas");
+        assertThat(updated.getCareInstructions()).isEqualTo("Trae sus propias piedritas");
         var otherInvite = issue(owner(), true);
         mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, otherInvite.authorization()))
                 .andExpect(status().isOk())
@@ -1144,6 +1449,124 @@ class CatIntakeControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.field").value("foodBrand"));
         assertThat(recipientForm(invite).get("cats")).isEmpty();
+    }
+
+    @Test
+    void requiresAnExplicitVarietyWhenLinkingTheSameNamesFromASavedDiet() throws Exception {
+        var owner = owner();
+        var cat = cat(owner, "Cat with historical catalog text");
+        String brandName = "Historic diet brand";
+        String varietyName = "Historic diet variety";
+        String breedName = "Historic breed";
+        cat.setFoodBrand(brandName);
+        cat.setFoodDetail(varietyName);
+        cat.setBreed(breedName);
+        cats.saveAndFlush(cat);
+        UUID brand = publishCatalog("foodBrand", brandName, null);
+        UUID variety = publishCatalog("foodDetail", varietyName, brand);
+        UUID breed = publishCatalog("breed", breedName, null);
+        var firstInvite = issue(owner, false);
+        var unchangedHistory = Map.of("foodBrand", brandName, "foodDetail", varietyName,
+                "breed", breedName, "careInstructions", "Serve in the blue bowl");
+        mvc.perform(submission(firstInvite, List.of(Map.of("catId", cat.getId(), "fields", unchangedHistory))))
+                .andExpect(status().isNoContent());
+        var unchangedReview = detail(rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString());
+        assertThat(unchangedReview.get("proposed").propertyNames())
+                .containsExactly("careInstructions");
+        approve(unchangedReview, Map.of("careInstructions", "Serve in the blue bowl"), List.of(),
+                unchangedReview.get("catUpdatedAt").asString(), 204);
+        var unchanged = cats.findById(cat.getId()).orElseThrow();
+        assertThat(unchanged.getFoodBrand()).isEqualTo(brandName);
+        assertThat(unchanged.getFoodDetail()).isEqualTo(varietyName);
+        assertThat(unchanged.getFoodBrandId()).isNull();
+        assertThat(unchanged.getFoodVarietyId()).isNull();
+        assertThat(unchanged.getBreedOptionId()).isNull();
+
+        var nextInvite = issue(owner, false);
+        var labels = Map.of("foodBrand", brandName, "foodDetail", varietyName, "breed", breedName);
+        mvc.perform(submission(nextInvite, List.of(Map.of("catId", cat.getId(), "fields", labels,
+                        "optionIds", Map.of("foodBrand", brand, "breed", breed)))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.field").value("foodDetail"));
+
+        mvc.perform(submission(nextInvite, List.of(Map.of("catId", cat.getId(), "fields", labels,
+                        "optionIds", Map.of("foodBrand", brand, "foodDetail", variety, "breed", breed)))))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, nextInvite.authorization()))
+                .andExpect(jsonPath("$.cats[0].optionIds.foodBrand").value(brand.toString()))
+                .andExpect(jsonPath("$.cats[0].optionIds.foodDetail").value(variety.toString()))
+                .andExpect(jsonPath("$.cats[0].optionIds.breed").value(breed.toString()));
+        var review = detail(rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString());
+        assertThat(review.get("proposed").propertyNames())
+                .containsExactlyInAnyOrder("foodBrand", "foodDetail", "breed");
+        var pendingCat = cats.findById(cat.getId()).orElseThrow();
+        assertThat(pendingCat.getFoodBrandId()).isNull();
+        assertThat(pendingCat.getFoodVarietyId()).isNull();
+        assertThat(pendingCat.getBreedOptionId()).isNull();
+        approve(review, labels, List.of(), review.get("catUpdatedAt").asString(), 204);
+        var approved = cats.findById(cat.getId()).orElseThrow();
+        assertThat(approved.getFoodBrandId()).isEqualTo(brand);
+        assertThat(approved.getFoodVarietyId()).isEqualTo(variety);
+        assertThat(approved.getBreedOptionId()).isEqualTo(breed);
+
+        var linkedInvite = issue(owner, false);
+        var updatedCare = new HashMap<>(labels);
+        updatedCare.put("careInstructions", "Serve in the red bowl");
+        mvc.perform(submission(linkedInvite, List.of(Map.of("catId", cat.getId(), "fields", updatedCare,
+                        "optionIds", Map.of("foodBrand", brand, "foodDetail", variety, "breed", breed)))))
+                .andExpect(status().isNoContent());
+        var linkedReview = detail(rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString());
+        assertThat(linkedReview.get("proposed").propertyNames()).containsExactly("careInstructions");
+    }
+
+    @Test
+    void changingTheIdentityOfAPendingFoodBrandRequiresSelectingItsMatchingVariety() throws Exception {
+        var owner = owner();
+        var cat = cat(owner, "Cat with a pending local diet");
+        var invite = issue(owner, false);
+        String brandName = "Pending diet brand";
+        String varietyName = "Pending diet variety";
+        var original = Map.of("foodBrand", brandName, "foodDetail", varietyName);
+        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "fields", original))))
+                .andExpect(status().isNoContent());
+        String reviewId = rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString();
+        var first = detail(reviewId);
+        UUID brand = publishCatalog("foodBrand", brandName, null);
+        UUID variety = publishCatalog("foodDetail", varietyName, brand);
+        var revised = Map.of("foodBrand", brandName, "foodDetail", varietyName,
+                "careInstructions", "Serve in the green bowl");
+        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "fields", revised,
+                        "revision", first.get("revision").asLong()))))
+                .andExpect(status().isNoContent());
+        var previous = detail(reviewId);
+        var revision = previous.get("revision").asLong();
+        mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
+                .andExpect(jsonPath("$.cats[0].proposedFields.foodDetail").value(varietyName))
+                .andExpect(jsonPath("$.cats[0].optionIds.foodBrand").doesNotExist())
+                .andExpect(jsonPath("$.cats[0].optionIds.foodDetail").doesNotExist());
+
+        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "fields", revised,
+                        "revision", revision, "optionIds", Map.of("foodBrand", brand)))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.field").value("foodDetail"));
+        assertThat(detail(reviewId).get("revision").asLong()).isEqualTo(revision);
+        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(), "fields", revised,
+                        "revision", revision, "optionIds", Map.of("foodBrand", brand, "foodDetail", variety)))))
+                .andExpect(status().isNoContent());
+        var selected = detail(reviewId);
+        assertThat(selected.get("revision").asLong()).isGreaterThan(revision);
+        assertThat(selected.get("proposedFoodDetailBrand").asString()).isEqualTo(brandName);
+        mvc.perform(submission(invite, List.of(Map.of("catId", cat.getId(),
+                        "fields", Map.of("careInstructions", revised.get("careInstructions")),
+                        "revision", selected.get("revision").asLong()))))
+                .andExpect(status().isNoContent());
+        var restored = detail(reviewId);
+        assertThat(restored.get("proposed").propertyNames())
+                .containsExactly("careInstructions");
+        approve(restored, Map.of("careInstructions", revised.get("careInstructions")), List.of(),
+                restored.get("catUpdatedAt").asString(), 204);
+        var saved = cats.findById(cat.getId()).orElseThrow();
+        assertThat(saved.getFoodBrand()).isEqualTo("Existing brand");
+        assertThat(saved.getFoodBrandId()).isNull();
+        assertThat(saved.getFoodVarietyId()).isNull();
     }
 
     @Test
@@ -1312,6 +1735,118 @@ class CatIntakeControllerTest {
     }
 
     @Test
+    void deletedReplacementVarietyCanBeKeptAsTextOnlyForItsSelectedBrand() throws Exception {
+        UUID brand = publishCatalog("foodBrand", "Current review brand", null);
+        UUID otherBrand = publishCatalog("foodBrand", "Another review brand", null);
+        UUID selected = publishCatalog("foodDetail", "Original selected variety", brand);
+        Owner owner = owner();
+        Cat cat = cat(owner, "Review with a deleted variety");
+        cat.setFoodBrand("Current review brand");
+        cat.setFoodBrandId(brand);
+        cat = cats.saveAndFlush(cat);
+        var proposed = Map.of("foodDetail", "Household variety");
+        mvc.perform(submission(issue(owner, false), List.of(Map.of("catId", cat.getId(), "fields", proposed))))
+                .andExpect(status().isNoContent());
+        var review = detail(rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString());
+        String endpoint = REVIEW + "/" + review.get("id").asString() + "/approve";
+        var body = new HashMap<String, Object>(Map.of(
+                "fields", Map.of("foodDetail", "Original selected variety"),
+                "foodVarietyId", selected,
+                "expectedCatUpdatedAt", review.get("catUpdatedAt").asString(),
+                "expectedReviewRevision", review.get("revision").asLong()));
+
+        mvc.perform(delete(catalogPath("foodDetail", selected)).with(admin())).andExpect(status().isNoContent());
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_INTAKE_CATALOG_CHANGED"))
+                .andExpect(jsonPath("$.field").value("foodDetail"));
+
+        body.put("unavailableCatalogFields", List.of("foodDetail"));
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isBadRequest());
+        body.put("foodVarietyBrandId", otherBrand);
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isBadRequest());
+
+        body.put("foodVarietyBrandId", brand);
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED"))
+                .andExpect(jsonPath("$.fields.foodDetail").value("Original selected variety"));
+        UUID homonym = publishCatalog("foodDetail", "Original selected variety", brand);
+        assertThat(homonym).isNotEqualTo(selected);
+        body.put("confirmedCatalogText", Map.of("foodDetail", "Original selected variety"));
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isNoContent());
+        Cat approved = cats.findById(cat.getId()).orElseThrow();
+        assertThat(approved.getFoodBrandId()).isEqualTo(brand);
+        assertThat(approved.getFoodDetail()).isEqualTo("Original selected variety");
+        assertThat(approved.getFoodVarietyId()).isNull();
+    }
+
+    @Test
+    void adjustedTextsWithoutIdsRequireReselectionWhenMatchesAppearAfterTheWarning() throws Exception {
+        UUID brand = publishCatalog("foodBrand", "Brand for local review text", null);
+        Owner owner = owner();
+        Cat cat = cat(owner, "Review with unmatched text");
+        cat.setFoodBrand("Brand for local review text");
+        cat.setFoodBrandId(brand);
+        cat = cats.saveAndFlush(cat);
+        var proposed = Map.of("breed", "Household breed", "foodDetail", "Household variety");
+        mvc.perform(submission(issue(owner, false), List.of(Map.of("catId", cat.getId(), "fields", proposed))))
+                .andExpect(status().isNoContent());
+        var review = detail(rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString());
+        String endpoint = REVIEW + "/" + review.get("id").asString() + "/approve";
+        var text = Map.of("breed", "Adjusted local breed", "foodDetail", "Adjusted local variety");
+        var body = new HashMap<String, Object>(Map.of(
+                "fields", text,
+                "expectedCatUpdatedAt", review.get("catUpdatedAt").asString(),
+                "expectedReviewRevision", review.get("revision").asLong()));
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED"))
+                .andExpect(jsonPath("$.fields.breed").value(text.get("breed")))
+                .andExpect(jsonPath("$.fields.foodDetail").value(text.get("foodDetail")));
+
+        UUID breed = publishCatalog("breed", text.get("breed"), null);
+        body.put("confirmedCatalogText", text);
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_SELECTION_CHANGED"))
+                .andExpect(jsonPath("$.field").value("breed"))
+                .andExpect(jsonPath("$.reason").value("selectAgain"));
+        assertThat(cats.findById(cat.getId()).orElseThrow().getBreedOptionId()).isNull();
+
+        UUID variety = publishCatalog("foodDetail", text.get("foodDetail"), brand);
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_SELECTION_CHANGED"))
+                .andExpect(jsonPath("$.field").value("foodDetail"))
+                .andExpect(jsonPath("$.reason").value("selectAgain"));
+        assertThat(cats.findById(cat.getId()).orElseThrow().getFoodVarietyId()).isNull();
+
+        body.remove("confirmedCatalogText");
+        body.put("catalogOptionIds", Map.of("breed", breed));
+        body.put("foodVarietyId", variety);
+        body.put("foodVarietyBrandId", brand);
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isNoContent());
+        Cat approved = cats.findById(cat.getId()).orElseThrow();
+        assertThat(approved.getBreedOptionId()).isEqualTo(breed);
+        assertThat(approved.getFoodVarietyId()).isEqualTo(variety);
+        assertThat(approved.getFoodBrandId()).isEqualTo(brand);
+    }
+
+    @Test
     void simultaneousApprovalsShareOneNormalizedVarietyForTheSameBrand() throws Exception {
         String brandName = "One Variety Brand";
         UUID brandId = publishCatalog("foodBrand", brandName, null);
@@ -1371,8 +1906,8 @@ class CatIntakeControllerTest {
         mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
                 .andExpect(jsonPath("$.cats[0].requestedFields", org.hamcrest.Matchers.hasItems("foodBrand", "foodDetail")));
         var invitation = invitations.findById(UUID.fromString(invite.id())).orElseThrow();
-        jdbc.update("update cat_intake_invitations set requested_fields_snapshot = ? where id = ?",
-                json.writeValueAsString(Map.of(existing.getId(), List.of("foodBrand"))), uuidBytes(invitation.getId()));
+        jdbc.update("update cat_intake_invitations set requested_fields_snapshot = ?, explicit_requests = false where id = ?",
+                json.writeValueAsString(Map.of(existing.getId(), List.of("foodBrand", "careInstructions"))), uuidBytes(invitation.getId()));
         UUID draftId = UUID.randomUUID();
         var historical = reviews.saveAndFlush(new CatIntakeReview(invitation, existing.getId(), draftId, existing.getName(),
                 "{}", "{\"foodBrand\":\"R\",\"foodDetail\":\"Historical Diet\"}", NOW));
@@ -1380,11 +1915,13 @@ class CatIntakeControllerTest {
         publishCatalog("foodBrand", "Royal Nutrition Historic", null);
 
         mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
-                .andExpect(jsonPath("$.cats[0].requestedFields.length()").value(1))
-                .andExpect(jsonPath("$.cats[0].proposedFields.foodBrand").value("R"));
+                .andExpect(jsonPath("$.cats[0].optionalFields", hasItem("foodDetail")))
+                .andExpect(jsonPath("$.cats[0].outstandingFields", org.hamcrest.Matchers.contains("careInstructions")))
+                .andExpect(jsonPath("$.cats[0].proposedFields.foodBrand").value("R"))
+                .andExpect(jsonPath("$.cats[0].proposedFields.foodDetail").value("Historical Diet"));
         mvc.perform(submission(invite, List.of(Map.of("catId", existing.getId(), "draftId", draftId,
                         "revision", historical.getRevision(), "fields", Map.of(
-                        "foodBrand", "R", "foodDetail", "Historical Diet", "coat", "Largo")))))
+                        "foodBrand", "R", "foodDetail", "Historical Diet", "careInstructions", "Feed separately")))))
                 .andExpect(status().isNoContent());
         var updated = detail(historical.getId().toString());
         assertThat(updated.get("proposedFoodDetailBrand").isNull()).isTrue();
@@ -1430,6 +1967,76 @@ class CatIntakeControllerTest {
                 .andExpect(jsonPath("$.cats[*].proposedFields.foodBrand", containsInAnyOrder(
                         "Northern Lights Food", "Nortern Lights Food")))
                 .andExpect(jsonPath("$.brands[?(@.name == 'Nortern Lights Food')]").isEmpty());
+    }
+
+    @Test
+    void identifiesTheRejectedPhotoBySubmissionPositionWithoutStagingAnyPartOfTheBatch() throws Exception {
+        Owner owner = owner();
+        Cat first = cat(owner, "Mora");
+        Cat second = cat(owner, "Luna");
+        var invite = issue(owner, false, List.of(
+                Map.of("catId", first.getId(), "fields", List.of("careInstructions")),
+                Map.of("catId", second.getId(), "fields", List.of("profilePhoto", "lastRabiesDate"))));
+        var entries = List.of(
+                Map.of("catId", first.getId(), "fields", Map.of("careInstructions", "Use wet food")),
+                Map.of("catId", second.getId(), "fields", Map.of(), "portraitKey", "arbitrary-portrait",
+                        "portraitFrame", Map.of("frameX", 50, "frameY", 50, "frameZoom", 100),
+                        "photoKeys", List.of("arbitrary-first-proof", "arbitrary-second-proof")));
+        var validPortrait = proof("arbitrary-portrait");
+        var validFirstProof = proof("arbitrary-first-proof");
+        var validSecondProof = proof("arbitrary-second-proof");
+        when(normalizer.normalize(any())).thenAnswer(call -> {
+            org.springframework.web.multipart.MultipartFile part = call.getArgument(0);
+            if ("private-name.jpg".equals(part.getOriginalFilename())) {
+                throw new CatPhotoException(CatPhotoErrorCode.CAT_PHOTO_UNSUPPORTED_FORMAT);
+            }
+            return new NormalizedCatPhoto(JPEG, 10, 10, "a".repeat(64));
+        });
+
+        var badProof = new MockMultipartFile("arbitrary-second-proof", "private-name.jpg", "image/jpeg",
+                new byte[] {1});
+        var proofFailure = mvc.perform(submission(invite, entries, validPortrait, validFirstProof, badProof))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(proofFailure)).isEqualTo(json.readTree("""
+                {"code":"CAT_PHOTO_UNSUPPORTED_FORMAT","photo":{"catIndex":1,"evidenceIndex":1}}
+                """));
+
+        var badPortrait = new MockMultipartFile("arbitrary-portrait", "private-name.jpg", "image/jpeg",
+                new byte[] {1});
+        var portraitFailure = mvc.perform(submission(invite, entries, validFirstProof, validSecondProof, badPortrait))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(portraitFailure)).isEqualTo(json.readTree("""
+                {"code":"CAT_PHOTO_UNSUPPORTED_FORMAT","photo":{"catIndex":1}}
+                """));
+
+        var emptyProof = new MockMultipartFile("arbitrary-second-proof", "empty.jpg", "image/jpeg",
+                new byte[0]);
+        var emptyProofFailure = mvc.perform(submission(invite, entries, validPortrait, validFirstProof, emptyProof))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(emptyProofFailure)).isEqualTo(json.readTree("""
+                {"code":"CAT_PHOTO_UNDECODABLE","photo":{"catIndex":1,"evidenceIndex":1}}
+                """));
+        var emptyPortrait = new MockMultipartFile("arbitrary-portrait", "empty.jpg", "image/jpeg",
+                new byte[0]);
+        var emptyPortraitFailure = mvc.perform(submission(invite, entries, validFirstProof, validSecondProof, emptyPortrait))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(emptyPortraitFailure)).isEqualTo(json.readTree("""
+                {"code":"CAT_PHOTO_UNDECODABLE","photo":{"catIndex":1}}
+                """));
+        assertThat(recipientForm(invite).get("cats").valueStream())
+                .allSatisfy(cat -> {
+                    assertThat(cat.get("revision").asInt()).isZero();
+                    assertThat(cat.get("photos").size()).isZero();
+                });
+
+        mvc.perform(submission(invite, entries, validFirstProof, validPortrait, validSecondProof))
+                .andExpect(status().isNoContent());
+        var received = recipientForm(invite).get("cats");
+        assertThat(received.valueStream().filter(cat -> cat.get("catId").asString().equals(first.getId().toString()))
+                .findFirst().orElseThrow().get("proposedFields").get("careInstructions").asString())
+                .isEqualTo("Use wet food");
+        assertThat(received.valueStream().filter(cat -> cat.get("catId").asString().equals(second.getId().toString()))
+                .findFirst().orElseThrow().get("photos").size()).isEqualTo(3);
     }
 
     @Test
@@ -1490,8 +2097,9 @@ class CatIntakeControllerTest {
         assertThat(conflict.get("conflictFields").get(0).asString()).isEqualTo("coat");
         approve(existingRow, Map.of("coat", "Sin pelo"), List.of(), conflict.get("catUpdatedAt").asString(), 204);
         mvc.perform(get(REQUEST).header(HttpHeaders.AUTHORIZATION, invite.authorization()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.cats.length()").value(1))
-                .andExpect(jsonPath("$.cats[0].proposedFields.name").value("New"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.cats.length()").value(2))
+                .andExpect(jsonPath("$.cats[*].proposedFields.name", hasItem("New")))
+                .andExpect(jsonPath("$.cats[*].status", hasItem("CLOSED")));
         var newDraft = entries.get(1).get("draftId");
 
         Cat approvedExisting = cats.findById(existing.getId()).orElseThrow();
@@ -1713,7 +2321,7 @@ class CatIntakeControllerTest {
         UUID draft = UUID.randomUUID();
         var existingUpdate = Map.of("catId", existing.getId(), "fields", Map.of("coat", "Largo"));
         var registration = newRegistration("Year only", Map.of());
-        registration.remove("litterBrand");
+        registration.remove("personality");
         mvc.perform(submission(invite, List.of(existingUpdate, Map.of("draftId", draft, "fields", registration))))
                 .andExpect(status().isBadRequest());
         assertThat(reviewList().valueStream().filter(row -> owner.getId().toString().equals(row.get("ownerId").asString())))
@@ -1721,7 +2329,7 @@ class CatIntakeControllerTest {
 
         registration.put("birthDate", " ");
         registration.put("birthYear", "2021");
-        registration.put("litterBrand", "Tutor litter");
+        registration.put("personality", "Calm");
         registration.put("lastRabiesDate", "2026-02-03");
         mvc.perform(submission(invite, List.of(Map.of("draftId", draft, "fields", registration, "retainedPhotoIds", List.of()))))
                 .andExpect(status().isBadRequest())
@@ -1817,7 +2425,7 @@ class CatIntakeControllerTest {
     private Map<String, String> newRegistration(String name, Map<String, String> changes) {
         var registration = new HashMap<>(Map.of("name", name, "sex", "FEMALE", "birthDate", "2021-08-21",
                 "breed", "Domestic", "coat", "Corto", "color", "Black", "personality", "Calm",
-                "foodBrand", "Tutor food", "foodDetail", "Dry", "litterBrand", "Tutor litter"));
+                "foodBrand", "Tutor food", "foodDetail", "Dry"));
         String vaccineDate = LocalDate.now(clock).toString();
         registration.put("lastRabiesDate", vaccineDate);
         registration.put("lastTripleFelineDate", vaccineDate);
@@ -1853,8 +2461,23 @@ class CatIntakeControllerTest {
     }
 
     private Invite issue(Owner owner, boolean allowNew) throws Exception {
+        var eligible = json.readTree(mvc.perform(get(INVITATIONS + "/eligible").with(admin())
+                        .param("ownerId", owner.getId().toString())).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        List<Map<String, Object>> requests = eligible.get("cats").valueStream().map(cat -> {
+            var requested = new ArrayList<String>();
+            cat.get("requestedFields").valueStream().map(JsonNode::asString).forEach(requested::add);
+            cat.get("updateFields").valueStream().map(JsonNode::asString).forEach(requested::add);
+            return Map.<String, Object>of("catId", cat.get("catId").asString(), "fields", requested);
+        }).toList();
+        return issue(owner, allowNew, requests);
+    }
+
+    private Invite issue(Owner owner, boolean allowNew, List<Map<String, Object>> requests) throws Exception {
+        var body = new HashMap<String, Object>(Map.of("ownerId", owner.getId(), "allowNewCats", allowNew));
+        if (requests != null) body.put("requests", requests);
         String result = mvc.perform(post(INVITATIONS).with(admin()).contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of("ownerId", owner.getId(), "allowNewCats", allowNew))))
+                        .content(json.writeValueAsString(body)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         var response = json.readTree(result);
         URI url = URI.create(response.get("url").asString());

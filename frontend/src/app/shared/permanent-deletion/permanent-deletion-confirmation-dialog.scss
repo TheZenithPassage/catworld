@@ -1,3 +1,9 @@
+@use '../dialog-layout';
+
+mat-dialog-actions {
+  @include dialog-layout.actions;
+}
+
 .dialog-description {
   margin: 0;
   max-width: 34rem;

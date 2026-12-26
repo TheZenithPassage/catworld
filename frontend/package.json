@@ -7,7 +7,8 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "test:ci": "ng test --watch=false",
+    "test:ci": "node --test intake-site.test.mjs && ng test --watch=false",
+    "test:layout": "node --test admin-layout.test.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -26,6 +27,7 @@
     "@fullcalendar/angular": "~6.1.20",
     "@fullcalendar/core": "~6.1.20",
     "@fullcalendar/daygrid": "~6.1.20",
+    "driver.js": "1.14.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },
@@ -34,6 +36,7 @@
     "@angular/cli": "^21.2.12",
     "@angular/compiler-cli": "^21.2.0",
     "jsdom": "^28.0.0",
+    "playwright-core": "1.66.1",
     "prettier": "^3.8.1",
     "typescript": "~5.9.2",
     "vitest": "^4.0.8"

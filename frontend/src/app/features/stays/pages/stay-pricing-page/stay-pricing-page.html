@@ -1,8 +1,18 @@
-<section class="stay-pricing-page">
-  <header class="page-header">
-    <div>
+<section class="stay-pricing-page cw-page cw-page--work">
+  <header class="page-header page-header--split">
+    <div class="heading-with-help">
       <h2>{{ text().stays.pricingPage.title }}</h2>
-      <p>{{ text().stays.pricingPage.description }}</p>
+      @if (stay(); as current) {
+        @if (
+          !loading() && !loadFailed() && (current.agreedAmount !== null || current.pricePending)
+        ) {
+          <app-section-help
+            section="pricing"
+            [intro]="['pending', 'agreed', 'paid', 'balance', 'pendingBalance']"
+            [manualTour]="guidance.text().amounts"
+          />
+        }
+      }
     </div>
     <button mat-stroked-button type="button" class="form-back-link" (click)="back()">
       {{ text().stays.pricingPage.back }}
@@ -18,7 +28,21 @@
       (actionTriggered)="load()"
     />
   } @else if (stay(); as currentStay) {
-    <dl class="stay-context">
+    @switch (refreshPhase()) {
+      @case ('loading') {
+        <app-ui-state kind="loading" [message]="text().stays.pricingPage.refreshing" />
+      }
+      @case ('failed') {
+        <app-ui-state
+          data-refresh-error
+          kind="error"
+          [message]="text().stays.pricingPage.refreshFailed"
+          [actionLabel]="text().entityDetail.retry"
+          (actionTriggered)="retryRefresh()"
+        />
+      }
+    }
+    <dl class="stay-context stay-identity" data-practice="stay-pricing-identity">
       <div>
         <dt>{{ text().stays.detail.owner }}</dt>
         <dd>{{ currentStay.ownerName }}</dd>
@@ -27,68 +51,107 @@
         <dt>{{ text().stays.detail.cats }}</dt>
         <dd>{{ catNames(currentStay) }}</dd>
       </div>
-      <div>
+      <div class="stay-context-status">
         <dt>{{ text().stays.detail.status }}</dt>
         <dd>{{ status(currentStay) }}</dd>
       </div>
-      <div>
+      <div class="stay-period">
         <dt>{{ text().stays.detail.start }}</dt>
         <dd>{{ formatDate(currentStay.startAt) }}</dd>
       </div>
-      <div>
+      <div class="stay-period">
         <dt>{{ text().stays.detail.end }}</dt>
         <dd>{{ formatDate(currentStay.endAt) }}</dd>
       </div>
+      @if (currentStay.quotePricing; as captured) {
+        @if (
+          !!currentStay.arrivalTransferRequired !== captured.arrivalTransferRequired ||
+          !!currentStay.departureTransferRequired !== captured.departureTransferRequired ||
+          !!currentStay.transferWaived !== captured.transferWaived
+        ) {
+          <div class="stay-scheduled-transfer">
+            <dt>{{ text().stays.pricingPage.scheduledTransfer }}</dt>
+            @if (currentStay.arrivalTransferRequired) {
+              <dd>{{ text().stays.pricing.arrivalTransfer }}</dd>
+            }
+            @if (currentStay.departureTransferRequired) {
+              <dd>{{ text().stays.pricing.departureTransfer }}</dd>
+            }
+            @if (!currentStay.arrivalTransferRequired && !currentStay.departureTransferRequired) {
+              <dd>{{ text().stays.edit.noTransfer }}</dd>
+            } @else if (currentStay.transferWaived) {
+              <dd>{{ text().stays.pricing.transferWaived }}</dd>
+            } @else if (captured.transferWaived) {
+              <dd>{{ text().stays.edit.transferNotWaived }}</dd>
+            }
+          </div>
+        }
+      }
     </dl>
-    @if (currentStay.agreedAmount !== null || currentStay.pricePending) {
-      @if (currentStay.litter; as litter) {
+    @let hasEconomics = currentStay.agreedAmount !== null || currentStay.pricePending;
+    @if (hasEconomics) {
+      @if (currentStay.quotePricing; as captured) {
+        <app-captured-quote-breakdown
+          [captured]="captured"
+          [originalAgreedAmount]="currentStay.originalAgreedAmount ?? null"
+        />
+      } @else if (currentStay.litter; as litter) {
         @let copy = text().stays.pricing;
         <section class="retained-pricing" aria-labelledby="retained-pricing-title">
           <h3 id="retained-pricing-title">{{ text().stays.pricingPage.breakdown }}</h3>
           <dl class="stay-context">
             <div>
               <dt>{{ copy.nights }}</dt>
-              <dd>{{ currentStay.numberOfNights }}</dd>
+              <dd>{{ currentStay.pricingNumberOfNights ?? currentStay.numberOfNights }}</dd>
             </div>
             <div>
               <dt>{{ copy.retainedRate }}</dt>
-              <dd>{{ currentStay.retainedNightlyRate ?? copy.unavailable }}</dd>
+              <dd>{{ formatAmount(currentStay.retainedNightlyRate) }}</dd>
             </div>
             <div>
               <dt>{{ copy.transfer }}</dt>
-              <dd>{{ currentStay.transferSuggestedAmount ?? copy.unavailable }}</dd>
+              <dd>{{ formatAmount(currentStay.transferSuggestedAmount) }}</dd>
             </div>
             <div>
               <dt>{{ copy.litter.title }}</dt>
-              <dd>{{ litter.subtotal ?? copy.unavailable }}</dd>
+              <dd>{{ formatAmount(litter.subtotal) }}</dd>
             </div>
             <div>
               <dt>{{ copy.suggestion }}</dt>
-              <dd>{{ currentStay.suggestedAmount ?? copy.unavailable }}</dd>
+              <dd>{{ formatAmount(currentStay.suggestedAmount) }}</dd>
             </div>
           </dl>
           <app-stay-litter [litter]="litter" [cats]="currentStay.cats" />
         </section>
       }
       @if (isAdmin()) {
-        <button
-          mat-stroked-button
-          type="button"
-          data-pricing-action="correct-agreement"
-          [disabled]="correctionOpen() || paymentMutationLocked()"
-          (click)="correctAgreement($event.currentTarget)"
-        >
-          {{
-            currentStay.pricePending
-              ? text().stays.pricing.confirmPendingPrice
-              : text().stays.pricing.correctAgreement
-          }}
-        </button>
+        <div class="agreement-action cw-control-help">
+          <button
+            mat-stroked-button
+            type="button"
+            data-pricing-action="correct-agreement"
+            [attr.data-practice]="currentStay.firstPricePending ? 'confirm-first-price' : null"
+            [disabled]="correctionOpen() || paymentMutationLocked() || refreshPhase() !== null"
+            (click)="correctAgreement($event.currentTarget)"
+          >
+            {{
+              currentStay.pricePending
+                ? text().stays.pricing.confirmPendingPrice
+                : text().stays.pricing.correctAgreement
+            }}
+          </button>
+          <app-context-help [topic]="currentStay.pricePending ? 'agreement' : 'adjustAgreement'" />
+        </div>
       }
+    }
+    @if (hasEconomics || paymentMutationLocked()) {
       <app-stay-payments
-        [stay]="currentStay"
+        [stayRecord]="paymentStay"
         [externalMutationLocked]="correctionOpen()"
+        [refresh]="refreshPhase"
+        (retryConfirmation)="retryRefresh()"
         (mutationLockChange)="paymentMutationLocked.set($event)"
+        (writeStateChange)="onWriteStateChanged($event)"
         (stayChange)="onStayChanged($event)"
       />
     } @else {

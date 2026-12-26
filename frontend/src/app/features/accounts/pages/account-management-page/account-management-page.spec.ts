@@ -272,7 +272,57 @@ describe('AccountManagementPage', () => {
     component.createAccount();
 
     expect(userAccountApiService.createAccount).not.toHaveBeenCalled();
-    expect(component.actionError()).toBe(component.text().accounts.create.errors.passwordRequired);
+    expect(component.passwordError()).toBe(
+      component.text().accounts.create.errors.passwordRequired,
+    );
+    expect(component.actionError()).toBeNull();
+  });
+
+  it('clears only a corrected field and retains a failed save while the draft is edited', async () => {
+    userAccountApiService.createAccount.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 500 })),
+    );
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const form = root.querySelector<HTMLFormElement>('.account-form')!;
+    const username = form.querySelector<HTMLInputElement>('[name="username"]')!;
+    const password = form.querySelector<HTMLInputElement>('[name="password"]')!;
+    const edit = (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const submit = async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await submit();
+    const copy = component.text().accounts.create.errors;
+    expect(username.closest('mat-form-field')?.querySelector('mat-error')?.textContent).toContain(
+      copy.usernameRequired,
+    );
+    expect(password.closest('mat-form-field')?.querySelector('mat-error')?.textContent).toContain(
+      copy.passwordRequired,
+    );
+    expect(userAccountApiService.createAccount).not.toHaveBeenCalled();
+
+    edit(username, '   ');
+    expect(username.closest('mat-form-field')?.querySelector('mat-error')).not.toBeNull();
+    edit(username, 'new-staff');
+    expect(username.closest('mat-form-field')?.querySelector('mat-error')).toBeNull();
+    expect(password.closest('mat-form-field')?.querySelector('mat-error')).not.toBeNull();
+    edit(password, 'secret');
+    expect(form.querySelector('mat-error')).toBeNull();
+    await submit();
+
+    expect(userAccountApiService.createAccount).toHaveBeenCalledOnce();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain(copy.createFailed);
+    edit(username, 'another-staff');
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain(copy.createFailed);
   });
 
   it('shows duplicate username errors without adding an account', () => {
@@ -292,12 +342,74 @@ describe('AccountManagementPage', () => {
     component.createAccount();
 
     expect(component.accounts()).toEqual([adminAccount, staffAccount]);
-    expect(component.actionError()).toBe(component.text().accounts.create.errors.duplicateUsername);
+    expect(component.usernameError()).toBe(
+      component.text().accounts.create.errors.duplicateUsername,
+    );
+    expect(component.actionError()).toBeNull();
     expect(component.password()).toBe('');
 
     fixture.detectChanges();
-    const error = fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement | null;
-    expect(error?.textContent).toContain(component.text().accounts.create.errors.duplicateUsername);
+    const field = fixture.nativeElement
+      .querySelector('input[name="username"]')
+      .closest('mat-form-field') as HTMLElement;
+    expect(field.querySelector('mat-error')?.textContent).toContain(
+      component.text().accounts.create.errors.duplicateUsername,
+    );
+    component.username.set('staff');
+    fixture.detectChanges();
+    expect(field.querySelector('mat-error')).not.toBeNull();
+    component.username.set('new-staff');
+    fixture.detectChanges();
+    expect(field.querySelector('mat-error')).toBeNull();
+  });
+
+  it('protects the submitted account until the server confirms the creation', async () => {
+    const response = new Subject<UserAccount>();
+    userAccountApiService.createAccount.mockReturnValue(response);
+    component.username.set('new-staff');
+    component.password.set('synthetic-password');
+    fixture.detectChanges();
+    const form: HTMLFormElement = fixture.nativeElement.querySelector('.account-form');
+    const username = form.querySelector<HTMLInputElement>('[name="username"]')!;
+    const password = form.querySelector<HTMLInputElement>('[name="password"]')!;
+    const role = form.querySelector<HTMLSelectElement>('[name="newAccountRole"]')!;
+    component.createAccount();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(username.readOnly).toBe(true);
+    expect(password.readOnly).toBe(true);
+    expect(role.disabled).toBe(true);
+    component.createAccount();
+    expect(userAccountApiService.createAccount).toHaveBeenCalledOnce();
+    response.next({ ...staffAccount, id: 'new-id', username: 'new-staff' });
+    response.complete();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(username.readOnly).toBe(false);
+    expect(password.readOnly).toBe(false);
+    expect(role.disabled).toBe(false);
+    expect(component.password()).toBe('');
+    expect(component.accounts().at(-1)?.username).toBe('new-staff');
+  });
+
+  it('associates a late duplicate response with the submitted username', () => {
+    const response = new Subject<UserAccount>();
+    userAccountApiService.createAccount.mockReturnValue(response);
+    component.username.set('existing');
+    component.password.set('synthetic-password');
+    component.createAccount();
+    component.username.set('different');
+    response.error(new HttpErrorResponse({ status: 409 }));
+    fixture.detectChanges();
+    expect(component.username()).toBe('different');
+    expect(component.usernameError()).toBeNull();
+    expect(component.actionError()).toBeNull();
+    expect(component.creating()).toBe(false);
+    component.username.set('existing');
+    fixture.detectChanges();
+    expect(component.usernameError()).toBe(
+      component.text().accounts.create.errors.duplicateUsername,
+    );
   });
 
   it('maps structured backend validation errors to Spanish text', () => {

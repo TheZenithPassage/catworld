@@ -1,4 +1,34 @@
 @use '@angular/material' as mat;
+@use 'app/shared/page-layout';
+@use 'app/shared/record-layout';
+@use 'app/core/reading-preferences/reading-preferences';
+
+@font-face {
+  font-family: Fraunces;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/fraunces.woff2') format('woff2');
+}
+@font-face {
+  font-family: Inter;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/inter.woff2') format('woff2');
+}
+
+$body-family: Inter, system-ui, sans-serif;
+$display-family: Fraunces, Georgia, serif;
+
+// Keep unsaved work mounted, including overlays outside the app root.
+// The native session dialog makes the rest of the document inert.
+app-root.private-hidden > :not(app-session-lock),
+body:has(> app-root.private-hidden) > :not(app-root) {
+  &,
+  * {
+    visibility: hidden !important;
+    transition: none !important;
+  }
+}
 
 $catworld-material-theme: (
   color: (
@@ -7,24 +37,8 @@ $catworld-material-theme: (
     theme-type: light,
   ),
   typography: (
-    plain-family: (
-      Inter,
-      ui-sans-serif,
-      system-ui,
-      -apple-system,
-      BlinkMacSystemFont,
-      'Segoe UI',
-      sans-serif,
-    ),
-    brand-family: (
-      Inter,
-      ui-sans-serif,
-      system-ui,
-      -apple-system,
-      BlinkMacSystemFont,
-      'Segoe UI',
-      sans-serif,
-    ),
+    plain-family: $body-family,
+    brand-family: $display-family,
     regular-weight: 400,
     medium-weight: 650,
     bold-weight: 750,
@@ -33,20 +47,30 @@ $catworld-material-theme: (
 );
 
 :root {
+  --cw-guidance-edge: #421a36;
+  --cw-guidance-keyline: #fff5e5;
+  --font-display: #{$display-family};
+  --font-body: #{$body-family};
+  --color-plum: #502447;
+  --color-plum-soft: #f3e7ef;
+  --color-nav: #45213e;
+  --color-nav-text: #f4e3ef;
+  --color-nav-active: #6a3b60;
+  --color-nav-accent: #ffb77d;
   --color-background: #fff9f1;
-  --color-surface: #fffdf8;
-  --color-surface-muted: #fff1df;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f7f0e9;
   --color-surface-blue: #dff4f8;
   --color-surface-alt: #fffaf2;
-  --color-surface-container: #fff3e4;
-  --color-background-end: #f9ecdc;
+  --color-surface-container: #faf3ec;
+  --color-background-end: #faf3ec;
 
-  --color-border: #ead8c6;
-  --color-border-strong: #d7b89a;
+  --color-border: #e8dcd4;
+  --color-border-strong: #967f7a;
 
   --color-text: #29231f;
-  --color-text-muted: #7a6a5e;
-  --color-text-heading: #6d5140;
+  --color-text-muted: #6e605f;
+  --color-text-heading: var(--color-plum);
 
   --color-primary: #e8893f;
   --color-primary-hover: #a84f16;
@@ -55,6 +79,11 @@ $catworld-material-theme: (
 
   --color-secondary: #80cdd9;
   --color-secondary-soft: #e4f8fb;
+  --color-arrival: #126684;
+  --color-departure: #a3411a;
+  --color-floating-edge: #957b70;
+  --dialog-edge: 0 0 0 1px var(--color-floating-edge);
+  --floating-shadow: var(--dialog-edge), 0 6px 24px rgb(33 11 31 / 0.24);
 
   --color-danger: #b42318;
   --color-danger-soft: #fff0ed;
@@ -62,13 +91,9 @@ $catworld-material-theme: (
   --color-warning-soft: #fff2bf;
   --color-neutral-soft: #f5f2ef;
   --color-neutral-muted: #ebdfdb;
-  --color-language-start: #b9dddc;
-  --color-language-end: #f4c79f;
-  --color-glow-cyan: rgb(128 205 217 / 0.38);
-  --color-glow-orange: rgb(232 137 63 / 0.22);
 
-  --shadow-soft: 0 14px 34px rgb(91 63 38 / 0.12);
-  --shadow-card: 0 20px 48px rgb(91 63 38 / 0.16);
+  --shadow-soft: 0 2px 6px rgb(65 33 55 / 5%);
+  --shadow-card: 0 8px 26px rgb(65 33 55 / 8%);
 
   --radius-sm: 0.5rem;
   --radius-md: 0.85rem;
@@ -83,25 +108,25 @@ html {
   @include mat.theme(
     $catworld-material-theme,
     (
-      primary: #e8893f,
-      on-primary: #42240c,
-      primary-container: #ffe7cf,
+      primary: var(--color-primary),
+      on-primary: var(--color-on-primary),
+      primary-container: var(--color-primary-soft),
       on-primary-container: #5b3217,
-      secondary: #80cdd9,
+      secondary: var(--color-secondary),
       on-secondary: #173d45,
-      secondary-container: #e4f8fb,
+      secondary-container: var(--color-secondary-soft),
       on-secondary-container: #173d45,
-      tertiary: #80cdd9,
-      surface: #fffdf8,
-      on-surface: #29231f,
-      surface-container-low: #fff9f1,
-      surface-container: #fff3e4,
-      surface-container-high: #fff1df,
-      outline: #d7b89a,
-      outline-variant: #ead8c6,
-      error: #b42318,
+      tertiary: var(--color-secondary),
+      surface: var(--color-surface),
+      on-surface: var(--color-text),
+      surface-container-low: var(--color-background),
+      surface-container: var(--color-surface-container),
+      surface-container-high: var(--color-surface-muted),
+      outline: var(--color-border-strong),
+      outline-variant: var(--color-border),
+      error: var(--color-danger),
       on-error: #ffffff,
-      error-container: #fff0ed,
+      error-container: var(--color-danger-soft),
       on-error-container: #7c1f17,
     )
   );
@@ -122,36 +147,36 @@ html[data-theme='dark'] {
       ),
     ),
     (
-      primary: #ffb77d,
-      on-primary: #42240c,
-      primary-container: #683a16,
+      primary: var(--color-primary),
+      on-primary: var(--color-on-primary),
+      primary-container: var(--color-primary-soft),
       on-primary-container: #ffdcc0,
-      secondary: #80cdd9,
+      secondary: var(--color-secondary),
       on-secondary: #00363e,
-      secondary-container: #21434a,
+      secondary-container: var(--color-secondary-soft),
       on-secondary-container: #bcebf1,
-      tertiary: #80cdd9,
+      tertiary: var(--color-secondary),
       on-tertiary: #00363e,
       tertiary-container: #21434a,
       on-tertiary-container: #bcebf1,
-      surface: #24201c,
-      on-surface: #f3e9df,
+      surface: var(--color-surface),
+      on-surface: var(--color-text),
       on-surface-variant: #d4c4b7,
       surface-dim: #191714,
       surface-bright: #403831,
       surface-container-lowest: #141210,
-      surface-container-low: #201c18,
-      surface-container: #29241f,
-      surface-container-high: #342d27,
+      surface-container-low: var(--color-background),
+      surface-container: var(--color-surface-container),
+      surface-container-high: var(--color-surface-muted),
       surface-container-highest: #40372f,
-      outline: #ac9581,
-      outline-variant: #645345,
+      outline: var(--color-border-strong),
+      outline-variant: var(--color-border),
       inverse-surface: #f3e9df,
       inverse-on-surface: #322b24,
       inverse-primary: #96501e,
-      error: #ffb4ab,
+      error: var(--color-danger),
       on-error: #690005,
-      error-container: #5c2723,
+      error-container: var(--color-danger-soft),
       on-error-container: #ffdad6,
     )
   );
@@ -168,12 +193,18 @@ html[data-theme='dark'] {
   --color-border-strong: #ac9581;
   --color-text: #f3e9df;
   --color-text-muted: #c5b5a7;
-  --color-text-heading: #e3c6ad;
+  --color-plum: #efc8e8;
+  --color-plum-soft: #493042;
+  --color-nav: #301b2c;
+  --color-nav-active: #613556;
   --color-primary: #ffb77d;
   --color-primary-hover: #ffca9e;
   --color-primary-soft: #683a16;
   --color-secondary: #80cdd9;
   --color-secondary-soft: #21434a;
+  --color-arrival: #80d5f3;
+  --color-departure: #ffa776;
+  --color-floating-edge: var(--color-border-strong);
   --color-danger: #ffb4ab;
   --color-danger-soft: #5c2723;
   --color-warning-soft: #504119;
@@ -183,10 +214,6 @@ html[data-theme='dark'] {
   --color-success-soft: #203e29;
   --color-neutral-soft: #302b27;
   --color-neutral-muted: #483b36;
-  --color-language-start: #21434a;
-  --color-language-end: #683a16;
-  --color-glow-cyan: rgb(128 205 217 / 0.08);
-  --color-glow-orange: rgb(232 137 63 / 0.08);
   --shadow-soft: 0 14px 34px rgb(0 0 0 / 0.24);
   --shadow-card: 0 20px 48px rgb(0 0 0 / 0.32);
 }
@@ -195,33 +222,14 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   margin: 0;
-  background:
-    radial-gradient(circle at top left, var(--color-glow-cyan), transparent 24rem),
-    radial-gradient(circle at top right, var(--color-glow-orange), transparent 26rem),
-    linear-gradient(
-      180deg,
-      var(--color-background) 0%,
-      var(--color-surface-container) 52%,
-      var(--color-background-end) 100%
-    );
+  background: var(--color-background);
   color: var(--color-text);
-  font-family:
-    Inter,
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
+  font-family: var(--font-body);
   line-height: 1.5;
 }
 
 html[data-theme='dark'] .catworld-dialog-backdrop {
   background-color: rgb(0 0 0 / 0.68);
-}
-
-html[data-theme='dark'] .mat-mdc-dialog-surface {
-  outline: 1px solid var(--color-border-strong);
 }
 
 a {
@@ -230,7 +238,7 @@ a {
 }
 
 a:hover {
-  color: var(--color-primary);
+  color: var(--color-plum);
 }
 
 button,
@@ -240,9 +248,142 @@ textarea {
   font: inherit;
 }
 
-:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+:where(a, button, input, select, textarea, [tabindex]):focus-visible,
+button.cw-async-action:focus-visible {
   outline: 2px solid var(--color-primary-hover);
   outline-offset: 3px;
+}
+
+button.cw-dismiss {
+  display: inline-grid;
+  flex: 0 0 auto;
+  padding: 0;
+  place-items: center;
+  color: var(--color-text-muted);
+  line-height: 0;
+
+  .clear-glyph {
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+
+    &::before,
+    &::after {
+      content: '';
+      grid-area: 1 / 1;
+      width: 0.9rem;
+      height: 0.16rem;
+      background: currentColor;
+      forced-color-adjust: preserve-parent-color;
+      transform: rotate(45deg);
+    }
+
+    &::after {
+      transform: rotate(-45deg);
+    }
+  }
+}
+
+// Adjacent icon buttons each own their visible area. The default 48px
+// touch target can otherwise intercept a tap inside the previous button.
+:is([mat-icon-button], [matIconButton]) {
+  &:has(+ button),
+  button + & {
+    @include mat.icon-button-overrides(
+      (
+        touch-target-size: 100%,
+      )
+    );
+  }
+}
+
+// A single choice owns the entire bordered surface. Its projected label
+// delegates activation to the native checkbox, including the surrounding space.
+mat-checkbox.cw-choice {
+  // The label already covers the entire option. A second target around the
+  // check mark would extend into the gap between adjacent choices.
+  @include mat.checkbox-overrides(
+    (
+      touch-target-display: none,
+    )
+  );
+
+  --choice-border: 1px;
+  position: relative;
+  isolation: isolate;
+  min-inline-size: 0;
+  border: var(--choice-border) solid var(--color-border);
+  border-radius: var(--cw-choice-radius, var(--radius-md));
+  background: var(--color-surface);
+
+  .cw-choice-label::after {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset: calc(-1 * var(--choice-border));
+    border-radius: var(--cw-choice-radius, var(--radius-md));
+    cursor: inherit;
+  }
+}
+
+.cw-transfer-icon {
+  display: inline-block;
+  flex: none;
+  width: 1.2rem;
+  height: 1rem;
+  vertical-align: -0.12em;
+  background-color: currentColor;
+  mask: url('/transfer.svg') center / contain no-repeat;
+}
+
+.cw-transfer-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  background: var(--color-secondary-soft);
+  color: var(--color-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.2rem 0.55rem;
+  margin-block: 0.2rem;
+}
+
+mat-form-field {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  // Leave the floating label visible when validation scrolls back to this field.
+  scroll-margin-block: 0.9rem;
+}
+
+// Keep long floating labels inside the available space on narrow forms.
+mat-form-field:has(app-temporal-picker) {
+  overflow-x: clip;
+}
+
+html .cw-temporal-panel {
+  @include mat.dialog-overrides(
+    (
+      container-min-width: 0,
+      container-small-max-width: 100vw,
+    )
+  );
+  @media (max-width: 22rem), (max-height: 32rem) {
+    @include mat.dialog-overrides(
+      (
+        container-shape: 0,
+        container-elevation-shadow: none,
+      )
+    );
+    width: 100vw !important;
+    height: 100dvh;
+    max-width: 100vw !important;
+    max-height: 100dvh !important;
+    .mat-mdc-dialog-surface {
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+        env(safe-area-inset-left);
+    }
+  }
 }
 
 .mat-mdc-form-field-type-mat-native-select .mat-mdc-floating-label {
@@ -256,35 +397,289 @@ textarea {
   height: 100%;
   padding-right: 1.95rem;
   padding-left: 1rem;
+  text-overflow: ellipsis;
+
+  option {
+    background-color: var(--color-surface);
+  }
 }
 
-.page-header {
-  padding: 1.35rem;
-  border: 1px solid color-mix(in srgb, var(--color-border) 90%, transparent);
-  border-radius: var(--radius-lg);
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--color-surface) 95%, transparent),
-    color-mix(in srgb, var(--color-surface-muted) 90%, transparent)
+// Single-line selections cannot reflow onto a second line.
+@media (max-width: 15rem) {
+  mat-form-field {
+    @include mat.form-field-overrides(
+      (
+        container-text-size: 0.875rem,
+        container-text-tracking: normal,
+        outlined-label-text-size: 0.875rem,
+        outlined-label-text-tracking: -0.015em,
+      )
+    );
+  }
+
+  .mat-mdc-form-field-type-mat-native-select select.mat-mdc-form-field-input-control {
+    padding-left: 0.5rem;
+  }
+}
+
+html {
+  @include mat.button-overrides(
+    (
+      filled-container-shape: 0.75rem,
+      outlined-container-shape: 0.75rem,
+      text-container-shape: 0.65rem,
+      outlined-label-text-color: var(--color-plum),
+      outlined-state-layer-color: var(--color-plum),
+      text-label-text-color: var(--color-plum),
+      text-state-layer-color: var(--color-plum),
+    )
   );
-  box-shadow: var(--shadow-soft);
+  @include mat.form-field-overrides(
+    (
+      filled-container-shape: 0.65rem,
+      outlined-container-shape: 0.65rem,
+      outlined-focus-label-text-color: var(--color-plum),
+      outlined-focus-outline-color: var(--color-plum),
+      outlined-caret-color: var(--color-plum),
+      filled-focus-label-text-color: var(--color-plum),
+      filled-focus-active-indicator-color: var(--color-plum),
+      select-option-text-color: var(--color-text),
+      select-disabled-option-text-color: var(--color-text-muted),
+    )
+  );
+  @include mat.dialog-overrides(
+    (
+      container-color: var(--color-surface),
+      container-shape: var(--radius-lg),
+      container-elevation-shadow: (
+        var(--dialog-edge),
+        0 16px 70px rgb(33 11 31 / 0.27),
+      ),
+      subhead-color: var(--color-plum),
+      subhead-font: var(--font-display),
+      subhead-weight: 600,
+      supporting-text-color: var(--color-text),
+    )
+  );
+  @include mat.menu-overrides(
+    (
+      container-color: var(--color-surface),
+      container-shape: var(--radius-md),
+      container-elevation-shadow: var(--floating-shadow),
+      item-label-text-color: var(--color-text),
+      item-icon-color: var(--color-text-muted),
+    )
+  );
+  @include mat.select-overrides(
+    (
+      panel-background-color: var(--color-surface),
+      container-elevation-shadow: var(--floating-shadow),
+    )
+  );
+  @include mat.autocomplete-overrides(
+    (
+      background-color: var(--color-surface),
+      container-elevation-shadow: var(--floating-shadow),
+    )
+  );
+  @include mat.option-overrides(
+    (
+      label-text-color: var(--color-text),
+      selected-state-label-text-color: var(--color-text),
+      selected-state-layer-color: var(--color-secondary-soft),
+    )
+  );
+  @include mat.optgroup-overrides(
+    (
+      label-text-color: var(--color-text-muted),
+    )
+  );
+  @include mat.datepicker-overrides(
+    (
+      calendar-container-background-color: var(--color-surface),
+      calendar-container-text-color: var(--color-text),
+      calendar-header-text-color: var(--color-text-muted),
+      calendar-body-label-text-color: var(--color-text-muted),
+      calendar-date-text-color: var(--color-text),
+      calendar-date-disabled-state-text-color: color-mix(
+          in srgb,
+          var(--color-text) 48%,
+          transparent
+        ),
+      calendar-date-today-outline-color: var(--color-plum),
+      calendar-date-today-selected-state-outline-color: var(--color-plum),
+      calendar-date-selected-state-background-color: var(--color-secondary),
+      calendar-date-selected-state-text-color: var(--mat-sys-on-secondary),
+      calendar-date-focus-state-background-color: var(--color-secondary-soft),
+      calendar-date-hover-state-background-color: var(--color-secondary-soft),
+      calendar-navigation-button-icon-color: var(--color-text-heading),
+      calendar-period-button-icon-color: var(--color-text-heading),
+      calendar-period-button-text-color: var(--color-text),
+      calendar-container-elevation-shadow: var(--floating-shadow),
+      calendar-container-touch-elevation-shadow: var(--floating-shadow),
+    )
+  );
+  @include mat.timepicker-overrides(
+    (
+      container-background-color: var(--color-surface),
+      container-elevation-shadow: var(--floating-shadow),
+    )
+  );
 }
 
+// Preserve the whole selected label for multiline options, even with the panel closed.
+mat-select-trigger {
+  display: block;
+  white-space: normal;
+}
+
+html .cw-period-options[role='listbox'] {
+  max-height: min(60dvh, 26rem);
+  @media (max-width: 22rem) {
+    mat-option {
+      padding-inline: 0.5rem;
+    }
+  }
+}
+
+html .cw-navigation-menu {
+  max-width: min(280px, calc(100vw - 1rem));
+  overflow-wrap: anywhere;
+}
+
+// A narrow column or larger type can wrap a text action on any screen.
+:is(a, button):is([mat-button], [mat-stroked-button], [mat-flat-button]) {
+  height: auto;
+  min-height: 2.5rem;
+  min-width: min(64px, 100%);
+  max-width: 100%;
+  padding-block: 0.45rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+
+  @media (max-width: 767px) {
+    padding-inline: clamp(0.35rem, 3vw, 1rem);
+  }
+}
+
+@media (max-width: 767px) {
+  // A full-size working surface replaces the inline desktop dimensions of MatDialog.
+  html .cw-full-dialog {
+    mat-dialog-content {
+      max-height: none;
+    }
+    @include mat.dialog-overrides(
+      (
+        container-shape: 0,
+        container-elevation-shadow: none,
+        container-min-width: 0,
+        container-small-max-width: 100vw,
+        container-max-width: 100vw,
+      )
+    );
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+  }
+}
+
+@media (max-width: 22rem) {
+  html {
+    @include mat.dialog-overrides(
+      (
+        container-min-width: 0,
+        headline-padding: 6px 0.65rem 0.5rem,
+        content-padding: 0.75rem 0.65rem,
+        with-actions-content-padding: 0.75rem 0.65rem 0,
+        actions-padding: 0.75rem 0.65rem,
+        subhead-size: 1.25rem,
+        subhead-line-height: 1.25,
+      )
+    );
+  }
+}
+
+a.cw-inline-link,
+button.cw-inline-link[mat-button]:not(:disabled) {
+  color: var(--color-text-heading);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+
+  &:hover {
+    text-decoration-thickness: 0.12em;
+  }
+}
+
+button.cw-inline-link[mat-button] {
+  justify-content: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 2.5rem;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.field-with-action {
+  container: related-field / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+
+  // Align with the input even when feedback adds a line below it.
+  > .related-action {
+    margin-block-start: 0.5rem;
+  }
+
+  @container related-field (max-width: 20rem) {
+    > * {
+      grid-column: 1 / -1;
+    }
+
+    > .related-action {
+      margin-block-start: 0;
+    }
+  }
+}
+
+.cw-task-target {
+  border-radius: var(--radius-md);
+  outline: 3px solid var(--cw-guidance-edge);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--cw-guidance-keyline);
+  scroll-margin-block: 0.9rem;
+}
+
+html {
+  scroll-padding-bottom: calc(1rem + var(--task-guide-space, 0px));
+}
+@media (max-width: 767px) {
+  html {
+    scroll-padding-bottom: calc(
+      4.5rem + env(safe-area-inset-bottom) + var(--task-guide-space, 0px)
+    );
+  }
+}
+
+.page-header :is(h2, h3, p) {
+  margin: 0;
+}
 .page-header h2,
-.page-header h3,
-.page-header p {
-  margin-top: 0;
+main h2 {
+  font: 560 clamp(1.95rem, 2.7vw, 2.65rem)/1.13 var(--font-display);
+  color: var(--color-plum);
+  letter-spacing: -0.035em;
 }
-
-.page-header h2 {
-  font-size: clamp(1.55rem, 2vw, 2.15rem);
-  line-height: 1.1;
-  letter-spacing: -0.03em;
-}
-
 .page-header p {
-  max-width: 54rem;
+  margin-top: 0.4rem;
+  max-width: 60ch;
+  line-height: 1.5;
   color: var(--color-text-muted);
+  font-size: 0.94rem;
 }
 
 .secondary-line,
@@ -295,23 +690,13 @@ textarea {
   color: var(--color-text-muted);
 }
 
-@media (max-width: 900px) {
-  .page-header {
-    padding: 1rem;
-  }
-
-  .page-header {
-    display: grid;
-  }
-}
-
 @media (max-width: 520px) {
   body {
     font-size: 0.95rem;
   }
 
   .page-header h2 {
-    font-size: 1.35rem;
+    font-size: 1.85rem;
   }
 
   .page-header p {
@@ -321,11 +706,20 @@ textarea {
 
 .record-status {
   grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
   min-width: 0;
   margin: 0;
   padding: 0.2rem 0.6rem 0.4rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+}
+
+@container (max-width: 16rem) {
+  .record-status {
+    flex-direction: column;
+    --cw-topic-label: inline;
+  }
 }
 
 .record-status legend {
@@ -342,53 +736,13 @@ textarea {
   padding-top: 0.35rem;
 }
 
-.create-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 1rem;
-}
-
-.create-page-header__copy {
-  display: grid;
-  flex: 1 1 24rem;
-  min-width: 0;
-  gap: 0.25rem;
-}
-
-.create-page-actions--header {
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
-  margin-left: auto;
-  padding-top: 0;
-}
-
 .create-page-actions--bottom {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
 }
 
 .create-page-actions--bottom > button {
   width: 100%;
-}
-
-@media (max-width: 704px) {
-  .create-page-actions--header {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .create-page-actions--header > button {
-    width: 100%;
-  }
-}
-
-@media (max-width: 700px) {
-  .create-page-actions--bottom {
-    grid-template-columns: 1fr;
-  }
 }
 
 .calendar-page > p {
@@ -404,21 +758,120 @@ textarea {
   font-weight: 650;
 }
 
+@media (max-width: 767px) {
+  mat-button-toggle-group.cw-segments {
+    width: 100%;
+
+    mat-button-toggle {
+      flex: 1 1 auto;
+    }
+  }
+}
+
+// Only confine scrolling when the comparison cannot fit even after reflow.
+[cwRecordList] {
+  container: record-list / inline-size;
+  overflow: auto;
+  max-block-size: 75dvh;
+
+  &.fits {
+    overflow: clip;
+    max-block-size: none;
+  }
+
+  :is(button, a, select) {
+    scroll-margin-block-start: 4.5rem;
+  }
+}
+
+// Keep the headers with their table, including when the page itself scrolls.
+.cw-record-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 3;
+  background: var(--color-surface-muted);
+  box-shadow: 0 1px var(--color-border);
+}
+
+// Native and Material tables share the same narrow layout. Keep the headers
+// available to assistive technology even when the cells show their own labels.
+@mixin stacked-records {
+  display: block;
+  min-width: 0;
+
+  thead {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  tbody {
+    display: block;
+  }
+
+  tbody tr {
+    display: grid;
+    grid-template-columns: var(--record-columns, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+    height: auto;
+    padding: clamp(0.5rem, 3cqi, 1rem);
+  }
+
+  tbody tr + tr {
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+@container record-list (max-width: #{record-layout.$compact}) {
+  table.cw-record-table:not(.cw-record-table--wide) {
+    @include stacked-records;
+  }
+}
+
+@container record-list (max-width: #{record-layout.$wide}) {
+  table.cw-record-table--wide {
+    @include stacked-records;
+  }
+}
+
+// The compact month takes over the gap once the filters leave the viewport.
+app-calendar-page {
+  --calendar-sticky-month-height: 1.125rem;
+}
+
+app-calendar-page .calendar-wrapper {
+  position: relative;
+  container-type: inline-size;
+  min-width: 0;
+}
+
+// The boundary reaches the top exactly as the weekdays become sticky.
+app-calendar-page .month-boundary {
+  position: absolute;
+  inset-block-start: calc(-1 * var(--calendar-sticky-month-height));
+  inline-size: 1px;
+  block-size: 1px;
+  pointer-events: none;
+}
+
 app-calendar-page .calendar-sticky-month {
   visibility: hidden;
   position: absolute;
   z-index: 2;
-  top: 0;
+  bottom: 100%;
   right: 0;
   left: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 1rem;
+  height: var(--calendar-sticky-month-height);
   background: var(--color-surface-muted);
   color: var(--color-text-heading);
-  font-size: 1rem;
-  font-weight: 850;
+  font-size: 0.75rem;
+  font-weight: 750;
   letter-spacing: 0.04em;
   line-height: 1;
   text-align: center;
@@ -429,9 +882,8 @@ app-calendar-page .calendar-sticky-month--visible {
   visibility: visible;
 }
 
-app-calendar-page .fc-scrollgrid-section-header.fc-scrollgrid-section-sticky > * {
-  top: var(--calendar-sticky-top);
-  padding-top: 1rem;
+app-calendar-page .fc .fc-scrollgrid-section-header.fc-scrollgrid-section-sticky > * {
+  top: var(--calendar-sticky-month-height);
   background: var(--color-surface-muted);
   overflow: visible;
 }
@@ -440,12 +892,6 @@ app-calendar-page .fc-scrollgrid-section-header.fc-scrollgrid-section-sticky .fc
   position: relative;
   z-index: 3;
   background: var(--color-surface-muted);
-}
-
-@media (min-width: 601px) {
-  app-calendar-page .calendar-sticky-month {
-    font-size: 1rem;
-  }
 }
 
 // FullCalendar publishes these variables for surfaces outside the day cells too.
@@ -460,4 +906,12 @@ app-calendar-page .fc {
   --fc-non-business-color: var(--color-surface-muted);
   --fc-more-link-bg-color: var(--color-surface-muted);
   --fc-more-link-text-color: var(--color-text);
+  --fc-popover-header-bg-color: var(--color-surface-muted);
+  --fc-popover-body-bg-color: var(--color-surface);
+}
+
+app-calendar-page .fc .fc-popover {
+  color: var(--color-text);
+  border-color: var(--color-floating-edge);
+  box-shadow: var(--floating-shadow);
 }

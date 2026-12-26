@@ -18,6 +18,7 @@ describe('OwnerEditor', () => {
 
   const owner: Owner = {
     id: 'owner-1',
+    editVersion: 0,
     fullName: 'Ada Lovelace',
     address: 'Main Street 1',
     primaryPhone: '555-1111',
@@ -136,7 +137,9 @@ describe('OwnerEditor', () => {
     await submitRenderedForm();
 
     expect(ownerApiService.updateOwner).not.toHaveBeenCalled();
-    expect(component.fullNameError()).toBe(component.text().owners.edit.errors.fullNameRequired);
+    expect(component.fields.fullName.error()).toBe(
+      component.text().owners.edit.errors.fullNameRequired,
+    );
     expect(getMaterialErrorText()).toContain(component.text().owners.edit.errors.fullNameRequired);
     expect(component.error()).toBeNull();
   });
@@ -149,7 +152,7 @@ describe('OwnerEditor', () => {
     await submitRenderedForm();
 
     expect(ownerApiService.updateOwner).not.toHaveBeenCalled();
-    expect(component.primaryPhoneError()).toBe(
+    expect(component.fields.primaryPhone.error()).toBe(
       component.text().owners.edit.errors.primaryPhoneRequired,
     );
     expect(getMaterialErrorText()).toContain(
@@ -179,6 +182,7 @@ describe('OwnerEditor', () => {
     component.submit();
 
     expect(ownerApiService.updateOwner).toHaveBeenCalledWith('owner-1', {
+      expectedEditVersion: 0,
       deceased: true,
       fullName: 'Ada Lovelace',
       address: null,
@@ -194,6 +198,82 @@ describe('OwnerEditor', () => {
     expect(component.submitting()).toBe(false);
   });
 
+  it('reviews a newer phone as an informational change and applies it before saving the notes', async () => {
+    const updated = { ...owner, editVersion: 1, primaryPhone: '555-2222' };
+    const stale = new HttpErrorResponse({ status: 409, error: { code: 'CONTACT_EDIT_STALE' } });
+    ownerApiService.getOwnerById.mockReturnValueOnce(of(owner)).mockReturnValueOnce(of(updated));
+    ownerApiService.updateOwner
+      .mockReturnValueOnce(throwError(() => stale))
+      .mockReturnValueOnce(of({ ...updated, notes: 'Call after lunch', editVersion: 2 }));
+    createComponent();
+    component.notes.set('Call after lunch');
+
+    await submitRenderedForm();
+
+    const review = fixture.nativeElement.querySelector('app-edit-conflict-review') as HTMLElement;
+    expect(review.textContent).toContain('555-1111');
+    expect(review.textContent).toContain('555-2222');
+    expect(review.querySelector('mat-radio-group')).toBeNull();
+    expect(review.querySelector('button')?.disabled).toBe(false);
+    expect(document.activeElement).toBe(review.querySelector('h3'));
+    expect(component.primaryPhone()).toBe('555-1111');
+    expect(component.notes()).toBe('Call after lunch');
+    expect(component.saveDisabled()).toBe(true);
+    component.submit();
+    expect(ownerApiService.updateOwner).toHaveBeenCalledTimes(1);
+
+    review.querySelector('button')!.click();
+    fixture.detectChanges();
+
+    expect(ownerApiService.updateOwner).toHaveBeenCalledTimes(1);
+    expect(component.primaryPhone()).toBe('555-2222');
+    expect(component.notes()).toBe('Call after lunch');
+    expect(component.saveDisabled()).toBe(false);
+    await submitRenderedForm();
+    expect(ownerApiService.updateOwner).toHaveBeenLastCalledWith(
+      owner.id,
+      expect.objectContaining({
+        expectedEditVersion: 1,
+        primaryPhone: '555-2222',
+        notes: 'Call after lunch',
+      }),
+    );
+  });
+
+  it('keeps a deliberate phone edit after an intervening save happens to match it', async () => {
+    const samePhone = { ...owner, editVersion: 1, primaryPhone: '555-2222' };
+    const differentPhone = { ...owner, editVersion: 2, primaryPhone: '555-3333' };
+    const stale = new HttpErrorResponse({ status: 409, error: { code: 'CONTACT_EDIT_STALE' } });
+    ownerApiService.getOwnerById
+      .mockReturnValueOnce(of(owner))
+      .mockReturnValueOnce(of(samePhone))
+      .mockReturnValueOnce(of(differentPhone));
+    ownerApiService.updateOwner
+      .mockReturnValueOnce(throwError(() => stale))
+      .mockReturnValueOnce(throwError(() => stale))
+      .mockReturnValueOnce(of({ ...samePhone, editVersion: 3 }));
+    createComponent();
+    component.primaryPhone.set('555-2222');
+
+    await submitRenderedForm();
+    expect(component.primaryPhone()).toBe('555-2222');
+    expect(component.saveDisabled()).toBe(false);
+    await submitRenderedForm();
+
+    const review = fixture.nativeElement.querySelector('app-edit-conflict-review') as HTMLElement;
+    expect(review.textContent).toContain('555-3333');
+    expect(review.querySelector('button')?.disabled).toBe(true);
+    review.querySelector<HTMLInputElement>('input[value="draft"]')!.click();
+    fixture.detectChanges();
+    review.querySelector('button')!.click();
+    await submitRenderedForm();
+
+    expect(ownerApiService.updateOwner).toHaveBeenLastCalledWith(
+      owner.id,
+      expect.objectContaining({ expectedEditVersion: 2, primaryPhone: '555-2222' }),
+    );
+  });
+
   it('shows a localized Material error and does not update for overlong notes', async () => {
     createComponent();
     component.notes.set('x'.repeat(10001));
@@ -202,6 +282,43 @@ describe('OwnerEditor', () => {
     await fixture.whenStable();
     expect(ownerApiService.updateOwner).not.toHaveBeenCalled();
     expect(getMaterialErrorText()).toContain(component.text().owners.edit.errors.notesTooLong);
+  });
+
+  it('applies profile limits on edit and removes only the corrected server rejection', () => {
+    createComponent();
+    const { validation, owners } = component.text();
+    const phone = validation.maxLength(owners.form.primaryPhone, 20);
+    component.primaryPhone.set('1'.repeat(21));
+    component.submit();
+    fixture.detectChanges();
+    expect(ownerApiService.updateOwner).not.toHaveBeenCalled();
+    expect(getMaterialErrorText()).toBe(phone);
+    component.primaryPhone.set('1'.repeat(20));
+    ownerApiService.updateOwner.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 400,
+            error: { primaryPhone: 'unrecognized', address: 'invalid' },
+          }),
+      ),
+    );
+    component.submit();
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toContain(validation.checkField(owners.form.primaryPhone));
+    expect(component.error()).toBeNull();
+    component.primaryPhone.set('');
+    component.submit();
+    fixture.detectChanges();
+    expect(ownerApiService.updateOwner).toHaveBeenCalledOnce();
+    expect(getMaterialErrorText()).toContain(owners.edit.errors.primaryPhoneRequired);
+    expect(getMaterialErrorText()).toContain(validation.checkField(owners.form.address));
+    component.primaryPhone.set('555-123');
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe(validation.checkField(owners.form.address));
+    component.address.set('New Street');
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe('');
   });
 
   it('shows load errors through shared Material error state', () => {
@@ -222,6 +339,33 @@ describe('OwnerEditor', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
       component.text().owners.edit.errors.loadFailed,
     );
+  });
+
+  it('keeps the previous save failure until a corrected draft can be sent', () => {
+    createComponent();
+    ownerApiService.updateOwner
+      .mockReturnValueOnce(
+        throwError(() => new HttpErrorResponse({ status: 500, error: { fullName: 'internal' } })),
+      )
+      .mockReturnValueOnce(of(owner));
+    component.submit();
+    fixture.detectChanges();
+    const copy = component.text().owners.edit.errors;
+    expect(component.error()).toBe(copy.updateFailed);
+    component.fullName.set(' ');
+    component.submit();
+    fixture.detectChanges();
+    expect(ownerApiService.updateOwner).toHaveBeenCalledOnce();
+    expect(getMaterialErrorText()).toBe(copy.fullNameRequired);
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
+      copy.updateFailed,
+    );
+    component.fullName.set('Ada');
+    component.submit();
+    fixture.detectChanges();
+    expect(ownerApiService.updateOwner).toHaveBeenCalledTimes(2);
+    expect(component.error()).toBeNull();
+    expect(getMaterialErrorText()).toBe('');
   });
 
   it('shows update errors through shared Material error state', () => {

@@ -53,14 +53,7 @@ describe('toStayCalendarEvents', () => {
   });
 
   it('keeps semantic arrival and departure boundaries on daily labels without changing stay colors', () => {
-    const assignedColor = {
-      backgroundColor: '#123456',
-      borderColor: '#234567',
-      textColor: '#ffffff',
-      mutedBackgroundColor: '#abcdef',
-      mutedBorderColor: '#bcdef0',
-      mutedTextColor: '#123456',
-    };
+    const assignedColor = '#234567';
     const events = toStayCalendarEvents({
       businessNow: '2026-08-31T22:30:00',
       visibleStays: [
@@ -78,9 +71,7 @@ describe('toStayCalendarEvents', () => {
       null,
       'departure',
     ]);
-    expect(events.every((event) => event.backgroundColor === assignedColor.backgroundColor)).toBe(
-      true,
-    );
+    expect(events.every((event) => event.borderColor === assignedColor)).toBe(true);
     expect(events.every((event) => !event.extendedProps?.['directionIndicatorKind'])).toBe(true);
   });
 
@@ -124,34 +115,22 @@ describe('toStayCalendarEvents', () => {
     const events = toStayCalendarEvents({
       businessNow: '2026-08-31T22:30:00',
       visibleStays: [createStay()],
-      colorAssignments: new Map([
-        [
-          'stay-1',
-          {
-            backgroundColor: '#0000ff',
-            borderColor: '#000099',
-            textColor: '#ffffff',
-            mutedBackgroundColor: '#ccccff',
-            mutedBorderColor: '#aaaaff',
-            mutedTextColor: '#000066',
-          },
-        ],
-      ]),
+      colorAssignments: new Map([['stay-1', '#000099']]),
       displayMode: 'entry-exit-markers',
     });
 
     expect(events[0]).toEqual(
       expect.objectContaining({
-        backgroundColor: '#15803d',
-        borderColor: '#166534',
-        textColor: '#ffffff',
+        backgroundColor: 'color-mix(in srgb, var(--color-arrival) 20%, var(--color-surface))',
+        borderColor: 'var(--color-arrival)',
+        textColor: 'var(--color-text)',
       }),
     );
     expect(events[1]).toEqual(
       expect.objectContaining({
-        backgroundColor: '#b42318',
-        borderColor: '#912018',
-        textColor: '#ffffff',
+        backgroundColor: 'color-mix(in srgb, var(--color-departure) 20%, var(--color-surface))',
+        borderColor: 'var(--color-departure)',
+        textColor: 'var(--color-text)',
       }),
     );
   });

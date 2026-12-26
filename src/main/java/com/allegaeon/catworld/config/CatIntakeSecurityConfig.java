@@ -1,6 +1,8 @@
 package com.allegaeon.catworld.config;
 
 import com.allegaeon.catworld.security.DemoRequestFilter;
+import com.allegaeon.catworld.practice.PracticeError;
+import com.allegaeon.catworld.practice.PracticeRequestFilter;
 import com.allegaeon.catworld.service.CatIntakeService;
 import com.allegaeon.catworld.service.DemoActivityService;
 import jakarta.servlet.FilterChain;
@@ -62,6 +64,10 @@ public class CatIntakeSecurityConfig {
                     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                                     FilterChain chain) throws ServletException, IOException {
                         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+                        if (PracticeRequestFilter.hasMarker(request)) {
+                            PracticeRequestFilter.reject(response, PracticeError.PRACTICE_FORBIDDEN);
+                            return;
+                        }
                         if (upload.matches(request) && !intake.hasOpenLink(request.getHeader(HttpHeaders.AUTHORIZATION))) {
                             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
                             return;

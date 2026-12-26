@@ -10,6 +10,7 @@ import com.allegaeon.catworld.model.Cat;
 import com.allegaeon.catworld.repository.CatRepository;
 import com.allegaeon.catworld.exception.ConflictException;
 import com.allegaeon.catworld.exception.ResourceNotFoundException;
+import com.allegaeon.catworld.exception.StaleContactEditException;
 import com.allegaeon.catworld.mapper.VetMapper;
 import com.allegaeon.catworld.model.UserAccount;
 import com.allegaeon.catworld.model.Vet;
@@ -25,6 +26,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -124,11 +126,16 @@ public class VetService implements IVetService {
     }
 
     @Override
+    @Transactional
     public VetResponseDTO updateVet(UUID id, VetRequestDTO vetRequestDTO) {
-        Vet vet = getEntity(id);
-        return toResponseDTO(
-                vetRepository.save(
-                        vetMapper.updateEntity(vet, vetRequestDTO)));
+        Vet vet = vetRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Vet", id));
+        if (!Objects.equals(vet.getEditVersion(), vetRequestDTO.getExpectedEditVersion())) {
+            throw new StaleContactEditException();
+        }
+        vetMapper.updateEntity(vet, vetRequestDTO);
+        vetRepository.flush();
+        return toResponseDTO(vet);
     }
 
     @Override

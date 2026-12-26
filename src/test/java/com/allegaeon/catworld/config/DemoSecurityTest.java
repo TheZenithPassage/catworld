@@ -1,9 +1,11 @@
 package com.allegaeon.catworld.config;
 
 import com.allegaeon.catworld.security.DemoRequestFilter;
+import com.allegaeon.catworld.security.StaffSessions;
 import com.allegaeon.catworld.service.DemoActivityService;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -29,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -42,6 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "catworld.demo.enabled=true",
+        "catworld.public-site.enabled=true",
         "spring.datasource.url=jdbc:h2:mem:catworld_demo_test;DB_CLOSE_DELAY=-1;MODE=MySQL",
         "catworld.security.username=demo",
         "catworld.security.password=internal-demo-password"
@@ -64,6 +69,9 @@ class DemoSecurityTest {
     @Autowired
     private DemoActivityService demoActivity;
 
+    @Autowired
+    private StaffSessions staffSessions;
+
     @BeforeAll
     void applyDemoMigrations() {
         new ResourceDatabasePopulator(new ClassPathResource("db/demo/V32_1__add_demo_reset_controls.sql"),
@@ -73,6 +81,7 @@ class DemoSecurityTest {
     @BeforeEach
     void clearActivity() {
         when(clock.instant()).thenReturn(Instant.parse("2026-11-25T22:00:00Z"));
+        when(clock.getZone()).thenReturn(ZoneId.of("America/Argentina/Buenos_Aires"));
         jdbc.update("""
                 UPDATE demo_activity
                 SET generation = ?, pending_writes = 0, last_changed_at = NULL, photo_uploads = 0
@@ -85,6 +94,64 @@ class DemoSecurityTest {
                 """);
         jdbc.update("DELETE FROM demo_reset_ip_usage");
         jdbc.update("DELETE FROM user_accounts WHERE username IN ('demo-staff', 'another-admin')");
+    }
+
+    @Test
+    void browserSessionEndpointIsUnavailableInTheDemo() throws Exception {
+        var fixtureResponse = new MockHttpServletResponse();
+        try {
+            staffSessions.signIn("demo", "internal-demo-password", true,
+                    new MockHttpServletRequest(), fixtureResponse);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        String cookieName = "CATWORLD_SESSION_REMEMBER";
+        String setCookie = fixtureResponse.getHeaders(HttpHeaders.SET_COOKIE).stream()
+                .filter(cookie -> cookie.startsWith(cookieName + "=")).findFirst().orElseThrow();
+        var remembered = new Cookie(cookieName, setCookie.substring(cookieName.length() + 1, setCookie.indexOf(';')));
+
+        mockMvc.perform(get("/api/auth/session").cookie(remembered))
+                .andExpect(status().isUnauthorized())
+                .andExpect(result -> assertNull(result.getRequest().getSession(false)));
+        mockMvc.perform(put("/api/auth/session").cookie(remembered)
+                        .with(httpBasic("demo", "internal-demo-password")))
+                .andExpect(status().isForbidden())
+                .andExpect(result -> assertNull(result.getRequest().getSession(false)));
+        mockMvc.perform(get("/api/owners").cookie(remembered))
+                .andExpect(status().isUnauthorized())
+                .andExpect(result -> assertNull(result.getRequest().getSession(false)));
+        mockMvc.perform(post("/api/auth/login").cookie(remembered).with(httpBasic("demo", "internal-demo-password")))
+                .andExpect(status().isOk())
+                .andExpect(header().exists(GENERATION_HEADER))
+                .andExpect(result -> assertNull(result.getRequest().getSession(false)));
+    }
+
+    @Test
+    void practiceIsDisabledWithoutItsOwnCredentialsAndMarkedWritesDoNotReachDemo() throws Exception {
+        mockMvc.perform(get("/api/practice/status").with(httpBasic("demo", "internal-demo-password")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
+        mockMvc.perform(post("/api/practice/runs").with(httpBasic("demo", "internal-demo-password"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("PRACTICE_UNAVAILABLE"));
+        mockMvc.perform(post("/api/owners?practice=true").with(httpBasic("demo", "internal-demo-password"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"fullName\":\"Unrouted\",\"primaryPhone\":\"000\"}"))
+                .andExpect(status().isGone()).andExpect(jsonPath("$.code").value("PRACTICE_EXPIRED"));
+        assertEquals(0, pendingWrites());
+        assertNull(lastActivity());
+    }
+
+    @Test
+    void demoAdminCannotAccessThePublicSiteEditorEvenWhenEnabled() throws Exception {
+        String generation = login();
+        mockMvc.perform(get("/api/admin/public-site").with(httpBasic("demo", "internal-demo-password")))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(put("/api/admin/public-site/text").with(httpBasic("demo", "internal-demo-password"))
+                        .header(GENERATION_HEADER, generation).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"descriptor":"Demo","introduction":"Demo",
+                                 "placeTitle":"Demo","placeDescription":"Demo"}
+                                """))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -154,7 +221,8 @@ class DemoSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasAdditionalAccounts").value(false))
                 .andExpect(jsonPath("$.resetState").value("CLEAN"))
-                .andExpect(jsonPath("$.nextScheduledCheckAt").value("2026-11-25T23:00:00Z"));
+                .andExpect(jsonPath("$.nextScheduledCheckAt").value("2026-11-25T23:00:00Z"))
+                .andExpect(jsonPath("$.refreshAfterMs").value(3_600_000));
 
         jdbc.update("UPDATE demo_activity SET pending_writes = 1 WHERE id = 1");
         mockMvc.perform(post("/api/demo/reset").with(httpBasic("demo", "internal-demo-password")))
@@ -172,7 +240,22 @@ class DemoSecurityTest {
         mockMvc.perform(post("/api/demo/reset").with(httpBasic("demo", "internal-demo-password")))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.resetState").value("COOLDOWN"))
-                .andExpect(jsonPath("$.resetAvailableAt").value("2026-11-25T22:02:00Z"));
+                .andExpect(jsonPath("$.resetAvailableAt").value("2026-11-25T22:02:00Z"))
+                .andExpect(jsonPath("$.refreshAfterMs").value(120_000));
+    }
+
+    @Test
+    void statusRefreshChecksTheHourlyBoundaryWhenItPrecedesCooldownExpiry() throws Exception {
+        when(clock.instant()).thenReturn(Instant.parse("2026-11-25T22:59:30.125Z"));
+        jdbc.update("UPDATE demo_activity SET pending_writes = 1 WHERE id = 1");
+        jdbc.update("UPDATE demo_reset_state SET accepted_at = TIMESTAMP '2026-11-25 22:58:30' WHERE id = 1");
+
+        mockMvc.perform(get("/api/demo/status").with(httpBasic("demo", "internal-demo-password")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resetState").value("COOLDOWN"))
+                .andExpect(jsonPath("$.nextScheduledCheckAt").value("2026-11-25T23:00:00Z"))
+                .andExpect(jsonPath("$.resetAvailableAt").value("2026-11-25T23:00:30Z"))
+                .andExpect(jsonPath("$.refreshAfterMs").value(29_875));
     }
 
     @Test
@@ -185,7 +268,8 @@ class DemoSecurityTest {
                         .header("X-CatWorld-Demo-Client-IP", "192.0.2.1"))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.resetState").value("LIMIT_REACHED"))
-                .andExpect(jsonPath("$.resetAvailableAt").value("2026-11-25T23:00:00Z"));
+                .andExpect(jsonPath("$.resetAvailableAt").value("2026-11-25T23:00:00Z"))
+                .andExpect(jsonPath("$.refreshAfterMs").value(3_600_000));
 
         mockMvc.perform(get("/api/demo/status").with(httpBasic("demo", "internal-demo-password"))
                         .header("X-CatWorld-Demo-Client-IP", "192.0.2.2"))
@@ -353,11 +437,16 @@ class DemoSecurityTest {
         assertNull(lastActivity());
         assertEquals(0, pendingWrites());
 
-        var preview = new MockHttpServletRequest("POST", "/api/stays/" + UUID.randomUUID() + "/pending-price-preview");
-        preview.addHeader(GENERATION_HEADER, generation);
-        new DemoRequestFilter(demoActivity).doFilter(preview, new MockHttpServletResponse(),
-                (request, response) -> assertEquals(0, pendingWrites()));
-        assertNull(lastActivity());
+        var stayPath = "/api/stays/" + UUID.randomUUID();
+        var filter = new DemoRequestFilter(demoActivity);
+        for (String previewPath : List.of(stayPath + "/pending-price-preview", "/api/stays/quote-preview",
+                stayPath + "/first-price-preview")) {
+            var preview = new MockHttpServletRequest("POST", previewPath);
+            var response = new MockHttpServletResponse();
+            filter.doFilter(preview, response, (request, result) -> assertEquals(0, pendingWrites()));
+            assertEquals(200, response.getStatus());
+            assertNull(lastActivity());
+        }
 
         mockMvc.perform(post("/api/owners").with(httpBasic("demo", "internal-demo-password"))
                         .header(GENERATION_HEADER, "stale"))
@@ -442,14 +531,19 @@ class DemoSecurityTest {
         String catResponse = mockMvc.perform(multipart("/api/cats").file(cat)
                         .with(httpBasic("demo", "internal-demo-password")).header(GENERATION_HEADER, generation))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String catId = JsonPath.read(catResponse, "$.id");
         String invitation = mockMvc.perform(post("/api/cat-intake/invitations")
                         .with(httpBasic("demo", "internal-demo-password")).header(GENERATION_HEADER, generation)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"ownerId\":\"%s\",\"allowNewCats\":false}".formatted(ownerId)))
+                        .content("""
+                                {"ownerId":"%s","allowNewCats":false,"requests":[
+                                  {"catId":"%s","fields":["careInstructions","lastRabiesDate","vaccineEvidence"]}
+                                ]}
+                                """.formatted(ownerId, catId)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String url = JsonPath.read(invitation, "$.url");
         jdbc.update("UPDATE demo_activity SET last_changed_at = NULL WHERE id = 1");
-        return new HouseholdLink(JsonPath.read(catResponse, "$.id"), "Bearer " + URI.create(url).getFragment().substring(6));
+        return new HouseholdLink(catId, "Bearer " + URI.create(url).getFragment().substring(6));
     }
 
     private MockMultipartFile submissionPart(String json) {

@@ -1,26 +1,39 @@
-<section class="stays-overview-page">
-  <header class="page-header">
-    <div>
+<section class="stays-overview-page cw-page cw-directory">
+  <header class="page-header page-header--split">
+    <div class="heading-with-help">
       <h2>{{ text().stays.overview.title }}</h2>
-      <p>{{ text().stays.overview.description }}</p>
+      <app-section-help
+        [questions]="[
+          { topic: 'findStay' },
+          { topic: 'extendStay', practiceTask: 'task:extend-stay' },
+        ]"
+        section="stays"
+        [intro]="['findStay', 'states', 'period']"
+      />
     </div>
-    <a mat-flat-button routerLink="/stays/new" class="page-action">{{
-      text().stays.overview.create
-    }}</a>
+    <a
+      #createLink
+      mat-flat-button
+      routerLink="/stays/new"
+      [queryParams]="{ returnUrl: returnUrl() }"
+      class="page-action"
+      >{{ text().stays.overview.create }}</a
+    >
   </header>
-  <div class="status-filters" [attr.aria-label]="text().stays.overview.statusFiltersAriaLabel">
-    @for (option of statusFilterOptions; track option.status) {
-      <mat-checkbox
-        class="status-filter"
-        [checked]="isStatusVisible(option.status)"
-        (click)="toggleStatusFromPill($event, option.status)"
-        (change)="setStatusVisibility(option.status, $event.checked)"
-        >{{ text().stays.status[option.status] }}</mat-checkbox
-      >
-    }
+  <div class="cw-control-help">
+    <app-stay-status-filters
+      cwHelp="states"
+      class="status-filters"
+      [attr.aria-label]="text().stays.overview.statusFiltersAriaLabel"
+      [visibility]="statusVisibility()"
+      (visibilityChange)="setStatusVisibility($event.status, $event.checked)"
+    />
+    <app-context-help topic="states" />
   </div>
   <app-stay-search-filters
+    cwHelp="findStay"
     [dateFilters]="draftSearchFilters()"
+    [appliedDateFilters]="searchFilters()"
     [initialCatId]="searchFilters().catId"
     [initialOwnerId]="searchFilters().ownerId"
     (filtersChange)="setSearchFilters($event)"
@@ -28,10 +41,25 @@
     <button mat-stroked-button class="clear-filters" (click)="clearFilters()">
       {{ text().stays.filters.clear }}
     </button>
-    <button mat-flat-button class="apply-filters" (click)="applyFilters()">
+    <button
+      mat-flat-button
+      class="apply-filters"
+      data-practice="stay-apply-filters"
+      (click)="applyFilters()"
+    >
       {{ text().stays.filters.apply }}
     </button>
   </app-stay-search-filters>
+  <p
+    class="applied-search-summary"
+    [class.cdk-visually-hidden]="!appliedSearchSummary()"
+    role="status"
+  >
+    @if (appliedSearchSummary(); as summary) {
+      <strong>{{ text().stays.filters.appliedSearch }}</strong>
+      <span>{{ ' · ' + summary }}</span>
+    }
+  </p>
   @if (loading()) {
     <app-ui-state kind="loading" [message]="text().stays.overview.loading"></app-ui-state>
   } @else if (error()) {
@@ -54,6 +82,7 @@
         <article
           class="overview-card selected-row contextual-selection"
           [id]="'stay-' + stay.id"
+          [attr.data-practice]="'stay-result-' + stay.id"
           tabindex="0"
           [attr.aria-label]="getOpenDetailAriaLabel(stay)"
           (click)="openDetail(stay)"
@@ -62,7 +91,7 @@
           <div class="stay-heading">
             <h3>
               @if (hasTransferAssistance(stay)) {
-                <span class="stay-transfer-indicator" aria-hidden="true">🚗</span>
+                <span class="cw-transfer-icon" aria-hidden="true"></span>
               }
               {{ getCatNames(stay) }}
             </h3>
@@ -76,6 +105,7 @@
         <article
           class="overview-card"
           [id]="'stay-' + stay.id"
+          [attr.data-practice]="'stay-result-' + stay.id"
           [class.selected-row]="isSelectedStay(stay)"
           tabindex="0"
           [attr.aria-label]="getOpenDetailAriaLabel(stay)"
@@ -85,7 +115,7 @@
           <div class="stay-heading">
             <h3>
               @if (hasTransferAssistance(stay)) {
-                <span class="stay-transfer-indicator" aria-hidden="true">🚗</span>
+                <span class="cw-transfer-icon" aria-hidden="true"></span>
               }
               {{ getCatNames(stay) }}
             </h3>
@@ -97,11 +127,13 @@
       }
     </div>
   }
-  <mat-paginator
-    [length]="totalElements()"
-    [pageIndex]="page()"
-    [pageSize]="pageSize"
-    [hidePageSize]="true"
-    (page)="changePage($event)"
-  ></mat-paginator>
+  <app-paginator-layout>
+    <mat-paginator
+      [length]="totalElements()"
+      [pageIndex]="page()"
+      [pageSize]="pageSize"
+      [hidePageSize]="true"
+      (page)="changePage($event)"
+    ></mat-paginator>
+  </app-paginator-layout>
 </section>

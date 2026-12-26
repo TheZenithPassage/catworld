@@ -1,31 +1,38 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
-import { ErrorStateMatcher } from '@angular/material/core';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { TrimRequiredDirective } from '../../../../shared/forms/trim-required.directive';
+import { ContactEditReview, contactField } from '../../../../shared/forms/contact-edit-review';
+import { EditConflictReview } from '../../../../shared/forms/edit-conflict-review';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
-import { Owner, UpdateOwnerRequest } from '../../models/owner.model';
+import { OwnerFormFeedback } from '../owner-form-feedback';
+import { Owner } from '../../models/owner.model';
 import { OwnerApiService } from '../../services/owner-api.service';
+
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
 
 @Component({
   selector: 'app-owner-editor',
   imports: [
+    SectionHelp,
+    ContextHelp,
     FormsModule,
     RouterLink,
     MatButton,
     MatCheckbox,
     MatError,
     MatFormField,
+    MatSuffix,
     MatInput,
     MatLabel,
     TrimRequiredDirective,
+    EditConflictReview,
     UiStateComponent,
   ],
   templateUrl: '../../pages/owner-edit-page/owner-edit-page.html',
@@ -52,22 +59,65 @@ export class OwnerEditor {
   readonly notes = signal('');
   readonly loading = signal(false);
   readonly submitting = signal(false);
-  readonly error = createLanguageResetError(this.i18n.language);
-  readonly ownerLoaded = signal(false);
-  readonly saveDisabled = computed(
-    () => this.loading() || !this.ownerLoaded() || this.submitting(),
+  private readonly labels = () => this.text().owners.form;
+  readonly review = new ContactEditReview<Owner>(
+    [
+      contactField(
+        () => this.labels().fullName,
+        this.fullName,
+        (o: Owner) => o.fullName,
+      ),
+      contactField(
+        () => this.labels().primaryPhone,
+        this.primaryPhone,
+        (o: Owner) => o.primaryPhone,
+      ),
+      contactField(
+        () => this.labels().address,
+        this.address,
+        (o: Owner) => o.address ?? '',
+      ),
+      contactField(
+        () => this.labels().secondaryPhone,
+        this.secondaryPhone,
+        (o: Owner) => o.secondaryPhone ?? '',
+      ),
+      contactField(
+        () => this.labels().secondaryPhoneName,
+        this.secondaryPhoneName,
+        (o: Owner) => o.secondaryPhoneName ?? '',
+      ),
+      contactField(
+        () => this.labels().instagram,
+        this.instagram,
+        (o: Owner) => o.instagram ?? '',
+      ),
+      contactField(
+        () => this.labels().facebook,
+        this.facebook,
+        (o: Owner) => o.facebook ?? '',
+      ),
+      contactField(
+        () => this.labels().notes,
+        this.notes,
+        (o: Owner) => o.notes ?? '',
+      ),
+      contactField(
+        () => this.text().entityDetail.noLongerWithUs,
+        this.deceased,
+        (o: Owner) => o.deceased ?? false,
+      ),
+    ],
+    (id) => this.api.getOwnerById(id),
   );
-  readonly fullNameError = createLanguageResetError(this.i18n.language);
-  readonly primaryPhoneError = createLanguageResetError(this.i18n.language);
-  readonly notesError = createLanguageResetError(this.i18n.language);
-  readonly notesErrorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.notesError() !== null,
-  };
+  readonly ownerLoaded = computed(() => this.review.version() !== undefined);
+  readonly saveDisabled = computed(
+    () => this.loading() || !this.ownerLoaded() || this.submitting() || this.review.blocked(),
+  );
+  private readonly feedback = new OwnerFormFeedback(this, 'edit');
+  readonly fields = this.feedback.fields;
+  readonly error = this.feedback.operationError;
 
-  updateNotes(value: string): void {
-    this.notes.set(value);
-    this.notesError.set(value.length > 10000 ? this.text().owners.edit.errors.notesTooLong : null);
-  }
   constructor() {
     effect(() => {
       const entity = this.entity();
@@ -76,7 +126,7 @@ export class OwnerEditor {
   }
   loadOwner(): void {
     this.error.set(null);
-    this.ownerLoaded.set(false);
+    this.review.setInitial(null);
     if (!this.entityId()) {
       this.error.set(this.text().owners.edit.errors.ownerIdMissing);
       return;
@@ -87,45 +137,24 @@ export class OwnerEditor {
         this.setValues(o);
         this.loading.set(false);
       },
-      error: (e) => {
-        this.error.set(this.apiMessage(e, this.text().owners.edit.errors.loadFailed));
+      error: () => {
+        this.error.set(this.text().owners.edit.errors.loadFailed);
         this.loading.set(false);
       },
     });
   }
   submit(): void {
-    if (this.submitting()) return;
-    this.error.set(null);
-    this.fullNameError.set(null);
-    this.primaryPhoneError.set(null);
-    this.notesError.set(null);
+    if (this.submitting() || this.review.blocked()) return;
     if (!this.entityId()) {
       this.error.set(this.text().owners.edit.errors.ownerIdMissing);
+      this.feedback.revealFirstError();
       return;
     }
-    if (!this.fullName().trim()) {
-      this.fullNameError.set(this.text().owners.edit.errors.fullNameRequired);
-      return;
-    }
-    if (!this.primaryPhone().trim()) {
-      this.primaryPhoneError.set(this.text().owners.edit.errors.primaryPhoneRequired);
-      return;
-    }
-    if (this.notes().length > 10000) {
-      this.notesError.set(this.text().owners.edit.errors.notesTooLong);
-      return;
-    }
-    const request: UpdateOwnerRequest = {
-      fullName: this.fullName().trim(),
-      deceased: this.deceased(),
-      address: this.optional(this.address()),
-      primaryPhone: this.primaryPhone().trim(),
-      secondaryPhone: this.optional(this.secondaryPhone()),
-      secondaryPhoneName: this.optional(this.secondaryPhoneName()),
-      instagram: this.optional(this.instagram()),
-      facebook: this.optional(this.facebook()),
-      notes: this.optional(this.notes()),
-    };
+    const expectedEditVersion = this.review.version();
+    if (expectedEditVersion === undefined || this.loading()) return;
+    if (!this.feedback.validateDraft()) return;
+
+    const request = { ...this.feedback.request(), deceased: this.deceased(), expectedEditVersion };
     this.setSubmitting(true);
     this.api.updateOwner(this.entityId(), request).subscribe({
       next: (o) => {
@@ -133,7 +162,9 @@ export class OwnerEditor {
         this.saved.emit(o);
       },
       error: (e) => {
-        this.error.set(this.apiMessage(e, this.text().owners.edit.errors.updateFailed));
+        if (!this.review.handleSaveFailure(e)) {
+          this.feedback.saveFailure(e, request, this.text().owners.edit.errors.updateFailed);
+        }
         this.setSubmitting(false);
       },
     });
@@ -143,41 +174,7 @@ export class OwnerEditor {
     this.submittingChanged.emit(value);
   }
   private setValues(o: Owner): void {
-    this.fullName.set(o.fullName);
-    this.deceased.set(o.deceased ?? false);
-    this.address.set(o.address ?? '');
-    this.primaryPhone.set(o.primaryPhone);
-    this.secondaryPhone.set(o.secondaryPhone ?? '');
-    this.secondaryPhoneName.set(o.secondaryPhoneName ?? '');
-    this.instagram.set(o.instagram ?? '');
-    this.facebook.set(o.facebook ?? '');
-    this.notes.set(o.notes ?? '');
-    this.ownerLoaded.set(true);
-  }
-  private optional(v: string): string | null {
-    return v.trim() || null;
-  }
-  private apiMessage(e: unknown, fallback: string): string {
-    if (!(e instanceof HttpErrorResponse)) return fallback;
-    const b: unknown = e.error;
-    if (this.isValidationMap(b)) {
-      const messages = Object.keys(b).flatMap((field) =>
-        field === 'fullName'
-          ? [this.text().owners.edit.errors.fullNameRequired]
-          : field === 'primaryPhone'
-            ? [this.text().owners.edit.errors.primaryPhoneRequired]
-            : [],
-      );
-      return [...new Set(messages)].join('. ') || fallback;
-    }
-    return fallback;
-  }
-  private isValidationMap(value: unknown): value is Record<string, string> {
-    return (
-      typeof value === 'object' &&
-      value !== null &&
-      !Array.isArray(value) &&
-      Object.values(value).every((message) => typeof message === 'string')
-    );
+    this.feedback.reset();
+    this.review.setInitial(o);
   }
 }

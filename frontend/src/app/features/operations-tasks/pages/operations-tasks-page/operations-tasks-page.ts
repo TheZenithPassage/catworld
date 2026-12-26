@@ -1,18 +1,22 @@
-import { DOCUMENT } from '@angular/common';
+import { AsyncPipe, DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  ElementRef,
   inject,
+  Injector,
   signal,
+  viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatTabLink, MatTabNav, MatTabNavPanel } from '@angular/material/tabs';
-import { fromEvent, Subscription } from 'rxjs';
+import { catchError, fromEvent, map, Observable, of, shareReplay, Subscription } from 'rxjs';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
@@ -25,18 +29,32 @@ import {
   OperationsTask,
   OperationsTaskApiService,
   OperationsTaskBucket,
+  OperationsTaskStaySummary,
 } from '../../data-access/operations-task-api.service';
 
 type TaskTab = 'ALL' | OperationsTaskBucket;
 type ResolutionError = 'resolutionFailed' | 'resolutionConflict';
 type TaskLink = EntityReference & { entityType: 'owner' | 'cat' | 'stay' };
+type StaySummaryResult = { stay: OperationsTaskStaySummary | null };
 
 const OPEN_BUCKETS = ['OVERDUE', 'TODAY', 'UPCOMING', 'UNDATED'] as const;
 const REFRESH_INTERVAL_MS = 60_000;
 
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-operations-tasks-page',
-  imports: [MatButton, MatTabLink, MatTabNav, MatTabNavPanel, UiStateComponent],
+  imports: [
+    AsyncPipe,
+    SectionHelp,
+    ContextHelp,
+    MatButton,
+    MatTabLink,
+    MatTabNav,
+    MatTabNavPanel,
+    UiStateComponent,
+  ],
   templateUrl: './operations-tasks-page.html',
   styleUrl: './operations-tasks-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,6 +67,15 @@ export class OperationsTasksPage {
   private readonly businessTime = inject(BusinessTimeService);
   private readonly i18n = inject(I18nService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly resolutionActions = viewChildren<unknown, ElementRef<HTMLButtonElement>>(
+    'resolutionAction',
+    { read: ElementRef },
+  );
+  private readonly taskTabs = viewChildren<unknown, ElementRef<HTMLButtonElement>>('taskTab', {
+    read: ElementRef,
+  });
+  private readonly staySummaries = new Map<string, Observable<StaySummaryResult>>();
   private listRequest?: Subscription;
   private refreshTimer?: ReturnType<typeof setTimeout>;
 
@@ -78,6 +105,7 @@ export class OperationsTasksPage {
   readonly loadError = signal(false);
   readonly changingId = signal<string | null>(null);
   readonly resolutionError = signal<ResolutionError | null>(null);
+  readonly unconfirmedTasks = signal<ReadonlySet<string>>(new Set());
 
   constructor() {
     this.destroyRef.onDestroy(() => clearTimeout(this.refreshTimer));
@@ -93,16 +121,22 @@ export class OperationsTasksPage {
     this.loadTasks();
   }
 
-  loadTasks(): void {
+  loadTasks(background = false): void {
     clearTimeout(this.refreshTimer);
     this.listRequest?.unsubscribe();
     this.loading.set(true);
     this.listRequest = this.api
-      .list()
+      .list(background)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (tasks) => {
+          const focusedId = this.document.activeElement?.getAttribute('data-task-id');
+          if (focusedId && this.unconfirmedTasks().has(focusedId)) {
+            this.restoreNeighborFocus(focusedId);
+          }
+          if (!background) this.staySummaries.clear();
           this.tasks.set(tasks);
+          this.unconfirmedTasks.set(new Set());
           this.loaded.set(true);
           this.loadError.set(false);
           this.scheduleRefresh();
@@ -117,13 +151,14 @@ export class OperationsTasksPage {
   private scheduleRefresh(): void {
     this.loading.set(false);
     if (this.document.visibilityState === 'visible') {
-      this.refreshTimer = setTimeout(() => this.loadTasks(), REFRESH_INTERVAL_MS);
+      this.refreshTimer = setTimeout(() => this.loadTasks(true), REFRESH_INTERVAL_MS);
     }
   }
 
   openCreate(): void {
     this.dialog
       .open<CreateOperationsTaskDialog, void, OperationsTask>(CreateOperationsTaskDialog, {
+        panelClass: 'cw-full-dialog',
         width: '32rem',
         maxWidth: 'calc(100vw - 2rem)',
         autoFocus: 'textarea[name="description"]',
@@ -139,15 +174,21 @@ export class OperationsTasksPage {
       });
   }
 
-  toggleResolution(task: OperationsTask): void {
-    if (this.changingId()) return;
+  toggleResolution(task: OperationsTask, trigger?: EventTarget | null): void {
+    if (this.changingId() || this.unconfirmedTasks().has(task.id)) return;
     this.changingId.set(task.id);
     this.resolutionError.set(null);
     this.api
       .changeResolution(task, task.bucket !== 'RESOLVED')
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => {
+        next: (updated) => {
+          if (trigger === this.document.activeElement) {
+            this.restoreNeighborFocus(task.id);
+          }
+          this.tasks.update((tasks) =>
+            tasks.map((item) => (item.id === updated.id ? updated : item)),
+          );
           this.changingId.set(null);
           this.loadTasks();
         },
@@ -155,9 +196,66 @@ export class OperationsTasksPage {
           this.changingId.set(null);
           const stale = error.status === 409;
           this.resolutionError.set(stale ? 'resolutionConflict' : 'resolutionFailed');
-          if (stale) this.loadTasks();
+          if (stale) {
+            this.unconfirmedTasks.update((ids) => new Set([...ids, task.id]));
+            this.loadTasks();
+          }
         },
       });
+  }
+
+  private restoreNeighborFocus(taskId: string): void {
+    const visible = this.groups().flatMap((group) => group.tasks);
+    const index = visible.findIndex((item) => item.id === taskId);
+    const neighborId = (visible[index + 1] ?? visible[index - 1])?.id;
+    afterNextRender(
+      () => {
+        if (this.document.activeElement !== this.document.body) return;
+        const nextAction = this.resolutionActions().find(
+          (action) => action.nativeElement.dataset['taskId'] === neighborId,
+        );
+        const activeTab = this.taskTabs().find(
+          (tab) => tab.nativeElement.dataset['practice'] === 'task-tab-' + this.tab(),
+        );
+        (nextAction ?? activeTab)?.nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  staySummary(id: string): Observable<StaySummaryResult> {
+    const cached = this.staySummaries.get(id);
+    if (cached) return cached;
+    const summary = this.api.staySummary(id).pipe(
+      map((stay) => ({ stay })),
+      catchError(() => of({ stay: null })),
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
+    this.staySummaries.set(id, summary);
+    return summary;
+  }
+
+  retryStaySummary(id: string, trigger: EventTarget | null, row: HTMLElement): void {
+    this.staySummaries.delete(id);
+    if (trigger === this.document.activeElement) {
+      row.querySelector<HTMLButtonElement>('.task-open-link')?.focus();
+    }
+  }
+
+  staySummaryName(stay: OperationsTaskStaySummary): string {
+    return [
+      this.copy().linkTypes.STAY,
+      ...stay.cats.map(({ name }) => name),
+      stay.owner.fullName,
+    ].join(' · ');
+  }
+
+  staySummaryDates(stay: OperationsTaskStaySummary): string {
+    const locale = this.i18n.dateLocale();
+    const dates = [stay.startAt, stay.endAt].map((date) =>
+      this.businessTime.formatLocalDateTime(date, locale, 'short'),
+    );
+    return dates.join(' – ');
   }
 
   linkFor(task: OperationsTask): TaskLink | null {

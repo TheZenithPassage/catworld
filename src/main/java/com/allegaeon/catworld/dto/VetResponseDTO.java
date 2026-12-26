@@ -11,6 +11,7 @@ import java.util.UUID;
 public class VetResponseDTO {
 
     private UUID id;
+    private long editVersion;
     private String name;
     private String address;
     private String phoneNumber;

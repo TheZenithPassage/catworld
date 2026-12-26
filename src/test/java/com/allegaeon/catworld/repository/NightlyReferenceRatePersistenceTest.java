@@ -1,5 +1,6 @@
 package com.allegaeon.catworld.repository;
 
+import com.allegaeon.catworld.dto.NightlyReferenceRatePeriodRequestDTO;
 import com.allegaeon.catworld.exception.ConflictException;
 import com.allegaeon.catworld.model.NightlyReferenceRateKey;
 import com.allegaeon.catworld.model.UserAccount;
@@ -23,6 +24,9 @@ import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -79,9 +83,37 @@ class NightlyReferenceRatePersistenceTest {
     @BeforeEach
     void resetFeatureData() {
         jdbcTemplate.update("delete from nightly_reference_rate_changes");
+        jdbcTemplate.update("delete from nightly_reference_rates where effective_from <> '1000-01-01'");
         jdbcTemplate.update("update nightly_reference_rates set nightly_rate = null");
         userAccountRepository.deleteAll();
         when(clock.instant()).thenReturn(CHANGED_AT);
+        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
+    }
+
+    @Test
+    void managesSeparatePeriodsAndAuditsTheEffectiveDate() {
+        UserAccount actor = saveAccount("period-admin");
+        when(currentUserAccountService.getCurrentUserAccount()).thenReturn(actor);
+        var key = NightlyReferenceRateKey.ONE_CAT;
+        LocalDate effectiveFrom = LocalDate.of(2026, 8, 1);
+        var request = new NightlyReferenceRatePeriodRequestDTO(effectiveFrom, Map.of(key, new BigDecimal("20")));
+
+        nightlyReferenceRateService.configureRate(key, new BigDecimal("12"));
+        var period = nightlyReferenceRateService.createPeriod(request);
+        assertEquals(effectiveFrom, period.effectiveFrom());
+        assertEquals(6, period.rates().size());
+        assertEquals(new BigDecimal("12"), nightlyReferenceRateService.getCurrentRates().get(0).getNightlyRate());
+        assertThrows(ConflictException.class, () -> nightlyReferenceRateService.createPeriod(request));
+
+        nightlyReferenceRateService.configureRate(effectiveFrom, key, new BigDecimal("24"));
+        when(clock.instant()).thenReturn(Instant.parse("2026-08-01T00:00:00Z"));
+        assertEquals(new BigDecimal("24"), nightlyReferenceRateService.getCurrentRates().get(0).getNightlyRate());
+        nightlyReferenceRateService.clearRate(key);
+        assertNull(nightlyReferenceRateService.getCurrentRates().get(0).getNightlyRate());
+        assertEquals(new BigDecimal("12"), nightlyReferenceRateRepository.findById(key).orElseThrow().getNightlyRate());
+        assertEquals(3, jdbcTemplate.queryForObject(
+                "select count(*) from nightly_reference_rate_changes where effective_from = ?",
+                Integer.class, effectiveFrom));
     }
 
     @Test

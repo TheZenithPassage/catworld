@@ -1,8 +1,10 @@
-:host {
-  display: block;
-}
+@use '../../../../shared/dialog-layout';
+
+@include dialog-layout.scrollable(':host', $form: true);
+
 .dialog-fields {
   display: grid;
+  align-content: start;
   gap: 1rem;
   min-width: 0;
 }
@@ -10,13 +12,81 @@ mat-form-field {
   width: 100%;
   min-width: 0;
 }
+
+.payment-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+  min-inline-size: 0;
+}
+
+.payment-entry mat-form-field {
+  flex: 1 1 min(100%, 12rem);
+}
+
+.payment-entry mat-form-field:has(app-temporal-picker) {
+  flex-basis: min(100%, 15rem);
+}
+
+.payment-context {
+  display: grid;
+  gap: 0.75rem;
+  container-type: inline-size;
+  padding: 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.payment-context dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 0.6rem 0.85rem;
+  margin: 0;
+}
+
+.payment-context dt {
+  margin-block-end: 0.2rem;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.payment-context dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+
+.payment-balances dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.payment-context .payment-balances {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container (min-width: 18rem) {
+  .payment-context .payment-balances {
+    grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+  }
+
+  .payment-balances > div {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+}
+
 @media (max-width: 420px) {
   mat-dialog-actions {
     align-items: stretch;
     flex-direction: column;
+    gap: 0.5rem;
 
     button {
       width: 100%;
+      margin-inline: 0;
     }
   }
 }

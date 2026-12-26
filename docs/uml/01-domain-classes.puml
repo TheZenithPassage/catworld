@@ -78,6 +78,7 @@ package "catworld.domain" {
     +LocalDateTime startAt  <<NotNull>>
     +LocalDateTime endAt    <<NotNull>>
     +LocalDateTime cancelledAt
+    +StayStatus movementStatus  <<Historical>>
     +String notes
     +BigDecimal retainedNightlyRate  <<Decimal(19,0),Nullable>>
     +boolean arrivalTransferRequired  <<NotNull>>
@@ -85,6 +86,7 @@ package "catworld.domain" {
     +BigDecimal retainedTransferRate  <<Decimal(19,0),Nullable>>
     +boolean transferWaived  <<NotNull>>
     +BigDecimal agreedAmount  <<Decimal(19,0),Nullable>>
+    +boolean pricePending
     +StayStatus status  <<Transient/Computed>>
     +UserAccount createdBy  <<NotNull>>
   }
@@ -117,12 +119,14 @@ package "catworld.domain" {
   }
 
   class NightlyReferenceRate extends Auditable {
+    +LocalDate effectiveFrom  <<Id,NotNull>>
     +NightlyReferenceRateKey key  <<Id,NotNull>>
     +BigDecimal nightlyRate  <<Decimal(19,0),Nullable>>
   }
 
   class NightlyReferenceRateChange {
     +UUID id
+    +LocalDate effectiveFrom  <<NotNull,Immutable>>
     +NightlyReferenceRateKey key  <<NotNull,Immutable>>
     +BigDecimal previousNightlyRate  <<Decimal(19,0),Nullable,Immutable>>
     +BigDecimal newNightlyRate  <<Decimal(19,0),Nullable,Immutable>>
@@ -266,11 +270,11 @@ package "catworld.domain" {
 }
 
 note right of Stay
-status is DYNAMIC:
-- cancelledAt != null => CANCELLED
-- now < startAt => RESERVED
-- startAt <= now < endAt => CHECKED_IN
-- now >= endAt => CHECKED_OUT
+The business clock derives status in this order:
+- cancelledAt present => CANCELLED
+- historical checkout or departure reached => CHECKED_OUT
+- arrival reached => CHECKED_IN
+- otherwise => RESERVED
 end note
 
 note bottom of Stay
@@ -295,12 +299,12 @@ The logical key is (stay, cat).
 end note
 
 note bottom of NightlyReferenceRate
-Exactly one current row exists for each fixed key.
+Each effective date has one row per fixed key.
 ONE_CAT keys select 0-6, 7-14, 15-29 and
 30+ nights with fallback toward shorter tiers.
 TWO_CATS and THREE_PLUS_CATS ignore duration.
-A null rate means unavailable; Stay retains
-only the resolved amount, not its source key.
+Quotes apply one eligible period to the entire stay.
+Accepted quote evidence captures the chosen basis.
 end note
 
 note bottom of NightlyReferenceRateChange

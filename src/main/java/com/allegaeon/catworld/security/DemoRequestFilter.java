@@ -1,6 +1,7 @@
 package com.allegaeon.catworld.security;
 
 import com.allegaeon.catworld.service.DemoActivityService;
+import com.allegaeon.catworld.practice.PracticeRequestFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,6 +26,9 @@ public class DemoRequestFilter extends OncePerRequestFilter {
     private static final RequestMatcher RESET = MATCHER.matcher(HttpMethod.POST, "/api/demo/reset");
     private static final RequestMatcher PHOTO_PREVIEW = MATCHER.matcher(HttpMethod.POST, "/api/cats/photo-preview");
     private static final RequestMatcher NEW_STAY_PREVIEW = MATCHER.matcher(HttpMethod.POST, "/api/stays/pricing-preview");
+    private static final RequestMatcher QUOTE_PREVIEW = MATCHER.matcher(HttpMethod.POST, "/api/stays/quote-preview");
+    private static final RequestMatcher FIRST_PRICE_PREVIEW =
+            MATCHER.matcher(HttpMethod.POST, "/api/stays/{id}/first-price-preview");
     private static final RequestMatcher STAY_PREVIEW = MATCHER.matcher(HttpMethod.POST, "/api/stays/{id}/pricing-preview");
     private static final RequestMatcher PENDING_PRICE_PREVIEW = MATCHER.matcher(
             HttpMethod.POST, "/api/stays/{id}/pending-price-preview");
@@ -69,10 +73,12 @@ public class DemoRequestFilter extends OncePerRequestFilter {
     }
 
     private boolean requiresGeneration(HttpServletRequest request) {
-        return API.matches(request) && !SAFE_METHODS.contains(request.getMethod())
+        return API.matches(request) && !PracticeRequestFilter.isPracticeRequest(request)
+                && !SAFE_METHODS.contains(request.getMethod())
                 && !LOGIN.matches(request) && !RESET.matches(request)
                 && !NEW_STAY_PREVIEW.matches(request) && !STAY_PREVIEW.matches(request)
-                && !PENDING_PRICE_PREVIEW.matches(request);
+                && !PENDING_PRICE_PREVIEW.matches(request) && !QUOTE_PREVIEW.matches(request)
+                && !FIRST_PRICE_PREVIEW.matches(request);
     }
 
     private boolean rejectIfStale(String generation, HttpServletResponse response) throws IOException {

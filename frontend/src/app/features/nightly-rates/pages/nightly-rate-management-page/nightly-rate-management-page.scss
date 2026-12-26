@@ -1,22 +1,78 @@
 .nightly-rates-page {
   display: grid;
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  container-type: inline-size;
 }
 .page-header {
   display: grid;
   gap: 0.45rem;
-  h2,
-  p {
+  h2 {
     margin: 0;
+  }
+
+  p {
+    margin: 0 auto;
   }
 }
 .price-explanation {
   max-width: 52rem;
   color: var(--color-text-muted);
 }
+.period-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+
+  mat-form-field {
+    width: min(100%, 22rem);
+    min-width: 0;
+  }
+}
+.period-choice {
+  flex: 0 1 25rem;
+
+  mat-form-field {
+    flex: 1;
+    width: 100%;
+  }
+}
+
+.rate-list-help {
+  --cw-topic-label: inline;
+  justify-self: start;
+  margin-block-end: -0.5rem;
+}
+
+.period-editor {
+  display: grid;
+  gap: 1rem;
+  > mat-form-field {
+    justify-self: start;
+    max-width: 100%;
+  }
+}
+.period-rate-field {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 2;
+  row-gap: 0.35rem;
+  min-width: 0;
+  align-items: start;
+
+  label {
+    align-self: end;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+  }
+}
+.new-rate-error {
+  color: var(--mat-sys-error);
+}
 .rate-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(16rem, 27%)), 1fr));
   gap: 1rem;
 }
 .rate-card,
@@ -26,12 +82,22 @@
 .rate-card mat-card-content {
   display: grid;
   gap: 1rem;
-  padding-top: 1rem;
+  padding: 0.875rem var(--rate-card-inline-padding) 1rem;
+}
+
+.rate-card {
+  --rate-card-inline-padding: clamp(0.625rem, 3cqi, 1rem);
+}
+
+.rate-card mat-card-header {
+  padding-inline: var(--rate-card-inline-padding);
 }
 .current-rate {
   margin: 0;
+  color: var(--color-text-heading);
   font-size: 1.35rem;
-  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 .current-rate.unavailable {
@@ -45,7 +111,7 @@
   gap: 0.75rem;
 }
 .rate-actions {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
 }
 .field-error {
   margin: -0.5rem 0 0;
@@ -59,13 +125,16 @@
   background: var(--mat-sys-error-container);
   overflow-wrap: anywhere;
 }
-@media (max-width: 800px) {
-  .rate-grid {
-    grid-template-columns: 1fr;
+
+@container (max-width: 22rem) {
+  // Limit the scrollable extent of scaled floating labels in narrow outlines.
+  mat-form-field {
+    overflow-x: clip;
   }
 }
-@media (max-width: 420px) {
-  .rate-actions {
-    grid-template-columns: 1fr;
+
+@container (max-width: 32rem) {
+  .period-selector > * {
+    width: 100%;
   }
 }

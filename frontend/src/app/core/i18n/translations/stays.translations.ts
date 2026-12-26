@@ -24,6 +24,8 @@ export interface StaysTranslations {
     accommodation: string;
     transfer: string;
     transferAssistance: string;
+    transferLegs: string;
+    selectTransferLeg: string;
     transferRate: string;
     transferUnavailable: string;
     litter: {
@@ -32,7 +34,6 @@ export interface StaysTranslations {
       choices: Record<'OWN' | 'HALF' | 'ONE', string>;
       perKg: (rate: string) => string;
       totalKg: (weight: string) => string;
-      charge: (amount: string) => string;
       unavailable: string;
       change: string;
       unconfirmed: string;
@@ -42,6 +43,8 @@ export interface StaysTranslations {
     transferWaived: string;
     suggestion: string;
     agreement: string;
+    finalPrice: string;
+    correctedPrice: string;
     currentAgreement: string;
     reason: string;
     reasonDifferentPlaceholder: string;
@@ -52,7 +55,7 @@ export interface StaysTranslations {
     confirmPendingPrice: string;
     pendingPriceSubmitting: string;
     pendingPriceNoLongerPending: string;
-    useSuggestedAmount: string;
+    useSuggestedAmount: (amount: string) => string;
     useCurrentRate: string;
     useOriginalRate: string;
     returnWithoutRate: string;
@@ -78,7 +81,6 @@ export interface StaysTranslations {
     errors: {
       invalidAmount: string;
       reasonRequired: string;
-      confirmationRequired: string;
       previewRequired: string;
       previewFailed: string;
       stale: string;
@@ -90,17 +92,26 @@ export interface StaysTranslations {
   pricingPage: {
     title: string;
     breakdown: string;
-    description: string;
+    originalBreakdown: string;
+    scheduledTransfer: string;
     back: string;
     loading: string;
     loadFailed: string;
+    refreshing: string;
+    refreshFailed: string;
+    amountsChanged: string;
+    reviewAmounts: string;
+    agreementContextChanged: string;
     noEconomics: string;
   };
   payments: {
     title: string;
-    description: string;
+    annulConsequence: string;
     empty: string;
     amount: string;
+    currentAmount: string;
+    newAmount: string;
+    amountHint: string;
     date: string;
     note: string;
     state: string;
@@ -121,7 +132,11 @@ export interface StaysTranslations {
     removalReason: string;
     removingSubject: string;
     readOnlyStay: string;
+    targetChanged: string;
     dismissError: string;
+    registrationOutcomeUnknown: string;
+    verifyRegistration: string;
+    findUnconfirmedRegistration: (amount: string, date: string, note: string | null) => string;
     retryRemoval: string;
     submitting: string;
     dialogTitles: { register: string; edit: string; annul: string };
@@ -133,6 +148,8 @@ export interface StaysTranslations {
       reasonRequired: string;
       validation: string;
       overpayment: string;
+      registerOverpayment: string;
+      editOverpayment: string;
       totalLimit: string;
       activeFloor: string;
       permission: string;
@@ -147,7 +164,6 @@ export interface StaysTranslations {
     dateMatchMode: string;
     dateModes: Record<'OVERLAPS' | 'STAY_WITHIN_RANGE' | 'RANGE_WITHIN_STAY', string>;
     invalidDateRange: string;
-    invalidDate: string;
     dateOutOfRange: string;
     dateHelp: Record<
       'OVERLAPS' | 'STAY_WITHIN_RANGE' | 'RANGE_WITHIN_STAY',
@@ -161,6 +177,8 @@ export interface StaysTranslations {
     apply: string;
     clear: string;
     searchAriaLabel: string;
+    appliedSearch: string;
+    noAppliedSearch: string;
     cat: string;
     searchCat: string;
     noCatsMatch: string;
@@ -189,7 +207,6 @@ export interface StaysTranslations {
   cancellation: {
     action: string;
     title: string;
-    description: string;
     cats: string;
     period: string;
     consequence: string;
@@ -202,7 +219,6 @@ export interface StaysTranslations {
   };
   overview: {
     title: string;
-    description: string;
     create: string;
     statusFiltersAriaLabel: string;
     openDetailAriaLabel: (cats: string, owner: string, start: string, end: string) => string;
@@ -235,12 +251,12 @@ export interface StaysTranslations {
   };
   create: {
     title: string;
-    description: string;
     cancel: string;
     loading: string;
     owner: string;
     selectOwner: string;
     createOwner: string;
+    selectOwnerForCats: string;
     catsForOwner: string;
     noCatsForOwner: string;
     createCat: string;
@@ -255,13 +271,14 @@ export interface StaysTranslations {
       datesRequired: string;
       endAfterStart: string;
       createFailed: string;
+      depositOutcomeUnknown: string;
+      findUnconfirmedStay: string;
       bookingConflict: (catName: string) => string;
       notesTooLong: string;
     };
   };
   edit: {
     title: string;
-    description: string;
     backToStays: string;
     loading: string;
     owner: string;
@@ -269,6 +286,9 @@ export interface StaysTranslations {
     startDateTime: string;
     endDateTime: string;
     notes: string;
+    noTransfer: string;
+    transferNotWaived: string;
+    closedReview: string;
     submit: string;
     submitting: string;
     errors: {
@@ -301,6 +321,16 @@ export interface StaysTranslations {
     cats: string;
     status: string;
     pricing: string;
+    movement: {
+      scheduledArrival: string;
+      scheduledDeparture: string;
+      actualArrival: string;
+      actualDeparture: string;
+      arrivalDetails: string;
+      departureDetails: string;
+      recordedBy: string;
+      correctedBy: string;
+    };
   };
 }
 
@@ -318,100 +348,117 @@ export const STAYS_TRANSLATIONS = {
       cancelled: 'Cancelada',
     },
     operationalIndicators: {
-      transferAssistance: 'Traslado requerido',
+      transferAssistance: 'Con traslado',
     },
     pricing: {
       title: 'Precio acordado',
-      loading: 'Calculando la propuesta de precio...',
-      enterInputs: 'Seleccioná fechas y gatos válidos para obtener la propuesta.',
+      loading: 'Calculando el precio sugerido…',
+      enterInputs: 'Elegí los gatos y completá las fechas para calcular el precio sugerido.',
       nights: 'Noches',
       retainedRate: 'Tarifa aplicada',
       accommodation: 'Alojamiento',
       transfer: 'Traslado',
-      transferAssistance: 'Asistencia de traslado',
+      transferAssistance: 'Traslados',
+      transferLegs: 'Trayectos',
+      selectTransferLeg: 'Marcá al menos un trayecto o desactivá Traslados.',
       transferRate: 'Tarifa de traslado aplicada',
-      transferUnavailable: 'No hay tarifa de traslado disponible; el traslado aporta 0.',
+      transferUnavailable:
+        'No hay tarifa de traslado configurada. El precio sugerido no lo incluye.',
       litter: {
-        title: 'Piedritas',
+        title: 'Piedritas de CatWorld',
         catLabel: (name) => `Piedritas para ${name}`,
         choices: {
           OWN: 'Trae sus propias piedritas',
           HALF: 'Usa las de CatWorld (½ kg/día)',
           ONE: 'Usa las de CatWorld (1 kg/día)',
         },
-        perKg: (rate) => `Tarifa de piedritas de ${rate} pesos por kg`,
+        perKg: (rate) => `Tarifa de piedritas de ${rate} por kg`,
         totalKg: (weight) => `${weight} kg en la estadía`,
-        charge: (amount) => `${amount} pesos`,
-        unavailable:
-          'La cotización está incompleta porque falta la tarifa de piedritas de CatWorld.',
+        unavailable: 'Falta la tarifa de piedritas de CatWorld para completar la cotización.',
         change: 'Cambiar',
         unconfirmed: 'Por confirmar',
       },
-      arrivalTransfer: 'Requiere traslado de llegada',
-      departureTransfer: 'Requiere traslado de salida',
-      transferWaived: 'Traslado exento',
-      suggestion: 'Monto sugerido',
-      agreement: 'Monto acordado',
-      currentAgreement: 'Monto acordado actual',
-      reason: 'Motivo económico',
-      reasonDifferentPlaceholder: 'Indicá el motivo si no se usa el monto sugerido',
+      arrivalTransfer: 'Traslado de llegada',
+      departureTransfer: 'Traslado de salida',
+      transferWaived: 'Traslados sin cargo',
+      suggestion: 'Precio sugerido',
+      agreement: 'Precio acordado',
+      finalPrice: 'Precio final',
+      correctedPrice: 'Precio corregido',
+      currentAgreement: 'Precio acordado actual',
+      reason: 'Motivo del precio',
+      reasonDifferentPlaceholder: '¿Por qué elegiste otro precio?',
       reasonSuggestedPlaceholder: 'Motivo opcional',
       unavailable: 'No disponible',
       pricePending: 'Precio por definir',
-      markPricePending: 'Marcar el precio como pendiente',
+      markPricePending: 'Dejar el precio por definir',
       confirmPendingPrice: 'Confirmar precio',
       pendingPriceSubmitting: 'Confirmando precio…',
       pendingPriceNoLongerPending:
         'El precio ya no está pendiente. Volvé al detalle para actualizarlo.',
-      useSuggestedAmount: 'Usar monto sugerido',
+      useSuggestedAmount: (amount) => `Usar ${amount}`,
       useCurrentRate: 'Usar tarifa actual',
-      useOriginalRate: 'Usar tarifa original',
+      useOriginalRate: 'Usar tarifa inicial',
       returnWithoutRate: 'Volver sin tarifa',
       useCurrentTransferRate: 'Usar tarifa de traslado actual',
       useCapturedTransferRate: 'Usar tarifa de traslado aplicada',
       confirm: 'Confirmar precio',
       confirmAfterReason: 'Agregá un motivo para confirmar',
       confirmed: 'Precio confirmado',
-      stale: 'La base del precio cambió. Revisá la nueva propuesta y volvé a confirmarla.',
-      staleUpdate: 'La base del precio cambió. Revisá la propuesta actualizada antes de guardar.',
-      noReconfirmation: 'Este cambio no requiere volver a confirmar el precio.',
-      adminRequired: 'Solo un administrador puede completar un cambio que modifica el precio.',
-      economics: 'Economía',
-      noPaymentInformation: 'No hay información de pago',
+      stale: 'Cambió el cálculo del precio sugerido. Revisalo y confirmá el precio de nuevo.',
+      staleUpdate: 'Cambió el cálculo del precio sugerido. Revisalo antes de guardar.',
+      noReconfirmation: 'Se conserva el precio acordado.',
+      adminRequired:
+        'Pedile a una persona administradora que guarde este cambio porque modifica el precio.',
+      economics: 'Precio y saldo',
+      noPaymentInformation: 'Todavía no hay datos de pago',
       totalPaid: 'Total pagado',
       remaining: 'Pendiente',
-      correctAgreement: 'Corregir monto',
-      correctionTitle: 'Corregir monto acordado',
+      correctAgreement: 'Corregir precio acordado',
+      correctionTitle: 'Corregir precio acordado',
       correctionReason: 'Motivo de la corrección',
       correctionSubmitting: 'Guardando corrección...',
       correct: 'Guardar corrección',
       cancelCorrection: 'Cancelar',
       errors: {
-        invalidAmount: 'Ingresá un monto entero no negativo de hasta 19 dígitos.',
-        reasonRequired: 'Indicá un motivo cuando el monto difiere de la propuesta.',
-        confirmationRequired: 'Revisá y confirmá el precio actual antes de continuar.',
-        previewRequired: 'Es necesaria una propuesta de precio actual.',
-        previewFailed: 'No se pudo obtener la propuesta de precio.',
-        stale: 'La confirmación del precio está desactualizada. Confirmá la nueva propuesta.',
-        adminRequired: 'Solo un administrador puede confirmar este nuevo precio.',
+        invalidAmount: 'Ingresá un monto en pesos enteros, desde $0 y con hasta 19 dígitos.',
+        reasonRequired: 'Indicá por qué elegiste un precio distinto al sugerido.',
+        previewRequired: 'Esperá a que se calcule el precio sugerido antes de confirmar.',
+        previewFailed: 'No pudimos calcular el precio sugerido.',
+        stale:
+          'El cálculo cambió después de la confirmación. Revisá y confirmá el precio de nuevo.',
+        adminRequired: 'Pedile a una persona administradora que confirme este precio.',
         correctionReasonRequired: 'Indicá el motivo de la corrección.',
-        correctionFailed: 'No se pudo corregir el monto acordado.',
+        correctionFailed: 'No pudimos guardar la corrección del precio. Volvé a intentarlo.',
       },
     },
     pricingPage: {
-      title: 'Precios y pagos',
+      title: 'Precio y pagos de la estadía',
       breakdown: 'Desglose del precio',
-      description: 'Consultá el acuerdo económico y el historial de pagos de la estadía.',
+      originalBreakdown: 'Desglose del acuerdo original',
+      scheduledTransfer: 'Traslado programado',
       back: 'Volver',
-      loading: 'Cargando precios y pagos...',
-      loadFailed: 'No se pudieron cargar los precios y pagos de la estadía.',
-      noEconomics: 'Esta estadía no tiene un acuerdo económico registrado.',
+      loading: 'Cargando el precio y los pagos...',
+      loadFailed: 'No se pudieron cargar el precio y los pagos de la estadía.',
+      refreshing:
+        'Actualizando el precio y los pagos. Seguís viendo los datos de la última consulta.',
+      refreshFailed:
+        'No pudimos actualizar el precio y los pagos. Los importes y el estado son de la última consulta. Reintentá para recuperar las acciones disponibles.',
+      amountsChanged: 'Los importes cambiaron. Revisá los valores actualizados antes de guardar.',
+      reviewAmounts: 'Revisé los importes',
+      agreementContextChanged:
+        'La estadía o su precio cambió. Cerrá este formulario y abrí la acción que corresponda.',
+      noEconomics: 'No hay un precio acordado registrado para esta estadía.',
     },
     payments: {
       title: 'Pagos de la estadía',
-      description: 'Historial operativo y estado económico de la estadía.',
+      annulConsequence:
+        'El pago seguirá en el historial como anulado y dejará de descontarse del saldo.',
       empty: 'No hay pagos registrados.',
       amount: 'Monto',
+      currentAmount: 'Monto registrado',
+      newAmount: 'Nuevo monto',
+      amountHint: 'Ingresá el monto en pesos enteros usando solo dígitos.',
       date: 'Fecha de pago',
       note: 'Nota',
       state: 'Estado',
@@ -427,12 +474,18 @@ export const STAYS_TRANSLATIONS = {
       remove: 'Eliminar permanentemente',
       save: 'Guardar',
       cancel: 'Cancelar',
-      paymentDate: 'Fecha real del pago',
-      reason: 'Motivo obligatorio',
+      paymentDate: 'Fecha de cobro',
+      reason: 'Motivo',
       removalReason: 'Motivo de la eliminación',
       removingSubject: 'pago',
       readOnlyStay: 'Las fechas y notas de esta estadía son de solo lectura.',
+      targetChanged: 'Este pago cambió o ya no está disponible. Revisá el historial.',
       dismissError: 'Cerrar error',
+      registrationOutcomeUnknown:
+        'No pudimos confirmar si el pago quedó registrado. Revisá el historial antes de volver a registrarlo.',
+      verifyRegistration: 'Ver pagos registrados',
+      findUnconfirmedRegistration: (amount, date, note) =>
+        `Buscá el pago de ${amount} del ${date}${note ? ` con la nota «${note}»` : ''} en el historial actualizado antes de volver a registrarlo.`,
       retryRemoval: 'Reintentar eliminación',
       submitting: 'Guardando...',
       dialogTitles: {
@@ -444,29 +497,31 @@ export const STAYS_TRANSLATIONS = {
         amountRequired: 'Indicá el monto recibido.',
         invalidAmount: 'Ingresá un monto entero positivo de hasta 19 dígitos.',
         amountUnchanged: 'Ingresá un monto distinto al actual.',
-        dateRequired: 'Indicá la fecha real del pago.',
+        dateRequired: 'Indicá cuándo recibiste el pago.',
         reasonRequired: 'Indicá un motivo.',
-        validation: 'El pago no cumple la validación del servidor.',
+        validation: 'Revisá los datos del pago y volvé a intentar.',
         overpayment: 'El pago supera el monto acordado.',
+        registerOverpayment: 'El monto que ingresaste supera el saldo pendiente.',
+        editOverpayment: 'Con este cambio, el total pagado superaría el precio acordado.',
         totalLimit: 'El total de pagos supera el límite admitido.',
-        activeFloor: 'El cambio dejaría el acuerdo por debajo de los pagos activos.',
+        activeFloor: 'El precio acordado quedaría por debajo del total pagado.',
         permission: 'No tenés permiso para realizar esta acción.',
         missing: 'La estadía o el pago ya no existe.',
-        conflict: 'Los datos cambiaron. Revisá el estado actual e intentá de nuevo.',
-        generic: 'No se pudo completar la acción de pago.',
+        conflict:
+          'Los datos del pago cambiaron. Volvé a abrir el pago para ver los valores actuales.',
+        generic: 'No pudimos guardar el cambio en el pago. Volvé a intentarlo.',
       },
     },
     filters: {
       dateFrom: 'Desde',
       dateTo: 'Hasta',
-      dateMatchMode: 'Relación con el período',
+      dateMatchMode: 'Incluir estadías',
       dateModes: {
-        OVERLAPS: 'Coincide con el período',
+        OVERLAPS: 'Al menos un día del período',
         STAY_WITHIN_RANGE: 'Empieza y termina dentro del período',
         RANGE_WITHIN_STAY: 'Cubre todo el período',
       },
-      invalidDateRange: 'Hasta no puede ser anterior a Desde.',
-      invalidDate: 'Ingresá una fecha válida y completa.',
+      invalidDateRange: 'La fecha «Hasta» tiene que ser igual o posterior a «Desde».',
       dateOutOfRange: 'Ingresá una fecha entre el 1 de enero de 2000 y el 31 de diciembre de 2200.',
       dateHelp: {
         OVERLAPS: {
@@ -490,9 +545,11 @@ export const STAYS_TRANSLATIONS = {
           to: (to) => `Incluye solo estadías presentes el ${to}.`,
         },
       },
-      apply: 'Filtrar',
-      clear: 'Limpiar',
+      apply: 'Aplicar filtros',
+      clear: 'Limpiar filtros',
       searchAriaLabel: 'Filtros de búsqueda de estadías',
+      appliedSearch: 'Búsqueda aplicada',
+      noAppliedSearch: 'Sin filtro por gato, dueño ni fecha',
       cat: 'Gato',
       searchCat: 'Buscar gato',
       noCatsMatch: 'Ningún gato coincide con esta búsqueda.',
@@ -501,9 +558,9 @@ export const STAYS_TRANSLATIONS = {
       noOwnersMatch: 'Ningún dueño coincide con esta búsqueda.',
     },
     vaccineConflict: {
-      title: 'Conflictos de vacunación',
+      title: 'Vacunas para revisar',
       description:
-        'Las vacunas guardadas no cubren toda la estadía. Revisá cada conflicto antes de continuar.',
+        'Las vacunas registradas no cubren toda la estadía. Revisá qué falta o vence antes de continuar.',
       vaccine: {
         rabies: 'Rabia',
         tripleFeline: 'Triple felina',
@@ -522,32 +579,29 @@ export const STAYS_TRANSLATIONS = {
     cancellation: {
       action: 'Cancelar estadía',
       title: 'Cancelar estadía',
-      description: 'Confirmá la cancelación de esta estadía.',
       cats: 'Gatos',
       period: 'Periodo',
-      consequence:
-        'La estadía quedará cancelada. Esta acción es distinta de eliminarla permanentemente.',
+      consequence: 'La estadía quedará cancelada y vas a poder consultarla en el historial.',
       dismiss: 'Conservar estadía',
       confirm: 'Cancelar estadía',
       cancelling: 'Cancelando...',
       retry: 'Reintentar cancelación',
-      failed: 'No se pudo cancelar la estadía. Podés volver a intentarlo.',
+      failed: 'No pudimos cancelar la estadía. Volvé a intentarlo.',
       contextLoadFailed:
         'No se pudieron cargar los gatos de la estadía. Intentá cancelar de nuevo.',
     },
     overview: {
       title: 'Estadías',
-      description: 'Desde aquí podés administrar las estadías activas y crear nuevas.',
       create: 'Crear estadía',
       statusFiltersAriaLabel: 'Filtros de estado de estadías',
       openDetailAriaLabel: (cats, owner, start, end) =>
         `Abrir detalle de la estadía de ${cats}, de ${owner}, del ${start} al ${end}`,
       loading: 'Cargando estadías...',
       retry: 'Reintentar',
-      empty: 'No hay estadías registradas.',
-      emptyFiltered: 'Ninguna estadía coincide con los filtros seleccionados.',
-      errorLoading: 'Error al cargar estadías',
-      errorCancelling: 'Error al cancelar la estadía',
+      empty: 'Todavía no hay estadías registradas.',
+      emptyFiltered: 'No hay estadías con estos filtros. Probá cambiarlos o limpiarlos.',
+      errorLoading: 'No pudimos cargar las estadías.',
+      errorCancelling: 'No pudimos cancelar la estadía.',
       table: {
         state: 'Estado',
         start: 'Inicio',
@@ -571,53 +625,59 @@ export const STAYS_TRANSLATIONS = {
     },
     create: {
       title: 'Crear estadía',
-      description: 'Registrar una nueva estadía.',
       cancel: 'Cancelar',
       loading: 'Cargando datos del formulario...',
       owner: 'Dueño',
       selectOwner: 'Seleccioná un dueño',
       createOwner: 'Crear dueño',
+      selectOwnerForCats: 'Elegí al dueño para ver sus gatos.',
       catsForOwner: 'Gatos de',
-      noCatsForOwner: 'No se encontraron gatos para este dueño.',
+      noCatsForOwner:
+        'No hay gatos disponibles para este dueño. Usá «Crear gato» para agregar uno.',
       createCat: 'Crear gato',
-      startDateTime: 'Fecha/hora de inicio',
-      endDateTime: 'Fecha/hora de fin',
+      startDateTime: 'Fecha y hora de ingreso',
+      endDateTime: 'Fecha y hora de salida',
       notes: 'Notas',
       submit: 'Crear estadía',
       submitting: 'Creando...',
       errors: {
-        loadFormDataFailed: 'Error al cargar los datos del formulario',
-        selectAtLeastOneCat: 'Seleccioná al menos un gato',
-        datesRequired: 'La fecha de inicio y fin son obligatorias',
-        endAfterStart: 'La fecha de fin debe ser posterior a la fecha de inicio',
-        createFailed: 'Error al crear la estadía',
+        loadFormDataFailed: 'No pudimos cargar los datos para crear la estadía.',
+        selectAtLeastOneCat: 'Elegí al menos un gato.',
+        datesRequired: 'Completá la fecha y hora de ingreso y salida.',
+        endAfterStart: 'La salida tiene que ser posterior al ingreso.',
+        createFailed: 'No pudimos crear la estadía. Volvé a intentarlo.',
+        depositOutcomeUnknown:
+          'No pudimos confirmar si se guardaron la estadía y la seña. Buscá la estadía en todos los estados y revisá sus pagos antes de volver a crearla.',
+        findUnconfirmedStay: 'Buscar estadía (otra pestaña)',
         bookingConflict: (catName: string) => catName + ' ya tiene una estadía en esas fechas.',
         notesTooLong: 'Las notas no pueden superar los 10.000 caracteres',
       },
     },
     edit: {
       title: 'Editar estadía',
-      description: 'Actualizar fechas y notas de la estadía.',
       backToStays: 'Volver',
       loading: 'Cargando estadía...',
       owner: 'Dueño',
       cats: 'Gatos',
-      startDateTime: 'Fecha/hora de inicio',
-      endDateTime: 'Fecha/hora de fin',
+      startDateTime: 'Fecha y hora de ingreso',
+      endDateTime: 'Fecha y hora de salida',
       notes: 'Notas',
       submit: 'Guardar cambios',
+      noTransfer: 'Sin traslado',
+      transferNotWaived: 'Sin exención',
+      closedReview: 'La estadía cerró. Podés consultar tu borrador antes de salir de la edición.',
       submitting: 'Guardando...',
       errors: {
-        stayIdMissing: 'Falta el id de la estadía',
+        stayIdMissing: 'No encontramos la estadía que querés editar.',
         closedCannotBeModified: 'Las estadías cerradas no se pueden modificar',
-        loadFailed: 'Error al cargar la estadía',
-        dataNotLoaded: 'Los datos de la estadía no están cargados',
-        datesRequired: 'La fecha de inicio y fin son obligatorias',
+        loadFailed: 'No pudimos cargar la estadía.',
+        dataNotLoaded: 'Volvé a abrir la estadía antes de editarla.',
+        datesRequired: 'Completá la fecha y hora de ingreso y salida.',
         arrivalDayLocked: 'El día previsto de ingreso queda fijo cuando la estadía está en curso.',
         endBeforeActualArrival:
           'La salida prevista debe ser en el momento del ingreso real o después.',
-        endAfterStart: 'La fecha de fin debe ser posterior a la fecha de inicio',
-        updateFailed: 'Error al actualizar la estadía',
+        endAfterStart: 'La salida tiene que ser posterior al ingreso.',
+        updateFailed: 'No pudimos guardar los cambios. Volvé a intentarlo.',
         notesTooLong: 'Las notas no pueden superar los 10.000 caracteres',
       },
     },
@@ -637,7 +697,17 @@ export const STAYS_TRANSLATIONS = {
       owner: 'Dueño',
       cats: 'Gatos',
       status: 'Estado',
-      pricing: 'Precios y pagos',
+      pricing: 'Precio y pagos',
+      movement: {
+        scheduledArrival: 'Ingreso previsto',
+        scheduledDeparture: 'Salida prevista',
+        actualArrival: 'Ingreso real',
+        actualDeparture: 'Salida real',
+        arrivalDetails: 'Detalle del ingreso',
+        departureDetails: 'Detalle de la salida',
+        recordedBy: 'Registrado por',
+        correctedBy: 'Última corrección por',
+      },
     },
   },
   en: {
@@ -648,104 +718,119 @@ export const STAYS_TRANSLATIONS = {
     },
     status: {
       reserved: 'Reserved',
-      'checked-in': 'Checked-in',
-      'checked-out': 'Checked-out',
+      'checked-in': 'In progress',
+      'checked-out': 'Completed',
       cancelled: 'Cancelled',
     },
     operationalIndicators: {
-      transferAssistance: 'Transfer assistance required',
+      transferAssistance: 'Transfer requested',
     },
     pricing: {
       title: 'Agreed pricing',
-      loading: 'Loading pricing...',
-      enterInputs: 'Select valid dates and cats to obtain pricing.',
+      loading: 'Calculating the suggested price…',
+      enterInputs: 'Choose the cats and enter the stay dates to calculate a suggested price.',
       nights: 'Nights',
       retainedRate: 'Retained rate',
       accommodation: 'Accommodation',
       transfer: 'Transfer',
-      transferAssistance: 'Transfer assistance',
-      transferRate: 'Retained transfer rate',
-      transferUnavailable: 'No transfer rate is available; transfer contributes 0.',
+      transferAssistance: 'Transfers',
+      transferLegs: 'Transfer trips',
+      selectTransferLeg: 'Select at least one trip or turn off Transfers.',
+      transferRate: 'Applied transfer rate',
+      transferUnavailable: 'No transfer rate is set. The suggested price excludes transfers.',
       litter: {
-        title: 'Litter',
+        title: 'CatWorld litter',
         catLabel: (name) => `Litter for ${name}`,
         choices: {
           OWN: 'Supplied by the owner (0 kg/day)',
           HALF: 'CatWorld (½ kg/day)',
           ONE: 'CatWorld (1 kg/day)',
         },
-        perKg: (rate) => `Litter rate of ${rate} pesos per kg`,
+        perKg: (rate) => `Litter rate of ${rate} per kg`,
         totalKg: (weight) => `${weight} kg for the stay`,
-        charge: (amount) => `${amount} pesos`,
-        unavailable: 'The quote is incomplete because the CatWorld litter rate is unavailable.',
+        unavailable: 'Set the CatWorld litter rate to complete the quote.',
         change: 'Change',
         unconfirmed: 'To confirm',
       },
-      arrivalTransfer: 'Arrival transfer required',
-      departureTransfer: 'Departure transfer required',
-      transferWaived: 'Transfer waived',
-      suggestion: 'Suggested amount',
-      agreement: 'Agreed amount',
-      currentAgreement: 'Current agreed amount',
-      reason: 'Economic reason',
-      reasonDifferentPlaceholder: 'Explain the reason when not using the suggested amount',
+      arrivalTransfer: 'Arrival transfer',
+      departureTransfer: 'Departure transfer',
+      transferWaived: 'No transfer charge',
+      suggestion: 'Suggested price',
+      agreement: 'Agreed price',
+      finalPrice: 'Final price',
+      correctedPrice: 'Corrected price',
+      currentAgreement: 'Current agreed price',
+      reason: 'Reason for the price',
+      reasonDifferentPlaceholder: 'Why did you choose a different price?',
       reasonSuggestedPlaceholder: 'Optional reason',
       unavailable: 'Unavailable',
       pricePending: 'Price to be determined',
-      markPricePending: 'Mark price as pending',
+      markPricePending: 'Leave price pending',
       confirmPendingPrice: 'Confirm price',
       pendingPriceSubmitting: 'Confirming price…',
       pendingPriceNoLongerPending:
         'The price is already set. Return to the stay to see the update.',
-      useSuggestedAmount: 'Use suggested amount',
+      useSuggestedAmount: (amount) => `Use ${amount}`,
       useCurrentRate: 'Use current rate',
-      useOriginalRate: 'Use original rate',
+      useOriginalRate: 'Use initial rate',
       returnWithoutRate: 'Return without rate',
       useCurrentTransferRate: 'Use current transfer rate',
-      useCapturedTransferRate: 'Use retained transfer rate',
-      confirm: 'Confirm pricing',
+      useCapturedTransferRate: 'Use the previously applied transfer rate',
+      confirm: 'Confirm price',
       confirmAfterReason: 'Add a reason to confirm',
-      confirmed: 'Pricing confirmed',
-      stale: 'The pricing basis changed. Review the fresh preview and confirm it again.',
-      staleUpdate: 'The pricing basis changed. Review the updated preview before saving.',
-      noReconfirmation: 'This change does not require pricing reconfirmation.',
-      adminRequired: 'Only an administrator can complete a pricing-affecting change.',
-      economics: 'Economics',
-      noPaymentInformation: 'No payment information available',
+      confirmed: 'Price confirmed',
+      stale: 'The suggested price was recalculated. Review it and confirm the price again.',
+      staleUpdate: 'The suggested price was recalculated. Review it before saving.',
+      noReconfirmation: 'The agreed price stays the same.',
+      adminRequired: 'Ask an administrator to save this change because it affects the price.',
+      economics: 'Price and balance',
+      noPaymentInformation: 'No payment information yet',
       totalPaid: 'Total paid',
       remaining: 'Remaining',
-      correctAgreement: 'Correct agreement',
-      correctionTitle: 'Correct agreed amount',
+      correctAgreement: 'Correct agreed price',
+      correctionTitle: 'Correct agreed price',
       correctionReason: 'Correction reason',
       correctionSubmitting: 'Saving correction...',
       correct: 'Save correction',
       cancelCorrection: 'Cancel',
       errors: {
-        invalidAmount: 'Enter a non-negative whole amount with at most 19 digits.',
-        reasonRequired: 'Provide a reason when the agreement differs from the suggestion.',
-        confirmationRequired: 'Review and confirm the current pricing before continuing.',
-        previewRequired: 'A current pricing preview is required.',
-        previewFailed: 'Pricing preview could not be loaded.',
-        stale: 'The pricing confirmation is stale. Confirm the fresh preview.',
-        adminRequired: 'Only an administrator can confirm this new pricing.',
+        invalidAmount: 'Enter a whole peso amount of zero or more, up to 19 digits.',
+        reasonRequired: 'Enter a reason for using a different price.',
+        previewRequired: 'Wait for the suggested price to be calculated before confirming.',
+        previewFailed: 'We couldn’t calculate the suggested price.',
+        stale:
+          'The calculation changed after you confirmed. Review the price and confirm it again.',
+        adminRequired: 'Ask an administrator to confirm this price.',
         correctionReasonRequired: 'Provide a reason for the correction.',
-        correctionFailed: 'The agreed amount could not be corrected.',
+        correctionFailed: 'We couldn’t save the price correction. Try again.',
       },
     },
     pricingPage: {
-      title: 'Pricing & Payments',
+      title: 'Stay price and payments',
       breakdown: 'Price breakdown',
-      description: "Review the stay's economic agreement and payment history.",
+      originalBreakdown: 'Original agreement breakdown',
+      scheduledTransfer: 'Scheduled transfer',
       back: 'Back',
       loading: 'Loading pricing and payments...',
       loadFailed: "The stay's pricing and payments could not be loaded.",
-      noEconomics: 'This stay has no recorded economic agreement.',
+      refreshing: 'Updating the price and payments. The last available details are still shown.',
+      refreshFailed:
+        'We couldn’t update the price and payments. The amounts and status are from the last successful check. Try again to see which actions are available.',
+      amountsChanged: 'The amounts have changed. Review the updated figures before saving.',
+      reviewAmounts: 'I reviewed the amounts',
+      agreementContextChanged:
+        'The stay or its price has changed. Close this form and open the action that now applies.',
+      noEconomics: 'This stay has no recorded agreed price.',
     },
     payments: {
       title: 'Stay payments',
-      description: 'Operational history and current stay finances.',
-      empty: 'No payments registered.',
+      annulConsequence:
+        'The payment will stay in the history as voided and no longer reduce the balance.',
+      empty: 'No payments have been recorded yet.',
       amount: 'Amount',
+      currentAmount: 'Recorded amount',
+      newAmount: 'New amount',
+      amountHint: 'Enter a whole amount in pesos using digits only.',
       date: 'Payment date',
       note: 'Note',
       state: 'State',
@@ -761,12 +846,18 @@ export const STAYS_TRANSLATIONS = {
       remove: 'Delete permanently',
       save: 'Save',
       cancel: 'Cancel',
-      paymentDate: 'Actual payment date',
-      reason: 'Required reason',
+      paymentDate: 'Date received',
+      reason: 'Reason',
       removalReason: 'Removal reason',
       removingSubject: 'payment',
       readOnlyStay: "This stay's dates and notes are read-only.",
+      targetChanged: 'This payment has changed or is no longer available. Review the history.',
       dismissError: 'Dismiss error',
+      registrationOutcomeUnknown:
+        'We couldn’t confirm whether the payment was recorded. Review the payment history before recording it again.',
+      verifyRegistration: 'View recorded payments',
+      findUnconfirmedRegistration: (amount, date, note) =>
+        `Check the updated history for the ${amount} payment dated ${date}${note ? ` with the note “${note}”` : ''} before recording it again.`,
       retryRemoval: 'Retry removal',
       submitting: 'Saving...',
       dialogTitles: {
@@ -778,29 +869,30 @@ export const STAYS_TRANSLATIONS = {
         amountRequired: 'Enter the amount received.',
         invalidAmount: 'Enter a positive whole amount with at most 19 digits.',
         amountUnchanged: 'Enter an amount different from the current amount.',
-        dateRequired: 'Enter the actual payment date.',
+        dateRequired: 'Enter the date you received the payment.',
         reasonRequired: 'Provide a reason.',
-        validation: 'The payment did not pass server validation.',
+        validation: 'Check the payment details and try again.',
         overpayment: 'The payment exceeds the agreed amount.',
+        registerOverpayment: 'The amount you entered exceeds the outstanding balance.',
+        editOverpayment: 'This change would make the total paid exceed the agreed price.',
         totalLimit: 'The payment total exceeds the supported limit.',
-        activeFloor: 'The change would put the agreement below active payments.',
+        activeFloor: 'The agreed price would be lower than the amount already paid.',
         permission: 'You do not have permission to perform this action.',
         missing: 'The stay or payment no longer exists.',
-        conflict: 'The data changed. Review the current state and try again.',
-        generic: 'The payment action could not be completed.',
+        conflict: 'The payment details changed. Reopen the payment to see the current values.',
+        generic: 'We couldn’t save the change to the payment. Try again.',
       },
     },
     filters: {
       dateFrom: 'From',
       dateTo: 'To',
-      dateMatchMode: 'Date relationship',
+      dateMatchMode: 'Include stays',
       dateModes: {
-        OVERLAPS: 'Overlaps the period',
+        OVERLAPS: 'At least one day in the period',
         STAY_WITHIN_RANGE: 'Starts and ends within the period',
         RANGE_WITHIN_STAY: 'Covers the entire period',
       },
-      invalidDateRange: 'To must not be earlier than From.',
-      invalidDate: 'Enter a complete, valid date.',
+      invalidDateRange: 'The “To” date must be on or after “From.”',
       dateOutOfRange: 'Enter a date between 1 January 2000 and 31 December 2200.',
       dateHelp: {
         OVERLAPS: {
@@ -825,9 +917,11 @@ export const STAYS_TRANSLATIONS = {
           to: (to) => `Includes only stays that are present on ${to}.`,
         },
       },
-      apply: 'Filter',
-      clear: 'Clear',
+      apply: 'Apply filters',
+      clear: 'Clear filters',
       searchAriaLabel: 'Stay search filters',
+      appliedSearch: 'Applied search',
+      noAppliedSearch: 'No cat, owner, or date filter',
       cat: 'Cat',
       searchCat: 'Search cat',
       noCatsMatch: 'No cats match this search.',
@@ -836,9 +930,9 @@ export const STAYS_TRANSLATIONS = {
       noOwnersMatch: 'No owners match this search.',
     },
     vaccineConflict: {
-      title: 'Vaccine conflicts',
+      title: 'Vaccinations to check',
       description:
-        'The stored vaccinations do not cover the complete stay. Review every conflict before continuing.',
+        'The vaccinations on record don’t cover the whole stay. Check what’s missing or will expire before continuing.',
       vaccine: {
         rabies: 'Rabies',
         tripleFeline: 'Triple feline',
@@ -857,31 +951,28 @@ export const STAYS_TRANSLATIONS = {
     cancellation: {
       action: 'Cancel stay',
       title: 'Cancel stay',
-      description: 'Confirm cancellation of this stay.',
       cats: 'Cats',
       period: 'Period',
-      consequence:
-        'The stay will be marked as cancelled. This is distinct from permanent deletion.',
+      consequence: 'The stay will be marked as cancelled and will remain in the history.',
       dismiss: 'Keep stay',
       confirm: 'Cancel stay',
       cancelling: 'Cancelling...',
       retry: 'Retry cancellation',
-      failed: 'The stay could not be cancelled. You can try again.',
+      failed: 'We couldn’t cancel the stay. Try again.',
       contextLoadFailed: "The stay's cats could not be loaded. Try cancelling again.",
     },
     overview: {
       title: 'Stays',
-      description: 'Here you can manage active stays and create new ones.',
       create: 'Create stay',
       statusFiltersAriaLabel: 'Stay status filters',
       openDetailAriaLabel: (cats, owner, start, end) =>
         `Open stay details for ${cats}, owned by ${owner}, from ${start} to ${end}`,
       loading: 'Loading stays...',
       retry: 'Retry',
-      empty: 'No stays registered.',
-      emptyFiltered: 'No stays match the selected filters.',
-      errorLoading: 'Error loading stays',
-      errorCancelling: 'Error cancelling stay',
+      empty: 'No stays have been recorded yet.',
+      emptyFiltered: 'No stays match these filters. Try changing or clearing them.',
+      errorLoading: 'We couldn’t load the stays.',
+      errorCancelling: 'We couldn’t cancel the stay.',
       table: {
         state: 'State',
         start: 'Start',
@@ -905,52 +996,57 @@ export const STAYS_TRANSLATIONS = {
     },
     create: {
       title: 'Create stay',
-      description: 'Register a new stay.',
       cancel: 'Cancel',
       loading: 'Loading form data...',
       owner: 'Owner',
       selectOwner: 'Select an owner',
       createOwner: 'Create owner',
+      selectOwnerForCats: 'Choose the owner to see their cats.',
       catsForOwner: 'Cats of',
-      noCatsForOwner: 'No cats found for this owner.',
+      noCatsForOwner: 'No cats are available for this owner. Select “Create cat” to add one.',
       createCat: 'Create cat',
-      startDateTime: 'Start date/time',
-      endDateTime: 'End date/time',
+      startDateTime: 'Arrival date and time',
+      endDateTime: 'Departure date and time',
       notes: 'Notes',
       submit: 'Create stay',
       submitting: 'Creating...',
       errors: {
-        loadFormDataFailed: 'Error loading form data',
-        selectAtLeastOneCat: 'Select at least one cat',
-        datesRequired: 'Start and end date are required',
-        endAfterStart: 'End date must be after start date',
-        createFailed: 'Error creating stay',
+        loadFormDataFailed: 'We couldn’t load the information for the new stay.',
+        selectAtLeastOneCat: 'Choose at least one cat.',
+        datesRequired: 'Enter the arrival and departure dates and times.',
+        endAfterStart: 'Departure must be after arrival.',
+        createFailed: 'We couldn’t create the stay. Try again.',
+        depositOutcomeUnknown:
+          'We couldn’t confirm whether the stay and deposit were saved. Look for the stay across all statuses and check its payments before creating it again.',
+        findUnconfirmedStay: 'Find the stay (new tab)',
         bookingConflict: (catName: string) => catName + ' already has a stay on those dates.',
         notesTooLong: 'Notes must not exceed 10,000 characters',
       },
     },
     edit: {
       title: 'Edit stay',
-      description: 'Update stay dates and notes.',
       backToStays: 'Back to stays',
       loading: 'Loading stay...',
       owner: 'Owner',
       cats: 'Cats',
-      startDateTime: 'Start date/time',
-      endDateTime: 'End date/time',
+      startDateTime: 'Arrival date and time',
+      endDateTime: 'Departure date and time',
       notes: 'Notes',
       submit: 'Save changes',
+      noTransfer: 'No transfer',
+      transferNotWaived: 'No waiver',
+      closedReview: 'This stay has closed. You can review your draft before leaving the editor.',
       submitting: 'Saving...',
       errors: {
-        stayIdMissing: 'Stay id is missing',
+        stayIdMissing: 'We couldn’t find the stay you want to edit.',
         closedCannotBeModified: 'Closed stays cannot be modified',
-        loadFailed: 'Error loading stay',
-        dataNotLoaded: 'Stay data is not loaded',
-        datesRequired: 'Start and end date are required',
+        loadFailed: 'We couldn’t load the stay.',
+        dataNotLoaded: 'Reopen the stay before editing.',
+        datesRequired: 'Enter the arrival and departure dates and times.',
         arrivalDayLocked: 'The scheduled arrival day is fixed while the stay is in progress.',
         endBeforeActualArrival: 'The scheduled departure must be at or after the actual arrival.',
-        endAfterStart: 'End date must be after start date',
-        updateFailed: 'Error updating stay',
+        endAfterStart: 'Departure must be after arrival.',
+        updateFailed: 'We couldn’t save your changes. Try again.',
         notesTooLong: 'Notes must not exceed 10,000 characters',
       },
     },
@@ -970,7 +1066,17 @@ export const STAYS_TRANSLATIONS = {
       owner: 'Owner',
       cats: 'Cats',
       status: 'Status',
-      pricing: 'Pricing & Payments',
+      pricing: 'Price and payments',
+      movement: {
+        scheduledArrival: 'Scheduled arrival',
+        scheduledDeparture: 'Scheduled departure',
+        actualArrival: 'Actual arrival',
+        actualDeparture: 'Actual departure',
+        arrivalDetails: 'Arrival details',
+        departureDetails: 'Departure details',
+        recordedBy: 'Recorded by',
+        correctedBy: 'Last corrected by',
+      },
     },
   },
 } satisfies Record<AppLanguage, StaysTranslations>;

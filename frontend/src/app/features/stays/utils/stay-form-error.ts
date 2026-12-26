@@ -1,4 +1,12 @@
+import type { AppTranslations } from '../../../core/i18n/app-translations';
+import { formFieldError } from '../../../shared/forms/form-field-error';
 import { HttpErrorResponse } from '@angular/common/http';
+
+export function stayWriteOutcomeUnknown(error: unknown): boolean {
+  return (
+    !(error instanceof HttpErrorResponse) || ![400, 401, 403, 404, 409, 422].includes(error.status)
+  );
+}
 
 export function stayBookingConflictCatName(error: unknown): string | null {
   const body = error instanceof HttpErrorResponse ? error.error : null;
@@ -7,18 +15,14 @@ export function stayBookingConflictCatName(error: unknown): string | null {
     : null;
 }
 
-export function stayFormError(
-  error: unknown,
-  fallback: string,
-  bookingConflict: (catName: string) => string,
-): string {
-  const body: unknown = error instanceof HttpErrorResponse ? error.error : null;
-  if (typeof body === 'string') return body.trim() || fallback;
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return fallback;
-  const fields = body as Record<string, unknown>;
+export function stayFormError(error: unknown, fallback: string, text: AppTranslations): string {
   const catName = stayBookingConflictCatName(error);
-  if (catName !== null) return bookingConflict(catName);
-  const entries = Object.entries(fields);
-  if (!entries.every(([, message]) => typeof message === 'string')) return fallback;
-  return entries.map(([field, message]) => field + ': ' + message).join('. ') || fallback;
+  const create = text.stays.create;
+  if (catName !== null) return create.errors.bookingConflict(catName);
+  return formFieldError(
+    error,
+    { startAt: create.startDateTime, endAt: create.endDateTime, notes: create.notes },
+    text.validation,
+    fallback,
+  );
 }

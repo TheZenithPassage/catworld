@@ -382,17 +382,15 @@ describe('SensitiveActivityPage', () => {
   it('blocks a partial datetime-local rejected on blur without replacing results', () => {
     const requestsBeforeApply = api.getActivity.mock.calls.length;
     const root = fixture.nativeElement as HTMLElement;
-    const from = root.querySelector('#sensitive-occurred-from') as HTMLInputElement;
+    const from = root.querySelector<HTMLInputElement>(
+      'app-temporal-picker:has(#sensitive-occurred-from) [data-part=day]',
+    )!;
     const fromControl = fixture.componentInstance.filters().occurredFrom;
     expect(fromControl).toBe('');
     expect(from.getAttribute('aria-invalid')).toBe('false');
 
-    let badInput = false;
-    Object.defineProperty(from, 'validity', {
-      configurable: true,
-      get: () => ({ badInput }) as ValidityState,
-    });
-    badInput = true;
+    from.value = '2';
+    from.dispatchEvent(new Event('input'));
     from.dispatchEvent(new Event('blur'));
     fixture.detectChanges();
 
@@ -415,7 +413,8 @@ describe('SensitiveActivityPage', () => {
     expect(root.querySelectorAll('.activity-list article')).toHaveLength(0);
     expect(fixture.componentInstance.events()).toHaveLength(events.length);
 
-    badInput = false;
+    from.value = '';
+    from.dispatchEvent(new Event('input'));
     from.dispatchEvent(new Event('blur'));
     (root.querySelector('button[type="submit"]') as HTMLButtonElement).click();
     fixture.detectChanges();
@@ -556,7 +555,7 @@ describe('SensitiveActivityPage', () => {
     fixture.detectChanges();
 
     const alert = fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement | null;
-    expect(alert?.textContent).toContain('unrecognized format');
+    expect(alert?.textContent).toContain('We couldn’t display the history. Try again.');
     expect(fixture.nativeElement.querySelectorAll('article')).toHaveLength(0);
   });
 
@@ -685,7 +684,7 @@ describe('SensitiveActivityPage', () => {
   async function dateInput(name: string, value: string) {
     const input = (
       name === 'stayFrom' || name === 'stayTo'
-        ? fixture.nativeElement.querySelectorAll('app-stay-date-filters input')[
+        ? fixture.nativeElement.querySelectorAll('app-stay-date-filters input[type=date]')[
             name === 'stayFrom' ? 0 : 1
           ]
         : fixture.nativeElement.querySelector('[name="' + name + '"]')
@@ -702,7 +701,7 @@ describe('SensitiveActivityPage', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(
       Array.from(root.querySelectorAll('.filter-group h3')).map((h) => h.textContent?.trim()),
-    ).toEqual(['Event moment', 'Stay period']);
+    ).toEqual(['When the change happened', 'Stay period']);
     expect(root.querySelectorAll('app-remote-entity-selector')).toHaveLength(3);
     expect(root.querySelector('[name="actorId"]')).toBeNull();
     expect(button('Find specific stay').disabled).toBe(true);
@@ -1018,7 +1017,7 @@ describe('SensitiveActivityPage', () => {
     );
     const c = fixture.componentInstance;
     const input = fixture.nativeElement.querySelector(
-      'app-stay-date-filters input',
+      'app-stay-date-filters input[type=date]',
     ) as HTMLInputElement;
     input.value = '';
     let partial = true;
@@ -1052,7 +1051,7 @@ describe('SensitiveActivityPage', () => {
     const c = fixture.componentInstance;
     expect(c.eventCompatibilityInvalid()).toBe(true);
     expect(c.hideStayControls()).toBe(false);
-    expect(c.filterSummary()).toContain('Review the filters');
+    expect(c.filterSummary()).toBe('Check the filters before applying them.');
     c.applyFilters();
     expect(api.getActivity).not.toHaveBeenCalled();
     expect(c.filters().stayFrom).toBe('2026-08-10');
@@ -1122,7 +1121,7 @@ describe('SensitiveActivityPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     const c = fixture.componentInstance;
-    expect(c.filterSummary()).toBe('Preparing filter description…');
+    expect(c.filterSummary()).toBe('Loading filter details…');
     response.error(new Error('unavailable'));
     fixture.detectChanges();
     expect(c.filterSummary()).toBe('Showing sensitive economic changes by an unavailable account.');

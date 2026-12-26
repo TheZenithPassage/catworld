@@ -301,11 +301,11 @@ class OperationsTaskControllerTest {
         Cat menta = cat("Menta Lookup", ana);
         Cat homonym = cat("Menta Lookup", other);
         Cat pipo = cat("Pipo Lookup", ana);
-        Stay active = stay(menta, "2026-11-09", "2026-11-10", StayStatus.CHECKED_IN, null);
-        Stay today = stay(menta, "2026-11-12", "2026-11-14", StayStatus.RESERVED, null);
+        Stay active = stay(menta, "2026-11-09", "2026-11-13", StayStatus.RESERVED, null);
+        Stay soon = stay(menta, "2026-11-13", "2026-11-14", StayStatus.RESERVED, null);
         Stay next = stay(menta, "2026-11-15", "2026-11-16", StayStatus.RESERVED, null);
         Stay later = stay(homonym, "2026-12-01", "2026-12-02", StayStatus.RESERVED, null);
-        Stay overdue = stay(homonym, "2026-11-11", "2026-11-14", StayStatus.RESERVED, null);
+        Stay anotherActive = stay(homonym, "2026-11-11", "2026-11-14", StayStatus.RESERVED, null);
         Stay cancelled = stay(menta, "2026-12-03", "2026-12-04", StayStatus.RESERVED, "2026-11-10");
         Stay lastFinished = stay(menta, "2026-11-01", "2026-11-02", StayStatus.CHECKED_OUT, null);
         Stay older = stay(menta, "2026-10-01", "2026-10-02", StayStatus.CHECKED_OUT, null);
@@ -316,8 +316,8 @@ class OperationsTaskControllerTest {
                 .andExpect(jsonPath("$.ownersFirst").value(false))
                 .andExpect(jsonPath("$.owners.items[*].fullName", contains(ana.getFullName(), other.getFullName())))
                 .andExpect(jsonPath("$.cats.items[*].ownerName", contains(ana.getFullName(), other.getFullName())))
-                .andExpect(jsonPath("$.stays.items[*].id", contains(stayIds(active, today, next, later, overdue))))
-                .andExpect(jsonPath("$.stays.items[*].status", contains("CHECKED_IN", "RESERVED", "RESERVED", "RESERVED", "RESERVED")))
+                .andExpect(jsonPath("$.stays.items[*].id", contains(stayIds(active, anotherActive, soon, next, later))))
+                .andExpect(jsonPath("$.stays.items[*].status", contains("CHECKED_IN", "CHECKED_IN", "RESERVED", "RESERVED", "RESERVED")))
                 .andExpect(jsonPath("$.stays.hasMore").value(true));
         mvc.perform(get(LINKS).with(staff()).param("q", "menta lookup").param("group", "STAY").param("page", "1"))
                 .andExpect(status().isOk())
@@ -327,7 +327,7 @@ class OperationsTaskControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ownersFirst").value(true))
                 .andExpect(jsonPath("$.cats.items[*].name", contains(menta.getName(), pipo.getName())))
-                .andExpect(jsonPath("$.stays.items[*].id", contains(stayIds(active, today, next, cancelled, pipoStay))));
+                .andExpect(jsonPath("$.stays.items[*].id", contains(stayIds(active, soon, next, cancelled, pipoStay))));
     }
 
     private String[] stayIds(Stay... stays) {

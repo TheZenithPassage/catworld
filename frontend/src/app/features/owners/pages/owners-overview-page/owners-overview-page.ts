@@ -1,32 +1,51 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { Guidance, HelpTarget } from '../../../../shared/guidance/guidance';
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { DeceasedMarker } from '../../../../shared/deceased-marker/deceased-marker';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
+import { DirectoryDetailReturn } from '../../../../shared/entity-detail/directory-detail-return';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { OwnerOverviewItem } from '../../models/owner.model';
 import { OwnerApiService } from '../../services/owner-api.service';
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-owners-overview-page',
   imports: [
+    ContextHelp,
+    SectionHelp,
+    HelpTarget,
     DeceasedMarker,
     MatButton,
     MatFormField,
+    MatSuffix,
     MatInput,
     MatLabel,
     MatPaginator,
+    PaginatorLayout,
     RouterLink,
     UiStateComponent,
   ],
   templateUrl: './owners-overview-page.html',
-  styleUrl: './owners-overview-page.scss',
 })
 export class OwnersOverviewPage {
   private readonly api = inject(OwnerApiService);
@@ -34,6 +53,7 @@ export class OwnersOverviewPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly details = inject(EntityDetailDialogService);
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
   private request?: Subscription;
   private emptyStateRequest?: Subscription;
   private selectedRequest?: Subscription;
@@ -41,6 +61,9 @@ export class OwnersOverviewPage {
   private scrollTimer?: ReturnType<typeof setTimeout>;
   private requestId = 0;
   private destroyed = false;
+  private readonly auth = inject(AuthSessionService);
+  readonly canShare = computed(() => this.auth.hasRole('ADMIN'));
+  readonly guidance = inject(Guidance);
   readonly text = this.i18n.text;
   readonly owners = signal<OwnerOverviewItem[]>([]);
   readonly loading = signal(false);
@@ -52,6 +75,13 @@ export class OwnersOverviewPage {
   readonly pageSize = 10;
   readonly selectedOwnerId = signal<string | null>(null);
   readonly selectedOwner = signal<OwnerOverviewItem | null>(null);
+  readonly visibleOwners = computed(() => {
+    const owners = this.owners();
+    const selected = this.selectedOwner();
+    return selected && !owners.some((owner) => owner.id === selected.id)
+      ? [selected, ...owners]
+      : owners;
+  });
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
@@ -67,12 +97,12 @@ export class OwnersOverviewPage {
     this.selectedOwnerId.set(q.get('selectedOwnerId'));
     this.loadOwners();
   }
-  loadOwners(page = this.page()): void {
+  loadOwners(page = this.page(), refresh?: DirectoryDetailReturn): void {
     if (this.destroyed) return;
     const id = ++this.requestId;
     this.request?.unsubscribe();
     this.emptyStateRequest?.unsubscribe();
-    this.loading.set(true);
+    if (!refresh) this.loading.set(true);
     this.error.set(null);
     const query = this.searchText().trim();
     this.request = this.api.getOwnerOverview(page, query).subscribe({
@@ -80,9 +110,10 @@ export class OwnersOverviewPage {
         if (id !== this.requestId) return;
         const lastValidPage = Math.max(0, Math.ceil(result.totalElements / this.pageSize) - 1);
         if (page > lastValidPage) {
-          this.loadOwners(lastValidPage);
+          this.loadOwners(lastValidPage, refresh);
           return;
         }
+        refresh?.replacing(result.items);
         this.owners.set(result.items);
         this.page.set(result.page);
         this.totalElements.set(result.totalElements);
@@ -96,6 +127,7 @@ export class OwnersOverviewPage {
       },
       error: () => {
         if (id === this.requestId) {
+          refresh?.replacing([]);
           this.error.set(this.text().owners.overview.errorLoading);
           this.loading.set(false);
         }
@@ -132,15 +164,21 @@ export class OwnersOverviewPage {
   changePage(event: PageEvent): void {
     this.loadOwners(event.pageIndex);
   }
-  openOwner(owner: Pick<OwnerOverviewItem, 'id'>): void {
-    this.details
-      .open({ entityType: 'owner', entityId: owner.id })
-      .subscribe(() => this.loadOwners());
+  openOwner(owner: Pick<OwnerOverviewItem, 'id'>, trigger?: EventTarget | null): void {
+    const focus = new DirectoryDetailReturn(
+      owner.id,
+      trigger,
+      () => this.searchInput()?.nativeElement,
+    );
+    this.details.open({ entityType: 'owner', entityId: owner.id }).subscribe({
+      next: () => this.loadOwners(this.page(), focus),
+      complete: () => focus.closed(),
+    });
   }
   activateOwner(event: KeyboardEvent, owner: OwnerOverviewItem): void {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      this.openOwner(owner);
+      this.openOwner(owner, event.currentTarget);
     }
   }
   isSelectedOwner(owner: OwnerOverviewItem): boolean {

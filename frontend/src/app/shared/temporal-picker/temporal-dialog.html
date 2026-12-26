@@ -1,0 +1,142 @@
+<h2 mat-dialog-title>{{ data.label }}</h2>
+
+<div class="temporal-summary">
+  @if (hasDate) {
+    <button
+      mat-button
+      type="button"
+      [attr.aria-pressed]="part() === 'date'"
+      (click)="showPart('date')"
+    >
+      <span>{{ monthOnly ? text.month : text.date }}</span>
+      <strong>{{ formatDate(selected()) }}</strong>
+    </button>
+  }
+  @if (hasTime) {
+    <button
+      mat-button
+      type="button"
+      [attr.aria-pressed]="part() === 'hour'"
+      (click)="showPart('hour')"
+    >
+      <span>{{ text.hour }}</span>
+      <strong>{{ hour() || '—' }}</strong>
+    </button>
+    <button
+      mat-button
+      type="button"
+      [attr.aria-pressed]="part() === 'minute' || part() === 'keypad'"
+      (click)="showPart('minute')"
+    >
+      <span>{{ text.minute }}</span>
+      <strong>{{ displayedMinute() || '—' }}</strong>
+    </button>
+  }
+</div>
+
+<mat-dialog-content>
+  <p [attr.data-practice-instruction]="data.field.name"></p>
+
+  @if (part() === 'date') {
+    <mat-calendar
+      #calendar
+      [headerComponent]="calendarHeader"
+      [startView]="monthOnly ? 'year' : 'month'"
+      [startAt]="calendarStart()"
+      [selected]="selected()"
+      [minDate]="min"
+      [maxDate]="max"
+      [dateClass]="dateClass"
+      (selectedChange)="selectDate($event)"
+      (monthSelected)="monthOnly && selectDate($event)"
+      (viewChanged)="monthOnly && $event === 'month' && (calendar.currentView = 'year')"
+    />
+    @if (reference) {
+      <p class="calendar-reference">
+        <span aria-hidden="true"></span>{{ text.arrival }} · {{ formatDate(reference) }}
+      </p>
+    }
+  } @else if (part() === 'keypad') {
+    <div class="temporal-keypad-heading">
+      <span>{{ text.minuteDigits }}</span>
+      <output>{{ exactDigits().padEnd(2, '–') }}</output>
+    </div>
+    <div
+      class="choice-grid choice-keypad"
+      role="group"
+      [attr.aria-label]="text.exactMinute"
+      (keydown)="moveChoice($event)"
+    >
+      @for (digit of digits; track digit) {
+        @if (digit) {
+          <button
+            mat-button
+            type="button"
+            [tabIndex]="activeChoice() === digit ? 0 : -1"
+            [attr.aria-label]="digit === 'erase' ? text.erase : null"
+            [aria-disabled]="!digitAllowed(digit) || null"
+            [class.temporal-target]="
+              targetMinute &&
+              exactDigits() !== targetMinute &&
+              digit === targetMinute[exactDigits().length === 1 ? 1 : 0]
+            "
+            (focus)="activeChoice.set(digit)"
+            (click)="enterDigit(digit)"
+          >
+            {{ digit === 'erase' ? '⌫' : digit }}
+          </button>
+        } @else {
+          <span aria-hidden="true"></span>
+        }
+      }
+    </div>
+    <button mat-button type="button" class="minute-mode" (click)="showPart('minute')">
+      {{ text.quickMinutes }}
+    </button>
+  } @else {
+    @let choosingHour = part() === 'hour';
+    @let value = choosingHour ? hour() : displayedMinute();
+    @let target = choosingHour ? targetHour : targetMinute;
+    <div
+      class="choice-grid"
+      role="group"
+      [attr.aria-label]="choosingHour ? text.hour : text.minute"
+      (keydown)="moveChoice($event)"
+    >
+      @for (option of choosingHour ? hours : minutes; track option) {
+        <button
+          mat-button
+          type="button"
+          [tabIndex]="activeChoice() === option ? 0 : -1"
+          [attr.aria-pressed]="option === value"
+          [class.temporal-target]="option === target"
+          (focus)="activeChoice.set(option)"
+          (click)="choosingHour ? selectHour(option) : selectMinute(option)"
+        >
+          {{ option }}
+        </button>
+      }
+    </div>
+    @if (!choosingHour) {
+      <button
+        mat-button
+        type="button"
+        class="minute-mode"
+        [class.temporal-target]="targetMinute && !minutes.includes(targetMinute)"
+        (click)="showPart('keypad')"
+      >
+        {{ text.exactMinute }}
+      </button>
+    }
+  }
+  @if (candidate() && !result()) {
+    <p class="temporal-validation" role="status">{{ text.invalid }}</p>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end" data-practice-actions>
+  <button mat-button type="button" mat-dialog-close>{{ text.cancel }}</button>
+  <button mat-flat-button type="button" [disabled]="!result()" [mat-dialog-close]="result()">
+    {{ text.apply }}
+  </button>
+</mat-dialog-actions>

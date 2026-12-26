@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -43,6 +44,8 @@ class PendingPriceMigrationMySqlIntegrationTest {
             "stay_cat", Set.of("litter_choice"),
             "stay_pricing_decisions", Set.of("litter_rate_per_kg", "litter_daily_half_kilos", "litter_choices"),
             "stay_agreed_amount_corrections", Set.of("litter_rate_per_kg", "litter_choices"));
+    private static final Map<String, Set<String>> CONTACT_EDIT_VERSION_COLUMNS = Map.of(
+            "owners", Set.of("edit_version"), "vets", Set.of("edit_version"));
 
     @TempDir Path temporary;
     private JdbcTemplate administrator;
@@ -118,12 +121,13 @@ class PendingPriceMigrationMySqlIntegrationTest {
             HistoricalMigrationConfig.migrate(candidate);
         }
 
-        // Profile and litter pricing additions have their initialization checked separately.
-        assertEquals(before, dataSnapshot(LITTER_PRICING_COLUMNS,
+        // Check the initialization of added columns separately from the preserved historical data.
+        assertEquals(before, dataSnapshotAcrossV39(LITTER_PRICING_COLUMNS,
                 "food_brand_id", "food_detail", "birth_year", "care_instructions",
                 "breed_option_id", "coat_option_id", "color_option_id",
                 "last_internal_dewormer_option_id", "last_external_dewormer_option_id", "food_variety_id",
                 "litter_preference", "litter_detail", "litter_detail_option_id"));
+        assertHistoricalContactEditVersions();
         assertEquals(0, jdbc.queryForObject("""
                 select count(*) from cats where food_brand_id is not null or food_detail is not null
                 """, Integer.class), "V23 must leave food brand references and diet details unset for historical cats");
@@ -179,6 +183,8 @@ class PendingPriceMigrationMySqlIntegrationTest {
         assertEquals("0", jdbc.queryForObject("select agreed_amount from stays where id = ?",
                 String.class, id(8)));
 
+        jdbc.update("update owners set edit_version = 1");
+        jdbc.update("update vets set edit_version = 2");
         List<Map<String, Object>> migratedHistory = history();
         Map<String, List<String>> migratedData = dataSnapshot();
         HistoricalMigrationConfig.migrate(Flyway.configure().dataSource(dataSource).load());
@@ -225,7 +231,8 @@ class PendingPriceMigrationMySqlIntegrationTest {
 
         HistoricalMigrationConfig.migrate(Flyway.configure().dataSource(dataSource).load());
 
-        assertEquals(beforeV28, dataSnapshot(LITTER_PRICING_COLUMNS));
+        assertEquals(beforeV28, dataSnapshotAcrossV39(LITTER_PRICING_COLUMNS));
+        assertHistoricalContactEditVersions();
         assertNull(jdbc.queryForObject("select litter_choice from stay_cat where stay_id = ? and cat_id = ?",
                 String.class, id(9), id(4)));
         assertEquals("HALF", jdbc.queryForObject("select litter_choice from stay_cat where stay_id = ? and cat_id = ?",
@@ -278,37 +285,7 @@ class PendingPriceMigrationMySqlIntegrationTest {
                     last_external_dewormer_name = 'Fictional external treatment'
                 where id = ?
                 """, id(60), id(4));
-        jdbc.update("""
-                insert into cat_intake_invitations
-                    (id, owner_id, token_hash, allow_new_cats, scope_snapshot, requested_fields_snapshot, expires_at)
-                values (?, ?, ?, true, ?, ?, '2026-11-17 12:00:00')
-                """, id(61), id(2), "a".repeat(64),
-                """
-                {"00000000-0000-0000-0000-000000000004":{"birthDate":"2020-01-01"},
-                 "00000000-0000-0000-0000-000000000005":{"birthDate":"2020-01-01"}}
-                """.strip(),
-                """
-                {"00000000-0000-0000-0000-000000000004":["lastRabiesDate"],
-                 "00000000-0000-0000-0000-000000000005":["litterBrand"]}
-                """.strip());
-        jdbc.update("""
-                insert into cat_intake_reviews
-                    (id, invitation_id, cat_id, cat_name, original_fields, proposed_fields,
-                     submitted_at, approved_at, revision)
-                values (?, ?, ?, 'Fictional cat 4', '{"birthDate":"2020-01-01"}',
-                        '{"birthDate":"2020-02-20","lastRabiesDate":"2026-11-10"}',
-                        '2026-11-10 13:00:00', null, 2),
-                       (?, ?, ?, 'Fictional cat 5', '{}', '{"litterBrand":"Fictional approved litter"}',
-                        '2026-11-10 14:00:00', '2026-11-10 15:00:00', 1)
-                """, id(62), id(61), id(4), id(63), id(61), id(5));
-        jdbc.update("""
-                insert into cat_intake_photos (id, review_id, content)
-                values (?, ?, X'FFD8FFE1FFD9')
-                """, id(64), id(62));
-        jdbc.update("""
-                insert into cat_informational_photos (id, cat_id, created_at, content)
-                values (?, ?, '2026-11-10 12:30:00', X'FFD8FFE0FFD9')
-                """, id(65), id(4));
+        populateHousehold();
 
         var dataBefore = dataSnapshot();
         var householdBefore = householdSnapshot();
@@ -396,6 +373,85 @@ class PendingPriceMigrationMySqlIntegrationTest {
                     () -> jdbc.update(insert, id(11), invalidCategory, "Fictional invalid option", new byte[]{2}));
             assertTrue(invalid.getMessage().contains("ck_cat_profile_option_category"));
         }
+    }
+
+    @Test
+    void upgradesV33WithoutRewritingRecordedHistory() {
+        Flyway.configure().dataSource(dataSource).target("33").load().migrate();
+        populate(false, true);
+        populateHousehold();
+        jdbc.update("update cat_intake_invitations set expires_at = '2099-01-17 12:00:00' where id = ?", id(61));
+        jdbc.update("""
+                insert into cat_intake_invitations
+                    (id, owner_id, token_hash, allow_new_cats, scope_snapshot, expires_at, revoked_at)
+                values (?, ?, repeat('b', 64), false, '{}', '2026-10-17 12:00:00', null),
+                       (?, ?, repeat('c', 64), true, '{}', '2099-01-17 12:00:00', '2026-11-11 12:00:00')
+                """, id(66), id(2), id(67), id(2));
+        jdbc.update("""
+                update stays set movement_status = 'CHECKED_OUT', movement_revision = 3,
+                                 retained_litter_rate_per_kg = 4000 where id = ?
+                """, id(7));
+        jdbc.update("update stays set movement_status = 'CHECKED_OUT' where id = ?", id(8));
+        legacyMovement(7, "DEPARTURE", "2026-11-12 12:30:00.654321", 2);
+        jdbc.update("update stay_actual_movements set registered_at_utc = '2026-11-12 12:35:00.123456'");
+        jdbc.update("update stay_cat set litter_choice = 'OWN' where stay_id = ? and cat_id = ?", id(7), id(4));
+        jdbc.update("update stay_cat set litter_choice = 'HALF' where stay_id = ? and cat_id = ?", id(7), id(5));
+        jdbc.update("""
+                update stay_pricing_decisions set litter_rate_per_kg = 4000, litter_daily_half_kilos = 1,
+                    litter_choices = '00000000-0000-0000-0000-000000000004=OWN,00000000-0000-0000-0000-000000000005=HALF'
+                where id = ?
+                """, id(31));
+        jdbc.update("""
+                update stay_agreed_amount_corrections set litter_rate_per_kg = 4000,
+                    litter_choices = '00000000-0000-0000-0000-000000000004=OWN,00000000-0000-0000-0000-000000000005=HALF'
+                where id = ?
+                """, id(30));
+        legacyStay(10, LocalDateTime.parse("2026-11-17T10:00"), LocalDateTime.parse("2026-11-19T10:00"), null);
+        legacyStay(11, LocalDateTime.parse("2026-11-20T10:00"), LocalDateTime.parse("2026-11-22T10:00"), null);
+        jdbc.update("update stays set price_pending = true, retained_nightly_rate = 8000 where id = ?", id(10));
+        jdbc.update("""
+                insert into stay_payments
+                    (id, stay_id, amount, payment_date, note, annulled, registered_by_id, created_at, updated_at)
+                values (?, ?, 50, '2026-11-10', 'Deposit', false, ?, '2026-11-10 12:00:00', '2026-11-10 12:00:00')
+                """, id(44), id(9), id(1));
+        jdbc.update("""
+                insert into stay_agreed_amount_corrections
+                    (id, stay_id, previous_agreed_amount, new_agreed_amount, decided_by_id, decided_at, reason)
+                values (?, ?, 12000, null, ?, '2026-11-10 13:30:00', 'Reopened')
+                """, id(32), id(10), id(1));
+        jdbc.update("""
+                insert into nightly_reference_rate_changes
+                    (id, category, previous_nightly_rate, new_nightly_rate, changed_by_id, changed_at)
+                values (?, 'ONE_CAT', 8000, 9000, ?, '2026-11-10 12:40:00')
+                """, id(33), id(1));
+
+        var oldHistory = history();
+        var oldRows = v33Snapshot(Map.of());
+        var candidate = Flyway.configure().dataSource(dataSource).load();
+        HistoricalMigrationConfig.migrate(candidate);
+
+        assertEquals(oldHistory, history().subList(0, oldHistory.size()));
+        assertEquals(oldRows, v33Snapshot(CONTACT_EDIT_VERSION_COLUMNS));
+        assertHistoricalContactEditVersions();
+        assertEquals(List.of("1000-01-01"), jdbc.queryForList(
+                "select distinct effective_from from nightly_reference_rates", String.class));
+        assertEquals("1000-01-01", jdbc.queryForObject(
+                "select effective_from from nightly_reference_rate_changes where id = ?", String.class, id(33)));
+        assertEquals(0, jdbc.queryForObject("""
+                select count(*) from stays where quote_price_captured or retained_pricing_nights is not null
+                    or retained_transfer_contribution is not null
+                """, Integer.class));
+        assertEquals(0, jdbc.queryForObject("""
+                select count(*) from stay_pricing_decisions where quoted_start_at is not null
+                    or previous_nightly_reference is not null or previous_transfer_reference is not null
+                """, Integer.class));
+        assertEquals(0, jdbc.queryForObject(
+                "select count(*) from cat_intake_invitations where explicit_requests", Integer.class));
+        assertEquals(1, jdbc.update("""
+                insert into nightly_reference_rates (category, nightly_rate, created_at, updated_at, effective_from)
+                values ('ONE_CAT', 10000, now(), now(), '2027-01-01')
+                """));
+        candidate.validate();
     }
 
     @ParameterizedTest
@@ -630,6 +686,60 @@ class PendingPriceMigrationMySqlIntegrationTest {
         assertEquals(applied, history());
     }
 
+    @Test
+    void retainsOnlyDocumentedPricingNightsAcrossAnUpgrade() {
+        Flyway.configure().dataSource(dataSource).target("13").load().migrate();
+        populate(false, false);
+        // The tagged writer could store a late departure on the next day. Its
+        // price decision still has the two nights agreed before a correction.
+        jdbc.update("update stays set end_at = '2026-11-14 00:45:00' where id = ?", id(7));
+        Flyway.configure().dataSource(dataSource).target("39").load().migrate();
+
+        var arrival = LocalDateTime.parse("2027-01-03T11:00");
+        for (int stay = 11; stay <= 19; stay++) {
+            legacyStay(stay, arrival, arrival.plusDays(3), null);
+            jdbc.update("update stays set retained_nightly_rate = 100, agreed_amount = 200 where id = ?", id(stay));
+            recordedNights(100 + stay, stay, 2, "2026-12-01 10:00:00");
+        }
+        recordedNights(211, 11, 4, "2026-12-02 10:00:00");
+        recordedNights(212, 12, 4, "2026-12-01 10:00:00"); // No unique latest decision.
+        jdbc.update("update stays set retained_pricing_nights = 1 where id = ?", id(13));
+        jdbc.update("update stays set quote_price_captured = true where id = ?", id(14));
+        jdbc.update("update stays set retained_nightly_rate = 150 where id = ?", id(15));
+
+        // A manual agreement can have no reference rate on either record.
+        jdbc.update("update stays set retained_nightly_rate = null where id in (?, ?)", id(16), id(17));
+        jdbc.update("update stay_pricing_decisions set retained_nightly_rate = null where stay_id = ?", id(16));
+        // Only a prior agreement distinguishes a reopened price from a first pending price.
+        jdbc.update("update stays set agreed_amount = null, price_pending = true where id in (?, ?)", id(18), id(19));
+        jdbc.update("""
+                insert into stay_agreed_amount_corrections
+                    (id, stay_id, previous_agreed_amount, new_agreed_amount, decided_by_id, decided_at, reason)
+                values (?, ?, 200, null, ?, '2026-12-03 10:00:00', 'Reopened')
+                """, id(218), id(18), id(1));
+
+        var before = dataSnapshot();
+        var originalStays = snapshotRows("stays", Set.of("retained_pricing_nights"));
+        var candidate = Flyway.configure().dataSource(dataSource).load();
+        HistoricalMigrationConfig.migrate(candidate);
+
+        assertEquals(List.of("7:2", "11:4", "13:1", "16:2", "18:2"), jdbc.query("""
+                select id, retained_pricing_nights from stays where retained_pricing_nights is not null order by id
+                """, (row, index) -> ByteBuffer.wrap(row.getBytes("id")).getLong(8)
+                        + ":" + row.getLong("retained_pricing_nights")));
+        assertEquals(originalStays, snapshotRows("stays", Set.of("retained_pricing_nights")));
+        assertEquals(before, dataSnapshot());
+        candidate.validate();
+    }
+
+    private void recordedNights(int decision, int stay, long nights, String time) {
+        jdbc.update("""
+                insert into stay_pricing_decisions
+                    (id, stay_id, retained_nightly_rate, new_number_of_nights, new_agreed_amount, decided_by_id, decided_at)
+                values (?, ?, 100, ?, 200, ?, ?)
+                """, id(decision), id(stay), nights, id(1), time);
+    }
+
     private void legacyStay(int number, LocalDateTime start, LocalDateTime end, LocalDateTime cancelled) {
         jdbc.update("""
                 insert into stays(id, owner_id, created_by_id, start_at, end_at,
@@ -693,10 +803,23 @@ class PendingPriceMigrationMySqlIntegrationTest {
     private Map<String, List<String>> householdSnapshot(String... excludedReviewColumns) {
         return Map.of(
                 "food_brands", snapshotRows("food_brands", Set.of()),
-                "cat_intake_invitations", snapshotRows("cat_intake_invitations", Set.of()),
+                "cat_intake_invitations", snapshotRows("cat_intake_invitations", Set.of("explicit_requests")),
                 "cat_intake_reviews", snapshotRows("cat_intake_reviews", Set.of(excludedReviewColumns)),
                 "cat_intake_photos", snapshotRows("cat_intake_photos", Set.of()),
                 "cat_informational_photos", snapshotRows("cat_informational_photos", Set.of()));
+    }
+
+    private Map<String, List<String>> v33Snapshot(Map<String, Set<String>> excludedNewColumns) {
+        var result = dataSnapshot(excludedNewColumns);
+        result.putAll(householdSnapshot());
+        result.put("stay_states", jdbc.queryForList("""
+                select concat_ws('|', hex(id), price_pending, movement_status, movement_revision) from stays order by id
+                """, String.class));
+        result.put("stay_actual_movements", snapshotRows("stay_actual_movements", Set.of()));
+        result.put("stay_arrival_resets", snapshotRows("stay_arrival_resets", Set.of()));
+        result.put("nightly_reference_rate_changes",
+                snapshotRows("nightly_reference_rate_changes", Set.of("effective_from")));
+        return result;
     }
 
     private void assertNewProfileFieldsUnset() {
@@ -726,6 +849,18 @@ class PendingPriceMigrationMySqlIntegrationTest {
                 """, Integer.class));
     }
 
+    private void assertHistoricalContactEditVersions() {
+        assertEquals(List.of(0L), jdbc.queryForList("select distinct edit_version from owners", Long.class));
+        assertEquals(List.of(0L), jdbc.queryForList("select distinct edit_version from vets", Long.class));
+    }
+
+    private Map<String, List<String>> dataSnapshotAcrossV39(Map<String, Set<String>> excludedNewColumns,
+                                                          String... excludedCatColumns) {
+        var excludedColumns = new LinkedHashMap<>(excludedNewColumns);
+        excludedColumns.putAll(CONTACT_EDIT_VERSION_COLUMNS);
+        return dataSnapshot(excludedColumns, excludedCatColumns);
+    }
+
     private Map<String, List<String>> dataSnapshot(String... excludedCatColumns) {
         return dataSnapshot(Map.of(), excludedCatColumns);
     }
@@ -741,28 +876,70 @@ class PendingPriceMigrationMySqlIntegrationTest {
             Set<String> excludedColumns = new HashSet<>(switch (table) {
                 case "cats" -> excludedCatColumnNames;
                 case "owners" -> Set.of("deceased");
-                case "stays" -> Set.of("price_pending", "movement_status", "movement_revision");
+                case "stays" -> Set.of("price_pending", "movement_status", "movement_revision", "quote_price_captured",
+                        "retained_pricing_nights", "retained_transfer_contribution");
+                case "nightly_reference_rates" -> Set.of("effective_from");
+                case "stay_pricing_decisions" -> Set.of("previous_nightly_reference", "previous_transfer_reference");
                 default -> Set.of();
             });
             excludedColumns.addAll(excludedNewColumns.getOrDefault(table, Set.of()));
-            result.put(table, snapshotRows(table, excludedColumns));
+            result.put(table, snapshotRows(table, name -> excludedColumns.contains(name)
+                    || (table.equals("stay_pricing_decisions") && name.startsWith("quoted_"))));
         }
         return result;
     }
 
     private List<String> snapshotRows(String table, Set<String> excludedColumns) {
+        return snapshotRows(table, excludedColumns::contains);
+    }
+
+    private List<String> snapshotRows(String table, Predicate<String> excludedColumn) {
         return jdbc.query("select * from " + table, (row, index) -> {
             ResultSetMetaData columns = row.getMetaData();
             List<String> values = new ArrayList<>();
             for (int column = 1; column <= columns.getColumnCount(); column++) {
                 String name = columns.getColumnName(column);
-                if (excludedColumns.contains(name)) continue;
+                if (excludedColumn.test(name)) continue;
                 Object value = row.getObject(column);
                 values.add(name + "=" + (value instanceof byte[] bytes
                         ? HexFormat.of().formatHex(bytes) : Objects.toString(value, "null")));
             }
             return String.join("|", values);
         }).stream().sorted().toList();
+    }
+
+    private void populateHousehold() {
+        jdbc.update("""
+                insert into cat_intake_invitations
+                    (id, owner_id, token_hash, allow_new_cats, scope_snapshot, requested_fields_snapshot, expires_at)
+                values (?, ?, ?, true, ?, ?, '2026-11-17 12:00:00')
+                """, id(61), id(2), "a".repeat(64),
+                """
+                {"00000000-0000-0000-0000-000000000004":{"birthDate":"2020-01-01"},
+                 "00000000-0000-0000-0000-000000000005":{"birthDate":"2020-01-01"}}
+                """.strip(),
+                """
+                {"00000000-0000-0000-0000-000000000004":["lastRabiesDate"],
+                 "00000000-0000-0000-0000-000000000005":["litterBrand"]}
+                """.strip());
+        jdbc.update("""
+                insert into cat_intake_reviews
+                    (id, invitation_id, cat_id, cat_name, original_fields, proposed_fields,
+                     submitted_at, approved_at, revision)
+                values (?, ?, ?, 'Fictional cat 4', '{"birthDate":"2020-01-01"}',
+                        '{"birthDate":"2020-02-20","lastRabiesDate":"2026-11-10"}',
+                        '2026-11-10 13:00:00', null, 2),
+                       (?, ?, ?, 'Fictional cat 5', '{}', '{"litterBrand":"Fictional approved litter"}',
+                        '2026-11-10 14:00:00', '2026-11-10 15:00:00', 1)
+                """, id(62), id(61), id(4), id(63), id(61), id(5));
+        jdbc.update("""
+                insert into cat_intake_photos (id, review_id, content)
+                values (?, ?, X'FFD8FFE1FFD9')
+                """, id(64), id(62));
+        jdbc.update("""
+                insert into cat_informational_photos (id, cat_id, created_at, content)
+                values (?, ?, '2026-11-10 12:30:00', X'FFD8FFE0FFD9')
+                """, id(65), id(4));
     }
 
     private void populate(boolean deceased, boolean pending) {
@@ -802,7 +979,7 @@ class PendingPriceMigrationMySqlIntegrationTest {
                             '2026-11-10 12:00:00', '2026-11-10 12:00:00')
                     """, id(number), id(number == 8 ? 3 : 2), id(1), agreement);
         }
-        jdbc.update("insert into stay_cat values (?, ?), (?, ?), (?, ?)",
+        jdbc.update("insert into stay_cat (stay_id, cat_id) values (?, ?), (?, ?), (?, ?)",
                 id(7), id(4), id(7), id(5), id(8), id(6));
         jdbc.update("update nightly_reference_rates set nightly_rate = 9000 where category = 'ONE_CAT'");
         jdbc.update("""

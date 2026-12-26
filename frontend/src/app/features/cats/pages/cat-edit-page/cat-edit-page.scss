@@ -1,75 +1,12 @@
-.cat-edit-page {
-  display: grid;
-  gap: 1.5rem;
-}
+@use '../../../../shared/profile-form';
 
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: flex-start;
-}
-
-.page-header h2 {
-  margin-bottom: 0.25rem;
-}
-
-.page-header p {
-  margin-bottom: 0;
-}
-
-.form-back-link {
-  flex: 0 0 auto;
-}
+@include profile-form.page;
 
 .cat-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-  width: 100%;
-  padding: 1.35rem;
-  border: 1px solid color-mix(in srgb, var(--color-border) 95%, transparent);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
+  @include profile-form.layout(40rem);
 
-.cat-form mat-form-field,
-.cat-form app-remote-entity-selector {
-  width: 100%;
-  min-width: 0;
-}
-
-.cat-form > app-ui-state,
-.cat-form > app-cat-photo-input,
-.cat-form > app-cat-informational-photo-gallery,
-.cat-form > .form-actions,
-.cat-form > mat-form-field:has(textarea) {
-  grid-column: 1 / -1;
-}
-
-@media (max-width: 900px) {
-  .page-header {
-    flex-direction: column;
-  }
-}
-
-@media (max-width: 700px) {
-  .cat-form {
-    grid-template-columns: 1fr;
-  }
-
-  .cat-form > app-ui-state,
-  .cat-form > app-cat-photo-input,
-  .cat-form > app-cat-informational-photo-gallery,
-  .cat-form > .form-actions,
-  .cat-form > mat-form-field:has(textarea) {
-    grid-column: auto;
-  }
-}
-
-@media (max-width: 520px) {
-  .cat-form {
-    padding: 1rem;
-    border-radius: var(--radius-md);
+  > app-cat-photo-input,
+  > app-cat-informational-photo-gallery {
+    grid-column: 1 / -1;
   }
 }

@@ -1,0 +1,13 @@
+name: catworld-public-site
+
+services:
+  site:
+    image: nginx:1.30.3-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CATWORLD_PUBLIC_PORT:-4173}:80"
+    volumes:
+      - ./public-site:/usr/share/nginx/html:ro
+      - ./frontend/public/guide-preview:/srv/catworld-guide:ro
+      - ./public-site.nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${CATWORLD_PUBLIC_SITE_DATA:-./.local/public-site}/published:/srv/catworld-published:ro

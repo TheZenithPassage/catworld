@@ -39,6 +39,7 @@ public class SensitiveEconomicActivityMapper {
                     null,
                     NightlyReferenceRateKey.valueOf(
                             projection.rateCategory()),
+                    projection.rateEffectiveFrom(),
                     canonicalizeNullable(projection.previousRate()),
                     canonicalizeNullable(projection.newRate())
             );
@@ -157,6 +158,9 @@ public class SensitiveEconomicActivityMapper {
     }
     private BigDecimal transferSuggestion(SensitiveEconomicActivityProjection p) { long legs=(Boolean.TRUE.equals(p.arrivalTransferRequired())?1:0)+(Boolean.TRUE.equals(p.departureTransferRequired())?1:0); return Boolean.TRUE.equals(p.transferWaived()) || p.retainedTransferRate()==null ? BigDecimal.ZERO : WholeMonetaryAmount.canonicalize(p.retainedTransferRate().multiply(BigDecimal.valueOf(legs))); }
     private BigDecimal suggestion(SensitiveEconomicActivityProjection projection) {
+        if (projection.quotedSubtotal() != null) {
+            return canonicalizeNullable(projection.quotedSubtotal());
+        }
         long nights = projection.numberOfNights();
         BigDecimal accommodation = projection.retainedNightlyRate() == null ? null
                 : projection.retainedNightlyRate().multiply(BigDecimal.valueOf(nights));

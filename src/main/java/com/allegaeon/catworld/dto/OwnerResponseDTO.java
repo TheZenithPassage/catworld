@@ -11,6 +11,7 @@ import java.util.UUID;
 public class OwnerResponseDTO {
 
     private UUID id;
+    private long editVersion;
     private String fullName;
     private boolean deceased;
     private String address;

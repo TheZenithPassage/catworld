@@ -2,6 +2,7 @@ package com.allegaeon.catworld.service;
 
 import com.allegaeon.catworld.dto.CatIntakeDtos.*;
 import com.allegaeon.catworld.exception.BadRequestException;
+import com.allegaeon.catworld.exception.CatIntakePhotoException;
 import com.allegaeon.catworld.exception.CatIntakeVaccineDateException;
 import com.allegaeon.catworld.exception.CatPhotoErrorCode;
 import com.allegaeon.catworld.exception.CatPhotoException;
@@ -65,6 +66,7 @@ import static com.allegaeon.catworld.service.CatIntakeCatalog.FOOD_BRAND;
 import static com.allegaeon.catworld.service.CatIntakeCatalog.FOOD_DETAIL;
 import static com.allegaeon.catworld.service.CatIntakeFields.LITTER_DETAIL;
 import static com.allegaeon.catworld.service.CatIntakeFields.LITTER_VALUE;
+import static com.allegaeon.catworld.service.CatIntakeRequestScope.*;
 
 @Service
 @RequiredArgsConstructor
@@ -76,7 +78,6 @@ public class CatIntakeService {
     private static final long MAX_TOTAL_PHOTO_BYTES = 32L * 1024 * 1024;
     private static final Pattern TOKEN_PATTERN = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final Pattern PHOTO_KEY_PATTERN = Pattern.compile("[A-Za-z0-9_-]{1,48}");
-    private static final List<String> VACCINE_FIELDS = List.of("lastTripleFelineDate", "lastRabiesDate");
 
     private final CatIntakeInvitationRepository invitations;
     private final CatIntakeReviewRepository reviews;
@@ -90,7 +91,6 @@ public class CatIntakeService {
     private final HouseholdIntakePreparation preparation;
     private final CatProfileOptionService profileOptions;
     private final FoodBrandService foodBrands;
-    private final LitterRateService litterRates;
     private final LibVipsCatPhotoNormalizer normalizer;
     private final Optional<DemoActivityService> demoActivity;
     private final PlatformTransactionManager transactions;
@@ -116,13 +116,11 @@ public class CatIntakeService {
     public IssuedInvite issue(InviteRequest request) {
         var owner = owners.findByIdForUpdate(request.ownerId())
                 .orElseThrow(() -> new ResourceNotFoundException("Owner", request.ownerId()));
-        var livingCats = preparation.livingCats(owner.getId());
-        if (livingCats.isEmpty() && !request.allowNewCats()) {
-            throw new BadRequestException("The tutor has no living cats and registration is disabled");
-        }
+        var candidates = candidates(owner.getId(), request.stayId());
+        var requested = select(request.requests(), candidates, request.allowNewCats());
         Map<UUID, Map<String, String>> scope = new LinkedHashMap<>();
-        livingCats.forEach(cat -> scope.put(cat.getId(), CatIntakeFields.snapshot(cat)));
-        var requested = requestedAtIssuance(owner.getId(), livingCats, request.stayId());
+        requested.forEach((catId, requestedFields) -> scope.put(catId,
+                retain(CatIntakeFields.snapshot(candidates.get(catId).cat()), visibleFields(requestedFields))));
 
         Instant now = clock.instant();
         invitations.findOutstandingByOwnerForUpdate(owner.getId()).forEach(invitation -> revoke(invitation, now));
@@ -131,7 +129,7 @@ public class CatIntakeService {
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
         var invitation = invitations.save(new CatIntakeInvitation(owner, digest(token),
                 request.allowNewCats(), json.writeValueAsString(scope), json.writeValueAsString(requested),
-                now.plus(INVITATION_LIFETIME)));
+                now.plus(INVITATION_LIFETIME), true));
         String url = UriComponentsBuilder.fromUriString(intakeUrl).replaceQuery(null)
                 .fragment("token=" + token).build().toUriString();
         return new IssuedInvite(invitation.getId(), url, invitation.getExpiresAt());
@@ -139,10 +137,51 @@ public class CatIntakeService {
 
     @Transactional(readOnly = true)
     public Optional<ActiveInvite> active(UUID ownerId) {
-        return invitations.findByOwner_IdAndRevokedAtIsNullAndSubmittedAtIsNullAndExpiresAtAfter(ownerId, clock.instant())
-                .map(invitation -> new ActiveInvite(invitation.getId(), ownerId,
-                        List.copyOf(scopeOf(invitation.getScopeSnapshot()).keySet()),
-                        invitation.isAllowNewCats(), invitation.getExpiresAt()));
+        return activeInvitation(ownerId).map(invitation -> {
+            var scope = scopeOf(invitation.getScopeSnapshot());
+            var eligible = eligibleCats(ownerId, scope.keySet(), false);
+            var requested = requestedForOpenScope(invitation.getRequestedFieldsSnapshot(), ownerId, eligible);
+            return new ActiveInvite(invitation.getId(), ownerId, eligible.stream().map(Cat::getId).toList(),
+                    invitation.isAllowNewCats(), invitation.getExpiresAt(), eligible.stream()
+                    .map(cat -> new CatRequest(cat.getId(), publicRequests(requested.getOrDefault(cat.getId(), List.of()))))
+                    .toList());
+        });
+    }
+
+    @Transactional(readOnly = true)
+    public EligibleCats eligible(UUID ownerId, UUID stayId) {
+        if (!owners.existsById(ownerId)) throw new ResourceNotFoundException("Owner", ownerId);
+        var candidates = candidates(ownerId, stayId);
+        if (candidates.isEmpty()) return new EligibleCats(List.of());
+        Map<UUID, UUID> pending = new LinkedHashMap<>();
+        reviews.findPendingForCats(candidates.keySet()).forEach(row -> pending.put(row.getCatId(), row.getId()));
+        var active = activeInvitation(ownerId).orElse(null);
+        var byCat = active == null ? Map.<UUID, CatIntakeReview>of()
+                : existingReviews(reviews.findByInvitation_IdOrderBySubmittedAtAscIdAsc(active.getId()));
+        var activeRequests = active == null ? Map.<UUID, List<String>>of()
+                : requestedForOpenScope(active.getRequestedFieldsSnapshot(), ownerId,
+                        eligibleCats(ownerId, scopeOf(active.getScopeSnapshot()).keySet(), false));
+        return new EligibleCats(candidates.values().stream().map(candidate -> {
+            var cat = candidate.cat();
+            var review = byCat.get(cat.getId());
+            var requested = publicRequests(activeRequests.getOrDefault(cat.getId(), List.of()));
+            var outstanding = review == null ? requested : review.isPending()
+                    ? unanswered(requested, fieldsOf(review.getProposedFields()), reviewPhotos(review.getId())) : List.<String>of();
+            return new EligibleCat(cat.getId(), cat.getName(), candidate.missing(), candidate.populated(),
+                    pending.get(cat.getId()), outstanding);
+        }).toList());
+    }
+
+    private Map<UUID, Candidate> candidates(UUID ownerId, UUID stayId) {
+        var living = preparation.livingCats(ownerId);
+        var prepared = preparation.prepare(ownerId, living, stayId);
+        Map<UUID, Candidate> result = new LinkedHashMap<>();
+        living.forEach(cat -> result.put(cat.getId(), candidate(cat, prepared.get(cat.getId()))));
+        return result;
+    }
+
+    private Optional<CatIntakeInvitation> activeInvitation(UUID ownerId) {
+        return invitations.findByOwner_IdAndRevokedAtIsNullAndSubmittedAtIsNullAndExpiresAtAfter(ownerId, clock.instant());
     }
 
     @Transactional
@@ -175,18 +214,35 @@ public class CatIntakeService {
         scope.forEach((catId, original) -> {
             var draft = byCat.get(catId);
             var cat = eligibleById.get(catId);
-            if (cat != null && (draft == null || draft.isPending())) {
-                result.add(scopedCat(catId, original, requested.getOrDefault(catId, List.of()), draft, catalog,
+            if (cat == null) return;
+            if (draft != null && !draft.isPending()) {
+                result.add(new ScopedCat(catId, retain(original, Set.of("name")), List.of(), List.of(), null, 0,
+                        Map.of(), List.of(), Map.of(), CatStatus.CLOSED, List.of()));
+                return;
+            }
+            var catRequests = publicRequests(requested.getOrDefault(catId, List.of()));
+            if (!invite.getExplicitRequests() || !catRequests.isEmpty() || draft != null) {
+                var optional = invite.getExplicitRequests() ? List.<String>of()
+                        : REQUEST_FIELDS.stream().filter(field -> !catRequests.contains(field)).toList();
+                result.add(scopedCat(catId, original, catRequests, optional, draft, catalog,
                         fields.originalSelections(original, cat)));
             }
         });
         if (invite.getAllowNewCats()) {
             submitted.stream().filter(review -> review.getCatId() == null && review.isPending())
-                    .map(draft -> scopedCat(null, Map.of(), List.of(), draft, catalog, Map.of())).forEach(result::add);
+                    .map(draft -> scopedCat(null, Map.of(), REQUEST_FIELDS, List.of(), draft, catalog, Map.of()))
+                    .forEach(result::add);
         }
+        if (invite.getExplicitRequests() && !invite.getAllowNewCats()
+                && result.stream().noneMatch(cat -> cat.status() != CatStatus.CLOSED)) throw unavailable();
+        var publicCatalog = retain(catalog.options(), RECIPIENT_FIELDS);
+        Instant now = clock.instant();
+        var zone = clock.getZone();
+        LocalDate today = LocalDate.ofInstant(now, zone);
+        Instant nextDay = today.plusDays(1).atStartOfDay(zone).toInstant();
         return new RecipientForm(invite.getAllowNewCats(), result, invite.getExpiresAt(),
-                catalog.options().get(CatIntakeCatalog.FOOD_BRAND), catalog.options(), catalog.varieties(),
-                vaccineDateRange(LocalDate.now(clock)), litterRates.currentRate());
+                publicCatalog.get(FOOD_BRAND), publicCatalog, catalog.varieties(), vaccineDateRange(today),
+                Duration.between(now, nextDay).toMillis());
     }
 
     @Transactional(readOnly = true)
@@ -200,6 +256,11 @@ public class CatIntakeService {
         if (!eligible) {
             throw unavailable();
         }
+        if (catId != null && invite.getExplicitRequests()) {
+            var requested = requestedFromSnapshot(invite.getRequestedFieldsSnapshot()).getOrDefault(catId, List.of());
+            boolean portrait = intakePhotos.findPortrait(review.getId()).filter(photo -> photo.getId().equals(photoId)).isPresent();
+            if (!requested.contains(portrait ? PORTRAIT : EVIDENCE)) throw unavailable();
+        }
         return intakePhotos.findContent(review.getId(), photoId).orElseThrow(CatIntakeService::unavailable);
     }
 
@@ -208,6 +269,15 @@ public class CatIntakeService {
         var scope = scopeOf(invite.getScopeSnapshot());
         var eligible = eligibleCats(invite.getOwnerId(), scope.keySet(), false);
         requireAccessible(invite.getAllowNewCats(), eligible);
+        if (invite.getExplicitRequests() && !invite.getAllowNewCats()) {
+            var requested = requestedFromSnapshot(invite.getRequestedFieldsSnapshot());
+            var byCat = existingReviews(reviews.findByInvitation_IdOrderBySubmittedAtAscIdAsc(invite.getId()));
+            boolean canStagePhoto = eligible.stream().map(Cat::getId)
+                    .filter(id -> !byCat.containsKey(id) || byCat.get(id).isPending())
+                    .map(id -> requested.getOrDefault(id, List.of()))
+                    .anyMatch(keys -> keys.contains(PORTRAIT) || keys.contains(EVIDENCE));
+            if (!canStagePhoto) throw unavailable();
+        }
         validatePhotoSize(photo);
         demoActivity.ifPresent(activity -> activity.reservePhotoUpload(photo, List.of()));
         return normalizer.normalize(photo).bytes();
@@ -216,7 +286,7 @@ public class CatIntakeService {
     public void submit(String authorization, Submission submission, Map<String, List<MultipartFile>> parts) {
         String hash = requireDigest(authorization);
         openScope(hash);
-        var normalized = normalizePhotos(parts, submissionPhotoKeys(submission));
+        var normalized = normalizePhotos(parts, submissionPhotoParts(submission));
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             var locked = invitations.findByTokenHashForUpdate(hash).orElseThrow(CatIntakeService::unavailable);
@@ -226,6 +296,7 @@ public class CatIntakeService {
             UUID ownerId = locked.getOwner().getId();
             var eligible = eligibleCats(ownerId, scope.keySet(), true);
             requireAccessible(locked.isAllowNewCats(), eligible);
+            var requests = requestedForOpenScope(locked.getRequestedFieldsSnapshot(), ownerId, eligible);
             var submitted = reviews.findByInvitation_IdOrderBySubmittedAtAscIdAsc(locked.getId());
             var byCat = existingReviews(submitted);
             var byDraft = submitted.stream().filter(review -> review.getDraftId() != null)
@@ -233,7 +304,7 @@ public class CatIntakeService {
             var eligibleById = eligible.stream().collect(Collectors.toMap(Cat::getId, cat -> cat));
             var vaccineDates = vaccineDateRange(LocalDate.ofInstant(now, clock.getZone()));
             var catalog = catalog();
-            var drafts = prepareDrafts(submission, locked, scope, eligibleById, byCat, byDraft, catalog, vaccineDates);
+            var drafts = prepareDrafts(submission, locked, scope, requests, eligibleById, byCat, byDraft, catalog, vaccineDates);
             // A deletion may have committed since the catalog snapshot was read.
             profileOptions.lockSubmittedReferences(catalog.submittedReferences(drafts.stream().map(Draft::proposal).toList()));
             drafts.forEach(draft -> saveDraft(locked, draft, normalized, now));
@@ -293,13 +364,13 @@ public class CatIntakeService {
         var catalog = catalog();
         var retiredFields = new HashSet<>(catalog.retiredFields(proposal));
         var replacements = approvalSelections(approval);
+        var unavailable = approval.unavailableCatalogFields() == null
+                ? Set.<String>of() : approval.unavailableCatalogFields();
         var reviewedOptions = catalog.revalidateApproval(accepted, cat == null ? null : cat.getDisplayedFoodBrand(),
                 cat == null ? null : cat.getFoodBrandId(), cat == null ? null : cat.getCoat(),
-                proposal, replacements, retiredFields);
-        if (cat != null) {
-            if (accepted.keySet().stream().anyMatch(key -> !fields.canReview(key, proposal.fields()))) {
-                throw new BadRequestException("Select fields proposed in this review");
-            }
+                proposal, replacements, retiredFields, unavailable, approval.foodVarietyBrandId());
+        if (accepted.keySet().stream().anyMatch(key -> !fields.canReview(key, proposal.fields()))) {
+            throw new BadRequestException("Select fields proposed in this review");
         }
         List<UUID> photoIds = approval.photoIds() == null ? List.of() : approval.photoIds();
         if (cat != null && accepted.isEmpty() && photoIds.isEmpty()) {
@@ -320,6 +391,9 @@ public class CatIntakeService {
         retiredFields.retainAll(accepted.keySet());
         retiredFields.removeAll(replacements.keySet());
         request.setUnlinkedIntakeOptions(retiredFields);
+        request.setIntakeReplacedCatalogFields(Set.copyOf(replacements.keySet()));
+        request.setUnavailableCatalogFields(unavailable);
+        request.setFoodVarietyBrandId(approval.foodVarietyBrandId());
         request.setReviewedIntake(true);
         request.setConfirmedCatalogText(approval.confirmedCatalogText());
         if (accepted.containsKey(FOOD_BRAND)) {
@@ -409,35 +483,42 @@ public class CatIntakeService {
         return cat;
     }
 
-    private Set<String> submissionPhotoKeys(Submission submission) {
+    private Map<String, SubmittedPhotoPart> submissionPhotoParts(Submission submission) {
         if (submission == null || submission.cats() == null || submission.cats().isEmpty() || submission.cats().size() > MAX_CATS) {
             throw new BadRequestException("Include between 1 and 20 cats");
         }
-        Set<String> expectedPhotos = new HashSet<>();
-        for (var submitted : submission.cats()) {
+        Map<String, SubmittedPhotoPart> expectedPhotos = new LinkedHashMap<>();
+        for (int catIndex = 0; catIndex < submission.cats().size(); catIndex++) {
+            var submitted = submission.cats().get(catIndex);
             if (submitted == null) throw new BadRequestException("Cat details are required");
             var photoKeys = photoKeys(submitted);
             validatePhotoCount(photoKeys.size());
-            var allKeys = new ArrayList<>(photoKeys);
+            for (int evidenceIndex = 0; evidenceIndex < photoKeys.size(); evidenceIndex++) {
+                registerPhotoPart(expectedPhotos, photoKeys.get(evidenceIndex),
+                        new SubmittedPhotoPart(catIndex, evidenceIndex));
+            }
             if (submitted.portraitKey() != null) {
-                allKeys.add(submitted.portraitKey());
+                if (submitted.removesPortrait()) throw new BadRequestException("Select one operation for the profile photo");
                 if (submitted.portraitFrame() == null) throw new BadRequestException("Profile photo framing is required");
                 submitted.portraitFrame().checked();
+                registerPhotoPart(expectedPhotos, submitted.portraitKey(), new SubmittedPhotoPart(catIndex, null));
             } else if (submitted.portraitFrame() != null) {
                 throw new BadRequestException("Profile photo is required to set framing");
-            }
-            for (String key : allKeys) {
-                if (key == null || "submission".equals(key) || !PHOTO_KEY_PATTERN.matcher(key).matches()
-                        || !expectedPhotos.add(key)) {
-                    throw new BadRequestException("Invalid intake photo reference");
-                }
             }
         }
         return expectedPhotos;
     }
 
+    private static void registerPhotoPart(Map<String, SubmittedPhotoPart> expectedPhotos, String key,
+                                          SubmittedPhotoPart photo) {
+        if (key == null || "submission".equals(key) || !PHOTO_KEY_PATTERN.matcher(key).matches()
+                || expectedPhotos.putIfAbsent(key, photo) != null) {
+            throw new BadRequestException("Invalid intake photo reference");
+        }
+    }
+
     private List<Draft> prepareDrafts(Submission submission, CatIntakeInvitation invite,
-                                      Map<UUID, Map<String, String>> scope, Map<UUID, Cat> eligible,
+                                      Map<UUID, Map<String, String>> scope, Map<UUID, List<String>> requests, Map<UUID, Cat> eligible,
                                       Map<UUID, CatIntakeReview> byCat, Map<UUID, CatIntakeReview> byDraft,
                                       CatIntakeCatalog catalog, VaccineDateRange vaccineDates) {
         Set<UUID> includedCats = new HashSet<>();
@@ -459,31 +540,56 @@ public class CatIntakeService {
             var original = catId == null ? Map.<String, String>of() : scope.get(catId);
             var previousProposal = proposalOf(previous);
             var selection = submitted.optionIds() == null ? Map.<String, UUID>of() : submitted.optionIds();
+            // Earlier links granted their selected cats optional profile updates beyond their outstanding requests.
+            var editable = catId == null || !invite.isExplicitRequests() ? REQUEST_FIELDS
+                    : publicRequests(requests.getOrDefault(catId, List.of()));
+            var writable = writableFields(editable);
+            if (submitted.fields() == null || !writable.containsAll(submitted.fields().keySet())
+                    || !writable.containsAll(selection.keySet())) {
+                throw new BadRequestException("An intake field was not requested for this cat");
+            }
+            boolean changesUnrequestedPortrait = (submitted.portraitKey() != null || submitted.removesPortrait())
+                    && !editable.contains(PORTRAIT);
+            boolean stagesUnrequestedEvidence = !photoKeys(submitted).isEmpty() && !editable.contains(EVIDENCE);
+            if (changesUnrequestedPortrait || stagesUnrequestedEvidence) {
+                throw new BadRequestException("This photo was not requested for this cat");
+            }
             var originalIds = fields.originalSelections(original, current);
             var displayed = catalog.displayOriginal(original, originalIds);
             var proposal = catalog.propose(fields.nonBlank(submitted.fields()), selection, displayed, originalIds,
                     previousProposal);
+            proposal = preserveEarlierFields(proposal, previousProposal, writable);
             var proposed = proposal.fields();
-            if (catId == null) fields.requireRegistrationDetails(proposed);
+            boolean requiresFullRegistration = catId == null && (previous == null || invite.isExplicitRequests());
+            if (requiresFullRegistration) fields.requireRegistrationDetails(proposed);
             validateVaccineDates(proposed, previousProposal.fields(), vaccineDates, catIndex);
             var oldPhotoIds = previous == null ? List.<UUID>of() : intakePhotos.findIdsByReview(previous.getId());
             var retained = retainedPhotoIds(submitted, oldPhotoIds);
             var uploads = photoKeys(submitted);
-            boolean hasPortrait = submitted.portraitKey() != null
-                    || (previous != null && intakePhotos.findPortrait(previous.getId()).isPresent());
+            boolean hadPortrait = previous != null && intakePhotos.findPortrait(previous.getId()).isPresent();
+            boolean removePortrait = hadPortrait && submitted.removesPortrait();
+            boolean hasPortrait = submitted.portraitKey() != null || hadPortrait && !removePortrait;
             if (previous != null && proposal.equals(previousProposal)
-                    && retained.size() == oldPhotoIds.size() && uploads.isEmpty() && submitted.portraitKey() == null) continue;
-            if (catId == null && (!hasPortrait || !proposed.keySet().containsAll(VACCINE_FIELDS))) {
+                    && retained.size() == oldPhotoIds.size() && uploads.isEmpty() && submitted.portraitKey() == null
+                    && !removePortrait) continue;
+            if (requiresFullRegistration && (!hasPortrait || !proposed.keySet().containsAll(VACCINE_FIELDS))) {
                 throw new BadRequestException("New cats require a profile photo and both vaccination dates");
             }
             if (!Collections.disjoint(proposed.keySet(), VACCINE_FIELDS) && retained.isEmpty() && uploads.isEmpty()) {
                 throw new BadRequestException("Vaccination dates require a supporting photo for this cat");
             }
 
-            Map<String, String> baseline = fields.comparisonBaseline(original, proposed);
+            var baseline = fields.comparisonBaseline(original, proposed);
+            if (previous != null) {
+                // A previously staged value can predate today's request rules.
+                fieldsOf(previous.getOriginalFields()).forEach((key, value) -> {
+                    if (!writable.contains(key)) baseline.put(key, value);
+                });
+            }
             UUID stableDraftId = previous != null ? previous.getDraftId() : draftId == null ? UUID.randomUUID() : draftId;
-            var draft = new Draft(previous, catId, stableDraftId, proposed.getOrDefault("name", original.get("name")),
-                    baseline, proposal, retained, uploads, submitted.portraitKey(), submitted.portraitFrame(), hasPortrait);
+            var draft = new Draft(previous, catId, stableDraftId, proposed.getOrDefault("name",
+                    current == null ? null : current.getName()), baseline, proposal, retained, uploads,
+                    submitted.portraitKey(), submitted.portraitFrame(), hasPortrait, removePortrait);
             if (draft.hasProposal()) {
                 var merged = fields.merge(current, proposed);
                 // The household range above uses the business clock and only validates changed doses.
@@ -495,6 +601,26 @@ public class CatIntakeService {
             drafts.add(draft);
         }
         return drafts;
+    }
+
+    private static CatIntakeCatalog.Proposal preserveEarlierFields(CatIntakeCatalog.Proposal updated,
+                                                                  CatIntakeCatalog.Proposal previous,
+                                                                  Set<String> writable) {
+        var proposed = new LinkedHashMap<>(updated.fields());
+        var optionIds = new LinkedHashMap<>(updated.optionIds());
+        previous.fields().forEach((key, value) -> {
+            if (!writable.contains(key)) proposed.put(key, value);
+        });
+        previous.optionIds().forEach((key, value) -> {
+            if (!writable.contains(key) && proposed.containsKey(key)) optionIds.put(key, value);
+        });
+        String foodDetailBrand = updated.foodDetailBrand();
+        if (!writable.contains(FOOD_DETAIL) && proposed.containsKey(FOOD_DETAIL)) {
+            foodDetailBrand = previous.foodDetailBrand();
+            UUID brandId = previous.optionIds().get(CatIntakeCatalog.FOOD_DETAIL_BRAND_ID);
+            if (brandId != null) optionIds.put(CatIntakeCatalog.FOOD_DETAIL_BRAND_ID, brandId);
+        }
+        return new CatIntakeCatalog.Proposal(proposed, optionIds, foodDetailBrand);
     }
 
     private static VaccineDateRange vaccineDateRange(LocalDate today) {
@@ -570,8 +696,10 @@ public class CatIntakeService {
             if (draft.retainedPhotoIds().isEmpty()) intakePhotos.deleteEvidence(review.getId());
             else intakePhotos.deleteUnretained(review.getId(), draft.retainedPhotoIds());
         }
+        if (previous != null && (draft.portraitKey() != null || draft.removePortrait())) {
+            intakePhotos.deletePortrait(review.getId());
+        }
         if (draft.portraitKey() != null) {
-            if (previous != null) intakePhotos.deletePortrait(review.getId());
             var photo = normalized.get(draft.portraitKey());
             intakePhotos.save(new CatIntakePhoto(review, photo.bytes(), draft.portraitFrame(),
                     photo.width(), photo.height(), photo.sha256()));
@@ -581,24 +709,38 @@ public class CatIntakeService {
     }
 
     private Map<String, NormalizedCatPhoto> normalizePhotos(Map<String, List<MultipartFile>> parts,
-                                                            Set<String> expectedPhotos) {
+                                                            Map<String, SubmittedPhotoPart> expectedPhotos) {
         Map<String, MultipartFile> uploads = new LinkedHashMap<>();
         parts.forEach((key, files) -> {
             if ("submission".equals(key)) return;
-            if (!expectedPhotos.contains(key) || files.size() != 1 || files.getFirst().isEmpty()) {
+            var photo = expectedPhotos.get(key);
+            if (photo == null || files.size() != 1) {
                 throw new BadRequestException("Unexpected or empty intake photo");
             }
             var file = files.getFirst();
-            validatePhotoSize(file);
+            if (file.isEmpty()) {
+                throw new CatIntakePhotoException(CatPhotoErrorCode.CAT_PHOTO_UNDECODABLE, photo);
+            }
+            try {
+                validatePhotoSize(file);
+            } catch (CatPhotoException rejection) {
+                throw new CatIntakePhotoException(rejection, photo);
+            }
             uploads.put(key, file);
         });
-        if (!uploads.keySet().equals(expectedPhotos)) throw new BadRequestException("Missing intake photo");
+        if (!uploads.keySet().equals(expectedPhotos.keySet())) throw new BadRequestException("Missing intake photo");
         if (uploads.values().stream().mapToLong(MultipartFile::getSize).sum() > MAX_TOTAL_PHOTO_BYTES) {
             throw new CatPhotoException(CatPhotoErrorCode.CAT_PHOTO_FILE_TOO_LARGE);
         }
         demoActivity.ifPresent(activity -> activity.reservePhotoUpload(null, List.copyOf(uploads.values())));
         Map<String, NormalizedCatPhoto> result = new LinkedHashMap<>();
-        uploads.forEach((key, upload) -> result.put(key, normalizer.normalize(upload)));
+        uploads.forEach((key, upload) -> {
+            try {
+                result.put(key, normalizer.normalize(upload));
+            } catch (CatPhotoException rejection) {
+                throw new CatIntakePhotoException(rejection, expectedPhotos.get(key));
+            }
+        });
         return result;
     }
 
@@ -617,13 +759,11 @@ public class CatIntakeService {
         if (!allowNewCats && eligible.isEmpty()) throw unavailable();
     }
 
-    private Map<UUID, List<String>> requestedAtIssuance(UUID ownerId, List<Cat> eligible, UUID stayId) {
-        return preparation.prepare(ownerId, eligible, stayId).entrySet().stream().collect(Collectors.toMap(
-                Map.Entry::getKey, entry -> entry.getValue().requestedFields()));
-    }
-
     private Map<UUID, List<String>> requestedForOpenScope(String snapshot, UUID ownerId, List<Cat> eligible) {
-        return snapshot == null ? requestedAtIssuance(ownerId, eligible, null) : requestedFromSnapshot(snapshot);
+        if (snapshot != null) return requestedFromSnapshot(snapshot);
+        // V17 stored the selected cats, but its request did not save field-level flags.
+        return preparation.prepare(ownerId, eligible, null).entrySet().stream().collect(Collectors.toMap(
+                Map.Entry::getKey, entry -> entry.getValue().requestedFields()));
     }
 
     private Map<UUID, List<String>> requestedFromSnapshot(String snapshot) {
@@ -632,12 +772,21 @@ public class CatIntakeService {
 
     private List<String> unansweredRequestedFields(CatIntakeReview review, Map<String, String> proposed) {
         var snapshot = review.getInvitation().getRequestedFieldsSnapshot();
-        if (review.getCatId() == null || snapshot == null) return List.of();
-        boolean proposedPortrait = intakePhotos.findPortrait(review.getId()).isPresent();
-        return requestedFromSnapshot(snapshot).getOrDefault(review.getCatId(), List.of()).stream()
+        if (snapshot == null) return List.of();
+        var requested = review.getCatId() == null
+                ? REQUEST_FIELDS.stream().filter(OPTIONAL_REGISTRATION_FIELDS::contains).toList()
+                : requestedFromSnapshot(snapshot).getOrDefault(review.getCatId(), List.of());
+        return unanswered(requested, proposed, reviewPhotos(review.getId()));
+    }
+
+    private static List<String> unanswered(List<String> requested, Map<String, String> proposed, List<ReviewPhoto> photos) {
+        boolean hasPortrait = photos.stream().anyMatch(photo -> photo.frame() != null);
+        boolean hasEvidence = photos.stream().anyMatch(photo -> photo.frame() == null);
+        return requested.stream()
                 .filter(key -> !proposed.containsKey(key))
-                .filter(key -> !"birthDate".equals(key) || !proposed.containsKey("birthYear"))
-                .filter(key -> !"profilePhoto".equals(key) || !proposedPortrait)
+                .filter(key -> !BIRTH_DATE.equals(key) || !proposed.containsKey(BIRTH_YEAR))
+                .filter(key -> !PORTRAIT.equals(key) || !hasPortrait)
+                .filter(key -> !EVIDENCE.equals(key) || !hasEvidence)
                 .filter(key -> !"litterDetail".equals(key)
                         || LitterPreference.fromLegacyValue(proposed.get(LITTER_VALUE)) != LitterPreference.SHARED)
                 .toList();
@@ -649,15 +798,21 @@ public class CatIntakeService {
         return result;
     }
 
-    private ScopedCat scopedCat(UUID id, Map<String, String> original, List<String> requested, CatIntakeReview draft,
+    private ScopedCat scopedCat(UUID id, Map<String, String> original, List<String> requested, List<String> optional,
+                                CatIntakeReview draft,
                                 CatIntakeCatalog catalog, Map<String, UUID> originalIds) {
+        var editable = new ArrayList<>(requested);
+        editable.addAll(optional);
+        var visible = visibleFields(editable);
+        var displayed = retain(catalog.displayOriginal(original, originalIds), visible);
         var proposal = proposalOf(draft);
-        var displayed = catalog.displayOriginal(original, originalIds);
-        var selections = catalog.displaySelections(originalIds, proposal);
-        if (draft == null) return new ScopedCat(id, displayed, requested, null, 0, Map.of(), List.of(), selections);
-        return new ScopedCat(id, displayed, requested, draft.getDraftId(), draft.getRevision(),
-                proposal.fields(), reviewPhotos(draft.getId()),
-                selections);
+        var proposed = retain(proposal.fields(), writableFields(editable));
+        var selections = retain(catalog.displaySelections(originalIds, proposal), visible);
+        var photos = draft == null ? List.<ReviewPhoto>of() : reviewPhotos(draft.getId());
+        var status = draft != null ? CatStatus.SUBMITTED : requested.isEmpty() ? CatStatus.NO_REQUESTS : CatStatus.REQUESTED;
+        return new ScopedCat(id, displayed, requested, optional, draft == null ? null : draft.getDraftId(),
+                draft == null ? 0 : draft.getRevision(), proposed, photos, selections,
+                status, unanswered(requested, proposed, photos));
     }
 
     private void closeIfComplete(CatIntakeInvitation invite, Instant now) {
@@ -673,7 +828,8 @@ public class CatIntakeService {
         var resolvedIds = existingReviews(submitted).keySet();
         var requested = requestedForOpenScope(invite.getRequestedFieldsSnapshot(), ownerId, eligible);
         boolean needsAnswer = eligibleIds.stream().filter(id -> !resolvedIds.contains(id))
-                .anyMatch(id -> !requested.getOrDefault(id, List.of()).isEmpty());
+                .map(id -> requested.getOrDefault(id, List.of()))
+                .anyMatch(keys -> !(invite.isExplicitRequests() ? publicRequests(keys) : keys).isEmpty());
         if (!needsAnswer) invite.close(now, identifiersOnly(scope));
     }
 
@@ -781,7 +937,7 @@ public class CatIntakeService {
 
     private record Draft(CatIntakeReview previous, UUID catId, UUID draftId, String catName, Map<String, String> original,
                          CatIntakeCatalog.Proposal proposal, List<UUID> retainedPhotoIds, List<String> photoKeys,
-                         String portraitKey, CatPhotoFrame portraitFrame, boolean hasPortrait) {
+                         String portraitKey, CatPhotoFrame portraitFrame, boolean hasPortrait, boolean removePortrait) {
         private Map<String, String> proposed() {
             return proposal.fields();
         }

@@ -5,9 +5,13 @@ import com.allegaeon.catworld.dto.PaymentRegistrationRequestDTO;
 import com.allegaeon.catworld.dto.PendingPricePreviewRequestDTO;
 import com.allegaeon.catworld.dto.StayRequestDTO;
 import com.allegaeon.catworld.dto.StayCreationPricingPreviewRequestDTO;
+import com.allegaeon.catworld.dto.StayDateFilter;
+import com.allegaeon.catworld.dto.StayDateMatchMode;
 import com.allegaeon.catworld.dto.StayDatePricingPreviewRequestDTO;
 import com.allegaeon.catworld.dto.StayResponseDTO;
 import com.allegaeon.catworld.dto.StayUpdateDTO;
+import com.allegaeon.catworld.dto.StayQuoteCommitRequestDTO;
+import com.allegaeon.catworld.dto.StayQuoteRequestDTO;
 import com.allegaeon.catworld.dto.sensitiveactivity.PricingOverrideActivityDTO;
 import com.allegaeon.catworld.dto.sensitiveactivity.SensitiveEconomicActivityFilter;
 import com.allegaeon.catworld.dto.sensitiveactivity.SensitiveEconomicEventType;
@@ -21,6 +25,7 @@ import com.allegaeon.catworld.model.LitterPreference;
 import com.allegaeon.catworld.model.NightlyReferenceRate;
 import com.allegaeon.catworld.model.NightlyReferenceRateKey;
 import com.allegaeon.catworld.model.Owner;
+import com.allegaeon.catworld.model.PricingReasonCode;
 import com.allegaeon.catworld.model.Sex;
 import com.allegaeon.catworld.model.Stay;
 import com.allegaeon.catworld.model.StayAgreedAmountCorrection;
@@ -29,6 +34,7 @@ import com.allegaeon.catworld.model.UserAccount;
 import com.allegaeon.catworld.model.UserRole;
 import com.allegaeon.catworld.security.CurrentUserAccountService;
 import com.allegaeon.catworld.service.StayService;
+import com.allegaeon.catworld.service.StayQuoteService;
 import com.allegaeon.catworld.service.LitterRateService;
 import com.allegaeon.catworld.service.SensitiveEconomicActivityService;
 import jakarta.persistence.LockModeType;
@@ -50,7 +56,9 @@ import java.lang.reflect.Method;
 import java.time.Clock;
 import java.time.ZoneId;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -92,6 +100,9 @@ class StayPricingPersistenceTest {
 
     @Autowired
     private StayService stayService;
+
+    @Autowired
+    private StayQuoteService stayQuotes;
 
     @Autowired
     private LitterRateService litterRates;
@@ -148,10 +159,223 @@ class StayPricingPersistenceTest {
         jdbcTemplate.update("delete from cats");
         jdbcTemplate.update("delete from vets");
         jdbcTemplate.update("delete from owners");
+        jdbcTemplate.update("delete from nightly_reference_rates where effective_from > ?", NightlyReferenceRate.BASELINE_EFFECTIVE_FROM);
         jdbcTemplate.update("update nightly_reference_rates set nightly_rate = null");
+        jdbcTemplate.update("update transfer_rates set transfer_rate = null");
         jdbcTemplate.update("update litter_rates set litter_rate_per_kg = null");
         jdbcTemplate.update("delete from user_accounts");
         when(clock.instant()).thenReturn(DECIDED_AT);
+    }
+
+    @Test
+    void directReservationStoresDepositAndConfirmsFirstPriceAgainstItsFloor() {
+        var fixture = createPricedStay();
+        var start = fixture.startAt().plusDays(8);
+        var request = StayRequestDTO.builder()
+                .startAt(start)
+                .endAt(start.plusDays(2))
+                .catIds(fixture.response().getCatIds())
+                .deposit(PaymentRegistrationRequestDTO.builder()
+                        .amount(new BigDecimal("160000")).paymentDate(start.toLocalDate()).build())
+                .build();
+
+        StayResponseDTO pending = stayService.createStay(request);
+        UUID id = pending.getStayId();
+        assertTrue(pending.isFirstPricePending());
+        assertNull(pending.getRetainedNightlyRate());
+        assertNull(pending.getSuggestedAmount());
+        assertEquals(new BigDecimal("160000"), pending.getTotalPaid());
+        assertTrue(stayPricingDecisionRepository.findAllByStayIdOrderByDecidedAtAsc(id).isEmpty());
+
+        long stayCount = stayRepository.count();
+        request.setStartAt(start.plusDays(4));
+        request.setEndAt(start.plusDays(6));
+        request.getDeposit().setAmount(BigDecimal.ZERO);
+        assertThrows(BadRequestException.class, () -> stayService.createStay(request));
+        assertEquals(stayCount, stayRepository.count());
+
+        var quote = new StayQuoteRequestDTO(start, start.plusDays(2), 1, null, new BigDecimal("79500"),
+                false, false, false, StayQuoteRequestDTO.LitterMode.AMOUNT,
+                new BigDecimal("10500"), null, new BigDecimal("500"), "Redondeo");
+        var preview = stayService.previewFirstPrice(id, quote);
+        var belowDeposit = PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("150000"))
+                .reasonCode(PricingReasonCode.DISCOUNT).build();
+        assertThrows(ConflictException.class, () -> stayService.agreeFirstPrice(id,
+                new StayQuoteCommitRequestDTO(quote, preview.version(), belowDeposit)));
+        assertTrue(stayService.getStay(id).isFirstPricePending());
+
+        var firstPrice = PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("170000"))
+                .reasonCode(PricingReasonCode.ROUNDING).build();
+        stayService.agreeFirstPrice(id, new StayQuoteCommitRequestDTO(quote, preview.version(), firstPrice));
+        StayResponseDTO agreed = stayService.getStay(id);
+        assertFalse(agreed.isPricePending());
+        assertEquals(new BigDecimal("170000"), agreed.getAgreedAmount());
+        assertEquals(new BigDecimal("10000"), agreed.getRemainingAmount());
+        assertEquals(new BigDecimal("159000"), agreed.getQuotePricing().accommodationAmount());
+        assertEquals(new BigDecimal("10500"), agreed.getQuotePricing().litterAmount());
+        assertEquals(new BigDecimal("500"), agreed.getQuotePricing().adjustmentAmount());
+        var overrides = new SensitiveEconomicActivityFilter(null, null, null,
+                SensitiveEconomicEventType.PRICING_OVERRIDE, null, null, id);
+        var activity = (PricingOverrideActivityDTO) economicActivity.getActivity(overrides, 0).items().getFirst();
+        assertEquals(new BigDecimal("169500"), activity.suggestedAmount());
+
+        stayService.updateStay(id, StayUpdateDTO.builder()
+                .expectedEditRevision(stayService.getStay(id).getEditRevision())
+                .startAt(start).endAt(start.plusDays(3)).arrivalTransferRequired(true).keepAgreedPrice(true).build());
+        StayResponseDTO rescheduled = stayService.getStay(id);
+        assertEquals(3L, rescheduled.getNumberOfNights());
+        assertEquals(2L, rescheduled.getPricingNumberOfNights());
+        assertEquals(2L, rescheduled.getQuotePricing().numberOfNights());
+        assertEquals(new BigDecimal("170000"), rescheduled.getAgreedAmount());
+
+        stayService.correctAgreedAmount(id, PricingDecisionRequestDTO.builder()
+                .pricePending(true).reason("Agreement reopened").build());
+        var reopened = stayService.previewPendingPrice(id);
+        assertTrue(reopened.previouslyAgreed());
+        assertEquals(2L, reopened.numberOfNights());
+        assertEquals(new BigDecimal("159000"), reopened.accommodationSuggestedAmount());
+        assertFalse(reopened.arrivalTransferRequired());
+        assertEquals(new BigDecimal("170000"), reopened.suggestedAmount());
+        assertEquals(new BigDecimal("10500"), reopened.quotePricing().litterAmount());
+        assertEquals(new BigDecimal("500"), reopened.quotePricing().adjustmentAmount());
+
+        belowDeposit.setReason("Corrected after reopening");
+        belowDeposit.setExpectedPendingPriceVersion(reopened.version());
+        assertThrows(ConflictException.class, () -> stayService.correctAgreedAmount(id, belowDeposit));
+        var reconfirmed = stayService.correctAgreedAmount(id, PricingDecisionRequestDTO.builder()
+                .agreedAmount(reopened.suggestedAmount()).expectedPendingPriceVersion(reopened.version())
+                .reason("Original agreement reconfirmed").build());
+        assertEquals(new BigDecimal("160000"), reconfirmed.getTotalPaid());
+        assertEquals(new BigDecimal("10000"), reconfirmed.getRemainingAmount());
+        assertEquals(new BigDecimal("10500"), reconfirmed.getQuotePricing().litterAmount());
+    }
+
+    @Test
+    void staleQuoteMustRefreshBeforeConvertingAndCarryKeepsItsChosenAmount() {
+        var fixture = createPricedStay(new BigDecimal("85000"), new BigDecimal("170000"));
+        var start = fixture.startAt().plusDays(8);
+        var quote = new StayQuoteRequestDTO(start, start.plusDays(2), 1, null, null,
+                false, false, false, StayQuoteRequestDTO.LitterMode.WAIVED, null, null, null, null);
+        var original = stayQuotes.preview(quote);
+        assertEquals(new BigDecimal("170000"), original.total());
+
+        var legacyRate = nightlyReferenceRateRepository.findById(NightlyReferenceRateKey.ONE_CAT).orElseThrow();
+        legacyRate.setNightlyRate(new BigDecimal("90000"));
+        nightlyReferenceRateRepository.saveAndFlush(legacyRate);
+        var request = StayRequestDTO.builder()
+                .startAt(start).endAt(start.plusDays(2)).catIds(fixture.response().getCatIds())
+                .quote(quote).quoteVersion(original.version())
+                .pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(original.total()).build()).build();
+        assertThrows(StalePricingConfirmationException.class, () -> stayService.createStay(request));
+
+        var refreshed = stayQuotes.preview(quote);
+        assertEquals(new BigDecimal("180000"), refreshed.total());
+        request.setQuoteVersion(refreshed.version());
+        request.getPricingDecision().setReasonCode(PricingReasonCode.QUOTE_CARRIED);
+        var carried = stayService.createStay(request);
+        assertEquals(new BigDecimal("170000"), carried.getAgreedAmount());
+        assertEquals(new BigDecimal("-10000"), carried.getQuotePricing().adjustmentAmount());
+        assertEquals("WAIVED", carried.getQuotePricing().litterMode());
+
+        request.setStartAt(start.plusDays(4));
+        request.setEndAt(start.plusDays(6));
+        var adoptedQuote = new StayQuoteRequestDTO(request.getStartAt(), request.getEndAt(), 1, null, null,
+                false, false, false, StayQuoteRequestDTO.LitterMode.OMITTED, null, null, null, null);
+        var adopted = stayQuotes.preview(adoptedQuote);
+        request.setQuote(adoptedQuote);
+        request.setQuoteVersion(adopted.version());
+        request.setPricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(adopted.total()).build());
+        var current = stayService.createStay(request);
+        assertEquals(new BigDecimal("180000"), current.getAgreedAmount());
+        assertEquals("OMITTED", current.getQuotePricing().litterMode());
+        assertEquals(BigDecimal.ZERO, current.getQuotePricing().adjustmentAmount());
+    }
+
+    @Test
+    void capturedReferenceDoesNotBindFirstPriceAndReopeningRequiresWrittenCorrection() {
+        var fixture = createPricedStay();
+        LocalDateTime start = fixture.startAt().plusDays(10);
+        Set<UUID> cats = fixture.response().getCatIds();
+        UUID catId = cats.iterator().next();
+        litterRates.configure(new BigDecimal("4"));
+        var choices = Map.of(catId, LitterChoice.HALF);
+        var previous = stayService.previewCreationPricing(StayCreationPricingPreviewRequestDTO.builder()
+                .startAt(start).endAt(start.plusDays(2)).catIds(cats).litterChoices(choices).build());
+        var pending = stayService.createStay(StayRequestDTO.builder()
+                .startAt(start).endAt(start.plusDays(2)).catIds(cats).litterChoices(choices)
+                .confirmation(previous.getConfirmation()).pricingDecision(PricingDecisionRequestDTO.builder()
+                        .pricePending(true).build()).build());
+        UUID id = pending.getStayId();
+        var oldLitter = pending.getLitter();
+        assertEquals(new BigDecimal("4"), oldLitter.ratePerKg());
+        assertEquals(new BigDecimal("4"), oldLitter.subtotal());
+        litterRates.configure(new BigDecimal("9"));
+        var rate = nightlyReferenceRateRepository.findById(NightlyReferenceRateKey.ONE_CAT).orElseThrow();
+        rate.setNightlyRate(new BigDecimal("20"));
+        nightlyReferenceRateRepository.saveAndFlush(rate);
+        var quote = new StayQuoteRequestDTO(start, start.plusDays(2), 1, null, null,
+                false, false, false, StayQuoteRequestDTO.LitterMode.OMITTED, null, null, null, null);
+        var preview = stayService.previewFirstPrice(id, quote);
+        assertEquals(new BigDecimal("40"), preview.total());
+
+        stayService.agreeFirstPrice(id, new StayQuoteCommitRequestDTO(quote, preview.version(),
+                PricingDecisionRequestDTO.builder().agreedAmount(preview.total()).build()));
+        var firstAgreement = stayPricingDecisionRepository.findAllByStayIdOrderByDecidedAtAsc(id).getFirst();
+        assertEquals(new BigDecimal("10"), firstAgreement.getPreviousNightlyReference());
+        assertEquals(new BigDecimal("20"), firstAgreement.getQuotePricing().nightlyAmount());
+        assertEquals(BigDecimal.ZERO, firstAgreement.getQuotePricing().litterAmount());
+        assertEquals(oldLitter.ratePerKg(), firstAgreement.getLitterRatePerKg());
+        assertEquals(catId + "=HALF", firstAgreement.getLitterChoices());
+
+        stayService.correctAgreedAmount(id, PricingDecisionRequestDTO.builder()
+                .agreedAmount(new BigDecimal("45")).reason("Revised family agreement").build());
+        var reopened = stayService.correctAgreedAmount(id,
+                PricingDecisionRequestDTO.builder().pricePending(true).reason("Agreement reopened").build());
+        assertTrue(reopened.isPricePending());
+        assertFalse(reopened.isFirstPricePending());
+        assertThrows(StalePricingConfirmationException.class, () -> stayService.previewFirstPrice(id, quote));
+        assertThrows(BadRequestException.class, () -> stayService.correctAgreedAmount(id,
+                PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("45")).build()));
+        assertEquals(new BigDecimal("40"), reopened.getQuotePricing().subtotal());
+        var reopenedPreview = stayService.previewPendingPrice(id);
+        assertEquals(new BigDecimal("40"), reopenedPreview.suggestedAmount());
+        assertEquals(oldLitter, reopenedPreview.litter());
+        assertTrue(stayAgreedAmountCorrectionRepository.findAllByStayId(id).stream()
+                .anyMatch(correction -> new BigDecimal("45").equals(correction.getPreviousAgreedAmount())
+                        && correction.getNewAgreedAmount() == null));
+    }
+
+    @Test
+    void showsTheOriginalManualAmountAfterCorrectionWithoutAReferenceRate() {
+        var fixture = createPricedStay();
+        var start = fixture.startAt().plusDays(8);
+        var rate = nightlyReferenceRateRepository.findById(NightlyReferenceRateKey.ONE_CAT).orElseThrow();
+        rate.setNightlyRate(null);
+        nightlyReferenceRateRepository.saveAndFlush(rate);
+        var quote = new StayQuoteRequestDTO(start, start.plusDays(2), 1, null, null,
+                false, false, false, StayQuoteRequestDTO.LitterMode.OMITTED, null, null, null, null);
+        var preview = stayQuotes.preview(quote);
+        assertNull(preview.subtotal());
+
+        StayResponseDTO created = stayService.createStay(StayRequestDTO.builder()
+                .startAt(start).endAt(start.plusDays(2)).catIds(fixture.response().getCatIds())
+                .quote(quote).quoteVersion(preview.version())
+                .pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("170000")).build())
+                .build());
+        stayService.correctAgreedAmount(created.getStayId(), PricingDecisionRequestDTO.builder()
+                .agreedAmount(new BigDecimal("180000")).reason("Revised family agreement").build());
+
+        StayResponseDTO corrected = stayService.getStay(created.getStayId());
+        assertNull(corrected.getQuotePricing().subtotal());
+        assertEquals(new BigDecimal("180000"), corrected.getAgreedAmount());
+        assertEquals("170000", json.valueToTree(corrected).path("originalAgreedAmount").asString());
+        var dates = new StayDateFilter(start.toLocalDate(), start.plusDays(2).toLocalDate(), StayDateMatchMode.OVERLAPS);
+        var listed = stayService.getAllStays(dates).stream()
+                .filter(stay -> stay.getStayId().equals(created.getStayId())).findFirst().orElseThrow();
+        assertEquals("170000", json.valueToTree(listed).path("originalAgreedAmount").asString());
+        var unfiltered = stayService.getAllStays().stream()
+                .filter(stay -> stay.getStayId().equals(created.getStayId())).findFirst().orElseThrow();
+        assertEquals("170000", json.valueToTree(unfiltered).path("originalAgreedAmount").asString());
     }
 
     @Test
@@ -182,6 +406,192 @@ class StayPricingPersistenceTest {
                 .startAt(start).endAt(start.plusHours(2)).catIds(Set.of(catId, second.getId())).build());
         assertEquals(new BigDecimal("2"), ownLitter.getLitter().subtotal());
         assertTrue(ownLitter.getLitter().cats().stream().anyMatch(cat -> cat.choice() == LitterChoice.OWN));
+    }
+
+    @Test
+    void legacyCreationRechecksThePeriodCoveringMostNights() {
+        var fixture = createPricedStay();
+        LocalDateTime start = fixture.startAt().plusDays(10);
+        Set<UUID> cats = fixture.response().getCatIds();
+        var previewRequest = StayCreationPricingPreviewRequestDTO.builder()
+                .startAt(start).endAt(start.plusDays(3)).catIds(cats).build();
+        var old = stayService.previewCreationPricing(previewRequest);
+        assertEquals(new BigDecimal("30"), old.getSuggestedAmount());
+
+        addNightlyPeriod(start.toLocalDate().plusDays(1), "14");
+        var request = StayRequestDTO.builder().startAt(start).endAt(start.plusDays(3)).catIds(cats)
+                .confirmation(old.getConfirmation()).pricingDecision(PricingDecisionRequestDTO.builder()
+                        .agreedAmount(new BigDecimal("30")).build()).build();
+        assertThrows(StalePricingConfirmationException.class, () -> stayService.createStay(request));
+
+        var current = stayService.previewCreationPricing(previewRequest);
+        assertEquals(new BigDecimal("42"), current.getSuggestedAmount());
+        request.setConfirmation(current.getConfirmation());
+        request.getPricingDecision().setAgreedAmount(new BigDecimal("42"));
+        var created = stayService.createStay(request);
+        assertEquals(new BigDecimal("14"), created.getRetainedNightlyRate());
+        assertEquals(new BigDecimal("42"), created.getAgreedAmount());
+    }
+
+    @Test
+    void legacyCreationCannotCommitAnUnresolvedRateTie() {
+        var fixture = createPricedStay();
+        LocalDateTime start = fixture.startAt().plusDays(10);
+        Set<UUID> cats = fixture.response().getCatIds();
+        addNightlyPeriod(start.toLocalDate().plusDays(1), "14");
+        var preview = stayService.previewCreationPricing(StayCreationPricingPreviewRequestDTO.builder()
+                .startAt(start).endAt(start.plusDays(2)).catIds(cats).build());
+        assertNull(preview.getRetainedNightlyRate());
+        var request = StayRequestDTO.builder().startAt(start).endAt(start.plusDays(2)).catIds(cats)
+                .confirmation(preview.getConfirmation()).pricingDecision(PricingDecisionRequestDTO.builder()
+                        .agreedAmount(new BigDecimal("28")).reason("Amount offered").build()).build();
+
+        assertThrows(BadRequestException.class, () -> stayService.createStay(request));
+    }
+
+    @Test
+    void legacyDatePreviewUsesProposedDatesAndKeepsTheAgreementUntilExplicitSelection() {
+        var fixture = createPricedStay();
+        UUID id = fixture.response().getStayId();
+        LocalDateTime start = fixture.startAt();
+        LocalDateTime end = start.plusDays(5);
+        addNightlyPeriod(start.toLocalDate().plusDays(2), "14");
+
+        var retained = stayService.previewDateChangePricing(id, StayDatePricingPreviewRequestDTO.builder()
+                .startAt(start).endAt(end).build());
+        assertEquals(new BigDecimal("20"), retained.getCurrentAgreedAmount());
+        assertEquals(new BigDecimal("10"), retained.getRetainedNightlyRate());
+        assertEquals(new BigDecimal("14"), retained.getCurrentApplicableNightlyRate());
+        var selected = stayService.previewDateChangePricing(id, StayDatePricingPreviewRequestDTO.builder()
+                .startAt(start).endAt(end).selectedNightlyRate(new BigDecimal("14")).build());
+        var update = StayUpdateDTO.builder().expectedEditRevision(stayService.getStay(id).getEditRevision())
+                .startAt(start).endAt(end).confirmation(selected.getConfirmation())
+                .pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("70")).build())
+                .build();
+
+        addNightlyPeriod(start.toLocalDate().plusDays(2), "15");
+        assertThrows(StalePricingConfirmationException.class, () -> stayService.updateStay(id, update));
+        assertEquals(new BigDecimal("20"), stayService.getStay(id).getAgreedAmount());
+
+        var current = stayService.previewDateChangePricing(id, StayDatePricingPreviewRequestDTO.builder()
+                .startAt(start).endAt(end).selectedNightlyRate(new BigDecimal("15")).build());
+        update.setConfirmation(current.getConfirmation());
+        update.getPricingDecision().setAgreedAmount(new BigDecimal("75"));
+        var revised = stayService.updateStay(id, update);
+        assertEquals(new BigDecimal("15"), revised.getRetainedNightlyRate());
+        assertEquals(new BigDecimal("75"), revised.getAgreedAmount());
+    }
+
+    @Test
+    void reopenedLegacyAgreementKeepsItsTransferAmountWhileTheScheduleChanges() {
+        var fixture = createPricedStay(null, new BigDecimal("20"));
+        var id = fixture.response().getStayId();
+        var start = fixture.startAt();
+        var end = start.plusDays(2);
+        var reopened = stayService.correctAgreedAmount(id, PricingDecisionRequestDTO.builder()
+                .pricePending(true).reason("Agreement reopened").build());
+
+        var unavailable = stayService.updateStay(id, StayUpdateDTO.builder().startAt(start).endAt(end)
+                .expectedEditRevision(reopened.getEditRevision()).keepAgreedPrice(true)
+                .arrivalTransferRequired(true).build());
+        assertTrue(unavailable.isArrivalTransferRequired());
+        assertNull(unavailable.getRetainedTransferRate());
+
+        jdbcTemplate.update("update transfer_rates set transfer_rate = 50 where id = 1");
+        var laterTime = end.plusHours(1);
+        var rescheduled = stayService.updateStay(id, StayUpdateDTO.builder().startAt(start).endAt(laterTime)
+                .expectedEditRevision(unavailable.getEditRevision()).keepAgreedPrice(true).build());
+        assertEquals(laterTime, rescheduled.getEndAt());
+        assertNull(rescheduled.getRetainedTransferRate());
+
+        var removed = stayService.updateStay(id, StayUpdateDTO.builder().startAt(start).endAt(laterTime)
+                .expectedEditRevision(rescheduled.getEditRevision()).keepAgreedPrice(true)
+                .arrivalTransferRequired(false).build());
+        stayService.updateStay(id, StayUpdateDTO.builder().startAt(start).endAt(laterTime)
+                .expectedEditRevision(removed.getEditRevision()).keepAgreedPrice(true)
+                .departureTransferRequired(true).build());
+
+        var current = stayService.getStay(id);
+        assertTrue(current.isPricePending());
+        assertFalse(current.isFirstPricePending());
+        assertNull(current.getAgreedAmount());
+        assertEquals(new BigDecimal("50"), current.getRetainedTransferRate());
+        assertEquals(BigDecimal.ZERO, current.getTransferSuggestedAmount());
+        var historical = stayService.previewPendingPrice(id);
+        assertTrue(historical.previouslyAgreed());
+        assertEquals(BigDecimal.ZERO, historical.transferSuggestedAmount());
+    }
+
+    @Test
+    void firstPriceThroughLegacyCorrectionNeedsACurrentVersionAndPreservesEarlierReferences() {
+        var fixture = createPricedStay(new BigDecimal("10"), null, true);
+        UUID id = fixture.response().getStayId();
+        var old = stayService.previewPendingPrice(id);
+        assertEquals(new BigDecimal("10"), old.retainedNightlyRate());
+        addNightlyPeriod(fixture.startAt().toLocalDate(), "14");
+        var request = PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("28"))
+                .reason("Agreed with the family").build();
+        assertThrows(StalePricingConfirmationException.class, () -> stayService.correctAgreedAmount(id, request));
+        request.setExpectedPendingPriceVersion(old.version());
+        assertThrows(StalePricingConfirmationException.class, () -> stayService.correctAgreedAmount(id, request));
+        assertTrue(stayService.getStay(id).isPricePending());
+
+        var current = stayService.previewPendingPrice(id);
+        assertEquals(new BigDecimal("14"), current.retainedNightlyRate());
+        request.setExpectedPendingPriceVersion(current.version());
+        var agreed = stayService.correctAgreedAmount(id, request);
+        assertEquals(new BigDecimal("28"), agreed.getAgreedAmount());
+        var decision = stayPricingDecisionRepository.findAllByStayIdOrderByDecidedAtAsc(id).getFirst();
+        assertEquals(new BigDecimal("10"), decision.getPreviousNightlyReference());
+        assertEquals(new BigDecimal("14"), decision.getRetainedNightlyRate());
+
+        stayService.correctAgreedAmount(id, PricingDecisionRequestDTO.builder()
+                .pricePending(true).reason("Family requested a correction").build());
+        addNightlyPeriod(fixture.startAt().toLocalDate(), "16");
+        assertEquals(new BigDecimal("14"), stayService.previewPendingPrice(id).retainedNightlyRate());
+        request.setExpectedPendingPriceVersion(null);
+        assertEquals(new BigDecimal("28"), stayService.correctAgreedAmount(id, request).getAgreedAmount());
+    }
+
+    private void addNightlyPeriod(LocalDate effectiveFrom, String oneCatRate) {
+        var periods = Arrays.stream(NightlyReferenceRateKey.values())
+                .map(key -> NightlyReferenceRate.builder().effectiveFrom(effectiveFrom).key(key)
+                        .nightlyRate(key == NightlyReferenceRateKey.ONE_CAT ? new BigDecimal(oneCatRate) : null).build())
+                .toList();
+        nightlyReferenceRateRepository.saveAllAndFlush(periods);
+    }
+
+    @Test
+    void missingTransferRateKeepsTheFirstPriceSuggestionAndRequiresAReasonForAnOverride() {
+        var fixture = createPricedStay();
+        LocalDateTime start = fixture.startAt().plusDays(10);
+        Set<UUID> cats = fixture.response().getCatIds();
+        UUID id = stayService.createStay(StayRequestDTO.builder()
+                .startAt(start).endAt(start.plusDays(2)).catIds(cats).arrivalTransferRequired(true)
+                .build()).getStayId();
+        var quote = stayService.previewFirstPrice(id, new StayQuoteRequestDTO(start, start.plusDays(2),
+                1, null, null, true, false, false, StayQuoteRequestDTO.LitterMode.OMITTED,
+                null, null, null, null));
+        var litterChoices = Map.of(cats.iterator().next(), LitterChoice.OWN);
+        var legacy = stayService.previewPendingPrice(id, new PendingPricePreviewRequestDTO(litterChoices));
+
+        assertTrue(quote.transferRateUnavailable());
+        assertTrue(legacy.transferRateUnavailable());
+        assertEquals(quote.transferAmount(), legacy.transferSuggestedAmount());
+        assertEquals(new BigDecimal("20"), legacy.suggestedAmount());
+        assertEquals(quote.subtotal(), legacy.suggestedAmount());
+
+        var decision = PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("25"))
+                .expectedPendingPriceVersion(legacy.version()).litterChoices(litterChoices).build();
+        assertThrows(BadRequestException.class, () -> stayService.correctAgreedAmount(id, decision));
+        assertTrue(stayService.getStay(id).isFirstPricePending());
+        assertTrue(stayAgreedAmountCorrectionRepository.findAllByStayId(id).isEmpty());
+
+        decision.setReason("Family agreed to a special price");
+        var agreed = stayService.correctAgreedAmount(id, decision);
+        assertEquals(new BigDecimal("25"), agreed.getAgreedAmount());
+        assertEquals(legacy.suggestedAmount(), agreed.getSuggestedAmount());
+        assertEquals(decision.getReason(), stayAgreedAmountCorrectionRepository.findAllByStayId(id).getFirst().getReason());
     }
 
     @Test
@@ -225,6 +635,7 @@ class StayPricingPersistenceTest {
         stay.setArrivalTransferRequired(true);
         stay.setRetainedTransferRate(new BigDecimal("6000"));
         stayRepository.saveAndFlush(stay);
+        jdbcTemplate.update("update transfer_rates set transfer_rate = 6000 where id = 1");
         litterRates.configure(new BigDecimal("4000"));
 
         var half = stayService.previewPendingPrice(stayId);
@@ -317,7 +728,8 @@ class StayPricingPersistenceTest {
         var useLitter = Map.of(catId, LitterChoice.ONE);
         var preview = stayService.previewDateChangePricing(stayId, StayDatePricingPreviewRequestDTO.builder()
                 .startAt(start).endAt(start.plusDays(2)).litterChoices(useLitter).build());
-        var add = StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).litterChoices(useLitter)
+        var add = StayUpdateDTO.builder().expectedEditRevision(stayService.getStay(stayId).getEditRevision())
+                .startAt(start).endAt(start.plusDays(2)).litterChoices(useLitter)
                 .confirmation(preview.getConfirmation()).pricingDecision(PricingDecisionRequestDTO.builder()
                         .agreedAmount(new BigDecimal("31")).reason("Whole-stay amount agreed with the tutor").build()).build();
         stayService.updateStay(stayId, add);
@@ -337,6 +749,15 @@ class StayPricingPersistenceTest {
                 SensitiveEconomicEventType.PRICING_OVERRIDE, null, null, stayId);
         var activity = (PricingOverrideActivityDTO) economicActivity.getActivity(filter, 0).items().getFirst();
         assertEquals(new BigDecimal("30"), activity.suggestedAmount());
+
+        StayResponseDTO rescheduled = stayService.updateStay(stayId, StayUpdateDTO.builder()
+                .expectedEditRevision(stayService.getStay(stayId).getEditRevision())
+                .startAt(start).endAt(start.plusDays(3)).keepAgreedPrice(true).build());
+        assertEquals(3L, rescheduled.getNumberOfNights());
+        assertEquals(2L, rescheduled.getPricingNumberOfNights());
+        assertEquals(new BigDecimal("10"), rescheduled.getLitter().subtotal());
+        assertEquals(new BigDecimal("31"), rescheduled.getAgreedAmount());
+        assertEquals(new BigDecimal("28"), rescheduled.getTotalPaid());
     }
 
     @Test
@@ -470,6 +891,7 @@ class StayPricingPersistenceTest {
         stayService.updateStay(
                 retainedFixture.response().getStayId(),
                 StayUpdateDTO.builder()
+                        .expectedEditRevision(retainedFixture.response().getEditRevision())
                         .startAt(retainedFixture.startAt())
                         .endAt(retainedFixture.startAt().plusDays(40))
                         .pricingDecision(PricingDecisionRequestDTO.builder()
@@ -494,6 +916,7 @@ class StayPricingPersistenceTest {
         stayService.updateStay(
                 currentFixture.response().getStayId(),
                 StayUpdateDTO.builder()
+                        .expectedEditRevision(currentFixture.response().getEditRevision())
                         .startAt(currentFixture.startAt())
                         .endAt(currentFixture.startAt().plusDays(40))
                         .pricingDecision(PricingDecisionRequestDTO.builder()
@@ -526,6 +949,7 @@ class StayPricingPersistenceTest {
         var preview = stayService.previewDateChangePricing(stayId,
                 StayDatePricingPreviewRequestDTO.builder().startAt(start).endAt(proposedEnd).build());
         var updated = stayService.updateStay(stayId, StayUpdateDTO.builder()
+                .expectedEditRevision(stayService.getStay(stayId).getEditRevision())
                 .startAt(start).endAt(proposedEnd).confirmation(preview.getConfirmation()).build());
 
         assertEquals(proposedEnd, updated.getEndAt());
@@ -592,6 +1016,27 @@ class StayPricingPersistenceTest {
         Stay unchanged = stayRepository.findById(stayId).orElseThrow();
         assertNull(unchanged.getAgreedAmount());
         assertTrue(stayAgreedAmountCorrectionRepository.findAllByStayId(stayId).isEmpty());
+    }
+
+    @Test
+    void legacyDateEditPreservesAnUninitializedAgreement() {
+        var fixture = createPricedStay(new BigDecimal("10"), null, true);
+        UUID id = fixture.response().getStayId();
+        Stay legacy = stayRepository.findById(id).orElseThrow();
+        legacy.setPricePending(false);
+        stayRepository.saveAndFlush(legacy);
+
+        LocalDateTime start = fixture.startAt();
+        var update = updateRequest(id, start, 3, new BigDecimal("30"), "Recorded inherited agreement");
+        assertThrows(ConflictException.class, () -> stayService.updateStay(id, update));
+
+        var saved = stayService.updateStay(id, StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(3))
+                .expectedEditRevision(stayService.getStay(id).getEditRevision())
+                .keepAgreedPrice(true).build());
+        assertEquals(start.plusDays(3), saved.getEndAt());
+        assertNull(saved.getAgreedAmount());
+        assertFalse(saved.isPricePending());
+        assertTrue(stayPricingDecisionRepository.findAllByStayIdOrderByDecidedAtAsc(id).isEmpty());
     }
 
     @Test
@@ -1070,6 +1515,7 @@ class StayPricingPersistenceTest {
                                 .build())
                 .getConfirmation();
         return StayUpdateDTO.builder()
+                .expectedEditRevision(stayService.getStay(stayId).getEditRevision())
                 .startAt(startAt)
                 .endAt(startAt.plusDays(nights))
                 .pricingDecision(PricingDecisionRequestDTO.builder()

@@ -1,4 +1,8 @@
-<mat-form-field appearance="outline" [class.lookup-success]="selectedId() !== null">
+<mat-form-field
+  appearance="outline"
+  subscriptSizing="dynamic"
+  [class.lookup-success]="selectedId() !== null"
+>
   <mat-label>{{ label() }}</mat-label>
   <input
     #lookupInput
@@ -29,6 +33,7 @@
             <svg class="success-check" viewBox="0 0 24 24" focusable="false" aria-hidden="true">
               <path d="m5 12.5 4.2 4.2L19 7" />
             </svg>
+            <span class="cdk-visually-hidden">{{ text().entityLookup.selected }}</span>
           } @else {
             <span class="invalid-indicator" aria-hidden="true">!</span>
           }
@@ -38,17 +43,22 @@
         <button
           mat-icon-button
           type="button"
-          class="clear-button"
+          class="clear-button cw-dismiss"
           [attr.aria-label]="text().entityLookup.clear"
           (click)="clear()"
         >
-          <span class="clear-glyph" aria-hidden="true">×</span>
+          <span class="clear-glyph" aria-hidden="true"></span>
         </button>
       }
     </span>
   }
-  @if (items().length > 0) {
-    <mat-hint class="progress" aria-live="polite">{{ progressLabel() }}</mat-hint>
+  @if (awaitingSelection()) {
+    <mat-hint class="progress">
+      {{ validationMessage() }}
+      @if (items().length > 0) {
+        <span aria-live="polite">{{ progressLabel() }}</span>
+      }
+    </mat-hint>
   }
   <mat-error>
     @if (invalidFeedback()) {
@@ -66,7 +76,12 @@
   >
     @for (item of items(); track $index) {
       @let result = adapter().present(item);
-      <mat-option class="lookup-option" [value]="item" [attr.aria-label]="optionAriaLabel(result)">
+      <mat-option
+        class="lookup-option"
+        [value]="item"
+        [attr.data-practice]="'lookup-option-' + adapter().id(item)"
+        [attr.aria-label]="optionAriaLabel(result)"
+      >
         <span class="result-content">
           <span class="primary">
             {{ result.primary }}<app-deceased-marker [deceased]="result.primaryDeceased" />

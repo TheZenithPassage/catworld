@@ -1,4 +1,5 @@
-import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of, Subject, throwError } from 'rxjs';
@@ -6,7 +7,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { vi } from 'vitest';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { PermanentDeletionConfirmationDialog } from '../../../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
+import {
+  PermanentDeletionConfirmationDialog,
+  type PermanentDeletionConfirmationDialogData,
+} from '../../../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
 import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { PaymentActionDialog } from '../payment-action-dialog/payment-action-dialog';
@@ -58,7 +62,7 @@ describe('StayPayments', () => {
     annulPayment: vi.fn(),
     removePayment: vi.fn(),
   };
-  let role: 'ADMIN' | 'STAFF';
+  let role: 'ADMIN' | 'STAFF' | 'OWNER';
   let closed: Subject<unknown>;
   const dialog = { open: vi.fn() };
   beforeEach(async () => {
@@ -79,9 +83,13 @@ describe('StayPayments', () => {
   });
   function create() {
     const fixture = TestBed.createComponent(StayPayments);
-    fixture.componentRef.setInput('stay', stay);
+    setStay(fixture, stay);
     fixture.detectChanges();
     return fixture;
+  }
+
+  function setStay(fixture: ComponentFixture<StayPayments>, value: Stay): void {
+    fixture.componentRef.setInput('stayRecord', signal(value));
   }
 
   it('renders history and launches focused payment dialogs with no inline forms', () => {
@@ -96,13 +104,15 @@ describe('StayPayments', () => {
     host.querySelector<HTMLButtonElement>('[data-payment-action="register"]')!.click();
     expect(dialog.open).toHaveBeenCalledWith(
       PaymentActionDialog,
-      expect.objectContaining({ data: { stay, mode: 'register', payment: undefined } }),
+      expect.objectContaining({
+        data: expect.objectContaining({ stay, mode: 'register', payment: undefined }),
+      }),
     );
     expect(host.querySelector('form')).toBeNull();
   });
   it('renders empty history while preserving exact authoritative economics', () => {
     const fixture = create();
-    fixture.componentRef.setInput('stay', {
+    setStay(fixture, {
       ...stay,
       payments: [],
       agreedAmount: '9999999999999999999',
@@ -110,7 +120,7 @@ describe('StayPayments', () => {
       remainingAmount: '9999999999999999999',
     });
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('9999999999999999999');
+    expect(fixture.nativeElement.textContent).toContain('$\u00a09.999.999.999.999.999.999');
     expect(fixture.nativeElement.querySelector('.empty-history')).not.toBeNull();
   });
   it('emits only complete successful dialog results and unlocks after dismiss', () => {
@@ -133,7 +143,7 @@ describe('StayPayments', () => {
     expect(fixture.nativeElement.querySelectorAll('[data-payment-action="remove"]')).toHaveLength(
       0,
     );
-    fixture.componentRef.setInput('stay', {
+    setStay(fixture, {
       ...stay,
       startAt: '2000-01-01T00:00:00',
       endAt: '2000-01-02T00:00:00',
@@ -141,16 +151,34 @@ describe('StayPayments', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[data-payment-action="register"]')).toBeNull();
   });
+  it('shows payment writes only to staff with an open backend state and to administrators', () => {
+    role = 'OWNER';
+    const fixture = create();
+    setStay(fixture, { ...stay, status: 'CHECKED_IN' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-payment-action="register"]')).toBeNull();
+    fixture.componentInstance.startRegister();
+    expect(dialog.open).not.toHaveBeenCalled();
+
+    role = 'STAFF';
+    const staffFixture = create();
+    expect(staffFixture.nativeElement.querySelector('[data-payment-action="register"]')).toBeNull();
+    setStay(staffFixture, { ...stay, status: 'CHECKED_IN' });
+    staffFixture.detectChanges();
+    expect(
+      staffFixture.nativeElement.querySelector('[data-payment-action="register"]'),
+    ).not.toBeNull();
+  });
   it('uses confirmed checkout even when the scheduled departure is ahead', () => {
     role = 'STAFF';
     const fixture = create();
-    fixture.componentRef.setInput('stay', { ...stay, status: 'CHECKED_OUT' });
+    setStay(fixture, { ...stay, status: 'CHECKED_OUT' });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[data-payment-action="register"]')).toBeNull();
 
     role = 'ADMIN';
     const adminFixture = create();
-    adminFixture.componentRef.setInput('stay', { ...stay, status: 'CHECKED_OUT' });
+    setStay(adminFixture, { ...stay, status: 'CHECKED_OUT' });
     adminFixture.detectChanges();
     expect(
       adminFixture.nativeElement.querySelector('[data-payment-action="register"]'),
@@ -170,6 +198,31 @@ describe('StayPayments', () => {
       expect.any(Object),
     );
     expect(api.removePayment).not.toHaveBeenCalled();
+  });
+
+  it('blocks permanent deletion through a failed recheck and refuses a changed payment', () => {
+    const fixture = create();
+    const currentStay = signal<Stay>(stay);
+    const refresh = signal<'loading' | 'failed' | null>(null);
+    fixture.componentRef.setInput('stayRecord', currentStay);
+    fixture.componentRef.setInput('refresh', refresh);
+    const component = fixture.componentInstance;
+    const retry = vi.fn();
+    component.retryConfirmation.subscribe(retry);
+    component.remove(payment);
+    const data = dialog.open.mock.lastCall?.[1].data as PermanentDeletionConfirmationDialogData;
+    refresh.set('loading');
+    expect(data.confirmationBlock?.()?.kind).toBe('loading');
+    refresh.set('failed');
+    data.confirmationBlock?.()?.retry?.();
+    expect(retry).toHaveBeenCalledOnce();
+
+    currentStay.set({ ...stay, payments: [{ ...payment, amount: '11' }] });
+    refresh.set(null);
+    expect(data.confirmationBlock?.()?.message).toBe(component.text().stays.payments.targetChanged);
+    closed.next({ confirmed: true, reason: 'Reason entered before the change' });
+    expect(api.removePayment).not.toHaveBeenCalled();
+    expect(component.removalReason()).toBe('Reason entered before the change');
   });
   it('enforces page-wide single flight and clears stale removal error before payment actions', () => {
     const fixture = create();
@@ -217,7 +270,7 @@ describe('StayPayments', () => {
     trigger.focus();
     component.remove(payment, trigger);
     closed.next({ confirmed: true, reason: 'Mistake' });
-    fixture.componentRef.setInput('stay', updated);
+    setStay(fixture, updated);
     fixture.detectChanges();
     await new Promise((resolve) => setTimeout(resolve));
     expect(emitted).toHaveBeenCalledWith(updated);
@@ -239,7 +292,7 @@ describe('StayPayments', () => {
     dialog.open.mockReturnValue({ afterClosed: () => closed.asObservable() });
     component.startAnnul(payment);
     closed.next({ ...stay, payments: [annulled] });
-    fixture.componentRef.setInput('stay', { ...stay, payments: [annulled] });
+    setStay(fixture, { ...stay, payments: [annulled] });
     fixture.detectChanges();
     await new Promise((resolve) => setTimeout(resolve));
     expect(document.activeElement).toBe(

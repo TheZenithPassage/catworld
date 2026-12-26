@@ -1,9 +1,9 @@
-<section class="owner-edit-page">
+<section class="owner-edit-page cw-page cw-page--form">
   @if (routed()) {
-    <header class="page-header">
-      <div>
+    <header class="page-header page-header--split">
+      <div class="heading-with-help">
         <h2>{{ text().owners.edit.title }}</h2>
-        <p>{{ text().owners.edit.description }}</p>
+        <app-section-help section="owners" />
       </div>
 
       <a mat-stroked-button routerLink="/owners" class="form-back-link">
@@ -20,19 +20,31 @@
     }
 
     @if (ownerLoaded()) {
-      <form class="owner-form" (ngSubmit)="submit()">
+      <form class="owner-form" [class.owner-form--in-dialog]="!routed()" (ngSubmit)="submit()">
+        @if (review.state(); as state) {
+          <app-edit-conflict-review
+            [state]="state"
+            [comparisons]="review.comparisons()"
+            [readyToApply]="review.readyToApply()"
+            (choiceChanged)="review.choose($event.index, $event.choice)"
+            (applied)="review.apply()"
+            (retry)="review.loadLatest()"
+          />
+        }
         <mat-form-field appearance="outline">
           <mat-label>{{ text().owners.form.fullName }}</mat-label>
           <input
             matInput
             type="text"
             name="fullName"
+            [readonly]="submitting()"
             required
             appTrimRequired
+            [errorStateMatcher]="fields.fullName.matcher"
             [ngModel]="fullName()"
             (ngModelChange)="fullName.set($event)"
           />
-          @if (fullNameError(); as message) {
+          @if (fields.fullName.error(); as message) {
             <mat-error>{{ message }}</mat-error>
           }
         </mat-form-field>
@@ -43,15 +55,17 @@
             matInput
             type="text"
             name="primaryPhone"
+            [readonly]="submitting()"
             required
             appTrimRequired
+            [errorStateMatcher]="fields.primaryPhone.matcher"
             [ngModel]="primaryPhone()"
-            (ngModelChange)="primaryPhone.set($event)"
-          />
-          @if (primaryPhoneError(); as message) {
+            (ngModelChange)="primaryPhone.set($event)" />
+          @if (fields.primaryPhone.error(); as message) {
             <mat-error>{{ message }}</mat-error>
           }
-        </mat-form-field>
+          <app-context-help matIconSuffix topic="ownerContact"
+        /></mat-form-field>
 
         <mat-form-field appearance="outline">
           <mat-label>{{ text().owners.form.address }}</mat-label>
@@ -59,32 +73,49 @@
             matInput
             type="text"
             name="address"
+            [readonly]="submitting()"
+            [errorStateMatcher]="fields.address.matcher"
             [ngModel]="address()"
             (ngModelChange)="address.set($event)"
           />
+          @if (fields.address.error(); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
         </mat-form-field>
 
-        <mat-form-field appearance="outline">
-          <mat-label>{{ text().owners.form.secondaryPhone }}</mat-label>
-          <input
-            matInput
-            type="text"
-            name="secondaryPhone"
-            [ngModel]="secondaryPhone()"
-            (ngModelChange)="secondaryPhone.set($event)"
-          />
-        </mat-form-field>
+        <div class="profile-pair">
+          <mat-form-field appearance="outline">
+            <mat-label>{{ text().owners.form.secondaryPhone }}</mat-label>
+            <input
+              matInput
+              type="text"
+              name="secondaryPhone"
+              [readonly]="submitting()"
+              [errorStateMatcher]="fields.secondaryPhone.matcher"
+              [ngModel]="secondaryPhone()"
+              (ngModelChange)="secondaryPhone.set($event)"
+            />
+            @if (fields.secondaryPhone.error(); as message) {
+              <mat-error>{{ message }}</mat-error>
+            }
+          </mat-form-field>
 
-        <mat-form-field appearance="outline">
-          <mat-label>{{ text().owners.form.secondaryPhoneName }}</mat-label>
-          <input
-            matInput
-            type="text"
-            name="secondaryPhoneName"
-            [ngModel]="secondaryPhoneName()"
-            (ngModelChange)="secondaryPhoneName.set($event)"
-          />
-        </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ text().owners.form.secondaryPhoneName }}</mat-label>
+            <input
+              matInput
+              type="text"
+              name="secondaryPhoneName"
+              [readonly]="submitting()"
+              [errorStateMatcher]="fields.secondaryPhoneName.matcher"
+              [ngModel]="secondaryPhoneName()"
+              (ngModelChange)="secondaryPhoneName.set($event)"
+            />
+            @if (fields.secondaryPhoneName.error(); as message) {
+              <mat-error>{{ message }}</mat-error>
+            }
+          </mat-form-field>
+        </div>
 
         <mat-form-field appearance="outline">
           <mat-label>{{ text().owners.form.instagram }}</mat-label>
@@ -92,9 +123,14 @@
             matInput
             type="text"
             name="instagram"
+            [readonly]="submitting()"
+            [errorStateMatcher]="fields.instagram.matcher"
             [ngModel]="instagram()"
             (ngModelChange)="instagram.set($event)"
           />
+          @if (fields.instagram.error(); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
         </mat-form-field>
 
         <mat-form-field appearance="outline">
@@ -103,9 +139,14 @@
             matInput
             type="text"
             name="facebook"
+            [readonly]="submitting()"
+            [errorStateMatcher]="fields.facebook.matcher"
             [ngModel]="facebook()"
             (ngModelChange)="facebook.set($event)"
           />
+          @if (fields.facebook.error(); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
         </mat-form-field>
 
         <mat-form-field appearance="outline">
@@ -113,12 +154,13 @@
           <textarea
             matInput
             name="notes"
+            [readonly]="submitting()"
             rows="5"
-            [errorStateMatcher]="notesErrorStateMatcher"
+            [errorStateMatcher]="fields.notes.matcher"
             [ngModel]="notes()"
-            (ngModelChange)="updateNotes($event)"
+            (ngModelChange)="notes.set($event)"
           ></textarea>
-          @if (notesError(); as message) {
+          @if (fields.notes.error(); as message) {
             <mat-error>{{ message }}</mat-error>
           }
         </mat-form-field>
@@ -127,11 +169,13 @@
           <legend>{{ text().entityDetail.recordStatus }}</legend>
           <mat-checkbox
             name="deceased"
+            [disabled]="submitting()"
             [checked]="deceased()"
             (change)="deceased.set($event.checked)"
           >
             {{ text().entityDetail.noLongerWithUs }}
           </mat-checkbox>
+          <app-context-help topic="deceasedRecord" />
         </fieldset>
 
         <div class="form-actions">

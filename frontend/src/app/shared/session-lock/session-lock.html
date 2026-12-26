@@ -1,0 +1,89 @@
+@let currentState = state();
+@let copy = text();
+@let error = errorMessage();
+
+<dialog
+  #dialog
+  class="session-lock-dialog"
+  [class.session-lock-dialog--locked]="currentState === 'locked'"
+  aria-labelledby="session-lock-title"
+  aria-describedby="session-lock-message"
+  (cancel)="$event.preventDefault()"
+  (keydown)="containKey($event)"
+  (keyup)="containKey($event)"
+  (keypress)="$event.stopPropagation()"
+>
+  @if (currentState === 'warning') {
+    <div class="session-lock-panel">
+      <h2 #heading id="session-lock-title" tabindex="-1" autofocus>{{ copy.warningTitle }}</h2>
+      <p id="session-lock-message">
+        {{ copy.warningMessage }} <span class="countdown" role="timer">{{ remaining() }}</span
+        >.
+      </p>
+      @if (error) {
+        <p class="session-error" role="alert">{{ error }}</p>
+      }
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="pending()"
+        [disabledInteractive]="true"
+        (click)="keepWorking()"
+      >
+        {{ pending() ? copy.continuing : copy.continueWorking }}
+      </button>
+    </div>
+  } @else if (currentState === 'locked') {
+    <div class="session-lock-panel">
+      <header class="session-lock-heading">
+        <img src="/catworld-mark.svg" width="40" height="40" alt="" />
+        <h2 #heading id="session-lock-title" tabindex="-1" autofocus>{{ copy.lockedTitle }}</h2>
+      </header>
+      <p id="session-lock-message">{{ copy.lockedMessage }}</p>
+
+      <form
+        class="unlock-form"
+        autocomplete="off"
+        novalidate
+        (submit)="submitPassword($event, passwordField)"
+      >
+        <div class="password-entry">
+          <label for="session-lock-password">{{ login().password }}</label>
+          <input
+            #passwordField
+            id="session-lock-password"
+            type="password"
+            autocomplete="off"
+            required
+            [readOnly]="pending()"
+            [attr.aria-invalid]="
+              !pending() && (missingPassword() || problem() === 'invalid') ? 'true' : null
+            "
+            [attr.aria-describedby]="error ? 'session-lock-error' : null"
+            (input)="missingPassword.set(false)"
+          />
+          @if (error) {
+            <p id="session-lock-error" class="session-error" role="alert">{{ error }}</p>
+          }
+        </div>
+        <button mat-flat-button type="submit" [disabled]="pending()" [disabledInteractive]="true">
+          {{ pending() && submittedAction() === 'unlock' ? copy.resuming : copy.resume }}
+        </button>
+      </form>
+
+      <footer class="discard-actions">
+        <p id="session-lock-discard-warning">{{ copy.discardWarning }}</p>
+        <button
+          mat-button
+          type="button"
+          aria-describedby="session-lock-discard-warning"
+          [disabled]="pending()"
+          [disabledInteractive]="true"
+          (click)="discard(passwordField)"
+        >
+          {{ pending() && submittedAction() === 'signOut' ? login().endingSession : copy.discard }}
+        </button>
+      </footer>
+    </div>
+  }
+</dialog>

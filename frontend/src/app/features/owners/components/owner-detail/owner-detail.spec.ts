@@ -15,6 +15,7 @@ describe('OwnerDetail permanent deletion', () => {
   const detail = (canDelete?: boolean): OwnerDetailResponse => ({
     owner: {
       id: ownerId,
+      editVersion: 0,
       canDelete,
       fullName: 'Ana Owner',
       address: null,
@@ -103,12 +104,11 @@ describe('OwnerDetail permanent deletion', () => {
       Array.from(element.querySelectorAll<HTMLButtonElement>('.detail-actions-end button')).find(
         (button) => button.textContent?.trim() === component.text().owners.detail.requestIntake,
       );
-    const credentials = { username: 'operator', password: 'test' };
-    auth.login({ username: 'operator', role: 'STAFF' }, credentials);
+    auth.login({ accountId: 'operator', username: 'operator', role: 'STAFF' }, 'test-csrf');
     fixture.detectChanges();
     expect(intakeAction()).toBeUndefined();
 
-    auth.login({ username: 'operator', role: 'ADMIN' }, credentials);
+    auth.login({ accountId: 'operator', username: 'operator', role: 'ADMIN' }, 'test-csrf');
     fixture.detectChanges();
     intakeAction()?.click();
     await vi.waitFor(() =>

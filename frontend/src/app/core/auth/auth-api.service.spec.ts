@@ -24,22 +24,23 @@ describe('AuthApiService', () => {
     TestBed.resetTestingModule();
   });
 
-  it('sends basic credentials when logging in', () => {
-    service.login({ username: 'admin', password: 'secret' }).subscribe((user) => {
-      expect(user).toEqual({ username: 'admin', role: 'ADMIN' });
-    });
-
-    const request = httpTestingController.expectOne(`${API_BASE_URL}/auth/login`);
-
+  it('submits the staff credentials as JSON with the current CSRF token', () => {
+    const body = { username: 'admin', password: 'secret', rememberMe: false };
+    const user = { accountId: 'admin', username: 'admin', role: 'ADMIN' };
+    let response: unknown;
+    service.createSession(body, 'anonymous-csrf').subscribe((session) => (response = session));
+    const request = httpTestingController.expectOne(`${API_BASE_URL}/auth/session`);
     expect(request.request.method).toBe('POST');
-    expect(request.request.headers.get('Authorization')).toBe(`Basic ${btoa('admin:secret')}`);
-    expect(request.request.body).toBeNull();
+    expect(request.request.headers.has('Authorization')).toBe(false);
+    expect(request.request.headers.get('X-CSRF-TOKEN')).toBe('anonymous-csrf');
+    expect(request.request.body).toEqual(body);
 
-    request.flush({ username: 'admin', role: 'ADMIN' });
+    request.flush({ user, csrfToken: 'staff-csrf' });
+    expect(response).toEqual({ user, csrfToken: 'staff-csrf' });
   });
 
   it('exchanges the public demo marker for a generation tied to the demo session', () => {
-    const user = { username: 'demo', role: 'ADMIN' };
+    const user = { accountId: 'demo', username: 'demo', role: 'ADMIN' };
     let result: unknown;
     service.loginDemo().subscribe((session) => (result = session));
 

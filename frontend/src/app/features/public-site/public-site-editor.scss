@@ -1,0 +1,389 @@
+@use '../../shared/dialog-layout';
+
+mat-dialog-actions {
+  @include dialog-layout.actions;
+}
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.public-site {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  max-width: 62rem;
+  margin-inline: auto;
+
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+}
+
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.8rem;
+  background: var(--color-surface);
+}
+
+.editor-status {
+  color: var(--color-text-muted);
+}
+
+.guide-editor {
+  container: guide-editor / inline-size;
+}
+
+.tab-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+}
+
+button[mat-tab-link] {
+  min-width: 0;
+  min-height: 48px;
+  height: auto;
+  padding: 0.4rem 0.35rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+@container guide-editor (max-width: 16rem) {
+  .tab-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  button[mat-tab-link]:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container guide-editor (max-width: 11rem) {
+  .tab-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .opening-panel {
+    margin-inline: -0.2rem;
+  }
+
+  .guide-section .presentation-form {
+    width: auto;
+    margin-inline: -0.45rem;
+  }
+
+  .opening-header {
+    height: auto;
+    min-height: var(--mat-expansion-header-collapsed-state-height, 48px);
+    padding-inline: 0.2rem 0.25rem;
+    column-gap: 0.125rem;
+
+    &.mat-expanded {
+      min-height: var(--mat-expansion-header-expanded-state-height, 64px);
+    }
+
+    mat-panel-title {
+      display: block;
+      min-width: 0;
+      margin-inline-end: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+}
+
+.field-stack {
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+
+  label {
+    min-width: 0;
+    font-size: 0.9rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+
+    span {
+      font-size: 0.75em;
+    }
+  }
+}
+
+.tab-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.7rem;
+  padding: 0.85rem 0.2rem 1.5rem;
+  min-width: 0;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.sections-heading {
+  margin-block-start: 0.6rem;
+}
+
+.add-section,
+.illustration,
+.image-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+.guide-section,
+.guide-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+  align-items: start;
+  gap: 0.2rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.8rem;
+  padding: 0.3rem;
+  min-width: 0;
+  background: var(--color-surface-alt);
+
+  button[mat-icon-button] svg {
+    display: block;
+    width: 1.3rem;
+    height: 1.3rem;
+    margin: auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  > mat-expansion-panel {
+    min-width: 0;
+    box-shadow: none;
+  }
+
+  > mat-expansion-panel > mat-expansion-panel-header {
+    height: auto;
+    min-height: var(--mat-expansion-header-collapsed-state-height, 48px);
+    padding-block: 0.4rem;
+    column-gap: 0.5rem;
+
+    &.mat-expanded {
+      min-height: var(--mat-expansion-header-expanded-state-height, 64px);
+    }
+  }
+
+  mat-panel-title {
+    display: block;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+
+    .error {
+      display: block;
+    }
+  }
+}
+
+.guide-section {
+  container: guide-section / inline-size;
+}
+
+.guide-item {
+  container: guide-item / inline-size;
+}
+
+@container guide-section (max-width: 32rem) {
+  .guide-section > mat-expansion-panel {
+    grid-column: 1 / -1;
+  }
+
+  .guide-section > button:first-of-type {
+    grid-column: 2;
+  }
+}
+
+@container guide-item (max-width: 23rem) {
+  .guide-item > mat-expansion-panel {
+    grid-column: 1 / -1;
+  }
+
+  .guide-item > button:first-of-type {
+    grid-column: 2;
+  }
+}
+
+.items,
+.album {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.add-item {
+  justify-self: start;
+}
+
+.image-selection {
+  min-height: 3rem;
+}
+
+.hidden-gallery-hint {
+  margin-block-end: 0.75rem;
+}
+
+.site-section {
+  display: grid;
+  gap: 0.9rem;
+  min-width: 0;
+  padding: clamp(0.85rem, 3vw, 1.4rem);
+  border: 1px solid var(--color-border);
+  border-radius: 0.9rem;
+  background: var(--color-surface);
+}
+
+.text-form,
+.photo-draft {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.text-form {
+  width: min(100%, 47rem);
+
+  mat-hint {
+    padding-bottom: 0.65rem;
+  }
+}
+
+.section-header,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.section-header {
+  justify-content: space-between;
+}
+
+.photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.photo {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: var(--color-surface-alt);
+}
+
+.photo-draft {
+  max-width: 36rem;
+  gap: 0.5rem;
+}
+
+.file-name {
+  overflow-wrap: anywhere;
+}
+
+.feedback {
+  color: var(--color-text-muted);
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.remove-photo:not(:disabled) {
+  color: var(--color-danger);
+}
+
+@media (max-width: 42rem) {
+  mat-expansion-panel-header {
+    padding-inline: 0.7rem 1rem;
+  }
+
+  .items,
+  .album {
+    margin-inline: -1rem;
+  }
+
+  .site-section {
+    padding: 0.5rem;
+  }
+}
+
+@media (max-width: 30rem) {
+  .editor-toolbar {
+    padding: 0.5rem;
+    font-size: 0.9rem;
+  }
+
+  .editor-toolbar :is(button, a) {
+    padding-inline: 0.55rem;
+    flex: auto;
+  }
+
+  .editor-toolbar .actions,
+  .add-section {
+    width: 100%;
+  }
+
+  .add-section mat-form-field,
+  .illustration mat-form-field,
+  .illustration-choice {
+    width: 100%;
+  }
+}
+
+// Let the field and inline error use the available height on short or very narrow screens.
+@media (width > 18rem) and (height > 34rem) {
+  .editor-toolbar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+  }
+
+  .text-form :is(mat-form-field, [data-feedback-group]):has(mat-error) {
+    scroll-margin-block-start: calc(var(--editor-toolbar-height, 0px) + 0.3rem);
+  }
+}
+
+// A phone keyboard can shrink the visible area without changing the layout viewport.
+@media (max-width: 767px) and (pointer: coarse) {
+  .public-site:has(:is(input:not([type='file']), textarea):focus) {
+    .editor-toolbar {
+      position: static;
+    }
+
+    .text-form :is(mat-form-field, [data-feedback-group]):has(mat-error) {
+      scroll-margin-block-start: 0;
+    }
+  }
+}

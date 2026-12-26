@@ -1,7 +1,9 @@
-<section class="nightly-rates-page">
+<section class="nightly-rates-page cw-page">
   <header class="page-header">
-    <h2>{{ text().nightlyRates.title }}</h2>
-    <p>{{ text().nightlyRates.description }}</p>
+    <div class="heading-with-help">
+      <h2>{{ text().nightlyRates.title }}</h2>
+      <app-section-help section="rates" />
+    </div>
     <p class="price-explanation">{{ text().nightlyRates.totalPriceExplanation }}</p>
   </header>
   @if (actionError()) {
@@ -19,10 +21,191 @@
       (actionTriggered)="loadRates()"
     />
   } @else {
-    <div class="rate-grid">
+    @let periodCopy = text().nightlyRates.periods;
+    <div class="period-controls period-selector">
+      <div class="cw-control-help period-choice">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ periodCopy.label }}</mat-label>
+          <mat-select
+            data-practice="rate-period"
+            [attr.data-practice-period]="selectedPeriod()"
+            [ngModel]="selectedPeriod()"
+            (ngModelChange)="selectPeriod($event)"
+            [disabled]="pending() !== null || newPeriod() !== null"
+          >
+            <mat-select-trigger data-practice="rate-period-label">
+              {{ selectedPeriodLabel() }}
+            </mat-select-trigger>
+            @for (period of periods(); track period.effectiveFrom) {
+              <mat-option [value]="period.effectiveFrom">{{ periodLabel(period) }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <app-context-help topic="ratePeriods" />
+      </div>
+      @if (isAdmin() && !newPeriod()) {
+        <button
+          id="nightly-rate-add-period"
+          mat-stroked-button
+          type="button"
+          (click)="startPeriod()"
+          [disabled]="pending() !== null"
+        >
+          {{ periodCopy.add }}
+        </button>
+      }
+    </div>
+    @if (newPeriod(); as draft) {
       <mat-card appearance="outlined" class="rate-card">
         <mat-card-header
-          ><mat-card-title>{{
+          ><mat-card-title>{{ periodCopy.add }}</mat-card-title></mat-card-header
+        >
+        <mat-card-content>
+          <p class="price-explanation">{{ periodCopy.draftExplanation }}</p>
+          <form class="period-editor" (ngSubmit)="savePeriod()">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ periodCopy.effectiveFrom }}</mat-label>
+              <app-temporal-picker
+                id="nightly-rate-effective-from"
+                name="effectiveFrom"
+                type="date"
+                min="1000-01-02"
+                max="9999-12-31"
+                [ngModel]="draft.effectiveFrom"
+                (ngModelChange)="setEffectiveFrom($event)"
+                [disabled]="periodPending()"
+              />
+            </mat-form-field>
+            @if (periodError(); as error) {
+              <p class="field-error" role="alert">{{ periodCopy[error] }}</p>
+            }
+            <div class="rate-grid">
+              @for (key of keys; track key) {
+                <div class="period-rate-field">
+                  <label [for]="'newRate-' + key">{{ text().nightlyRates.categories[key] }}</label>
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <input
+                      matInput
+                      inputmode="numeric"
+                      autocomplete="off"
+                      [id]="'newRate-' + key"
+                      [name]="'newRate-' + key"
+                      [ngModel]="draft.entries[key] ?? ''"
+                      (ngModelChange)="setNewPeriodRate(key, $event)"
+                      [disabled]="periodPending()"
+                    />
+                    @if (newPeriodRateErrors()[key]; as error) {
+                      <mat-hint class="new-rate-error" role="alert">{{
+                        text().nightlyRates.form.errors[error]
+                      }}</mat-hint>
+                    }
+                  </mat-form-field>
+                </div>
+              }
+            </div>
+            <div class="period-controls">
+              <button mat-flat-button type="submit" [disabled]="periodPending()">
+                {{ periodPending() ? text().nightlyRates.form.saving : periodCopy.save }}
+              </button>
+              <button
+                mat-stroked-button
+                type="button"
+                (click)="cancelPeriod()"
+                [disabled]="periodPending()"
+              >
+                {{ periodCopy.cancel }}
+              </button>
+            </div>
+          </form>
+        </mat-card-content>
+      </mat-card>
+    }
+    @if (isAdmin()) {
+      <app-context-help class="rate-list-help" topic="clearRates" />
+    }
+    <div class="rate-grid">
+      @for (key of keys; track key) {
+        <mat-card
+          appearance="outlined"
+          class="rate-card"
+          [attr.data-practice]="'rate-category-' + key"
+        >
+          <mat-card-header
+            ><mat-card-title [attr.data-practice]="'rate-title-' + key">{{
+              text().nightlyRates.categories[key]
+            }}</mat-card-title></mat-card-header
+          >
+          <mat-card-content>
+            <p
+              class="current-rate"
+              [class.unavailable]="rate(key) === null"
+              [attr.data-practice]="'rate-amount-' + key"
+              [attr.data-practice-rate]="rate(key)"
+            >
+              {{ money(rate(key)) ?? text().nightlyRates.unavailable }}
+            </p>
+            @if (isAdmin()) {
+              @let error = validationError(key);
+              <div class="rate-editor">
+                <mat-form-field appearance="outline">
+                  <mat-label>{{ text().nightlyRates.form.rateLabel }}</mat-label>
+                  <input
+                    matInput
+                    inputmode="numeric"
+                    autocomplete="off"
+                    [id]="'nightly-rate-' + key"
+                    [name]="'nightlyRate-' + key"
+                    [ngModel]="entry(key)"
+                    (ngModelChange)="setEntry(key, $event)"
+                    [disabled]="pending() !== null || newPeriod() !== null"
+                    [attr.aria-describedby]="error ? 'nightly-rate-error-' + key : null"
+                  />
+                </mat-form-field>
+                @if (error) {
+                  <p class="field-error" role="alert" [id]="'nightly-rate-error-' + key">
+                    {{ error }}
+                  </p>
+                }
+                <div class="rate-actions">
+                  <button
+                    mat-flat-button
+                    type="button"
+                    (click)="save(key)"
+                    [disabled]="pending() !== null || newPeriod() !== null"
+                  >
+                    @if (isPending(key, 'save')) {
+                      {{ text().nightlyRates.form.saving }}
+                    } @else if (rate(key) === null) {
+                      {{ text().nightlyRates.form.configure }}
+                    } @else {
+                      {{ text().nightlyRates.form.change }}
+                    }
+                  </button>
+                  @if (rate(key) !== null) {
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      (click)="clear(key)"
+                      [disabled]="pending() !== null || newPeriod() !== null"
+                    >
+                      {{
+                        isPending(key, 'clear')
+                          ? text().nightlyRates.form.clearing
+                          : text().nightlyRates.form.clear
+                      }}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </mat-card-content>
+        </mat-card>
+      }
+    </div>
+    <div class="rate-grid" data-practice="rate-extras">
+      <mat-card appearance="outlined" class="rate-card">
+        <mat-card-header
+          ><mat-card-title data-practice="rate-transfer-title">{{
             text().nightlyRates.transfer.title
           }}</mat-card-title></mat-card-header
         >
@@ -37,11 +220,16 @@
               (actionTriggered)="loadTransferRate()"
             />
           } @else {
-            <p class="current-rate" [class.unavailable]="transferRate() === null">
-              {{ transferRate() ?? text().nightlyRates.transfer.unavailable }}
+            <p
+              class="current-rate"
+              [class.unavailable]="transferRate() === null"
+              data-practice="rate-transfer-amount"
+            >
+              {{ money(transferRate()) ?? text().nightlyRates.transfer.unavailable }}
             </p>
             @if (isAdmin()) {
               <div class="rate-editor">
+                @let error = transferValidationError();
                 <mat-form-field appearance="outline"
                   ><mat-label>{{ text().nightlyRates.transfer.rateLabel }}</mat-label
                   ><input
@@ -50,12 +238,13 @@
                     name="transferRate"
                     inputmode="numeric"
                     [ngModel]="transferEntry()"
-                    (ngModelChange)="transferEntry.set($event); transferValidationError.set(null)"
+                    (ngModelChange)="transferEntry.set($event)"
                     [disabled]="transferPending() !== null || transferLoading()"
+                    [attr.aria-describedby]="error ? 'transfer-rate-error' : null"
                 /></mat-form-field>
-                @if (transferValidationError()) {
-                  <p class="field-error" role="alert">
-                    {{ text().nightlyRates.form.errors[transferValidationError()!] }}
+                @if (error) {
+                  <p id="transfer-rate-error" class="field-error" role="alert">
+                    {{ error }}
                   </p>
                 }
                 <div class="rate-actions">
@@ -90,7 +279,9 @@
       <mat-card appearance="outlined" class="rate-card">
         @let copy = text().nightlyRates;
         <mat-card-header
-          ><mat-card-title>{{ copy.litter.title }}</mat-card-title></mat-card-header
+          ><mat-card-title data-practice="rate-litter-title">{{
+            copy.litter.title
+          }}</mat-card-title></mat-card-header
         >
         <mat-card-content>
           @if (litterLoading()) {
@@ -103,8 +294,12 @@
               (actionTriggered)="loadLitterRate()"
             />
           } @else {
-            <p class="current-rate" [class.unavailable]="litterRate() === null">
-              {{ litterRate() ?? copy.transfer.unavailable }}
+            <p
+              class="current-rate"
+              [class.unavailable]="litterRate() === null"
+              data-practice="rate-litter-amount"
+            >
+              {{ money(litterRate()) ?? copy.transfer.unavailable }}
             </p>
             @if (isAdmin()) {
               <div class="rate-editor">
@@ -117,14 +312,14 @@
                     inputmode="numeric"
                     autocomplete="off"
                     [ngModel]="litterEntry()"
-                    (ngModelChange)="setLitterEntry($event)"
+                    (ngModelChange)="litterEntry.set($event)"
                     [disabled]="litterPending() !== null"
                     [attr.aria-describedby]="litterValidationError() ? 'litter-rate-error' : null"
                   />
                 </mat-form-field>
                 @if (litterValidationError(); as error) {
                   <p id="litter-rate-error" class="field-error" role="alert">
-                    {{ copy.form.errors[error] }}
+                    {{ error }}
                   </p>
                 }
                 <div class="rate-actions">
@@ -158,73 +353,6 @@
           }
         </mat-card-content>
       </mat-card>
-      @for (key of keys; track key) {
-        <mat-card appearance="outlined" class="rate-card">
-          <mat-card-header
-            ><mat-card-title>{{
-              text().nightlyRates.categories[key]
-            }}</mat-card-title></mat-card-header
-          >
-          <mat-card-content>
-            <p class="current-rate" [class.unavailable]="rate(key) === null">
-              {{ rate(key) ?? text().nightlyRates.unavailable }}
-            </p>
-            @if (isAdmin()) {
-              <div class="rate-editor">
-                <mat-form-field appearance="outline">
-                  <mat-label>{{ text().nightlyRates.form.rateLabel }}</mat-label>
-                  <input
-                    matInput
-                    inputmode="numeric"
-                    autocomplete="off"
-                    [id]="'nightly-rate-' + key"
-                    [name]="'nightlyRate-' + key"
-                    [ngModel]="entry(key)"
-                    (ngModelChange)="setEntry(key, $event)"
-                    [disabled]="pending() !== null"
-                    [attr.aria-describedby]="'nightly-rate-error-' + key"
-                  />
-                </mat-form-field>
-                @if (validationError(key)) {
-                  <p class="field-error" role="alert" [id]="'nightly-rate-error-' + key">
-                    {{ validationError(key) }}
-                  </p>
-                }
-                <div class="rate-actions">
-                  <button
-                    mat-flat-button
-                    type="button"
-                    (click)="save(key)"
-                    [disabled]="pending() !== null"
-                  >
-                    @if (isPending(key, 'save')) {
-                      {{ text().nightlyRates.form.saving }}
-                    } @else if (rate(key) === null) {
-                      {{ text().nightlyRates.form.configure }}
-                    } @else {
-                      {{ text().nightlyRates.form.change }}
-                    }
-                  </button>
-                  @if (rate(key) !== null) {
-                    <button
-                      mat-stroked-button
-                      type="button"
-                      (click)="clear(key)"
-                      [disabled]="pending() !== null"
-                    >
-                      {{
-                        isPending(key, 'clear')
-                          ? text().nightlyRates.form.clearing
-                          : text().nightlyRates.form.clear
-                      }}
-                    </button>
-                  }
-                </div>
-              </div>
-            }
-          </mat-card-content>
-        </mat-card>
-      }
     </div>
   }
 </section>

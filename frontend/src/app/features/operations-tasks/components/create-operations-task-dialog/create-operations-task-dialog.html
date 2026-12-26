@@ -1,35 +1,27 @@
 <h2 mat-dialog-title>{{ copy().newTask }}</h2>
 
-<form #taskForm="ngForm" (ngSubmit)="create(taskForm, descriptionInput, dateInput)">
-  <mat-dialog-content>
+<form #taskForm="ngForm" (ngSubmit)="create(taskForm, dateInput.field)">
+  <mat-dialog-content data-practice="task-fields">
     <fieldset class="create-fields" [disabled]="saving()">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ copy().description }}</mat-label>
         <textarea
-          #descriptionInput
           matInput
+          data-practice="task-description"
           required
-          maxlength="500"
           rows="3"
           name="description"
-          #descriptionModel="ngModel"
           [ngModel]="description()"
           [errorStateMatcher]="descriptionErrorMatcher"
-          (ngModelChange)="updateDescription($event)"
+          (ngModelChange)="description.set($event)"
         ></textarea>
-        <mat-error>{{
-          descriptionModel.hasError('maxlength')
-            ? copy().descriptionTooLong
-            : copy().descriptionRequired
-        }}</mat-error>
+        <mat-error>{{ descriptionError() }}</mat-error>
       </mat-form-field>
 
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ copy().dueDate }}</mat-label>
-        <input
+        <app-temporal-picker
           #dateInput
-          matInput
-          appNativeBadInput
           type="date"
           name="dueDate"
           min="1000-01-01"
@@ -51,6 +43,8 @@
     <button mat-button type="button" mat-dialog-close [disabled]="saving()">
       {{ copy().cancel }}
     </button>
-    <button mat-flat-button type="submit" [disabled]="saving()">{{ copy().create }}</button>
+    <button mat-flat-button type="submit" data-practice="task-save" [disabled]="saving()">
+      {{ copy().create }}
+    </button>
   </mat-dialog-actions>
 </form>

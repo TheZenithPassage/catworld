@@ -1,9 +1,14 @@
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { HelpTarget } from '../../../../shared/guidance/guidance';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import {
   afterRenderEffect,
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
   signal,
   untracked,
@@ -13,14 +18,15 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-toggle';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
-import { MatInput } from '@angular/material/input';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, EMPTY, map, of, startWith, switchMap } from 'rxjs';
 
 import { API_BASE_URL } from '../../../../core/config/api.config';
 import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { DeceasedMarker } from '../../../../shared/deceased-marker/deceased-marker';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import {
   CatLookupAdapter,
@@ -29,21 +35,30 @@ import {
 import { EntityLookupState } from '../../../../shared/entity-lookup/entity-lookup.models';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
 import { OverviewPage } from '../../../../shared/pagination/overview-page';
+import { RecordList } from '../../../../shared/record-list';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { CatLookup } from '../../../cats/models/cat.model';
-import { OwnerLookup } from '../../../owners/models/owner.model';
+import { OwnerLookup, OwnerLookupCat } from '../../../owners/models/owner.model';
+import type { StayOverviewStatus } from '../../../stays/models/stay.model';
+import { formatPesos } from '../../../stays/utils/stay-money.util';
+import { BACKEND_STAY_STATUS } from '../../../stays/utils/stay-status.util';
 
 const MONTH_FORMAT = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/;
 // The API uses a signed 32-bit offset and ten records per page.
 const MAX_PAGE = Math.floor(2_147_483_647 / 10);
 
-interface Receipt {
+interface PaymentStayIdentity {
+  stayId: string;
+  ownerName: string;
+  ownerDeceased?: boolean;
+  cats: string[];
+  catDetails?: OwnerLookupCat[];
+}
+
+interface Receipt extends PaymentStayIdentity {
   id: string;
   paymentDate: string;
   amount: string;
-  stayId: string;
-  ownerName: string;
-  cats: string[];
   note: string | null;
 }
 
@@ -52,16 +67,14 @@ interface MonthlyReceipts {
   totalAmount: string;
 }
 
-interface OutstandingStay {
-  stayId: string;
+interface OutstandingStay extends PaymentStayIdentity {
   arrival: string;
-  ownerName: string;
-  cats: string[];
   agreedAmount: string | null;
   paidAmount: string;
   remainingAmount: string | null;
   notes: string | null;
   started: boolean;
+  status: StayOverviewStatus;
 }
 
 interface MonthlyCollections {
@@ -109,18 +122,27 @@ export function businessMonth(now: Date, timeZone: string): string {
   );
 }
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-monthly-payments-page',
   imports: [
+    TemporalPicker,
+    ContextHelp,
+    SectionHelp,
+    HelpTarget,
+    DeceasedMarker,
+    NgTemplateOutlet,
     MatButton,
     MatButtonToggle,
     MatButtonToggleGroup,
     MatFormField,
     MatLabel,
-    MatInput,
     MatPaginator,
+    PaginatorLayout,
     RemoteEntitySelector,
     RouterLink,
+    RecordList,
     UiStateComponent,
   ],
   templateUrl: './monthly-payments-page.html',
@@ -132,6 +154,8 @@ export class MonthlyPaymentsPage {
   private readonly config = inject(RuntimeConfigService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
   private readonly retryCount = signal(0);
   private loadedQuery: PaymentQuery | null = null;
@@ -139,8 +163,16 @@ export class MonthlyPaymentsPage {
   readonly catAdapter = inject(CatLookupAdapter);
   private readonly ownerSelector = viewChild<RemoteEntitySelector<OwnerLookup>>('ownerSelector');
   private readonly catSelector = viewChild<RemoteEntitySelector<CatLookup>>('catSelector');
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+  private returnLink = this.captureReturnLink();
 
   readonly text = computed(() => this.i18n.text().monthlyPayments);
+  readonly lookupText = computed(() => this.i18n.text().entityLookup);
+  readonly awaitingEntitySelection = computed(
+    () => this.ownerSelector()?.awaitingSelection() || this.catSelector()?.awaitingSelection(),
+  );
+  private readonly entityFilterNavigation = signal<Promise<boolean> | null>(null);
+  readonly entityFilterUpdating = computed(() => this.entityFilterNavigation() !== null);
   readonly month = computed(() => {
     const value = this.params().get('month');
     return value && MONTH_FORMAT.test(value)
@@ -263,9 +295,40 @@ export class MonthlyPaymentsPage {
         void this.router.navigateByUrl(stayPricingOrigin, { replaceUrl: true });
       }
     });
+    afterRenderEffect(() => {
+      const result = this.state();
+      if (!this.returnLink || result.status !== 'loaded') return;
+      const linkId = this.returnLink;
+      this.returnLink = null;
+      // Let the router's initial scroll settle after it has rendered the new page.
+      setTimeout(() => {
+        const host = this.element.nativeElement;
+        if (
+          !host.isConnected ||
+          this.state() !== result ||
+          this.document.activeElement !== this.document.body
+        ) {
+          return;
+        }
+        const link = this.document.getElementById(linkId);
+        const target = link && host.contains(link) ? link : this.heading()?.nativeElement;
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView?.({ block: 'center' });
+      });
+    });
   }
 
-  selectMonth(value: string, field: HTMLInputElement): void {
+  private captureReturnLink(): string | null {
+    const navigation = this.router.currentNavigation();
+    const state = navigation?.previousNavigation?.extras.state;
+    const link = state?.['monthlyPaymentLink'];
+    return typeof link === 'string' &&
+      state?.['stayPricingOrigin'] === navigation?.initialUrl.toString()
+      ? link
+      : null;
+  }
+
+  selectMonth(value: string, field: Pick<HTMLInputElement, 'value'>): void {
     if (!MONTH_FORMAT.test(value)) {
       field.value = this.month();
       return;
@@ -291,7 +354,7 @@ export class MonthlyPaymentsPage {
   selectEntity(key: 'ownerId' | 'catId', state: EntityLookupState<OwnerLookup | CatLookup>): void {
     const { selectedId, rawContentPresent } = state;
     if ((!selectedId && rawContentPresent) || selectedId === this.query()[key]) return;
-    this.navigateWithFilters({
+    this.updateEntityFilter({
       ...this.query(),
       ownerId: key === 'ownerId' ? selectedId : null,
       catId: key === 'catId' ? selectedId : null,
@@ -300,7 +363,7 @@ export class MonthlyPaymentsPage {
   }
 
   clearEntity(): void {
-    this.navigateWithFilters({ ...this.query(), ownerId: null, catId: null, page: 0 });
+    this.updateEntityFilter({ ...this.query(), ownerId: null, catId: null, page: 0 });
   }
 
   togglePricePendingOnly(): void {
@@ -323,12 +386,24 @@ export class MonthlyPaymentsPage {
     return formatLocalDate(value, this.i18n.dateLocale());
   }
 
-  arrival(value: string): string {
-    return this.date(value.slice(0, 10)) + ' ' + value.slice(11, 16);
+  arrival(value: string): { date: string; time: string } {
+    return { date: this.date(value.slice(0, 10)), time: value.slice(11, 16) };
   }
 
   amount(value: string): string {
-    return new Intl.NumberFormat(this.i18n.dateLocale()).format(BigInt(value));
+    return formatPesos(value, this.i18n.formattingLocale());
+  }
+
+  statusLabel(status: StayOverviewStatus): string {
+    return this.i18n.text().stays.status[BACKEND_STAY_STATUS[status]];
+  }
+
+  private updateEntityFilter(filters: PaymentFilters): void {
+    const navigation = this.router.navigateByUrl(this.filtersUrl(filters), { replaceUrl: true });
+    this.entityFilterNavigation.set(navigation);
+    void navigation.finally(() => {
+      if (this.entityFilterNavigation() === navigation) this.entityFilterNavigation.set(null);
+    });
   }
 
   private navigateWithFilters(filters: PaymentFilters): void {

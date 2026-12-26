@@ -4,6 +4,7 @@ import com.allegaeon.catworld.dto.CatProfileOptionDto;
 import com.allegaeon.catworld.dto.FoodVarietyOption;
 import com.allegaeon.catworld.dto.ManagedCatProfileOption;
 import com.allegaeon.catworld.exception.BadRequestException;
+import com.allegaeon.catworld.exception.CatCatalogSelectionChangedException;
 import com.allegaeon.catworld.exception.CatIntakeCatalogChangedException;
 import com.allegaeon.catworld.model.LitterPreference;
 
@@ -27,7 +28,7 @@ final class CatIntakeCatalog {
     static final String FOOD_DETAIL = "foodDetail";
     private static final String COAT = "coat";
     private static final String COLOR = "color";
-    private static final String FOOD_DETAIL_BRAND_ID = "foodDetailBrand";
+    static final String FOOD_DETAIL_BRAND_ID = "foodDetailBrand";
 
     // Use the same whitespace characters as trim() and /\s+/ in the recipient form.
     private static final Pattern FORM_WHITESPACE = Pattern.compile(
@@ -76,11 +77,17 @@ final class CatIntakeCatalog {
         removeBlankOptions(supplied);
         Map<String, String> result = new LinkedHashMap<>(supplied);
         Map<String, UUID> selected = new LinkedHashMap<>();
-        String brand = supplied.getOrDefault(FOOD_BRAND, original.get(FOOD_BRAND));
-        String previousBrand = previous.fields().getOrDefault(FOOD_BRAND, original.get(FOOD_BRAND));
+        String originalBrand = original.get(FOOD_BRAND);
+        UUID originalBrandId = originalIds.get(FOOD_BRAND);
+        String brand = supplied.getOrDefault(FOOD_BRAND, originalBrand);
+        String previousBrand = previous.fields().getOrDefault(FOOD_BRAND, originalBrand);
+        UUID previousBrandId = previous.fields().containsKey(FOOD_BRAND)
+                ? previous.optionIds().get(FOOD_BRAND) : originalBrandId;
         UUID brandId = selection.get(FOOD_BRAND);
-        if (brandId == null && sameName(brand, previousBrand)) brandId = previous.optionIds().get(FOOD_BRAND);
-        if (brandId == null && sameName(brand, original.get(FOOD_BRAND))) brandId = originalIds.get(FOOD_BRAND);
+        if (brandId == null && supplied.containsKey(FOOD_BRAND) && sameName(brand, previousBrand)) {
+            brandId = previousBrandId;
+        }
+        if (brandId == null && sameName(brand, originalBrand)) brandId = originalBrandId;
         UUID selectedBrand = brandId;
         selection.forEach((field, id) -> {
             if (id == null || !supplied.containsKey(field)
@@ -94,8 +101,12 @@ final class CatIntakeCatalog {
             }
         });
 
-        boolean sameOriginalBrand = sameName(brand, original.get(FOOD_BRAND));
-        boolean samePreviousBrand = sameName(brand, previousBrand);
+        UUID persistedBrand = expectedVarietyBrand(previous);
+        String previousVarietyBrand = previous.foodDetailBrand() == null ? previousBrand : previous.foodDetailBrand();
+        UUID previousVarietyBrandId = persistedBrand == null ? previousBrandId : persistedBrand;
+        boolean sameOriginalBrand = sameBrand(brand, brandId, originalBrand, originalBrandId);
+        boolean samePreviousBrand = sameBrand(brand, brandId, previousVarietyBrand, previousVarietyBrandId)
+                || (brandId == null && isRetired(persistedBrand) && sameName(brand, previousVarietyBrand));
         for (var entry : supplied.entrySet()) {
             String field = entry.getKey();
             String name = entry.getValue();
@@ -128,8 +139,7 @@ final class CatIntakeCatalog {
                 continue;
             }
 
-            boolean unchanged = (!variety || samePreviousBrand || (previousId != null
-                    && byId.containsKey(previousId) && Objects.equals(byId.get(previousId).brandId(), brandId)))
+            boolean unchanged = (!variety || samePreviousBrand)
                     && sameName(name, previous.fields().get(field));
             if (unchanged && (id == null || id.equals(previousId))) {
                 result.put(field, previous.fields().get(field));
@@ -146,9 +156,7 @@ final class CatIntakeCatalog {
         }
         String foodDetailBrand = result.containsKey(FOOD_DETAIL) ? brand : null;
         if (result.containsKey(FOOD_DETAIL)) {
-            UUID persistedBrand = expectedVarietyBrand(previous);
-            if (sameName(result.get(FOOD_DETAIL), previous.fields().get(FOOD_DETAIL))
-                    && (samePreviousBrand || (brandId != null && brandId.equals(persistedBrand)))) {
+            if (sameName(result.get(FOOD_DETAIL), previous.fields().get(FOOD_DETAIL)) && samePreviousBrand) {
                 foodDetailBrand = previous.foodDetailBrand();
                 if (brandId == null && isRetired(persistedBrand)) brandId = persistedBrand;
             }
@@ -215,8 +223,11 @@ final class CatIntakeCatalog {
 
     Map<String, UUID> revalidateApproval(Map<String, String> accepted, String currentBrand, UUID currentBrandId,
                                          String currentCoat, Proposal previous, Map<String, UUID> replacements,
-                                         Set<String> retiredFields) {
+                                         Set<String> retiredFields, Set<String> unavailable, UUID varietyBrandId) {
         removeBlankOptions(accepted);
+        if (!replacements.keySet().containsAll(unavailable)) {
+            throw new BadRequestException("Select the unavailable option before keeping its wording");
+        }
         replacements.forEach((field, id) -> {
             if (!isOption(field) || id == null || !accepted.containsKey(field)) {
                 throw new BadRequestException("Select the field before approving a catalog choice");
@@ -228,7 +239,8 @@ final class CatIntakeCatalog {
         if (accepted.containsKey(FOOD_BRAND)) {
             UUID replacement = replacements.get(FOOD_BRAND);
             if (replacement != null) {
-                brandId = requireSelection(FOOD_BRAND, brand, replacement, null).id();
+                var option = reviewReplacement(FOOD_BRAND, brand, replacement, null, unavailable);
+                brandId = option == null ? null : option.id();
             } else if (retiredFields.contains(FOOD_BRAND)) {
                 brandId = null;
             } else {
@@ -254,7 +266,13 @@ final class CatIntakeCatalog {
             }
             if (!isOption(field)) return name;
             UUID replacement = replacements.get(field);
-            if (replacement != null) return requireSelection(field, name, replacement, acceptedBrandId).name();
+            if (replacement != null) {
+                if (FOOD_DETAIL.equals(field)) {
+                    validateReplacementVarietyBrand(replacement, acceptedBrandId, varietyBrandId, unavailable);
+                }
+                var option = reviewReplacement(field, name, replacement, acceptedBrandId, unavailable);
+                return option == null ? name : option.name();
+            }
             if (retiredFields.contains(field)) {
                 return name;
             }
@@ -312,16 +330,38 @@ final class CatIntakeCatalog {
     private Option requireSelection(String field, String name, UUID id, UUID brandId) {
         Option option = byId.get(id);
         if (option == null || !option.active()) throw new CatIntakeCatalogChangedException(field);
+        requireSelectionScope(option, field, brandId);
+        if (!sameName(option.name(), name)) {
+            throw new BadRequestException("The selected catalog option does not match its name");
+        }
+        return option;
+    }
+
+    private Option reviewReplacement(String field, String name, UUID id, UUID brandId, Set<String> unavailable) {
+        if (!unavailable.contains(field)) return requireSelection(field, name, id, brandId);
+        Option option = byId.get(id);
+        if (option != null) {
+            requireSelectionScope(option, field, brandId);
+            if (option.active()) throw CatCatalogSelectionChangedException.selectAgain(field);
+        }
+        return null;
+    }
+
+    private void validateReplacementVarietyBrand(UUID id, UUID acceptedBrand, UUID selectedBrand,
+                                                 Set<String> unavailable) {
+        boolean missing = unavailable.contains(FOOD_DETAIL) && !byId.containsKey(id);
+        if ((missing || selectedBrand != null) && (selectedBrand == null || !selectedBrand.equals(acceptedBrand))) {
+            throw new BadRequestException("The selected variety belongs to a different food brand");
+        }
+    }
+
+    private void requireSelectionScope(Option option, String field, UUID brandId) {
         if (!option.field().equals(field)) {
             throw new BadRequestException("The selected catalog option has a different category");
         }
         if (FOOD_DETAIL.equals(field) && !Objects.equals(option.brandId(), brandId)) {
             throw new BadRequestException("The selected variety belongs to a different food brand");
         }
-        if (!sameName(option.name(), name)) {
-            throw new BadRequestException("The selected catalog option does not match its name");
-        }
-        return option;
     }
 
     private void requireUnlisted(String field, String name, UUID brandId) {
@@ -354,6 +394,10 @@ final class CatIntakeCatalog {
 
     private static boolean sameName(String left, String right) {
         return searchKey(left).equals(searchKey(right));
+    }
+
+    private static boolean sameBrand(String name, UUID id, String previousName, UUID previousId) {
+        return id == null && previousId == null ? sameName(name, previousName) : Objects.equals(id, previousId);
     }
 
     private static String searchKey(String value) {

@@ -17,7 +17,6 @@ import com.allegaeon.catworld.repository.CatRepository;
 import com.allegaeon.catworld.repository.OwnerRepository;
 import com.allegaeon.catworld.repository.StayRepository;
 import com.allegaeon.catworld.repository.UserAccountRepository;
-import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +25,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -34,7 +32,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -54,7 +51,6 @@ import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -66,6 +62,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OperationsArrivalsControllerTest {
     private static final String ARRIVALS = "/api/operations/arrivals";
     private static final String DEPARTURES = "/api/operations/departures";
+    private static final String PREPARATION = "/api/operations/preparation";
     private static final String INVITATIONS = "/api/cat-intake/invitations";
     private static final Instant NOW = Instant.parse("2026-11-13T01:00:00Z");
     private static final LocalDateTime BUSINESS_NOW = LocalDateTime.parse("2026-11-12T22:00:00");
@@ -109,73 +106,151 @@ class OperationsArrivalsControllerTest {
     }
 
     @Test
+    void preparationCountsEachActionableStayOnceAndOnlyShowsAuthorizedReasons() throws Exception {
+        Cat cora = vaccinatedCat("Cora");
+        cora.setLastRabiesDate(LocalDate.parse("2025-11-15"));
+        Cat milo = vaccinatedCat("Milo");
+        milo.setLastRabiesDate(LocalDate.parse("2025-11-14"));
+        milo.setLastTripleFelineDate(null);
+        Stay multiCat = stay("2026-11-14T10:00", "2026-11-15T08:00", null, milo, cora);
+        Cat withReview = vaccinatedCat("Rita");
+        Stay reviewOnly = stay("2026-11-16T10:00", "2026-11-17T08:00", null, withReview);
+        var pending = review(owner, withReview.getId());
+        stay("2026-11-13T10:00", "2026-11-14T08:00", null, vaccinatedCat("Unknown breed"));
+        stay("2026-11-13T10:00", "2026-11-14T08:00", BUSINESS_NOW, cat("Cancelled"));
+        Stay closed = stay("2026-11-13T10:00", "2026-11-14T08:00", null, cat("Historical checkout"));
+        closed.setMovementStatus(StayStatus.CHECKED_OUT);
+
+        mvc.perform(get(PREPARATION)).andExpect(status().isUnauthorized());
+        mvc.perform(get(PREPARATION).with(httpBasic("test-admin", "test-password")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].id").value(multiCat.getId().toString()))
+                .andExpect(jsonPath("$[0].canInvite").value(true))
+                .andExpect(jsonPath("$[0].cats", hasSize(2)))
+                .andExpect(jsonPath("$[0].cats[0].id").value(cora.getId().toString()))
+                .andExpect(jsonPath("$[0].cats[0].vaccineWarnings[0].reason").value("EXPIRES_DURING_STAY"))
+                .andExpect(jsonPath("$[0].cats[0].vaccineWarnings[0].expiresOn").value("2026-11-15"))
+                .andExpect(jsonPath("$[0].cats[1].vaccineWarnings[0].reason").value("EXPIRED_BY_ARRIVAL"))
+                .andExpect(jsonPath("$[0].cats[1].vaccineWarnings[1].reason").value("MISSING"))
+                .andExpect(jsonPath("$[0].cats[1].missingProfileFields").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$[1].id").value(reviewOnly.getId().toString()))
+                .andExpect(jsonPath("$[1].cats[0].pendingReviews[0].id").value(pending.getId().toString()));
+
+        var staff = httpBasic("arrivals-staff", "arrivals-staff-password");
+        mvc.perform(get(PREPARATION).with(staff))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id").value(multiCat.getId().toString()))
+                .andExpect(jsonPath("$[0].canInvite").value(false))
+                .andExpect(jsonPath("$[0].cats[0].pendingReviews").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void preparationRefreshesAtScheduledArrivalAndKeepsReviewAvailableForTheDay() throws Exception {
+        Cat booked = vaccinatedCat("Milo");
+        Stay next = stay("2026-11-12T22:00:01.500", "2026-11-14T08:00", null, booked);
+        var pending = review(owner, booked.getId());
+        stay("2026-11-13T00:00", "2026-11-14T08:00", null, cat("Tomorrow"));
+        Stay afterMidnight = stay("2026-11-13T00:01", "2026-11-14T08:00", null, cat("After midnight"));
+        var admin = httpBasic("test-admin", "test-password");
+        var today = get(PREPARATION).param("daysAhead", "0").with(admin);
+
+        mvc.perform(today).andExpect(status().isOk())
+                .andExpect(header().string("X-Arrivals-Refresh-After-Ms", "1500"))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id").value(next.getId().toString()));
+
+        clockTime.set(NOW.plusMillis(1500));
+        mvc.perform(today).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get(PREPARATION).param("date", "2026-11-12").with(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].canInvite").value(false))
+                .andExpect(jsonPath("$[0].cats[0].pendingReviews[0].id").value(pending.getId().toString()));
+        mvc.perform(get("/api/cat-intake/review").with(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(pending.getId().toString()));
+
+        clockTime.set(NOW.plusSeconds(7199));
+        mvc.perform(today).andExpect(status().isOk())
+                .andExpect(header().string("X-Arrivals-Refresh-After-Ms", "1000"))
+                .andExpect(jsonPath("$").isEmpty());
+        clockTime.set(NOW.plusSeconds(7200));
+        mvc.perform(today).andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id").value(afterMidnight.getId().toString()));
+    }
+
+    @Test
+    void preparationIncludesTheLastInstantOfTheDefaultHorizonAndClearsCoveredWarnings() throws Exception {
+        Cat booked = cat("Milo");
+        Stay last = stay("2026-11-19T23:59:59.999999", "2026-11-21T08:00", null, booked);
+        stay("2026-11-20T00:00", "2026-11-21T08:00", null, cat("Past horizon"));
+        var request = get(PREPARATION).with(httpBasic("arrivals-staff", "arrivals-staff-password"));
+
+        mvc.perform(request).andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id").value(last.getId().toString()));
+        booked.setLastRabiesDate(LocalDate.parse("2026-11-01"));
+        booked.setLastTripleFelineDate(LocalDate.parse("2026-11-01"));
+        mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
     void defaultsToAllOfBusinessTodayThroughTheLastMomentOfDaySeven() throws Exception {
         Cat cat = cat("Milo");
         Stay last = stay("2026-11-19T23:59:59.999999", "2026-11-21T08:00", null, cat);
         stay("2026-11-20T00:00", "2026-11-21T08:00", null, cat);
-        Stay overdue = stay("2026-11-11T23:59", "2026-11-15T08:00", null, cat);
-        Stay started = stay("2026-11-12T00:00", "2026-11-12T08:00", null, cat);
-        Stay startingNow = stay("2026-11-12T22:00", "2026-11-15T08:00", null, cat);
+        stay("2026-11-11T23:59", "2026-11-15T08:00", null, cat);
+        stay("2026-11-12T00:00", "2026-11-12T08:00", null, cat);
+        stay("2026-11-12T22:00", "2026-11-15T08:00", null, cat);
         stay("2026-11-14T10:00", "2026-11-15T08:00", BUSINESS_NOW, cat);
         Stay first = stay("2026-11-12T22:15", "2026-11-13T08:00", null, cat);
         first.setArrivalTransferRequired(true);
 
         mvc.perform(get(ARRIVALS).with(httpBasic("arrivals-staff", "arrivals-staff-password")))
                 .andExpect(status().isOk())
-                .andExpect(header().string("X-Arrivals-Refresh-After-Ms", "7200000"))
-                .andExpect(jsonPath("$", hasSize(5)))
-                .andExpect(jsonPath("$[0].id").value(overdue.getId().toString()))
+                .andExpect(header().string("X-Arrivals-Refresh-After-Ms", "900000"))
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].id").value(first.getId().toString()))
                 .andExpect(jsonPath("$[0].status").value("RESERVED"))
-                .andExpect(jsonPath("$[0].overdue").value(true))
+                .andExpect(jsonPath("$[0].overdue").value(false))
                 .andExpect(jsonPath("$[0].canRecord").value(false))
                 .andExpect(jsonPath("$[0].owner.id").value(owner.getId().toString()))
                 .andExpect(jsonPath("$[0].owner.fullName").value("Ana Example"))
                 .andExpect(jsonPath("$[0].owner.primaryPhone").doesNotExist())
-                .andExpect(jsonPath("$[1].id").value(started.getId().toString()))
-                .andExpect(jsonPath("$[1].overdue").value(false))
-                .andExpect(jsonPath("$[1].canRecord").value(true))
-                .andExpect(jsonPath("$[2].id").value(startingNow.getId().toString()))
-                .andExpect(jsonPath("$[3].id").value(first.getId().toString()))
-                .andExpect(jsonPath("$[3].startAt").value("2026-11-12T22:15:00"))
-                .andExpect(jsonPath("$[3].transferRequired").value(true))
-                .andExpect(jsonPath("$[4].id").value(last.getId().toString()))
-                .andExpect(jsonPath("$[4].canRecord").value(false));
+                .andExpect(jsonPath("$[0].startAt").value("2026-11-12T22:15:00"))
+                .andExpect(jsonPath("$[0].transferRequired").value(true))
+                .andExpect(jsonPath("$[1].id").value(last.getId().toString()));
     }
 
     @Test
-    void unresolvedArrivalRemainsAtItsScheduledTimeAndAfterBusinessMidnight() throws Exception {
+    void scheduledArrivalNoLongerAppearsAtItsStart() throws Exception {
         Cat cat = cat("Milo");
         Stay next = stay("2026-11-12T22:00:01.500", "2026-11-14T08:00", null, cat);
-        Stay tomorrow = stay("2026-11-13T00:00", "2026-11-14T08:00", null, cat);
-        var request = get(ARRIVALS).param("daysAhead", "0").param("includeStartedToday", "false")
+        stay("2026-11-13T00:00", "2026-11-14T08:00", null, cat);
+        var request = get(ARRIVALS).param("daysAhead", "0")
                 .with(httpBasic("arrivals-staff", "arrivals-staff-password"));
 
         mvc.perform(request)
                 .andExpect(status().isOk())
-                .andExpect(header().string("X-Arrivals-Refresh-After-Ms", "7200000"))
+                .andExpect(header().string("X-Arrivals-Refresh-After-Ms", "1500"))
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].id").value(next.getId().toString()));
 
         clockTime.set(NOW.plusMillis(1500));
-        mvc.perform(request).andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].canRecord").value(true));
+        mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
 
         clockTime.set(NOW.plusSeconds(7200));
-        mvc.perform(request).andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(2)))
-                .andExpect(jsonPath("$[0].id").value(next.getId().toString()))
-                .andExpect(jsonPath("$[0].overdue").value(true))
-                .andExpect(jsonPath("$[0].canRecord").value(false))
-                .andExpect(jsonPath("$[1].id").value(tomorrow.getId().toString()))
-                .andExpect(jsonPath("$[1].canRecord").value(true));
+        mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
     }
 
     @Test
-    void departuresIncludeOverdueAndProjectedStaysThroughDaySevenWithNoPreparationData() throws Exception {
+    void departuresIncludeOpenStaysThroughDaySevenWithNoPreparationData() throws Exception {
         Cat milo = cat("Milo");
         Cat cora = cat("Cora");
-        Stay overdue = stay("2026-11-10T10:00", "2026-11-11T08:00", null, milo);
+        stay("2026-11-10T10:00", "2026-11-11T08:00", null, milo);
         Stay last = stay("2026-11-18T10:00", "2026-11-19T23:59:59.999999", null, milo, cora);
         last.setDepartureTransferRequired(true);
         Stay earlier = stay("2026-11-12T11:00", "2026-11-19T23:59:59.999999", null, cora);
@@ -184,44 +259,42 @@ class OperationsArrivalsControllerTest {
         stay("2026-11-12T10:00", "2026-11-13T08:00", BUSINESS_NOW, milo);
         review(owner, milo.getId());
         List<String> tiedIds = Stream.of(last, earlier).map(stay -> stay.getId().toString()).sorted().toList();
-        String multiCatRow = "$[%d]".formatted(1 + tiedIds.indexOf(last.getId().toString()));
-        String singleCatRow = "$[%d]".formatted(1 + tiedIds.indexOf(earlier.getId().toString()));
+        String multiCatRow = "$[%d]".formatted(tiedIds.indexOf(last.getId().toString()));
+        String singleCatRow = "$[%d]".formatted(tiedIds.indexOf(earlier.getId().toString()));
 
         mvc.perform(get(DEPARTURES)).andExpect(status().isUnauthorized());
         mvc.perform(get(DEPARTURES).with(httpBasic("test-admin", "test-password")))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andExpect(header().string("X-Arrivals-Refresh-After-Ms", "7200000"))
-                .andExpect(jsonPath("$", hasSize(3)))
-                .andExpect(jsonPath("$[0].id").value(overdue.getId().toString()))
-                .andExpect(jsonPath("$[0].status").value("RESERVED"))
-                .andExpect(jsonPath("$[0].overdue").value(true))
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].overdue").value(false))
                 .andExpect(jsonPath("$[0].canRecord").value(false))
                 .andExpect(jsonPath("$[0].cats[0].pendingReviews").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$[0].cats[0].vaccineWarnings").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$[0].cats[0].foodBrand").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$[0].cats[0].litterChoice").doesNotHaveJsonPath())
-                .andExpect(jsonPath("$[1].id").value(tiedIds.get(0)))
-                .andExpect(jsonPath("$[2].id").value(tiedIds.get(1)))
+                .andExpect(jsonPath("$[0].id").value(tiedIds.get(0)))
+                .andExpect(jsonPath("$[1].id").value(tiedIds.get(1)))
                 .andExpect(jsonPath(multiCatRow + ".transferRequired").value(true))
+                .andExpect(jsonPath(multiCatRow + ".status").value("RESERVED"))
                 .andExpect(jsonPath(singleCatRow + ".transferRequired").value(false))
+                .andExpect(jsonPath(singleCatRow + ".status").value("CHECKED_IN"))
                 .andExpect(jsonPath(multiCatRow + ".cats", hasSize(2)))
                 .andExpect(jsonPath(multiCatRow + ".cats[0].name").value("Cora"))
                 .andExpect(jsonPath(multiCatRow + ".cats[1].name").value("Milo"));
 
         mvc.perform(get(DEPARTURES).param("daysAhead", "0").with(httpBasic("arrivals-staff", "arrivals-staff-password")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].id").value(overdue.getId().toString()));
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
         mvc.perform(get(DEPARTURES).param("daysAhead", "-1").with(httpBasic("test-admin", "test-password")))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    void confirmedArrivalEnablesDepartureUntilCheckout() throws Exception {
-        Stay stay = stay("2026-11-12T10:00", "2026-11-12T22:30", null, cat("Milo"));
+    void scheduledBoundariesChangeDepartureStatusWithoutWritingMovementEvidence() throws Exception {
+        Stay stay = stay("2026-11-12T22:15", "2026-11-12T22:30", null, cat("Milo"));
+        stay.setMovementStatus(StayStatus.CHECKED_IN);
         var staff = httpBasic("arrivals-staff", "arrivals-staff-password");
-        String movements = "/api/stays/" + stay.getId() + "/actual-movements/";
 
         mvc.perform(get(ARRIVALS).with(staff)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(stay.getId().toString()));
@@ -229,24 +302,18 @@ class OperationsArrivalsControllerTest {
                 .andExpect(jsonPath("$[0].status").value("RESERVED"))
                 .andExpect(jsonPath("$[0].canRecord").value(false));
 
-        mvc.perform(put(movements + "ARRIVAL").with(staff).contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"expectedRevision":0,"occurredAt":null}
-                                """))
-                .andExpect(status().isOk());
+        clockTime.set(NOW.plusSeconds(900));
         mvc.perform(get(ARRIVALS).with(staff)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
         mvc.perform(get(DEPARTURES).with(staff)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(stay.getId().toString()))
                 .andExpect(jsonPath("$[0].status").value("CHECKED_IN"))
-                .andExpect(jsonPath("$[0].canRecord").value(true));
+                .andExpect(jsonPath("$[0].canRecord").value(false));
 
-        mvc.perform(put(movements + "DEPARTURE").with(staff).contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"expectedRevision":1,"occurredAt":null}
-                                """))
-                .andExpect(status().isOk());
+        clockTime.set(NOW.plusSeconds(1800));
         mvc.perform(get(ARRIVALS).with(staff)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
         mvc.perform(get(DEPARTURES).with(staff)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        assertThat(stay.getMovementStatus()).isEqualTo(StayStatus.CHECKED_IN);
+        assertThat(stay.getActualMovements()).isEmpty();
     }
 
     @Test
@@ -340,6 +407,7 @@ class OperationsArrivalsControllerTest {
     void onlyAdminCanIssueForTheDisplayedStayAndItsTutor() throws Exception {
         Cat cat = cat("Milo");
         cat.setLastRabiesDate(LocalDate.parse("2025-11-16"));
+        Stay sooner = stay("2026-11-13T09:00", "2026-11-14T08:00", null, cat);
         Stay overdue = stay("2026-11-11T09:00", "2026-11-14T08:00", null, cat);
         Stay later = stay("2026-11-24T09:00", "2026-11-26T08:00", null, cat);
         Stay cancelled = stay("2026-11-11T09:00", "2026-11-14T08:00", BUSINESS_NOW, cat);
@@ -353,23 +421,19 @@ class OperationsArrivalsControllerTest {
                 .content(invitationFor(owner, overdue))).andExpect(status().isForbidden());
         mvc.perform(post(INVITATIONS).with(adminCredentials).contentType(MediaType.APPLICATION_JSON)
                 .content(invitationFor(other, later))).andExpect(status().isNotFound());
-        for (Stay resolved : new Stay[]{cancelled, checkedIn}) {
+        for (Stay resolved : new Stay[]{cancelled, checkedIn, overdue}) {
             mvc.perform(post(INVITATIONS).with(adminCredentials).contentType(MediaType.APPLICATION_JSON)
                     .content(invitationFor(owner, resolved))).andExpect(status().isNotFound());
         }
-        mvc.perform(householdRequestFor(overdue)).andExpect(status().isOk())
+        mvc.perform(invitationCandidatesFor(sooner)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.cats[0].requestedFields", not(hasItem("lastRabiesDate"))));
-        mvc.perform(householdRequestFor(later)).andExpect(status().isOk())
+        mvc.perform(invitationCandidatesFor(later)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.cats[0].requestedFields", hasItem("lastRabiesDate")));
     }
 
-    private MockHttpServletRequestBuilder householdRequestFor(Stay stay) throws Exception {
-        var response = mvc.perform(post(INVITATIONS).with(httpBasic("test-admin", "test-password"))
-                        .contentType(MediaType.APPLICATION_JSON).content(invitationFor(owner, stay)))
-                .andExpect(status().isCreated()).andReturn().getResponse();
-        String link = JsonPath.read(response.getContentAsString(), "$.url");
-        String token = URI.create(link).getFragment().substring("token=".length());
-        return get("/api/intake/request").header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+    private MockHttpServletRequestBuilder invitationCandidatesFor(Stay stay) {
+        return get(INVITATIONS + "/eligible").with(httpBasic("test-admin", "test-password"))
+                .param("ownerId", owner.getId().toString()).param("stayId", stay.getId().toString());
     }
 
     private String invitationFor(Owner tutor, Stay stay) {
@@ -385,6 +449,13 @@ class OperationsArrivalsControllerTest {
     private Cat cat(String name) {
         return cats.save(Cat.builder().owner(owner).createdBy(admin).name(name)
                 .birthDate(LocalDate.of(2020, 1, 1)).sex(Sex.MALE).build());
+    }
+
+    private Cat vaccinatedCat(String name) {
+        Cat cat = cat(name);
+        cat.setLastRabiesDate(LocalDate.parse("2026-11-01"));
+        cat.setLastTripleFelineDate(LocalDate.parse("2026-11-01"));
+        return cat;
     }
 
     private Stay stay(String start, String end, LocalDateTime cancelledAt, Cat... bookedCats) {

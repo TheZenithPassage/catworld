@@ -1,10 +1,16 @@
 @if (loading() && !detail()) {
-  <div class="detail-loading-region" role="status" [attr.aria-label]="text().stays.detail.loading">
+  <div
+    class="detail-loading-region"
+    data-practice-detail-loading
+    role="status"
+    [attr.aria-label]="text().stays.detail.loading"
+  >
     <mat-progress-spinner mode="indeterminate" diameter="40" />
   </div>
 } @else if (error()) {
   <app-ui-state
     kind="error"
+    data-practice-detail-error
     [message]="text().stays.detail.loadFailed"
     [actionLabel]="text().stays.detail.retry"
     (actionTriggered)="load()"
@@ -14,6 +20,7 @@
     @if (operationalStay(); as operational) {
       <app-stay-editor
         [entity]="operational"
+        [editAllowed]="stay.canEdit"
         [showCancel]="true"
         (saved)="saved($event)"
         (cancelled)="cancelRequested.emit()"
@@ -37,96 +44,111 @@
     }
   } @else {
     @let movements = stay.actualMovements;
-    @let movementLabels = movementCopy();
+    @let movementLabels = text().stays.detail.movement;
     <ng-template #movementInfo>
       @let arrival = selectedLeg() === 'ARRIVAL';
       @let actual = arrival ? movements?.arrival : movements?.departure;
-      <h2 mat-dialog-title>
-        {{ arrival ? movementLabels.arrivalDetails : movementLabels.departureDetails }}
-      </h2>
-      <mat-dialog-content>
-        <dl class="detail-fields">
-          <div>
-            <dt>
-              {{ arrival ? movementLabels.scheduledArrival : movementLabels.scheduledDeparture }}
-            </dt>
-            <dd>{{ date(arrival ? stay.startAt : stay.endAt) }}</dd>
-          </div>
-          <div>
-            <dt>{{ arrival ? movementLabels.actualArrival : movementLabels.actualDeparture }}</dt>
-            <dd>{{ actual ? actualDate(actual.occurredAt) : movementLabels.legacy }}</dd>
-          </div>
-          @if (actual?.recordedBy) {
-            <div>
-              <dt>{{ movementLabels.recordedBy }}</dt>
-              <dd>{{ actual?.recordedBy }}</dd>
-            </div>
-          }
-          @if (actual?.correctedBy) {
-            <div>
-              <dt>{{ movementLabels.correctedBy }}</dt>
-              <dd>{{ actual?.correctedBy }}</dd>
-            </div>
-          }
-        </dl>
-      </mat-dialog-content>
-      <mat-dialog-actions align="end">
-        @if (arrival && movements?.canResetArrival && resetWindowOpen()) {
-          <button mat-button type="button" (click)="openMovement('reset-arrival', stay.stayId)">
-            {{ movementLabels.title['reset-arrival'] }}
-          </button>
+      <div class="movement-info">
+        @if (actual) {
+          <h2 mat-dialog-title>
+            {{ arrival ? movementLabels.arrivalDetails : movementLabels.departureDetails }}
+          </h2>
+          <mat-dialog-content>
+            <dl class="detail-fields">
+              <div>
+                <dt>
+                  {{
+                    arrival ? movementLabels.scheduledArrival : movementLabels.scheduledDeparture
+                  }}
+                </dt>
+                <dd>{{ date(arrival ? stay.startAt : stay.endAt) }}</dd>
+              </div>
+              <div>
+                <dt>
+                  {{ arrival ? movementLabels.actualArrival : movementLabels.actualDeparture }}
+                </dt>
+                <dd>{{ actualDate(actual.occurredAt) }}</dd>
+              </div>
+              @if (actual.recordedBy) {
+                <div>
+                  <dt>{{ movementLabels.recordedBy }}</dt>
+                  <dd>{{ actual.recordedBy }}</dd>
+                </div>
+              }
+              @if (actual.correctedBy) {
+                <div>
+                  <dt>{{ movementLabels.correctedBy }}</dt>
+                  <dd>{{ actual.correctedBy }}</dd>
+                </div>
+              }
+            </dl>
+          </mat-dialog-content>
         }
-        @if (arrival && actual?.canEdit) {
-          <button mat-button type="button" (click)="openMovement('correct-arrival', stay.stayId)">
-            {{ movementLabels.title['correct-arrival'] }}
+        <mat-dialog-actions align="end">
+          <button mat-flat-button type="button" mat-dialog-close>
+            {{ text().entityDetail.back }}
           </button>
-        }
-        <button mat-flat-button type="button" mat-dialog-close>{{ movementLabels.goBack }}</button>
-      </mat-dialog-actions>
+        </mat-dialog-actions>
+      </div>
     </ng-template>
-    <dl class="detail-fields">
+    <ng-template #durationFields>
       @for (type of movementTypes; track type) {
         @let isArrival = type === 'ARRIVAL';
         @let scheduled = isArrival ? stay.startAt : stay.endAt;
-        <div class="detail-field">
+        <div
+          class="detail-field"
+          [attr.data-practice]="isArrival ? 'stay-scheduled-arrival' : 'stay-scheduled-departure'"
+        >
           <dt>
             {{ isArrival ? movementLabels.scheduledArrival : movementLabels.scheduledDeparture }}
           </dt>
-          <dd>
+          <dd class="scheduled-movement">
             <time [attr.datetime]="scheduled">{{ date(scheduled) }}</time>
+            @if (isArrival ? stay.arrivalTransferRequired : stay.departureTransferRequired) {
+              <span
+                class="cw-transfer-label"
+                [attr.data-practice-departure-transfer]="isArrival ? null : ''"
+              >
+                <span class="cw-transfer-icon" aria-hidden="true"></span>
+                {{ text().calendar.transferIndicators[isArrival ? 'arrival' : 'departure'] }}
+              </span>
+            }
           </dd>
         </div>
-        @if (movements) {
-          @let actual = isArrival ? movements.arrival : movements.departure;
+        @if (isArrival ? movements?.arrival : movements?.departure; as actual) {
           <div class="detail-field">
             <dt>{{ isArrival ? movementLabels.actualArrival : movementLabels.actualDeparture }}</dt>
             <dd>
-              @if (actual || isHistorical(stay.status, type)) {
-                <button
-                  type="button"
-                  class="movement-link"
-                  (click)="openMovementDetails(type, movementInfo)"
-                >
-                  @if (actual) {
-                    <time [attr.datetime]="actual.occurredAt">{{
-                      actualDate(actual.occurredAt)
-                    }}</time>
-                  } @else {
-                    {{ movementLabels.legacy }}
-                  }
-                </button>
-              } @else {
-                {{ movementLabels.unrecorded }}
-              }
+              <button
+                type="button"
+                mat-button
+                class="movement-link cw-inline-link"
+                (click)="openMovementDetails(type, movementInfo)"
+              >
+                <time [attr.datetime]="actual.occurredAt">{{ actualDate(actual.occurredAt) }}</time>
+              </button>
             </dd>
           </div>
         }
       }
-      <div class="detail-field">
+      <div class="detail-field" data-practice="stay-nights">
         <dt>{{ text().stays.detail.nights }}</dt>
         <dd>{{ stay.numberOfNights }}</dd>
       </div>
-      <div class="detail-field">
+    </ng-template>
+    @if (practice()) {
+      <dl class="detail-fields" data-practice-duration>
+        <ng-container [ngTemplateOutlet]="durationFields" />
+      </dl>
+    }
+    <dl class="detail-fields">
+      @if (!practice()) {
+        <ng-container [ngTemplateOutlet]="durationFields" />
+      }
+      <div
+        class="detail-field"
+        [attr.data-practice-cancelled]="stay.status === 'CANCELLED' ? '' : null"
+      >
         <dt>{{ text().stays.detail.status }}</dt>
         <dd>{{ status(stay.status) }}</dd>
       </div>
@@ -139,6 +161,7 @@
         <dd>
           <button
             mat-button
+            class="cw-inline-link"
             type="button"
             [disabled]="deleting()"
             (click)="navigate.emit({ entityType: 'owner', entityId: stay.owner.id })"
@@ -180,54 +203,62 @@
     }
     <div class="detail-actions stay-actions">
       <div class="detail-actions-start">
-        @if (canCancel(stay)) {
-          <button
-            mat-stroked-button
-            type="button"
-            [disabled]="cancellationContextLoading() || deleting()"
-            (click)="cancelStay(stay)"
-          >
-            {{ text().stays.cancellation.action }}
-          </button>
+        @if (stay.canCancel) {
+          <div class="stay-detail-action cw-control-help">
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="cancellationContextLoading() || deleting()"
+              (click)="cancelStay(stay)"
+            >
+              {{ text().stays.cancellation.action }}
+            </button>
+            <app-context-help topic="cancelStay" />
+          </div>
         }
         @if (canDelete(stay)) {
-          <button
-            class="permanent-delete-action"
-            mat-stroked-button
-            type="button"
-            [disabled]="cancellationContextLoading() || deleting()"
-            (click)="confirmPermanentDeletion(stay)"
-          >
-            {{
-              deleting()
-                ? text().deletion.actions.deleting
-                : text().deletion.actions.deletePermanently
-            }}
-          </button>
+          <div class="stay-detail-action cw-control-help">
+            <button
+              class="permanent-delete-action"
+              mat-stroked-button
+              type="button"
+              [disabled]="cancellationContextLoading() || deleting()"
+              (click)="confirmPermanentDeletion(stay)"
+            >
+              {{
+                deleting()
+                  ? text().deletion.actions.deleting
+                  : text().deletion.actions.deletePermanently
+              }}
+            </button>
+            <app-context-help topic="deleteRecord" />
+          </div>
         }
       </div>
       <div class="detail-actions-end">
-        @if (movements; as actualMovements) {
-          @if (actualMovements.canRecordArrival) {
+        @if (pricingAvailable()) {
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="actionsDisabled()"
+            (click)="pricingRequested.emit()"
+          >
+            {{ text().stays.detail.pricing }}
+          </button>
+        }
+        @if (editAvailable()) {
+          <div class="stay-detail-action cw-control-help">
             <button
               mat-flat-button
               type="button"
-              [disabled]="deleting() || !movementCatNames().length"
-              (click)="openMovement('record-arrival', stay.stayId)"
+              data-practice="stay-edit"
+              [disabled]="actionsDisabled()"
+              (click)="editRequested.emit()"
             >
-              {{ movementLabels.title['record-arrival'] }}
+              {{ text().stays.detail.edit }}
             </button>
-          }
-          @if (actualMovements.canRecordDeparture) {
-            <button
-              mat-flat-button
-              type="button"
-              [disabled]="deleting() || !movementCatNames().length"
-              (click)="openMovement('record-departure', stay.stayId)"
-            >
-              {{ movementLabels.title['record-departure'] }}
-            </button>
-          }
+            <app-context-help topic="extendStay" />
+          </div>
         }
       </div>
     </div>

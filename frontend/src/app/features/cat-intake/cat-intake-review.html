@@ -1,32 +1,38 @@
-<section class="review-page">
-  <header>
-    <h2>{{ copy().title }}</h2>
-    <p>{{ copy().intro }}</p>
+<section class="review-page cw-page">
+  <header class="page-header">
+    <div class="heading-with-help">
+      <h2>{{ copy().title }}</h2>
+      <app-section-help section="review" />
+    </div>
   </header>
 
   @if (notice(); as message) {
     <p
       class="notice"
       [attr.role]="message === 'approved' || message === 'dismissed' ? 'status' : 'alert'"
+      [attr.data-practice]="message === 'approved' ? 'family-review-approved' : null"
     >
       {{ copy()[message] }}
     </p>
   }
 
   @if (selectedId(); as id) {
-    <button mat-button type="button" [disabled]="!!saving()" (click)="back()">
-      {{ copy().back }}
+    <button #backButton mat-button type="button" [disabled]="!!saving()" (click)="leave()">
+      {{ backLabel() }}
     </button>
     @if (loadingDetail()) {
       <p role="status">{{ copy().loading }}</p>
     } @else if (detailFailed()) {
       <p role="alert">{{ copy().detailFailed }}</p>
-      <button mat-button type="button" (click)="open(id)">{{ copy().retry }}</button>
+      <button mat-button type="button" (click)="open(id, 'queue')">{{ copy().retry }}</button>
     } @else if (detail(); as detail) {
       <section class="review-detail">
-        <div class="detail-heading">
+        <div cwHelp="proposal" class="detail-heading" [attr.data-practice]="'family-review:' + id">
           <div>
-            <h3>{{ detail.catName }}</h3>
+            <div class="heading-with-help heading-with-help--start">
+              <h3 #reviewHeading tabindex="-1">{{ detail.catName }}</h3>
+              <app-context-help topic="approveProposal" />
+            </div>
             <p>{{ detail.ownerName }} · {{ detail.catId ? copy().update : copy().create }}</p>
           </div>
           @if (detail.catId; as catId) {
@@ -46,7 +52,7 @@
           </p>
         }
         <form (submit)="approve($event)">
-          <fieldset class="review-form" [disabled]="!!saving()">
+          <fieldset #reviewForm class="review-form" [disabled]="!!saving()">
             <button
               mat-stroked-button
               type="button"
@@ -59,94 +65,94 @@
             @if (photos().length) {
               <section class="proofs">
                 <h4>{{ copy().images }}</h4>
-                <p>{{ copy().reviewPhotos }}</p>
-                @if (!adjusting()) {
+                @if (photos().length > (portraitId() ? 1 : 0)) {
+                  <p>{{ copy().reviewPhotos }}</p>
                   <p class="photo-note">{{ copy().photoSelection }}</p>
                 }
                 <ul class="proof-grid">
+                  @let portraitPositionInList = portraitIndex();
                   @for (photo of photos(); track photo.id; let index = $index) {
+                    @let isPortrait = index === portraitPositionInList;
+                    @let photoLabel =
+                      isPortrait
+                        ? text().cats.photo.label
+                        : copy().photo(
+                            index +
+                              (portraitPositionInList >= 0 && portraitPositionInList < index
+                                ? 0
+                                : 1)
+                          );
                     <li>
-                      @if (photo.id === portraitId()) {
-                        <strong>{{ text().cats.photo.label }}</strong>
-                      }
+                      <strong>{{ photoLabel }}</strong>
                       @if (photo.state === 'loaded') {
                         <button
                           type="button"
                           class="proof-thumbnail"
-                          [class.proof-portrait]="photo.id === portraitId()"
-                          [attr.aria-label]="
-                            photo.id === portraitId()
-                              ? text().cats.photo.label
-                              : copy().zoomPhoto(index + 1)
-                          "
-                          (click)="
-                            zoom(
-                              photoDialog,
-                              photo.url,
-                              photo.id === portraitId()
-                                ? text().cats.photo.label
-                                : copy().photo(index + 1)
-                            )
-                          "
+                          [attr.data-practice]="isPortrait ? null : 'family-review-proof:' + id"
+                          [attr.aria-label]="copy().zoomPhoto(photoLabel)"
+                          (click)="zoom(photoDialog, photo.url, photoLabel)"
                         >
-                          <img
-                            [src]="photo.url"
-                            alt=""
-                            [style.object-position]="
-                              photo.id === portraitId() ? portraitPosition() : null
-                            "
-                            [style.transform-origin]="
-                              photo.id === portraitId() ? portraitPosition() : null
-                            "
-                            [style.transform]="
-                              photo.id === portraitId()
-                                ? 'scale(' + (portrait()?.frame?.frameZoom ?? 100) / 100 + ')'
-                                : null
-                            "
-                          />
+                          @if (isPortrait) {
+                            <span class="proof-portrait">
+                              <img
+                                [src]="photo.url"
+                                alt=""
+                                [style.object-position]="portraitPosition()"
+                                [style.transform-origin]="portraitPosition()"
+                                [style.transform]="
+                                  'scale(' + (portrait()?.frame?.frameZoom ?? 100) / 100 + ')'
+                                "
+                              />
+                            </span>
+                          } @else {
+                            <img [src]="photo.url" alt="" />
+                          }
                         </button>
                         @if (adjusting()) {
-                          <label class="choice">
-                            <input
-                              type="checkbox"
-                              [name]="'photo-' + photo.id"
-                              [checked]="photo.selected"
-                              (change)="setPhoto(photo.id, $any($event.target).checked)"
-                            />
-                            {{
-                              photo.id === portraitId()
+                          <mat-checkbox
+                            class="choice"
+                            [disabled]="!!saving()"
+                            [name]="'photo-' + photo.id"
+                            [aria-label]="
+                              isPortrait
                                 ? copy().keepPortrait
-                                : copy().keepPhoto(index + 1)
-                            }}
-                          </label>
+                                : copy().photoAction(copy().keepPhoto, photoLabel)
+                            "
+                            [checked]="photo.selected"
+                            (change)="setPhoto(photo.id, $event.checked)"
+                          >
+                            {{ isPortrait ? copy().keepPortrait : copy().keepPhoto }}
+                          </mat-checkbox>
                         } @else {
                           <p class="photo-note">
-                            {{
-                              photo.selected
-                                ? copy().photoSelected(index + 1)
-                                : copy().photoExcluded(index + 1)
-                            }}
+                            {{ photo.selected ? copy().photoSelected : copy().photoExcluded }}
                           </p>
                         }
                       } @else if (photo.state === 'loading') {
-                        <p role="status">{{ copy().photoLoading(index + 1) }}</p>
+                        <p role="status">{{ copy().photoLoading }}</p>
                       } @else {
                         @if (photo.state === 'failed') {
-                          <p role="alert">{{ copy().photoFailed(index + 1) }}</p>
+                          <p role="alert">{{ copy().photoFailed }}</p>
                         } @else {
-                          <p role="status">{{ copy().photoExcluded(index + 1) }}</p>
+                          <p role="status">{{ copy().photoExcluded }}</p>
                         }
-                        <button mat-button type="button" (click)="loadPhoto(detail.id, photo.id)">
-                          {{ copy().retryPhoto(index + 1) }}
+                        <button
+                          mat-button
+                          type="button"
+                          [attr.aria-label]="copy().photoAction(copy().retryPhoto, photoLabel)"
+                          (click)="loadPhoto(detail.id, photo.id)"
+                        >
+                          {{ copy().retryPhoto }}
                         </button>
                         @if (photo.state === 'failed' && adjusting()) {
                           <button
                             mat-button
                             type="button"
                             data-exclude-photo
+                            [attr.aria-label]="copy().photoAction(copy().excludePhoto, photoLabel)"
                             (click)="excludePhoto(photo.id)"
                           >
-                            {{ copy().excludePhoto(index + 1) }}
+                            {{ copy().excludePhoto }}
                           </button>
                         }
                       }
@@ -159,28 +165,54 @@
             <div class="field-grid">
               @for (row of fields(); track row.field.key) {
                 @let canChoose = showFieldChoices(row, detail.catId !== null);
+                @let exceededLimit = exceededTextLimit(row);
+                @let proposedValue = displayField(row.field.key, detail.proposed);
+                @let resultValue = displayField(row.field.key, selectedFields());
+                @let hasResult =
+                  row.decision === 'apply' &&
+                  selectedFields()[row.field.key === 'birthDate' ? birthKey() : row.field.key];
+                @let sameResult = hasResult && resultValue === proposedValue;
+                @let showProposed = !(adjusting() && row.field.kind === 'date' && sameResult);
                 <div
                   class="review-field"
                   role="group"
+                  [attr.data-practice]="'family-review-field:' + row.field.key"
                   [attr.aria-label]="fieldLabel(row.field.key)"
                   [class.conflicting]="row.conflict"
                 >
                   <h4>{{ fieldLabel(row.field.key) }}</h4>
                   @if (detail.catId) {
                     <dl class="comparison">
-                      <div>
-                        <dt>{{ copy().actual }}</dt>
-                        <dd>{{ displayField(row.field.key, detail.current) }}</dd>
-                      </div>
-                      <div>
-                        <dt>{{ copy().proposed }}</dt>
-                        <dd>{{ displayField(row.field.key, detail.proposed) }}</dd>
-                      </div>
+                      @if (row.decision !== 'keep') {
+                        <div>
+                          <dt>{{ copy().actual }}</dt>
+                          <dd>{{ displayField(row.field.key, detail.current) }}</dd>
+                        </div>
+                      }
+                      @if (showProposed) {
+                        <div>
+                          <dt>
+                            {{
+                              !adjusting() && sameResult
+                                ? copy().submittedAndReviewed
+                                : copy().proposed
+                            }}
+                          </dt>
+                          <dd>{{ proposedValue }}</dd>
+                        </div>
+                      }
                     </dl>
-                  } @else {
-                    <p class="submitted-value">
-                      {{ displayField(row.field.key, detail.proposed) }}
-                    </p>
+                  } @else if (showProposed) {
+                    @if (!adjusting() && sameResult) {
+                      <dl class="comparison">
+                        <div>
+                          <dt>{{ copy().submittedAndReviewed }}</dt>
+                          <dd>{{ proposedValue }}</dd>
+                        </div>
+                      </dl>
+                    } @else {
+                      <p class="submitted-value">{{ proposedValue }}</p>
+                    }
                   }
                   @if (row.conflict) {
                     <p class="conflict-note">{{ copy().conflict }}</p>
@@ -189,9 +221,10 @@
                     <p class="field-decision">{{ copy().retiredOption }}</p>
                   }
                   @if (canChoose) {
-                    <label class="control">
-                      {{ copy().decision }}
+                    <mat-form-field appearance="outline" class="control">
+                      <mat-label>{{ copy().decision }}</mat-label>
                       <select
+                        matNativeControl
                         [name]="'decision-' + row.field.key"
                         [value]="row.decision"
                         (change)="setDecision(row.field.key, $any($event.target).value)"
@@ -202,22 +235,24 @@
                         <option value="apply">{{ copy().useReviewed }}</option>
                         <option value="keep">{{ keepLabel(row.field.key, detail.current) }}</option>
                       </select>
-                    </label>
+                    </mat-form-field>
                   }
                   @if (row.decision === 'keep') {
                     <dl class="field-decision">
-                      <dt>{{ copy().reviewed }}</dt>
+                      <dt>
+                        {{
+                          hasCurrentValue(row.field.key, detail.current)
+                            ? copy().reviewed + ' · ' + copy().actual
+                            : copy().reviewed
+                        }}
+                      </dt>
                       <dd>{{ retainedValue(row.field.key, detail.current) }}</dd>
                     </dl>
-                  } @else if (!adjusting() && row.decision === 'apply') {
-                    @if (
-                      selectedFields()[row.field.key === 'birthDate' ? birthKey() : row.field.key]
-                    ) {
-                      <dl class="field-decision">
-                        <dt>{{ copy().reviewed }}</dt>
-                        <dd>{{ displayField(row.field.key, selectedFields()) }}</dd>
-                      </dl>
-                    }
+                  } @else if (!adjusting() && hasResult && !sameResult) {
+                    <dl class="field-decision">
+                      <dt>{{ copy().reviewed }}</dt>
+                      <dd>{{ resultValue }}</dd>
+                    </dl>
                   }
                   @if (adjusting() && row.decision === 'apply') {
                     @if (row.field.kind === 'option') {
@@ -230,15 +265,17 @@
                         "
                         [brandName]="foodBrandForApproval()"
                         [disabled]="!!saving()"
+                        [catalogAvailable]="catalogAvailable(row.field.key)"
                         [optionId]="catalogSelection()[row.field.key]"
                         (optionIdChange)="setOptionId(row.field.key, $event)"
                         (valueChange)="setValue(row.field.key, $event)"
                       />
                     } @else {
                       @if (row.field.key === 'litterBrand') {
-                        <label class="control">
-                          {{ copy().litterSource }}
+                        <mat-form-field appearance="outline" class="control">
+                          <mat-label>{{ copy().litterSource }}</mat-label>
                           <select
+                            matNativeControl
                             name="litter-source"
                             [value]="litterChoice(row.value)"
                             (change)="setLitterSource($any($event.target).value)"
@@ -249,7 +286,7 @@
                             <option value="shared">{{ catCopy().form.sharedLitter }}</option>
                             <option value="own">{{ catCopy().form.ownLitter }}</option>
                           </select>
-                        </label>
+                        </mat-form-field>
                         @if (litterChoice(row.value) === 'own') {
                           <app-cat-profile-option-field
                             field="litterDetail"
@@ -258,14 +295,16 @@
                             [value]="ownLitterDetail(row.value)"
                             [optionId]="catalogSelection().litterDetail"
                             [disabled]="!!saving()"
+                            [catalogAvailable]="catalogAvailable('litterBrand')"
                             (valueChange)="setLitterDescription($event)"
                             (optionIdChange)="setOptionId('litterDetail', $event)"
                           />
                         }
                       } @else if (row.field.key === 'birthDate') {
-                        <label class="control">
-                          {{ copy().birthPrecision }}
+                        <mat-form-field appearance="outline" class="control">
+                          <mat-label>{{ copy().birthPrecision }}</mat-label>
                           <select
+                            matNativeControl
                             name="birth-precision"
                             [value]="birthKey()"
                             (change)="setBirthKey($any($event.target).value)"
@@ -273,13 +312,18 @@
                             <option value="birthDate">{{ copy().exactDate }}</option>
                             <option value="birthYear">{{ copy().yearOnly }}</option>
                           </select>
-                        </label>
+                        </mat-form-field>
                       }
                       @if (row.field.key !== 'litterBrand') {
-                        <label class="control">
-                          {{ copy().reviewed }}
+                        <mat-form-field
+                          appearance="outline"
+                          subscriptSizing="dynamic"
+                          class="control"
+                        >
+                          <mat-label>{{ copy().reviewed }}</mat-label>
                           @if (row.field.kind === 'sex') {
                             <select
+                              matNativeControl
                               [name]="row.field.key"
                               required
                               [value]="row.value"
@@ -291,6 +335,7 @@
                             </select>
                           } @else if (row.field.kind === 'coat') {
                             <select
+                              matNativeControl
                               name="coat"
                               (change)="setValue('coat', $any($event.target).value)"
                             >
@@ -313,41 +358,65 @@
                             </select>
                           } @else if (row.field.kind === 'textarea') {
                             <textarea
+                              matInput
                               [name]="row.field.key"
-                              [attr.maxlength]="maxLength(row.field)"
+                              [attr.aria-invalid]="exceededLimit ? true : null"
                               [value]="row.value"
                               rows="3"
                               (input)="setValue(row.field.key, $any($event.target).value)"
                             ></textarea>
                           } @else if (row.field.key === 'birthDate' && birthKey() === 'birthYear') {
                             <input
+                              matInput
                               name="birthYear"
                               type="text"
                               inputmode="numeric"
-                              maxlength="4"
                               required
                               [value]="row.value"
                               (input)="setValue('birthDate', $any($event.target).value)"
                             />
                             @if (row.value.trim() && !validBirthYear(row.value)) {
-                              <span class="conflict-note">{{
+                              <mat-hint class="conflict-note">{{
                                 catCopy().form.birthYearInvalid
-                              }}</span>
+                              }}</mat-hint>
+                            }
+                          } @else if (row.field.kind === 'date') {
+                            <app-temporal-picker
+                              #dateEditor
+                              type="date"
+                              [name]="row.field.key"
+                              [value]="row.value"
+                              [required]="!!detail.catId || requiredForCreation(row.field)"
+                              [disabled]="!!saving()"
+                              (valueChange)="setValue(row.field.key, $event)"
+                            />
+                            @if (dateEditor.badInput) {
+                              <mat-hint class="conflict-note">{{
+                                text().validation.invalidDate
+                              }}</mat-hint>
                             }
                           } @else {
                             <input
+                              matInput
                               [name]="row.field.key"
                               [type]="row.field.kind"
-                              [attr.maxlength]="maxLength(row.field)"
+                              [attr.aria-invalid]="exceededLimit ? true : null"
                               [required]="!!detail.catId || requiredForCreation(row.field)"
                               [value]="row.value"
                               (input)="setValue(row.field.key, $any($event.target).value)"
                             />
                           }
-                        </label>
+                          @if (exceededLimit) {
+                            <mat-hint class="conflict-note">{{
+                              text().validation.maxLength(fieldLabel(row.field.key), exceededLimit)
+                            }}</mat-hint>
+                          }
+                        </mat-form-field>
                       }
                     }
-                    @if (missingAppliedValue(row, detail.catId !== null)) {
+                    @if (
+                      !invalidDate(row.field.key) && missingAppliedValue(row, detail.catId !== null)
+                    ) {
                       <p class="conflict-note" role="status">
                         {{
                           canChoose
@@ -359,6 +428,50 @@
                         }}
                       </p>
                     }
+                  }
+                  @if (!adjusting() && exceededLimit) {
+                    <p class="conflict-note" role="status">
+                      {{ text().validation.maxLength(fieldLabel(row.field.key), exceededLimit) }}
+                    </p>
+                  }
+                  @if (catalogIssue(row.field.key) || keepsCatalogText(row.field.key)) {
+                    <div data-catalog-issue>
+                      @if (keepsCatalogText(row.field.key)) {
+                        <p class="field-decision">{{ copy().catalogKeepingText }}</p>
+                        @if (adjusting()) {
+                          <button
+                            mat-button
+                            type="button"
+                            (click)="reconsiderCatalogText(row.field.key)"
+                          >
+                            {{ copy().catalogChooseOption }}
+                          </button>
+                        }
+                      } @else {
+                        <p class="conflict-note">
+                          @switch (catalogRefreshState(row.field.key)) {
+                            @case ('loading') {
+                              {{ copy().catalogReloading }}
+                            }
+                            @case ('failed') {
+                              {{ copy().catalogReloadFailed }}
+                            }
+                            @default {
+                              {{
+                                requiresCatalogSelection(row.field.key)
+                                  ? copy().catalogChooseAgain
+                                  : copy().catalogReviewText
+                              }}
+                            }
+                          }
+                        </p>
+                        @if (adjusting() && canKeepCatalogText(row.field.key)) {
+                          <button mat-button type="button" (click)="keepCatalogText(row.field.key)">
+                            {{ copy().catalogKeepText }}
+                          </button>
+                        }
+                      }
+                    </div>
                   }
                 </div>
               }
@@ -372,8 +485,66 @@
             @if (emptyApproval()) {
               <p class="empty-approval" role="status">{{ copy().emptyApproval }}</p>
             }
+            @if (actionError(); as error) {
+              @if (error !== 'dismissFailed') {
+                <p class="action-error" role="alert" data-save-feedback="approve">
+                  {{ copy()[error] }}
+                </p>
+              }
+            }
+            @if (decisionCheck(); as decision) {
+              <p
+                [class.action-error]="decision !== 'decisionPending'"
+                [attr.role]="decision === 'decisionPending' ? 'status' : 'alert'"
+                data-decision-status
+                tabindex="-1"
+              >
+                {{ saving() === 'check' ? copy().loading : copy()[decision] }}
+              </p>
+              @if (requiresDecisionCheck()) {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  data-check-decision
+                  (click)="checkDecision()"
+                >
+                  {{
+                    decision === 'decisionChanged'
+                      ? copy().loadChangedDecision
+                      : copy().checkDecision
+                  }}
+                </button>
+              }
+            }
+            @if (catalogIssueLabels(); as labels) {
+              <div class="catalog-review review-actions">
+                <p class="action-error" role="alert" data-save-feedback="catalog">
+                  {{ copy().catalogChangedFields(labels) }}
+                </p>
+                @if (catalogRefreshFailed()) {
+                  <p class="action-error" role="alert" data-save-feedback="catalogReload">
+                    {{ copy().catalogReloadFailed }}
+                  </p>
+                  <button mat-button type="button" (click)="retryCatalog()">
+                    {{ copy().catalogRetry }}
+                  </button>
+                }
+                @if (!adjusting()) {
+                  <button mat-button type="button" (click)="startAdjustments()">
+                    {{ copy().adjust }}
+                  </button>
+                }
+              </div>
+            }
             <div class="review-actions">
-              <button mat-flat-button type="submit" [disabled]="!canApprove()">
+              <p id="review-decision-subject" class="review-subject">{{ reviewSubject() }}</p>
+              <button
+                mat-flat-button
+                type="submit"
+                aria-describedby="review-decision-subject"
+                [attr.data-practice]="'family-approve:' + id"
+                [disabled]="!canApprove()"
+              >
                 {{
                   saving() === 'approve'
                     ? copy().approving
@@ -388,6 +559,8 @@
                   type="button"
                   class="dismiss"
                   data-dismiss-review
+                  aria-describedby="review-decision-subject"
+                  [disabled]="requiresDecisionCheck()"
                   (click)="confirmingDismiss.set(true)"
                 >
                   {{ copy().dismiss }}
@@ -396,21 +569,31 @@
             </div>
 
             @if (confirmingDismiss()) {
-              <section class="dismiss-confirmation" [attr.aria-label]="copy().dismiss">
+              <section
+                class="dismiss-confirmation"
+                [attr.aria-label]="copy().dismiss"
+                aria-describedby="review-decision-subject"
+              >
                 <p role="status">
                   {{ detail.catId ? copy().confirmDismissExisting : copy().confirmDismissNew }}
                 </p>
+                @if (actionError() === 'dismissFailed') {
+                  <p class="action-error" role="alert" data-save-feedback="dismiss">
+                    {{ copy().dismissFailed }}
+                  </p>
+                }
                 <div class="review-actions">
                   <button
                     mat-stroked-button
                     type="button"
                     class="dismiss"
                     data-confirm-dismiss
+                    [disabled]="requiresDecisionCheck()"
                     (click)="dismiss()"
                   >
                     {{ saving() === 'dismiss' ? copy().dismissing : copy().confirmDismiss }}
                   </button>
-                  <button mat-button type="button" (click)="confirmingDismiss.set(false)">
+                  <button mat-button type="button" (click)="cancelDismiss()">
                     {{ copy().cancelDismiss }}
                   </button>
                 </div>
@@ -421,7 +604,13 @@
       </section>
     }
   } @else {
-    <h3>{{ copy().pending }}</h3>
+    @if (returnUrl() || preparationStayId()) {
+      <button mat-button type="button" (click)="leave()">{{ backLabel() }}</button>
+    }
+    <div class="heading-with-help heading-with-help--start">
+      <h3 #queueHeading cwHelp="proposal" tabindex="-1">{{ copy().pending }}</h3>
+      <app-context-help topic="proposal" practiceTask="task:review-cats" />
+    </div>
     @if (loading()) {
       <p role="status">{{ copy().loading }}</p>
     } @else if (listFailed()) {
@@ -432,11 +621,24 @@
     } @else {
       @for (group of groups(); track group.ownerId) {
         <section class="owner-group">
-          <h4>{{ group.ownerName }}</h4>
+          <h4
+            [id]="'review-owner-' + group.ownerId"
+            [attr.data-practice]="'family-proposal-owner:' + group.ownerId"
+          >
+            {{ group.ownerName }}
+          </h4>
           <ul>
             @for (item of group.items; track item.id) {
               <li>
-                <button mat-stroked-button type="button" data-review-item (click)="open(item.id)">
+                <button
+                  #queueItem
+                  mat-stroked-button
+                  type="button"
+                  [attr.data-review-item]="item.id"
+                  [attr.aria-describedby]="'review-owner-' + group.ownerId"
+                  [attr.data-practice]="'family-proposal:' + item.id"
+                  (click)="open(item.id, 'queue')"
+                >
                   <span class="item-name">{{ item.catName }}</span>
                   <small>
                     {{ item.catId ? copy().update : copy().create }} ·
@@ -455,11 +657,20 @@
 </section>
 
 <ng-template #photoDialog let-photo>
-  <h2 mat-dialog-title>{{ photo.label }}</h2>
-  <mat-dialog-content>
-    <img class="proof-full" [src]="photo.source" [alt]="photo.label" />
-  </mat-dialog-content>
-  <mat-dialog-actions align="end">
-    <button mat-button type="button" mat-dialog-close>{{ copy().close }}</button>
-  </mat-dialog-actions>
+  <div class="photo-dialog">
+    <h2 mat-dialog-title>{{ photo.label }}</h2>
+    <mat-dialog-content class="photo-stage">
+      <img
+        class="proof-full"
+        data-practice="family-review-proof-image"
+        [src]="photo.source"
+        [alt]="photo.label"
+      />
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button type="button" mat-dialog-close data-practice="family-review-proof-close">
+        {{ copy().close }}
+      </button>
+    </mat-dialog-actions>
+  </div>
 </ng-template>

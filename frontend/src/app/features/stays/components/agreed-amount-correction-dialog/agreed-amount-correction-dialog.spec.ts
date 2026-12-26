@@ -1,16 +1,25 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
+import { I18nService } from '../../../../core/i18n/i18n.service';
+import type { StayQuotePreview } from '../../models/stay-quote.model';
 import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
 import { AgreedAmountCorrectionDialog } from './agreed-amount-correction-dialog';
 
 describe('AgreedAmountCorrectionDialog', () => {
-  const stay = { stayId: 's1', agreedAmount: '20' } as Stay;
-  const api = { correctAgreedAmount: vi.fn(), previewPendingPrice: vi.fn() };
+  const stay = { stayId: 's1', agreedAmount: '20', catIds: ['cat-1'], totalPaid: '0' } as Stay;
+  const api = {
+    correctAgreedAmount: vi.fn(),
+    previewPendingPrice: vi.fn(),
+    previewQuote: vi.fn(),
+    previewFirstPrice: vi.fn(),
+    agreeFirstPrice: vi.fn(),
+  };
   const pendingStay = { ...stay, agreedAmount: null, pricePending: true };
   const preview = {
     version: 'preview-1',
@@ -28,6 +37,7 @@ describe('AgreedAmountCorrectionDialog', () => {
   const ref = { close: vi.fn(), disableClose: false };
   beforeEach(async () => {
     vi.resetAllMocks();
+    api.previewQuote.mockReturnValue(of({ total: null }));
     ref.disableClose = false;
     await TestBed.configureTestingModule({
       imports: [AgreedAmountCorrectionDialog],
@@ -42,18 +52,152 @@ describe('AgreedAmountCorrectionDialog', () => {
   it('allows numeric no-op without reason and preserves the exact entered string', () => {
     api.correctAgreedAmount.mockReturnValue(of(stay));
     const component = TestBed.createComponent(AgreedAmountCorrectionDialog).componentInstance;
-    component.amount.set('020');
+    component.setAmount('020');
     component.submit();
     expect(api.correctAgreedAmount).toHaveBeenCalledWith('s1', {
       agreedAmount: '020',
       reason: null,
     });
   });
+
+  it('keeps the price draft available across reordering but blocks a same-name replacement', () => {
+    api.correctAgreedAmount.mockReturnValue(of(stay));
+    const opening = {
+      ...stay,
+      catIds: ['cat-1', 'cat-2'],
+      cats: [
+        { catId: 'cat-1', name: 'Luna' },
+        { catId: 'cat-2', name: 'Tilo' },
+      ],
+    };
+    const currentStay = signal<Stay>(opening);
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: { ...opening, currentStay } });
+    const component = TestBed.createComponent(AgreedAmountCorrectionDialog).componentInstance;
+    component.setAmount('30');
+    component.reason.set('Signed adjustment');
+
+    const reordered = { ...opening, catIds: ['cat-2', 'cat-1'], cats: [...opening.cats].reverse() };
+    currentStay.set(reordered);
+    expect(component.confirmationBlocked()).toBe(false);
+
+    currentStay.set({
+      ...opening,
+      catIds: ['cat-3', 'cat-2'],
+      cats: [{ catId: 'cat-3', name: 'Luna' }, opening.cats[1]],
+    });
+    expect(component.confirmationBlocked()).toBe(true);
+    component.submit();
+    expect(api.correctAgreedAmount).not.toHaveBeenCalled();
+    expect(component.amount()).toBe('30');
+
+    currentStay.set(reordered);
+    component.submit();
+    expect(api.correctAgreedAmount).toHaveBeenCalledExactlyOnceWith('s1', {
+      agreedAmount: '30',
+      reason: 'Signed adjustment',
+    });
+  });
+
+  it('retains the correction draft through a failed refresh and an updated payment floor', () => {
+    api.correctAgreedAmount.mockReturnValue(of(stay));
+    const currentStay = signal<Stay>(stay);
+    const confirmation = signal<'loading' | 'failed' | null>('loading');
+    const retryConfirmation = vi.fn();
+    TestBed.overrideProvider(MAT_DIALOG_DATA, {
+      useValue: { ...stay, currentStay, confirmation, retryConfirmation },
+    });
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    const component = fixture.componentInstance;
+    component.setAmount('30');
+    component.reason.set('Signed adjustment');
+    component.submit();
+    confirmation.set('failed');
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('app-ui-state [role=alert] button').click();
+    expect(retryConfirmation).toHaveBeenCalledOnce();
+    expect(api.correctAgreedAmount).not.toHaveBeenCalled();
+
+    currentStay.set({ ...stay, totalPaid: '15', remainingAmount: '5' });
+    confirmation.set(null);
+    component.submit();
+    expect(component.needsReview()).toBe(true);
+    expect(api.correctAgreedAmount).not.toHaveBeenCalled();
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('app-ui-state [role=alert] button').click();
+    expect(api.correctAgreedAmount).not.toHaveBeenCalled();
+    component.submit();
+    expect(api.correctAgreedAmount).toHaveBeenCalledExactlyOnceWith('s1', {
+      agreedAmount: '30',
+      reason: 'Signed adjustment',
+    });
+  });
+
+  it('keeps an old confirmation draft open when the pending price was agreed elsewhere', () => {
+    api.previewPendingPrice.mockReturnValue(of(preview));
+    const currentStay = signal<Stay>(pendingStay);
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: { ...pendingStay, currentStay } });
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    const component = fixture.componentInstance;
+    component.setAmount('120');
+    currentStay.set({ ...stay, pricePending: false, agreedAmount: '159' });
+    component.reviewCurrentAmounts(component.currentAmounts());
+    component.submit();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      component.text().stays.pricingPage.agreementContextChanged,
+    );
+    expect(component.amount()).toBe('120');
+    expect(api.correctAgreedAmount).not.toHaveBeenCalled();
+    expect(api.agreeFirstPrice).not.toHaveBeenCalled();
+    expect(ref.close).not.toHaveBeenCalled();
+  });
+
+  it('updates the untouched agreed amount without submitting the older prefill', () => {
+    api.correctAgreedAmount.mockReturnValue(of(stay));
+    api.previewQuote.mockReturnValue(of({ total: '30000' }));
+    const opening = { ...stay, agreedAmount: '30000', remainingAmount: '30000' };
+    const currentStay = signal<Stay>(opening);
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: { ...opening, currentStay } });
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    const component = fixture.componentInstance;
+    component.reason.set('Keep the reason for my correction');
+    expect(component.correctionSuggestion()).toBeNull();
+    currentStay.set({ ...opening, agreedAmount: '50000', remainingAmount: '50000' });
+    component.reviewCurrentAmounts(component.currentAmounts());
+    component.submit();
+
+    expect(api.correctAgreedAmount).not.toHaveBeenCalled();
+    expect(component.amount()).toBe('50000');
+    expect(component.reason()).toBe('Keep the reason for my correction');
+    expect(ref.close).not.toHaveBeenCalled();
+    expect(component.correctionSuggestion()).toBe('30000');
+
+    // Choosing the reference is an explicit proposal, even if a later server value matches it.
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.use-suggestion').click();
+    currentStay.set({ ...opening });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.price-breakdown')?.textContent).toContain(
+      component.text().stays.pricing.agreement,
+    );
+    fixture.nativeElement.querySelector('app-ui-state [role=alert] button').click();
+    currentStay.set({ ...opening, agreedAmount: '60000', remainingAmount: '60000' });
+    expect(component.amount()).toBe('30000');
+    component.submit();
+    expect(api.correctAgreedAmount).not.toHaveBeenCalled();
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('app-ui-state [role=alert] button').click();
+    component.submit();
+    expect(api.correctAgreedAmount).toHaveBeenCalledExactlyOnceWith('s1', {
+      agreedAmount: '30000',
+      reason: 'Keep the reason for my correction',
+    });
+  });
   it('requires reason for real changes and locks duplicate submissions', () => {
     const pending = new Subject<Stay>();
     api.correctAgreedAmount.mockReturnValue(pending);
     const component = TestBed.createComponent(AgreedAmountCorrectionDialog).componentInstance;
-    component.amount.set('21');
+    component.setAmount('21');
     component.submit();
     expect(api.correctAgreedAmount).not.toHaveBeenCalled();
     component.reason.set('Signed');
@@ -63,6 +207,201 @@ describe('AgreedAmountCorrectionDialog', () => {
     expect(ref.disableClose).toBe(true);
     pending.next({ ...stay, agreedAmount: '21' });
     expect(ref.close).toHaveBeenCalledWith(expect.objectContaining({ agreedAmount: '21' }));
+  });
+  it('protects correction fields while saving and restores the draft on failure', async () => {
+    const pending = new Subject<Stay>();
+    api.correctAgreedAmount.mockReturnValue(pending);
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    const component = fixture.componentInstance;
+    component.setAmount('21');
+    component.reason.set('Signed');
+    fixture.detectChanges();
+    component.submit();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const amount = fixture.nativeElement.querySelector('[name="agreedAmount"]') as HTMLInputElement;
+    const reason = fixture.nativeElement.querySelector(
+      '[name="correctionReason"]',
+    ) as HTMLTextAreaElement;
+    const pendingToggle = fixture.nativeElement.querySelector(
+      'mat-checkbox input',
+    ) as HTMLInputElement;
+    expect([amount.disabled, reason.disabled, pendingToggle.disabled]).toEqual([true, true, true]);
+    pending.error(new Error('offline'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect([amount.disabled, reason.disabled, pendingToggle.disabled]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(component.amount()).toBe('21');
+    expect(component.reason()).toBe('Signed');
+  });
+  it('lets the operator adopt a different current suggestion with a written correction', async () => {
+    api.previewQuote.mockReturnValue(of({ total: '25' }));
+    api.correctAgreedAmount.mockReturnValue(of({ ...stay, agreedAmount: '25' }));
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    const useSuggestion = fixture.nativeElement.querySelector(
+      '.use-suggestion',
+    ) as HTMLButtonElement;
+
+    expect(component.amount()).toBe('20');
+    useSuggestion.click();
+    expect(component.amount()).toBe('25');
+    component.submit();
+    expect(api.correctAgreedAmount).not.toHaveBeenCalled();
+
+    component.reason.set('Changed dates');
+    component.submit();
+    expect(api.correctAgreedAmount).toHaveBeenCalledWith('s1', {
+      agreedAmount: '25',
+      reason: 'Changed dates',
+    });
+  });
+  it('uses a quick reason on the first price after a deposit', async () => {
+    const newPendingStay = {
+      ...pendingStay,
+      firstPricePending: true,
+      startAt: '2027-01-03T10:00:00',
+      endAt: '2027-01-05T10:00:00',
+      totalPaid: '80',
+    };
+    const quote: StayQuotePreview = {
+      version: 'first-price-version',
+      numberOfNights: 2,
+      rateOptions: [],
+      rateTie: false,
+      selectedRateEffectiveFrom: null,
+      nightlyAmount: '50',
+      accommodationAmount: '100',
+      transferRate: null,
+      transferAmount: '0',
+      transferRateUnavailable: false,
+      litterMode: 'OMITTED',
+      litterAmount: '0',
+      litterEstimate: null,
+      adjustmentAmount: '0',
+      adjustmentReason: null,
+      subtotal: '100',
+      total: '100',
+      rounding: null,
+    };
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: newPendingStay });
+    TestBed.inject(I18nService).language.set('es');
+    api.previewFirstPrice.mockReturnValue(of(quote));
+    api.agreeFirstPrice.mockReturnValue(of({ ...newPendingStay, agreedAmount: '90' }));
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+
+    const quoteRate = fixture.nativeElement.querySelector(
+      '[data-quote-field="rate"]',
+    ) as HTMLSelectElement;
+    component.submitting.set(true);
+    fixture.detectChanges();
+    expect(quoteRate.matches(':disabled')).toBe(true);
+    component.submitting.set(false);
+    fixture.detectChanges();
+    expect(quoteRate.matches(':disabled')).toBe(false);
+
+    expect(fixture.nativeElement.querySelector('#quote-custom-total')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-first-price-fields input').value).toBe('100');
+    component.price.choose({ agreedAmount: '70', reasonCode: 'DISCOUNT' });
+    fixture.detectChanges();
+    const buttons = () =>
+      Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button'));
+    buttons()
+      .find((button) => button.textContent.trim() === 'Redondear')!
+      .click();
+    fixture.detectChanges();
+    buttons()
+      .find((button) => button.textContent.trim() === 'Mantener importe exacto')!
+      .click();
+    expect(component.price.request()).toEqual({ agreedAmount: '100' });
+    component.price.choose({ agreedAmount: '70', reasonCode: 'DISCOUNT' });
+    fixture.detectChanges();
+    const confirm = fixture.nativeElement.querySelector(
+      'button[type="submit"]',
+    ) as HTMLButtonElement;
+    confirm.click();
+    fixture.detectChanges();
+    expect(api.agreeFirstPrice).not.toHaveBeenCalled();
+    const content = fixture.nativeElement as HTMLElement;
+    expect(content.querySelector('app-first-price-fields mat-hint')?.textContent).toContain(
+      component.text().stays.payments.errors.activeFloor,
+    );
+    expect(document.activeElement).toBe(content.querySelector('app-first-price-fields input'));
+
+    component.price.choose({ agreedAmount: '90' });
+    fixture.detectChanges();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    fixture.detectChanges();
+    expect(api.agreeFirstPrice).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(content.querySelector('app-first-price-fields mat-select'));
+    expect(content.querySelector('app-first-price-fields mat-hint')?.textContent).toContain(
+      component.text().stays.pricing.errors.reasonRequired,
+    );
+
+    component.price.choose({ agreedAmount: '90', reasonCode: 'DISCOUNT' });
+    component.submit();
+    expect(api.previewPendingPrice).not.toHaveBeenCalled();
+    expect(api.agreeFirstPrice).toHaveBeenCalledWith('s1', {
+      quote: expect.objectContaining({ startAt: newPendingStay.startAt, catCount: 1 }),
+      quoteVersion: 'first-price-version',
+      pricingDecision: { agreedAmount: '90', reasonCode: 'DISCOUNT' },
+    });
+  });
+
+  it('allows a first-price attempt while the preview loads and after a retryable failure', async () => {
+    const quote = new Subject<StayQuotePreview>();
+    api.previewFirstPrice.mockReturnValue(quote);
+    TestBed.overrideProvider(MAT_DIALOG_DATA, {
+      useValue: {
+        ...pendingStay,
+        firstPricePending: true,
+        startAt: '2027-01-03T10:00:00',
+        endAt: '2027-01-05T10:00:00',
+      },
+    });
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    await fixture.whenStable();
+    const content = fixture.nativeElement as HTMLElement;
+    const confirm = content.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const status = () => content.querySelector('[data-quote-field="preview"]')!;
+
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(status());
+    expect(status().querySelector('[role="status"]')).not.toBeNull();
+
+    quote.error(new HttpErrorResponse({ status: 500 }));
+    fixture.detectChanges();
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(status());
+    const retry = status().querySelector('button')!;
+    expect(retry).not.toBeNull();
+    expect(api.agreeFirstPrice).not.toHaveBeenCalled();
+
+    api.previewFirstPrice.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: { code: 'STALE_PRICING_CONFIRMATION' },
+          }),
+      ),
+    );
+    retry.click();
+    fixture.detectChanges();
+    expect(confirm.disabled).toBe(true);
+    expect(status().querySelector('button')).toBeNull();
   });
   it('explains the saved rates and allows accepting the initial suggestion without a reason', async () => {
     TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: pendingStay });
@@ -74,7 +413,9 @@ describe('AgreedAmountCorrectionDialog', () => {
     const button = Array.from(content.querySelectorAll('button')).find(
       (element) =>
         element.textContent.trim() ===
-        fixture.componentInstance.text().stays.pricing.useSuggestedAmount,
+        fixture.componentInstance
+          .text()
+          .stays.pricing.useSuggestedAmount(fixture.componentInstance.formatAmount('120')),
     );
     expect(content.textContent).toContain(
       fixture.componentInstance.text().stays.pricing.arrivalTransfer,
@@ -89,6 +430,32 @@ describe('AgreedAmountCorrectionDialog', () => {
       reason: null,
       expectedPendingPriceVersion: preview.version,
     });
+  });
+  it('keeps the original transfer amount separate from later schedule changes', async () => {
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: pendingStay });
+    api.previewPendingPrice.mockReturnValue(
+      of({
+        ...preview,
+        previouslyAgreed: true,
+        departureTransferRequired: true,
+        transferWaived: true,
+      }),
+    );
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    await fixture.whenStable();
+
+    const content: HTMLElement = fixture.nativeElement;
+    const copy = fixture.componentInstance.text().stays.pricing;
+    const labels = [
+      copy.arrivalTransfer,
+      copy.departureTransfer,
+      copy.transferWaived,
+      copy.transfer,
+    ];
+    const transfers = Array.from(content.querySelectorAll('dt'))
+      .filter((term) => labels.includes(term.textContent.trim()))
+      .map((term) => [term.textContent.trim(), term.nextElementSibling?.textContent?.trim()]);
+    expect(transfers).toEqual([[copy.transfer, fixture.componentInstance.formatAmount('20')]]);
   });
   it('reloads a stale price breakdown while keeping the manual amount and reason', () => {
     TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: pendingStay });
@@ -107,7 +474,7 @@ describe('AgreedAmountCorrectionDialog', () => {
       )
       .mockReturnValueOnce(of({ ...stay, agreedAmount: '150' }));
     const component = TestBed.createComponent(AgreedAmountCorrectionDialog).componentInstance;
-    component.amount.set('150');
+    component.setAmount('150');
     component.submit();
     expect(api.correctAgreedAmount).not.toHaveBeenCalled();
 
@@ -172,7 +539,7 @@ describe('AgreedAmountCorrectionDialog', () => {
       litterChoices: { 'cat-1': 'ONE' },
     });
     expect(api.previewPendingPrice).toHaveBeenCalledTimes(2);
-    fixture.componentInstance.amount.set('168');
+    fixture.componentInstance.setAmount('168');
     fixture.componentInstance.submit();
     expect(api.correctAgreedAmount).toHaveBeenCalledWith('s1', {
       agreedAmount: '168',
@@ -205,9 +572,9 @@ describe('AgreedAmountCorrectionDialog', () => {
     const copy = fixture.componentInstance.text().stays.pricing;
     const select = content.querySelector<HTMLSelectElement>('[data-litter-cat="cat-1"]')!;
     expect(select.selectedOptions[0].textContent).toBe(copy.litter.unconfirmed);
-    expect(content.textContent).not.toContain(copy.useSuggestedAmount);
+    expect(content.querySelector('.use-suggestion')).toBeNull();
     expect(content.textContent).not.toContain(copy.litter.unavailable);
-    fixture.componentInstance.amount.set('130');
+    fixture.componentInstance.setAmount('130');
     fixture.componentInstance.submit();
     expect(api.correctAgreedAmount).toHaveBeenCalledWith('s1', {
       agreedAmount: '130',
@@ -226,7 +593,7 @@ describe('AgreedAmountCorrectionDialog', () => {
       throwError(() => new HttpErrorResponse({ status, error: body })),
     );
     const component = TestBed.createComponent(AgreedAmountCorrectionDialog).componentInstance;
-    component.amount.set('21');
+    component.setAmount('21');
     component.reason.set('Reason');
     component.submit();
     const errors = {
@@ -243,7 +610,7 @@ describe('AgreedAmountCorrectionDialog', () => {
       .mockReturnValueOnce(first)
       .mockReturnValueOnce(of({ ...stay, agreedAmount: '21' }));
     const component = TestBed.createComponent(AgreedAmountCorrectionDialog).componentInstance;
-    component.amount.set('21');
+    component.setAmount('21');
     component.reason.set('Signed');
     component.submit();
     first.error(new Error('offline'));

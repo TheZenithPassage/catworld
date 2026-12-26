@@ -28,9 +28,7 @@ public class StayPaymentAuthorizationPolicy {
         if (currentUser.getRole() == UserRole.ADMIN) {
             return true;
         }
-        return currentUser.getRole() == UserRole.STAFF
-                && (stayStatus == StayStatus.RESERVED
-                || stayStatus == StayStatus.CHECKED_IN);
+        return currentUser.getRole() == UserRole.STAFF && stayStatus.isOpen();
     }
 
     public void authorizeRemoval(UserAccount currentUser) {

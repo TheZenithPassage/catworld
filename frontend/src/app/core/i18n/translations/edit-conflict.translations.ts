@@ -1,0 +1,38 @@
+export const EDIT_CONFLICT_TRANSLATIONS = {
+  es: {
+    title: 'La ficha cambió mientras la editabas',
+    loading: 'Buscando los datos guardados. Tu borrador sigue en el formulario.',
+    failed: 'No pudimos consultar la ficha guardada. Tu borrador sigue en el formulario.',
+    retry: 'Volver a consultar',
+    compare:
+      'Tu borrador sigue en el formulario. Revisá los cambios y elegí qué dato usar donde haya opciones.',
+    saved: 'Usar el dato guardado',
+    draft: 'Conservar el dato del borrador',
+    savedValue: 'Dato guardado',
+    draftValue: 'Dato del borrador',
+    empty: 'Sin dato',
+    yes: 'Sí',
+    no: 'No',
+    apply: 'Aplicar al borrador',
+    readyTitle: 'Revisión completada',
+    ready: 'Revisá el formulario y guardalo cuando esté listo.',
+  },
+  en: {
+    title: 'The record changed while you were editing it',
+    loading: 'Checking the saved record. Your draft is still in the form.',
+    failed: 'We couldn’t check the saved record. Your draft is still in the form.',
+    retry: 'Check again',
+    compare:
+      'Your draft is still in the form. Review the changes and choose a value where you see options.',
+    saved: 'Use the saved value',
+    draft: 'Keep the draft value',
+    savedValue: 'Saved value',
+    draftValue: 'Draft value',
+    empty: 'No value',
+    yes: 'Yes',
+    no: 'No',
+    apply: 'Apply to draft',
+    readyTitle: 'Review complete',
+    ready: 'Check the form and save when you’re ready.',
+  },
+};

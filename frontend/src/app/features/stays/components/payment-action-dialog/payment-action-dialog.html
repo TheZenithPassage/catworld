@@ -1,58 +1,130 @@
 <h2 mat-dialog-title>{{ text().stays.payments.dialogTitles[data.mode] }}</h2>
 <form (ngSubmit)="submit()">
+  @let visibleContext = currentContext();
   <mat-dialog-content class="dialog-fields">
+    @if (data.mode === 'annul') {
+      <p>{{ text().stays.payments.annulConsequence }}</p>
+    }
+    @if (data.mode === 'register' || contextChanged() || needsReview()) {
+      @let stay = currentStay();
+      @let copy = text().stays;
+      <div class="payment-context" data-practice="payment-context">
+        <dl class="payment-family" data-practice="payment-family">
+          <div>
+            <dt>{{ copy.detail.owner }}</dt>
+            <dd>{{ stay.ownerName }}</dd>
+          </div>
+          <div>
+            <dt>{{ copy.detail.cats }}</dt>
+            <dd>{{ catNames() }}</dd>
+          </div>
+        </dl>
+        <dl class="payment-balances" data-practice="payment-balances">
+          @if (currentPayment(); as payment) {
+            <div>
+              <dt>{{ copy.payments.currentAmount }}</dt>
+              <dd>{{ formatAmount(payment.amount) }}</dd>
+            </div>
+          }
+          <div>
+            <dt>{{ copy.pricing.agreement }}</dt>
+            <dd>
+              @if (stay.pricePending) {
+                {{ copy.pricing.pricePending }}
+              } @else if (stay.agreedAmount !== null) {
+                {{ formatAmount(stay.agreedAmount) }}
+              } @else {
+                {{ copy.pricing.unavailable }}
+              }
+            </dd>
+          </div>
+          <div>
+            <dt>{{ copy.pricing.totalPaid }}</dt>
+            <dd>{{ formatAmount(stay.totalPaid) }}</dd>
+          </div>
+          @if (stay.remainingAmount !== null) {
+            <div>
+              <dt>{{ copy.pricing.remaining }}</dt>
+              <dd>{{ formatAmount(stay.remainingAmount) }}</dd>
+            </div>
+          }
+        </dl>
+      </div>
+    }
     @if (data.mode !== 'annul') {
-      <mat-form-field appearance="outline">
-        <mat-label>{{ text().stays.payments.amount }}</mat-label>
-        <input
-          matInput
-          name="paymentAmount"
-          inputmode="numeric"
-          required
-          pattern="^(?!0+$)\d{1,19}$"
-          [errorStateMatcher]="amountMatcher"
-          [ngModel]="amount()"
-          (ngModelChange)="amount.set($event)"
-        />
-        @if (attempted() && !amount()) {
-          <mat-error>{{ text().stays.payments.errors.amountRequired }}</mat-error>
-        } @else if (attempted() && !amountValid()) {
-          <mat-error>{{ text().stays.payments.errors.invalidAmount }}</mat-error>
-        } @else if (
-          attempted() && data.mode === 'edit' && data.payment && amountValid() && amountUnchanged()
-        ) {
-          <mat-error>{{ text().stays.payments.errors.amountUnchanged }}</mat-error>
+      <div class="payment-entry">
+        <mat-form-field
+          appearance="outline"
+          subscriptSizing="dynamic"
+          data-practice="payment-amount"
+        >
+          <mat-label>
+            {{
+              data.mode === 'edit' ? text().stays.payments.newAmount : text().stays.payments.amount
+            }}
+          </mat-label>
+          <input
+            matInput
+            name="paymentAmount"
+            inputmode="numeric"
+            required
+            pattern="^(?!0+$)\d{1,19}$"
+            [errorStateMatcher]="amountMatcher"
+            [disabled]="submitting() || unconfirmedRegistration() !== null"
+            [ngModel]="amount()"
+            (ngModelChange)="setAmount($event)"
+          />
+          <mat-hint>{{ text().stays.payments.amountHint }}</mat-hint>
+          @if (attempted() && !amount()) {
+            <mat-error>{{ text().stays.payments.errors.amountRequired }}</mat-error>
+          } @else if (attempted() && !amountValid()) {
+            <mat-error>{{ text().stays.payments.errors.invalidAmount }}</mat-error>
+          } @else if (
+            attempted() &&
+            data.mode === 'edit' &&
+            data.payment &&
+            amountValid() &&
+            amountUnchanged()
+          ) {
+            <mat-error>{{ text().stays.payments.errors.amountUnchanged }}</mat-error>
+          }
+        </mat-form-field>
+        @if (data.mode === 'register') {
+          <mat-form-field
+            appearance="outline"
+            subscriptSizing="dynamic"
+            data-practice="payment-date"
+            ><mat-label>{{ text().stays.payments.paymentDate }}</mat-label
+            ><app-temporal-picker
+              type="date"
+              name="paymentDate"
+              required
+              [errorStateMatcher]="attemptedMatcher"
+              [disabled]="submitting() || unconfirmedRegistration() !== null"
+              [ngModel]="paymentDate()"
+              (ngModelChange)="paymentDate.set($event)"
+            />
+            @if (attempted() && !paymentDate()) {
+              <mat-error>{{ text().stays.payments.errors.dateRequired }}</mat-error>
+            }
+          </mat-form-field>
         }
-      </mat-form-field>
+      </div>
     }
     @if (data.mode === 'register') {
-      <mat-form-field appearance="outline"
-        ><mat-label>{{ text().stays.payments.paymentDate }}</mat-label
-        ><input
-          matInput
-          type="date"
-          name="paymentDate"
-          required
-          [errorStateMatcher]="attemptedMatcher"
-          [ngModel]="paymentDate()"
-          (ngModelChange)="paymentDate.set($event)"
-        />
-        @if (attempted() && !paymentDate()) {
-          <mat-error>{{ text().stays.payments.errors.dateRequired }}</mat-error>
-        }
-      </mat-form-field>
-      <mat-form-field appearance="outline"
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"
         ><mat-label>{{ text().stays.payments.note }}</mat-label
         ><textarea
           matInput
           name="paymentNote"
           rows="3"
+          [disabled]="submitting() || unconfirmedRegistration() !== null"
           [ngModel]="note()"
           (ngModelChange)="note.set($event)"
         ></textarea>
       </mat-form-field>
     } @else {
-      <mat-form-field appearance="outline"
+      <mat-form-field appearance="outline" subscriptSizing="dynamic"
         ><mat-label>{{ text().stays.payments.reason }}</mat-label
         ><textarea
           matInput
@@ -61,6 +133,7 @@
           required
           pattern="[\s\S]*\S[\s\S]*"
           [errorStateMatcher]="attemptedMatcher"
+          [disabled]="submitting()"
           [ngModel]="reason()"
           (ngModelChange)="reason.set($event)"
         ></textarea>
@@ -69,15 +142,74 @@
         }
       </mat-form-field>
     }
+    @switch (availability()) {
+      @case ('loading') {
+        <app-ui-state kind="loading" [message]="text().stays.pricingPage.refreshing" />
+      }
+      @case ('failed') {
+        <app-ui-state
+          kind="error"
+          [message]="text().stays.pricingPage.refreshFailed"
+          [actionLabel]="text().entityDetail.retry"
+          (actionTriggered)="data.retryAvailability?.()"
+        />
+      }
+      @case ('forbidden') {
+        <app-ui-state kind="error" [message]="text().stays.payments.errors.permission" />
+      }
+      @default {
+        @if (paymentUnavailable()) {
+          <app-ui-state kind="error" [message]="text().stays.payments.targetChanged" />
+        } @else if (stayChanged()) {
+          <app-ui-state kind="error" [message]="text().stays.pricingPage.agreementContextChanged" />
+        } @else if (needsReview()) {
+          <app-ui-state
+            kind="error"
+            [message]="text().stays.pricingPage.amountsChanged"
+            [actionLabel]="text().stays.pricingPage.reviewAmounts"
+            (actionTriggered)="reviewCurrentAmounts(visibleContext)"
+          />
+        }
+      }
+    }
     @if (error(); as message) {
-      <app-ui-state kind="error" [message]="message" />
+      <app-ui-state kind="error" [message]="message" data-practice="payment-form-error" />
+    }
+    @if (unconfirmedRegistration()) {
+      <app-ui-state
+        kind="error"
+        data-registration-outcome
+        [message]="text().stays.payments.registrationOutcomeUnknown"
+      />
     }
   </mat-dialog-content>
-  <mat-dialog-actions align="end"
-    ><button mat-button type="button" [disabled]="submitting()" [mat-dialog-close]="undefined">
-      {{ text().stays.payments.cancel }}</button
-    ><button mat-flat-button type="submit" [disabled]="submitting()">
-      {{ submitting() ? text().stays.payments.submitting : text().stays.payments.save }}
-    </button></mat-dialog-actions
-  >
+  <mat-dialog-actions align="end">
+    @if (unconfirmedRegistration(); as registration) {
+      <button
+        mat-flat-button
+        type="button"
+        [mat-dialog-close]="{ verifyRegistration: registration }"
+      >
+        {{ text().stays.payments.verifyRegistration }}
+      </button>
+    } @else {
+      <button mat-button type="button" [disabled]="submitting()" [mat-dialog-close]="undefined">
+        {{ text().stays.payments.cancel }}
+      </button>
+      <button
+        mat-flat-button
+        type="submit"
+        [disabled]="submitDisabled()"
+        [attr.data-practice]="data.mode === 'register' ? 'submit-payment' : null"
+      >
+        {{
+          submitting()
+            ? text().stays.payments.submitting
+            : data.mode === 'edit'
+              ? text().stays.payments.save
+              : text().stays.payments.dialogTitles[data.mode]
+        }}
+      </button>
+    }
+  </mat-dialog-actions>
 </form>

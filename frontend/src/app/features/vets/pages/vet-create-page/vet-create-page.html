@@ -1,8 +1,8 @@
-<section class="vet-create-page">
+<section class="vet-create-page cw-page cw-page--form">
   <header class="page-header create-page-header">
-    <div class="create-page-header__copy">
+    <div class="create-page-header__copy heading-with-help">
       <h2>{{ text().vets.create.title }}</h2>
-      <p>{{ text().vets.create.description }}</p>
+      <app-section-help section="vets" />
     </div>
     <div class="form-actions create-page-actions--header">
       <button mat-stroked-button type="button" [disabled]="submitting()" (click)="cancel()">
@@ -25,15 +25,17 @@
         matInput
         type="text"
         name="name"
+        [readonly]="submitting()"
         required
         appTrimRequired
+        [errorStateMatcher]="fields.name.matcher"
         [ngModel]="name()"
-        (ngModelChange)="name.set($event)"
-      />
-      @if (nameError(); as message) {
+        (ngModelChange)="name.set($event)" />
+      @if (fields.name.error(); as message) {
         <mat-error>{{ message }}</mat-error>
       }
-    </mat-form-field>
+      <app-context-help matIconSuffix topic="vetProfile"
+    /></mat-form-field>
 
     <mat-form-field appearance="outline">
       <mat-label>{{ text().vets.form.address }}</mat-label>
@@ -41,9 +43,14 @@
         matInput
         type="text"
         name="address"
+        [readonly]="submitting()"
+        [errorStateMatcher]="fields.address.matcher"
         [ngModel]="address()"
         (ngModelChange)="address.set($event)"
       />
+      @if (fields.address.error(); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
     </mat-form-field>
 
     <mat-form-field appearance="outline">
@@ -52,9 +59,14 @@
         matInput
         type="text"
         name="phoneNumber"
+        [readonly]="submitting()"
+        [errorStateMatcher]="fields.phoneNumber.matcher"
         [ngModel]="phoneNumber()"
         (ngModelChange)="phoneNumber.set($event)"
       />
+      @if (fields.phoneNumber.error(); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
     </mat-form-field>
 
     <mat-form-field appearance="outline">
@@ -63,11 +75,12 @@
         matInput
         type="text"
         name="registrationNumber"
-        [errorStateMatcher]="registrationNumberErrorStateMatcher"
+        [readonly]="submitting()"
+        [errorStateMatcher]="fields.registrationNumber.matcher"
         [ngModel]="registrationNumber()"
         (ngModelChange)="registrationNumber.set($event)"
       />
-      @if (registrationNumberError(); as message) {
+      @if (fields.registrationNumber.error(); as message) {
         <mat-error>{{ message }}</mat-error>
       }
     </mat-form-field>
@@ -77,12 +90,13 @@
       <textarea
         matInput
         name="notes"
+        [readonly]="submitting()"
         rows="5"
-        [errorStateMatcher]="notesErrorStateMatcher"
+        [errorStateMatcher]="fields.notes.matcher"
         [ngModel]="notes()"
-        (ngModelChange)="updateNotes($event)"
+        (ngModelChange)="notes.set($event)"
       ></textarea>
-      @if (notesError(); as message) {
+      @if (fields.notes.error(); as message) {
         <mat-error>{{ message }}</mat-error>
       }
     </mat-form-field>

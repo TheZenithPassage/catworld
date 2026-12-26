@@ -1,9 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatTableModule } from '@angular/material/table';
 import { Router } from '@angular/router';
@@ -19,25 +19,35 @@ import {
   isPermanentDeletionConfirmed,
   PermanentDeletionConfirmationDialog,
 } from '../../../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
+import { RecordList } from '../../../../shared/record-list';
+import { fieldErrorMatcher, FormFeedback } from '../../../../shared/forms/form-field-error';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { UserAccount } from '../../models/user-account.model';
 import { UserAccountApiService } from '../../services/user-account-api.service';
 
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-account-management-page',
   imports: [
+    SectionHelp,
+    ContextHelp,
     FormsModule,
     MatButton,
+    MatError,
     MatFormField,
     MatInput,
     MatLabel,
     MatTableModule,
+    RecordList,
     UiStateComponent,
   ],
   templateUrl: './account-management-page.html',
   styleUrl: './account-management-page.scss',
 })
 export class AccountManagementPage {
+  private readonly feedback = new FormFeedback();
   private readonly userAccountApiService = inject(UserAccountApiService);
   private readonly authSessionService = inject(AuthSessionService);
   private readonly router = inject(Router);
@@ -52,6 +62,26 @@ export class AccountManagementPage {
   readonly actionError = createLanguageResetError(this.i18nService.language);
   readonly username = signal('');
   readonly password = signal('');
+  private readonly duplicateUsername = signal<string | null>(null);
+  private readonly usernameRequiredError = computed(() =>
+    this.feedback.attempted() && !this.username().trim()
+      ? this.text().accounts.create.errors.usernameRequired
+      : null,
+  );
+  readonly usernameError = computed(
+    () =>
+      this.usernameRequiredError() ??
+      (this.duplicateUsername() === this.username().trim().toLowerCase()
+        ? this.text().accounts.create.errors.duplicateUsername
+        : null),
+  );
+  readonly usernameErrorStateMatcher = fieldErrorMatcher(this.usernameError);
+  readonly passwordError = computed(() =>
+    this.feedback.attempted() && !this.password()
+      ? this.text().accounts.create.errors.passwordRequired
+      : null,
+  );
+  readonly passwordErrorStateMatcher = fieldErrorMatcher(this.passwordError);
   readonly newAccountRole = signal<UserRole>('STAFF');
   readonly creating = signal(false);
   readonly pendingAccountIds = signal<ReadonlySet<string>>(new Set());
@@ -86,23 +116,17 @@ export class AccountManagementPage {
   }
 
   createAccount(): void {
+    if (this.creating()) return;
     this.actionError.set(null);
-
-    if (!this.username().trim()) {
-      this.actionError.set(this.text().accounts.create.errors.usernameRequired);
-      return;
-    }
-
-    if (!this.password()) {
-      this.actionError.set(this.text().accounts.create.errors.passwordRequired);
-      return;
-    }
+    if (!this.feedback.validate(this.usernameRequiredError, this.passwordError)) return;
+    this.duplicateUsername.set(null);
+    const username = this.username();
 
     this.creating.set(true);
 
     this.userAccountApiService
       .createAccount({
-        username: this.username(),
+        username,
         password: this.password(),
         role: this.newAccountRole(),
       })
@@ -123,12 +147,12 @@ export class AccountManagementPage {
           this.newAccountRole.set('STAFF');
         },
         error: (error: unknown) => {
+          if (error instanceof HttpErrorResponse && error.status === 409) {
+            this.duplicateUsername.set(username.trim().toLowerCase());
+            return;
+          }
           this.actionError.set(
-            this.getApiErrorMessage(
-              error,
-              this.text().accounts.create.errors.createFailed,
-              this.text().accounts.create.errors.duplicateUsername,
-            ),
+            this.getApiErrorMessage(error, this.text().accounts.create.errors.createFailed),
           );
         },
       });
@@ -339,7 +363,7 @@ export class AccountManagementPage {
   private getApiErrorMessage(
     error: unknown,
     fallbackMessage: string,
-    conflictMessage: string,
+    conflictMessage = fallbackMessage,
   ): string {
     if (!(error instanceof HttpErrorResponse)) {
       return fallbackMessage;

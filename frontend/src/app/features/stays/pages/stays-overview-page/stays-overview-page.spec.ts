@@ -5,6 +5,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, EMPTY, of, Subject } from 'rxjs';
 import { vi } from 'vitest';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { StayApiService } from '../../services/stay-api.service';
 import { StayStatusVisibilityPreferencesService } from '../../services/stay-status-visibility-preferences.service';
@@ -17,6 +18,15 @@ import { StaySearchFiltersComponent } from '../../components/stay-search-filters
 import { StaysOverviewPage } from './stays-overview-page';
 describe('StaysOverviewPage server paging', () => {
   const api = { getStayOverview: vi.fn(), getStayDetail: vi.fn(), getStayById: vi.fn() };
+  const practice = {
+    current: 'ordinary',
+    active: () => false,
+    enabled: () => false,
+    tasks: () => [],
+    section: () => null,
+    canPractice: () => false,
+    hasProgress: () => false,
+  };
   const visibility = {
     read: () => ({ reserved: true, 'checked-in': true, 'checked-out': false, cancelled: false }),
     store: vi.fn(),
@@ -24,6 +34,7 @@ describe('StaysOverviewPage server paging', () => {
   const queryParams = new BehaviorSubject(convertToParamMap({ selectedStayId: 's', page: '2' }));
   beforeEach(async () => {
     vi.clearAllMocks();
+    practice.current = 'ordinary';
     queryParams.next(convertToParamMap({ selectedStayId: 's', page: '2' }));
     api.getStayOverview.mockReturnValue(of({ items: [], page: 0, pageSize: 10, totalElements: 0 }));
     api.getStayDetail.mockReturnValue(
@@ -58,6 +69,7 @@ describe('StaysOverviewPage server paging', () => {
         provideNoopAnimations(),
         provideRouter([]),
         { provide: StayApiService, useValue: api },
+        { provide: PracticeAccess, useValue: practice },
         { provide: StayStatusVisibilityPreferencesService, useValue: visibility },
         { provide: EntityDetailDialogService, useValue: { open: () => EMPTY } },
         {
@@ -69,6 +81,150 @@ describe('StaysOverviewPage server paging', () => {
         },
       ],
     }).compileComponents();
+  });
+
+  it('uses the states requested by a link without replacing the operator preference', () => {
+    queryParams.next(convertToParamMap({ statusFilter: 'CHECKED_OUT' }));
+    const fixture = TestBed.createComponent(StaysOverviewPage);
+    fixture.detectChanges();
+
+    expect(api.getStayOverview).toHaveBeenNthCalledWith(
+      1,
+      0,
+      expect.objectContaining({ statuses: ['CHECKED_OUT'] }),
+      false,
+    );
+    expect(visibility.store).not.toHaveBeenCalled();
+    fixture.componentInstance.setStatusVisibility('reserved', true);
+    fixture.detectChanges();
+    expect(visibility.store).toHaveBeenCalledExactlyOnceWith({
+      reserved: true,
+      'checked-in': false,
+      'checked-out': true,
+      cancelled: false,
+    });
+  });
+
+  it('discards a held list read on foreground return and keeps the requested page and selection', () => {
+    const visibilityState = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const item = {
+      id: 's',
+      status: 'CHECKED_IN',
+      startAt: '2099-01-01T10:00:00',
+      endAt: '2099-01-02T10:00:00',
+      ownerId: 'o',
+      ownerName: 'Ada',
+      cats: [{ id: 'c', name: 'Milo' }],
+    };
+    const old = new Subject();
+    try {
+      queryParams.next(
+        convertToParamMap({
+          selectedStayId: 's',
+          statusFilter: 'CHECKED_IN',
+          ownerId: 'o',
+        }),
+      );
+      api.getStayOverview
+        .mockReturnValueOnce(of({ items: [item], page: 0, totalElements: 31 }))
+        .mockReturnValueOnce(old)
+        .mockReturnValueOnce(of({ items: [item], page: 2, totalElements: 31 }));
+      const fixture = TestBed.createComponent(StaysOverviewPage);
+      const component = fixture.componentInstance;
+      fixture.detectChanges();
+      component.changePage({ pageIndex: 2, pageSize: 10, length: 31 });
+      expect(old.observed).toBe(true);
+
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+      expect(api.getStayOverview).toHaveBeenCalledTimes(3);
+      expect(api.getStayOverview).toHaveBeenLastCalledWith(
+        2,
+        expect.objectContaining({ statuses: ['CHECKED_IN'], ownerId: 'o' }),
+        false,
+      );
+      expect(old.observed).toBe(false);
+      expect(component.page()).toBe(2);
+      expect(component.stays()).toEqual([item]);
+      expect(component.selectedStayId()).toBe('s');
+
+      practice.current = 'waiting';
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      expect(api.getStayOverview).toHaveBeenCalledTimes(3);
+    } finally {
+      visibilityState.mockRestore();
+    }
+  });
+
+  it.each([false, true])(
+    'restores a pending return after a foreground replacement, respecting other focus: %s',
+    async (focusFilter) => {
+      queryParams.next(convertToParamMap({ statusFilter: 'RESERVED', ownerId: 'o' }));
+      (TestBed.inject(ActivatedRoute).snapshot as { fragment: string }).fragment = 'stay-s';
+      const item = {
+        id: 's',
+        status: 'RESERVED',
+        startAt: '2099-01-01T10:00:00',
+        endAt: '2099-01-02T10:00:00',
+        ownerId: 'o',
+        ownerName: 'Ada',
+        cats: [{ id: 'c', name: 'Milo' }],
+      };
+      const held = new Subject<any>();
+      const replacement = new Subject<any>();
+      const result = { items: [item], page: 0, totalElements: 1 };
+      api.getStayOverview
+        .mockReturnValueOnce(held)
+        .mockReturnValueOnce(replacement)
+        .mockReturnValue(of(result));
+      const fixture = TestBed.createComponent(StaysOverviewPage);
+      fixture.detectChanges();
+      expect(held.observed).toBe(true);
+      window.dispatchEvent(new Event('focus'));
+      expect(held.observed).toBe(false);
+      if (focusFilter)
+        (fixture.nativeElement.querySelector('.apply-filters') as HTMLElement).focus();
+      replacement.next(result);
+      fixture.detectChanges();
+      const row = fixture.nativeElement.querySelector('#stay-s') as HTMLElement;
+      const scroll = vi.fn();
+      row.scrollIntoView = scroll;
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(scroll).toHaveBeenCalledTimes(focusFilter ? 0 : 1);
+      expect(document.activeElement).toBe(
+        focusFilter ? fixture.nativeElement.querySelector('.apply-filters') : row,
+      );
+      expect(fixture.componentInstance.searchFilters().ownerId).toBe('o');
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(scroll).toHaveBeenCalledTimes(focusFilter ? 0 : 1);
+      fixture.destroy();
+    },
+  );
+
+  it('updates a previously empty status filter on foreground return', () => {
+    queryParams.next(convertToParamMap({ statusFilter: 'CHECKED_OUT' }));
+    const empty = { items: [], page: 0, totalElements: 0 };
+    const completed = { id: 's', status: 'CHECKED_OUT' };
+    api.getStayOverview
+      .mockReturnValueOnce(of(empty))
+      .mockReturnValueOnce(of({ ...empty, totalElements: 1 }))
+      .mockReturnValueOnce(of({ ...empty, items: [completed], totalElements: 1 }));
+    const fixture = TestBed.createComponent(StaysOverviewPage);
+    expect(fixture.componentInstance.stays()).toEqual([]);
+    window.dispatchEvent(new Event('focus'));
+    expect(api.getStayOverview).toHaveBeenCalledTimes(3);
+    expect(api.getStayOverview).toHaveBeenLastCalledWith(
+      0,
+      expect.objectContaining({ statuses: ['CHECKED_OUT'] }),
+      false,
+    );
+    expect(fixture.componentInstance.stays()).toEqual([completed]);
   });
   it('encodes defaults, preserves the selected identifier and clamps the page', () => {
     api.getStayOverview
@@ -99,6 +255,21 @@ describe('StaysOverviewPage server paging', () => {
     expect(f.componentInstance.page()).toBe(1);
     expect(f.componentInstance.isSelectedStay(f.componentInstance.stays()[0])).toBe(true);
   });
+  it('does not replace a pending navigation when the last list response arrives', async () => {
+    queryParams.next(convertToParamMap({}));
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: 'practice', component: StaysOverviewPage }]);
+    const sync = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const response = new Subject();
+    api.getStayOverview.mockReturnValueOnce(response);
+    const fixture = TestBed.createComponent(StaysOverviewPage);
+    fixture.detectChanges();
+
+    const leaving = router.navigateByUrl('/practice');
+    response.next({ items: [], page: 0, pageSize: 10, totalElements: 0 });
+    expect(sync).not.toHaveBeenCalled();
+    expect(await leaving).toBe(true);
+  });
   it('clamps an empty matching population to page zero and clears the synchronized page', () => {
     api.getStayOverview
       .mockReturnValueOnce(of({ items: [], page: 2, pageSize: 10, totalElements: 0 }))
@@ -108,7 +279,7 @@ describe('StaysOverviewPage server paging', () => {
     const f = TestBed.createComponent(StaysOverviewPage);
     f.detectChanges();
     expect(api.getStayOverview.mock.calls[0][0]).toBe(2);
-    expect(api.getStayOverview).toHaveBeenLastCalledWith(0, expect.any(Object));
+    expect(api.getStayOverview).toHaveBeenLastCalledWith(0, expect.any(Object), false);
     expect(f.componentInstance.page()).toBe(0);
     expect(f.componentInstance.totalElements()).toBe(0);
     expect(navigate).toHaveBeenLastCalledWith(
@@ -120,11 +291,15 @@ describe('StaysOverviewPage server paging', () => {
     queryParams.next(convertToParamMap({}));
     const f = TestBed.createComponent(StaysOverviewPage);
     f.detectChanges();
-    expect(api.getStayOverview).toHaveBeenCalledWith(0, {
-      statuses: ['RESERVED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED'],
-      ownerId: null,
-      catId: null,
-    });
+    expect(api.getStayOverview).toHaveBeenCalledWith(
+      0,
+      {
+        statuses: ['RESERVED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED'],
+        ownerId: null,
+        catId: null,
+      },
+      false,
+    );
     expect(f.nativeElement.textContent).toContain(f.componentInstance.text().stays.overview.empty);
     expect(f.nativeElement.textContent).not.toContain(
       f.componentInstance.text().stays.overview.emptyFiltered,
@@ -149,6 +324,110 @@ describe('StaysOverviewPage server paging', () => {
       f.componentInstance.text().stays.overview.empty,
     );
   });
+  it('refreshes an empty filtered list at its server-provided transition and stops on destroy', () => {
+    vi.useFakeTimers();
+    try {
+      queryParams.next(convertToParamMap({ statusFilter: 'CHECKED_IN', catId: 'c' }));
+      const empty = { items: [], page: 0, pageSize: 10, totalElements: 0 };
+      const item = {
+        id: 's',
+        startAt: '2099-01-01T10:00:00',
+        endAt: '2099-01-02T10:00:00',
+        status: 'CHECKED_IN',
+        ownerId: 'o',
+        ownerName: 'Ada',
+        cats: [{ id: 'c', name: 'Milo' }],
+      };
+      api.getStayOverview
+        .mockReturnValueOnce(of({ ...empty, statusRefreshDelay: 1000 }))
+        .mockReturnValueOnce(of({ ...empty, totalElements: 1 }))
+        .mockReturnValueOnce(
+          of({ ...empty, items: [item], totalElements: 1, statusRefreshDelay: 1000 }),
+        );
+      const fixture = TestBed.createComponent(StaysOverviewPage);
+      fixture.detectChanges();
+
+      vi.advanceTimersByTime(999);
+      expect(api.getStayOverview).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(1);
+      expect(api.getStayOverview).toHaveBeenCalledTimes(3);
+      expect(api.getStayOverview).toHaveBeenLastCalledWith(
+        0,
+        expect.objectContaining({ statuses: ['CHECKED_IN'], catId: 'c' }),
+        true,
+      );
+      expect(fixture.componentInstance.stays()).toEqual([item]);
+
+      fixture.destroy();
+      vi.advanceTimersByTime(1000);
+      expect(api.getStayOverview).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the active row through held scheduled and detail updates', () => {
+    vi.useFakeTimers();
+    try {
+      queryParams.next(convertToParamMap({ statusFilter: 'RESERVED,CHECKED_IN,CANCELLED' }));
+      const item = {
+        id: 's',
+        status: 'RESERVED',
+        startAt: '2099-01-01T10:00:00',
+        endAt: '2099-01-02T10:00:00',
+        ownerId: 'o',
+        ownerName: 'Ada',
+        cats: [{ id: 'c', name: 'Milo' }],
+      };
+      const other = { ...item, id: 'to-cancel' };
+      const inProgress = { ...item, status: 'CHECKED_IN' };
+      const page = { items: [item, other], page: 0, totalElements: 2 };
+      const scheduled = new Subject<typeof page>();
+      const refreshed = new Subject<typeof page>();
+      const update = new Subject<{ entityType: 'stay'; entityId: string }>();
+      vi.spyOn(TestBed.inject(EntityDetailDialogService), 'open').mockReturnValue(update);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      api.getStayOverview
+        .mockReturnValueOnce(of({ ...page, statusRefreshDelay: 1000 }))
+        .mockReturnValueOnce(scheduled)
+        .mockReturnValueOnce(refreshed);
+      const fixture = TestBed.createComponent(StaysOverviewPage);
+      fixture.detectChanges();
+      navigate.mockClear();
+      const row = fixture.nativeElement.querySelector('#stay-s') as HTMLElement;
+      row.focus();
+
+      vi.advanceTimersByTime(1000);
+      fixture.detectChanges();
+      expect(scheduled.observed).toBe(true);
+      expect(fixture.nativeElement.querySelector('#stay-s')).toBe(row);
+      expect(document.activeElement).toBe(row);
+      scheduled.next({ ...page, items: [inProgress, other] });
+      fixture.detectChanges();
+      expect(row.textContent).toContain(
+        fixture.componentInstance.text().stays.status['checked-in'],
+      );
+
+      const cancelRow = fixture.nativeElement.querySelector('#stay-to-cancel') as HTMLElement;
+      cancelRow.focus();
+      cancelRow.click();
+      update.next({ entityType: 'stay', entityId: other.id });
+      fixture.detectChanges();
+      expect(refreshed.observed).toBe(true);
+      expect(fixture.nativeElement.querySelector('#stay-to-cancel')).toBe(cancelRow);
+      refreshed.next({ ...page, items: [inProgress, { ...other, status: 'CANCELLED' }] });
+      fixture.detectChanges();
+      expect(cancelRow.textContent).toContain(
+        fixture.componentInstance.text().stays.status.cancelled,
+      );
+      expect(document.activeElement).toBe(cancelRow);
+      expect(navigate).not.toHaveBeenCalled();
+      fixture.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('renders approved compact summary with direct paginator and opens via keyboard', () => {
     api.getStayOverview.mockReturnValue(
       of({
@@ -179,7 +458,11 @@ describe('StaysOverviewPage server paging', () => {
       { key: 'Enter', preventDefault: vi.fn() } as unknown as KeyboardEvent,
       f.componentInstance.stays()[0],
     );
-    expect(open).toHaveBeenCalledWith({ entityType: 'stay', entityId: 's' });
+    expect(open).toHaveBeenCalledWith({
+      entityType: 'stay',
+      entityId: 's',
+      returnUrl: '/stays#stay-s',
+    });
   });
   it.each([
     ['arrival', { arrivalTransferRequired: true }],
@@ -209,9 +492,9 @@ describe('StaysOverviewPage server paging', () => {
     f.detectChanges();
 
     const card = f.nativeElement.querySelector('.overview-card') as HTMLElement;
-    const indicator = card.querySelector('.stay-transfer-indicator') as HTMLElement;
+    const indicator = card.querySelector('.cw-transfer-icon') as HTMLElement;
     expect(indicator).not.toBeNull();
-    expect(getComputedStyle(indicator).verticalAlign).toBe('0.1em');
+    expect(indicator.getAttribute('aria-hidden')).toBe('true');
     expect(card.getAttribute('aria-label')).toContain(
       f.componentInstance.text().stays.operationalIndicators.transferAssistance,
     );
@@ -248,15 +531,19 @@ describe('StaysOverviewPage server paging', () => {
     const contextual = f.nativeElement.querySelector('.contextual-selection');
     expect(api.getStayOverview.mock.calls[0][1]).not.toHaveProperty('paymentConditions');
     expect(api.getStayOverview.mock.calls[0][1]).not.toHaveProperty('outstandingOnly');
-    expect(api.getStayDetail).toHaveBeenCalledWith('s');
-    expect(api.getStayById).toHaveBeenCalledWith('s');
+    expect(api.getStayDetail).toHaveBeenCalledWith('s', false);
+    expect(api.getStayById).toHaveBeenCalledWith('s', false);
     expect(f.componentInstance.page()).toBe(2);
     for (let index = 1; index <= 5; index++)
       expect(contextual.textContent).toContain(`Stay Cat ${index}`);
     expect(contextual.textContent).toContain(f.componentInstance.text().stays.status.reserved);
     const open = vi.spyOn(TestBed.inject(EntityDetailDialogService), 'open');
     contextual.click();
-    expect(open).toHaveBeenCalledWith({ entityType: 'stay', entityId: 's' });
+    expect(open).toHaveBeenCalledWith({
+      entityType: 'stay',
+      entityId: 's',
+      returnUrl: '/stays#stay-s',
+    });
   });
   it('shows the transfer indicator for a contextual selected Stay', () => {
     api.getStayById.mockReturnValue(
@@ -272,7 +559,7 @@ describe('StaysOverviewPage server paging', () => {
     f.detectChanges();
 
     const contextual = f.nativeElement.querySelector('.contextual-selection') as HTMLElement;
-    expect(contextual.querySelectorAll('.stay-transfer-indicator')).toHaveLength(1);
+    expect(contextual.querySelectorAll('.cw-transfer-icon')).toHaveLength(1);
     expect(contextual.getAttribute('aria-label')).toContain(
       f.componentInstance.text().stays.operationalIndicators.transferAssistance,
     );
@@ -310,7 +597,7 @@ describe('StaysOverviewPage server paging', () => {
     );
     const f = TestBed.createComponent(StaysOverviewPage);
     f.detectChanges();
-    expect(api.getStayDetail).toHaveBeenCalledWith('s');
+    expect(api.getStayDetail).toHaveBeenCalledWith('s', false);
     expect(f.componentInstance.selectedStay()).toBeNull();
     expect(f.nativeElement.querySelector('.contextual-selection')).toBeNull();
   });
@@ -403,13 +690,16 @@ describe('StaysOverviewPage server paging', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
-  it('clears the search draft while retaining applied criteria, status and route', async () => {
+  it('immediately clears the draft and applied search from page zero with the same statuses', async () => {
+    queryParams.next(convertToParamMap({ page: '2', dateFrom: '2099-01-01' }));
+    api.getStayOverview.mockReturnValueOnce(
+      of({ items: [], page: 2, pageSize: 10, totalElements: 30 }),
+    );
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const f = TestBed.createComponent(StaysOverviewPage);
     f.detectChanges();
     await f.whenStable();
     const page = f.componentInstance;
-    const applied = page.searchFilters();
     const statuses = page.statusVisibility();
     page.setSearchFilters({
       catId: 'draft-cat',
@@ -418,6 +708,8 @@ describe('StaysOverviewPage server paging', () => {
       dateMatchMode: 'STAY_WITHIN_RANGE',
     });
     f.detectChanges();
+    expect(page.page()).toBe(2);
+    expect(page.searchFilters().dateFrom).toBe('2099-01-01');
     api.getStayOverview.mockClear();
     navigate.mockClear();
     f.nativeElement.querySelector('.clear-filters').click();
@@ -426,14 +718,206 @@ describe('StaysOverviewPage server paging', () => {
     expect(page.draftSearchFilters()).toMatchObject({
       catId: null,
       ownerId: null,
-      dateFrom: '',
-      dateTo: '',
+      dateFrom: null,
+      dateTo: null,
       dateMatchMode: 'OVERLAPS',
     });
-    expect(page.searchFilters()).toEqual(applied);
+    expect(page.searchFilters()).toEqual(page.draftSearchFilters());
     expect(page.statusVisibility()).toEqual(statuses);
-    expect(navigate).not.toHaveBeenCalled();
-    expect(api.getStayOverview).not.toHaveBeenCalled();
+    expect(page.page()).toBe(0);
+    expect(navigate).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({
+          catId: null,
+          dateFrom: null,
+          page: null,
+          statusFilter: 'RESERVED,CHECKED_IN',
+        }),
+      }),
+    );
+    expect(api.getStayOverview).toHaveBeenCalledWith(
+      0,
+      expect.objectContaining({
+        catId: null,
+        dateFrom: null,
+        statuses: ['RESERVED', 'CHECKED_IN'],
+      }),
+      false,
+    );
+  });
+
+  it('identifies the applied cat and period while a replacement is being typed', async () => {
+    const cat = { id: 'luna-ruiz', name: 'Luna', ownerId: 'ruiz', ownerName: 'Ana Ruiz' };
+    api.getStayOverview.mockReturnValue(
+      of({
+        items: [
+          {
+            id: 'stay-ruiz',
+            startAt: '2030-01-03T10:00:00',
+            endAt: '2030-01-06T10:00:00',
+            status: 'RESERVED',
+            ownerId: cat.ownerId,
+            ownerName: cat.ownerName,
+            cats: [{ id: cat.id, name: cat.name }],
+          },
+        ],
+        page: 0,
+        pageSize: 10,
+        totalElements: 1,
+      }),
+    );
+    TestBed.overrideProvider(CatLookupAdapter, {
+      useValue: {
+        id: () => cat.id,
+        present: () => ({ primary: cat.name, selected: 'Luna — Ana Ruiz' }),
+        resolve: () => of(cat),
+        search: () => of({ items: [], page: 0, pageSize: 5, totalElements: 0 }),
+      },
+    });
+    queryParams.next(convertToParamMap({ catId: cat.id, dateFrom: '2030-01-01' }));
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const f = TestBed.createComponent(StaysOverviewPage);
+    f.detectChanges();
+    await f.whenStable();
+    const summary = f.nativeElement.querySelector('.applied-search-summary') as HTMLElement;
+    expect(summary.textContent).toContain('Luna — Ana Ruiz');
+    expect(summary.textContent).toContain('01/01/2030');
+
+    const input = f.nativeElement.querySelector(
+      '[data-stay-search="cat"] input',
+    ) as HTMLInputElement;
+    input.value = 'Rojas';
+    input.dispatchEvent(new Event('input'));
+    const from = f.nativeElement.querySelector('input[type="date"]') as HTMLInputElement;
+    from.value = '2031-02-02';
+    from.dispatchEvent(new Event('input'));
+    f.componentInstance.setStatusVisibility('checked-in', false);
+    f.detectChanges();
+
+    expect(summary.textContent).toContain('Luna — Ana Ruiz');
+    expect(summary.textContent).toContain('01/01/2030');
+    expect(summary.textContent).not.toContain('Rojas');
+    expect(summary.textContent).not.toContain('02/02/2031');
+    expect(api.getStayOverview).toHaveBeenLastCalledWith(
+      0,
+      expect.objectContaining({ catId: cat.id, dateFrom: '2030-01-01', statuses: ['RESERVED'] }),
+      false,
+    );
+
+    f.componentInstance.clearFilters();
+    f.detectChanges();
+    expect(summary.textContent?.trim()).toBe('');
+  });
+
+  it.each(['cat', 'owner'] as const)(
+    'uses the current %s name after editing cancels lookup, even when a historical row arrives first',
+    async (kind) => {
+      const appliedId = kind === 'cat' ? 'cat-ruiz' : 'ruiz';
+      const labelLookup = new Subject();
+      const currentLookup = new Subject();
+      const results = new Subject();
+      const resolve = vi.fn().mockReturnValueOnce(labelLookup).mockReturnValueOnce(currentLookup);
+      const currentLabel = kind === 'cat' ? 'Luna — Ana Sosa' : 'Ana Sosa';
+      TestBed.overrideProvider(kind === 'cat' ? CatLookupAdapter : OwnerLookupAdapter, {
+        useValue: {
+          resolve,
+          id: (entity: { id: string }) => entity.id,
+          present: () => ({ primary: 'Ana Sosa', selected: currentLabel }),
+          search: () => of({ items: [], page: 0, pageSize: 5, totalElements: 0 }),
+        },
+      });
+      api.getStayOverview.mockReturnValueOnce(results);
+      queryParams.next(convertToParamMap({ [kind + 'Id']: appliedId }));
+      const fixture = TestBed.createComponent(StaysOverviewPage);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(labelLookup.observed).toBe(true);
+
+      const controls = fixture.componentInstance.searchControls()!;
+      const selector = kind === 'cat' ? controls.catSelector()! : controls.ownerSelector()!;
+      const input = fixture.nativeElement.querySelector(
+        kind === 'cat' ? '[data-stay-search="cat"] input' : '.search-filter:nth-child(2) input',
+      ) as HTMLInputElement;
+      input.value = 'Rojas';
+      input.dispatchEvent(new Event('input'));
+      expect(labelLookup.observed).toBe(false);
+      expect(selector.query()).toBe('Rojas');
+
+      const row = {
+        id: 'historical-stay',
+        startAt: '2030-01-03T10:00:00',
+        endAt: '2030-01-06T10:00:00',
+        status: 'RESERVED',
+        ownerId: 'ruiz',
+        ownerName: 'Ana Ruiz',
+        cats: [{ id: 'cat-ruiz', name: 'Luna' }],
+      };
+      results.next({
+        items: [row],
+        page: 0,
+        pageSize: 10,
+        totalElements: 1,
+      });
+      fixture.detectChanges();
+      const summary = fixture.nativeElement.querySelector('.applied-search-summary');
+      expect(fixture.nativeElement.querySelector('#stay-historical-stay').textContent).toContain(
+        'Ana Ruiz',
+      );
+      expect(summary.textContent).not.toContain('Ana Ruiz');
+
+      expect(currentLookup.observed).toBe(true);
+      const current =
+        kind === 'cat'
+          ? { id: appliedId, name: 'Luna', ownerId: 'sosa', ownerName: 'Ana Sosa' }
+          : { id: appliedId, fullName: 'Ana Sosa', currentCats: [] };
+      currentLookup.next(current);
+      fixture.detectChanges();
+      expect(summary.textContent).toContain(currentLabel);
+      expect(input.value).toBe('Rojas');
+      expect(resolve.mock.calls).toEqual([[appliedId], [appliedId]]);
+    },
+  );
+
+  it('resolves the applied name separately if the typed draft cancels restoration and no stays match', async () => {
+    const cat = { id: 'cat-ruiz', name: 'Luna', ownerId: 'ruiz', ownerName: 'Ana Ruiz' };
+    const initial = new Subject<typeof cat>();
+    const recovery = new Subject<typeof cat>();
+    const resolve = vi.fn().mockReturnValueOnce(initial).mockReturnValueOnce(recovery);
+    TestBed.overrideProvider(CatLookupAdapter, {
+      useValue: {
+        resolve,
+        id: (record: typeof cat) => record.id,
+        present: () => ({ primary: cat.name, selected: 'Luna — Ana Ruiz' }),
+        search: () => of({ items: [], page: 0, pageSize: 5, totalElements: 0 }),
+      },
+    });
+    queryParams.next(convertToParamMap({ catId: cat.id }));
+    const fixture = TestBed.createComponent(StaysOverviewPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const input = fixture.nativeElement.querySelector(
+      '[data-stay-search="cat"] input',
+    ) as HTMLInputElement;
+    input.value = 'Rojas';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(initial.observed).toBe(false);
+    expect(recovery.observed).toBe(true);
+
+    recovery.next({ ...cat, id: 'other' });
+    fixture.detectChanges();
+    const summary = fixture.nativeElement.querySelector('.applied-search-summary');
+    expect(summary.textContent).not.toContain('Luna — Ana Ruiz');
+
+    recovery.next(cat);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(summary.textContent).toContain('Luna — Ana Ruiz');
+    expect(fixture.componentInstance.stays()).toEqual([]);
+    expect(input.value).toBe('Rojas');
+    expect(resolve.mock.calls).toEqual([[cat.id], [cat.id]]);
   });
 
   it.each(['1999-12-31', '2201-01-01'])(
@@ -502,6 +986,7 @@ describe('StaysOverviewPage server paging', () => {
         ...applied,
         statuses: ['RESERVED'],
       }),
+      false,
     );
     expect(navigate).toHaveBeenLastCalledWith(
       [],
@@ -563,6 +1048,7 @@ describe('StaysOverviewPage server paging', () => {
         dateTo: '2099-01-02',
         dateMatchMode: 'STAY_WITHIN_RANGE',
       }),
+      false,
     ]);
     expect(navigate).toHaveBeenCalledWith(
       [],
@@ -641,7 +1127,7 @@ describe('StaysOverviewPage server paging', () => {
     expect(queryParams.value.get('paymentFilter')).toBeNull();
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(api.getStayOverview).toHaveBeenCalledTimes(1);
-    expect(api.getStayOverview).toHaveBeenCalledWith(0, expect.objectContaining(draft));
+    expect(api.getStayOverview).toHaveBeenCalledWith(0, expect.objectContaining(draft), false);
     expect(f.nativeElement.textContent).toContain(
       f.componentInstance.text().stays.overview.errorLoading,
     );

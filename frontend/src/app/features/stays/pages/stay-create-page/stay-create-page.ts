@@ -1,19 +1,50 @@
-import { stayFormError } from '../../utils/stay-form-error';
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
+import type { IncompleteTemporalDraft } from '../../../../shared/temporal-picker/temporal-segments';
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
+import { StayGuide } from '../../../../core/creation-flow/stay-guide';
+import { StayTip } from '../../../../shared/guidance/stay-tip';
+import { Guidance, HelpTarget } from '../../../../shared/guidance/guidance';
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { StaySavedDialog } from './stay-saved-dialog';
+import {
+  stayBookingConflictCatName,
+  stayFormError,
+  stayWriteOutcomeUnknown,
+} from '../../utils/stay-form-error';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DOCUMENT } from '@angular/common';
+import {
+  afterRenderEffect,
+  AfterViewInit,
+  DestroyRef,
+  Component,
+  ElementRef,
+  OnInit,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { AfterViewInit, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { MatCheckbox } from '@angular/material/checkbox';
+import { Choice } from '../../../../shared/forms/choice.directive';
 import { MatDialog } from '@angular/material/dialog';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
-import { MatProgressSpinner } from '@angular/material/progress-spinner';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
 import {
   CREATION_FLOW_QUERY_PARAM,
   CreationFlowId,
+  STAY_SECTIONS,
+  StaySection,
   StayCreationDraft,
 } from '../../../../core/creation-flow/creation-flow.models';
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
@@ -21,49 +52,79 @@ import { BusinessTimeService } from '../../../../core/time/business-time.service
 import { DeceasedMarker } from '../../../../shared/deceased-marker/deceased-marker';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
+import { PracticeReturn } from '../../../../core/practice/practice-return';
 import { OwnerLookupAdapter } from '../../../../shared/entity-lookup/domain-lookup.adapters';
+import type { EntityLookupAdapter } from '../../../../shared/entity-lookup/entity-lookup.models';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
+import type { PracticeCard } from '../../../../shared/practice/practice-stage';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
-import { TransferRateApiService } from '../../../nightly-rates/services/transfer-rate-api.service';
+import type { CalendarTask } from '../../../calendar/practice/calendar-practice-progress';
+import { matchesPracticeName } from '../../../calendar/practice/calendar-practice-scenario';
 import { OwnerLookup } from '../../../owners/models/owner.model';
-import { StayLitter } from '../../components/stay-litter/stay-litter';
+import {
+  FirstPriceFields,
+  FirstPriceEditor,
+} from '../../components/first-price-fields/first-price-fields';
+import { StayQuotePricing } from '../../components/stay-quote-pricing/stay-quote-pricing';
+import { STAY_BOOKING_TRANSLATIONS } from '../../models/stay-booking.translations';
+import type { StayQuoteBasis, StayQuoteDraft } from '../../models/stay-quote.model';
 import {
   VaccineConflictDialog,
   VaccineConflictDialogData,
 } from '../../components/vaccine-conflict-dialog/vaccine-conflict-dialog';
 import {
   CreateStayRequest,
-  CreationPricingPreview,
   isStalePricingConfirmationError,
   isVaccineConflictError,
-  StayLitterChoice,
-  StayLitterChoices,
+  type Stay,
   VaccineConflictResponse,
 } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { calculateStayNights } from '../../utils/stay-nights.util';
-import { isValidWholeMoney, sameWholeMoney } from '../../utils/stay-money.util';
+import { stayForegroundReturns } from '../../services/stay-status-reads';
+import { stayCreationReturnUrl } from '../../utils/stay-return-url';
+import { BACKEND_STAY_STATUS } from '../../utils/stay-status.util';
+import { isValidWholeMoney } from '../../utils/stay-money.util';
+import {
+  matchesPracticeDateTime,
+  STAY_RETURN_PRACTICE_TEXT,
+  type StayReturnPractice,
+} from './stay-return-practice';
+
+type ReturnTask = Extract<
+  CalendarTask,
+  'find-returning-family' | 'try-overlapping-dates' | 'correct-dates'
+>;
+
+import { ContextHelp } from '../../../../shared/guidance/context-help';
 
 @Component({
   selector: 'app-stay-create-page',
   imports: [
+    TemporalPicker,
+    ContextHelp,
+    HelpTarget,
+    SectionHelp,
+    StayTip,
     DeceasedMarker,
     FormsModule,
     MatButton,
+    RouterLink,
     MatCheckbox,
+    Choice,
     MatFormField,
     MatError,
     MatInput,
     MatLabel,
-    MatProgressSpinner,
+    FirstPriceFields,
     RemoteEntitySelector,
-    StayLitter,
+    StayQuotePricing,
     UiStateComponent,
   ],
   templateUrl: './stay-create-page.html',
   styleUrl: './stay-create-page.scss',
 })
-export class StayCreatePage implements AfterViewInit {
+export class StayCreatePage implements OnInit, AfterViewInit {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly stayApiService = inject(StayApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -72,126 +133,242 @@ export class StayCreatePage implements AfterViewInit {
   private readonly authSessionService = inject(AuthSessionService);
   private readonly creationFlow = inject(CreationFlowService);
   private readonly dialog = inject(MatDialog);
-  private readonly transferRateApiService = inject(TransferRateApiService);
+  private readonly quotePricing = viewChild(StayQuotePricing);
+  private readonly feedback = new FormFeedback();
+  private readonly priceFields = viewChild(FirstPriceFields);
+  private readonly depositDatePicker = viewChild<TemporalPicker>('depositDatePicker');
   private readonly ownerSelector = viewChild.required(RemoteEntitySelector<OwnerLookup>);
+  private readonly practiceOwner = viewChild<unknown, ElementRef<HTMLElement>>('practiceOwner', {
+    read: ElementRef,
+  });
+  private readonly practiceCats = viewChild<ElementRef<HTMLElement>>('practiceCats');
+  private readonly practiceDates = viewChild<ElementRef<HTMLElement>>('practiceDates');
+  private readonly practiceSaveTop = viewChild('practiceSaveTop', { read: ElementRef });
+  private readonly practiceSaveBottom = viewChild('practiceSaveBottom', { read: ElementRef });
 
+  readonly practice = input<StayReturnPractice | null>(null);
+  readonly instruction = output<PracticeCard>();
+  readonly pending = output<CalendarTask>();
+  readonly practiceSaved = output<Stay>();
+
+  readonly guide = inject(StayGuide);
+  readonly help = inject(Guidance);
   readonly text = this.i18nService.text;
   readonly ownerLookupAdapter = inject(OwnerLookupAdapter);
   readonly selectedOwner = signal<OwnerLookup | null>(null);
 
   readonly selectedOwnerId = computed(() => this.selectedOwner()?.id ?? '');
   readonly selectedCatIds = signal<string[]>([]);
-  readonly litterChoices = signal<StayLitterChoices>({});
-  readonly selectedCats = computed(() => {
-    const selected = new Set(this.selectedCatIds());
-    return this.availableCats()
-      .filter(({ id }) => selected.has(id))
-      .map(({ id, name }) => ({ catId: id, name }));
-  });
-
-  readonly startAt = signal(this.getDefaultDateTimeLocalValue(0));
-  readonly endAt = signal(this.getDefaultDateTimeLocalValue(7));
+  readonly startAt = signal(this.prefillDate('startAt') ?? this.getDefaultDateTimeLocalValue(0));
+  readonly endAt = signal(
+    this.prefillDate('endAt') ?? this.getDefaultDateTimeLocalValue(7, this.startAt()),
+  );
   readonly notes = signal('');
-  readonly agreedAmount = signal('');
-  readonly pricePending = signal(false);
-  readonly pricingReason = signal('');
-  readonly transferAssistanceActive = signal(false);
+  readonly price = new FirstPriceEditor();
+  readonly pricingRequested = signal(false);
+  readonly sourceQuote = signal<StayQuoteDraft | null>(null);
+  readonly seedQuote = signal<StayQuoteDraft | undefined>(undefined);
+  readonly seedInputs = signal<StayCreationDraft['pricingInputs']>(undefined);
+  readonly stalePricing = signal(false);
+  protected readonly quoteReferencePending = computed(
+    () => this.quotePricing()?.referencePending() ?? false,
+  );
+  protected readonly quoteDraft = computed(() => this.quotePricing()?.draft() ?? null);
+  protected readonly displayedPriceSuggestion = computed(() =>
+    this.quoteReferencePending()
+      ? (this.price.previous?.preview.subtotal ?? null)
+      : (this.quoteDraft()?.preview.subtotal ?? null),
+  );
+  readonly depositAmount = signal('');
+  readonly depositDate = signal(this.defaultDepositDate());
+  protected readonly depositDateDraft = signal<IncompleteTemporalDraft | undefined>(undefined);
   readonly arrivalTransferRequired = signal(false);
   readonly departureTransferRequired = signal(false);
   readonly transferWaived = signal(false);
-  readonly pricingReasonContext = signal<'untouched' | 'manual' | 'suggested'>('untouched');
-  readonly pricingPreview = signal<CreationPricingPreview | null>(null);
-  readonly previewLoading = signal(false);
-  readonly previewError = createLanguageResetError(this.i18nService.language);
-  readonly pricingConfirmed = signal(false);
-  readonly stalePricing = signal(false);
-  readonly currentTransferRate = signal<string | null>(null);
-  readonly displayedTransferRate = computed(() => {
-    const preview = this.pricingPreview();
-
-    if (!preview) return null;
-
-    if (preview.retainedTransferRate !== null && preview.retainedTransferRate !== undefined) {
-      return preview.retainedTransferRate;
-    }
-
-    return !preview.arrivalTransferRequired && !preview.departureTransferRequired
-      ? this.currentTransferRate()
-      : null;
+  readonly transferAssistanceActive = signal(false);
+  readonly hasTransferLeg = computed(
+    () => this.arrivalTransferRequired() || this.departureTransferRequired(),
+  );
+  private readonly transferLegsMissing = computed(
+    () => this.transferAssistanceActive() && !this.hasTransferLeg(),
+  );
+  readonly bookingText = computed(
+    () => STAY_BOOKING_TRANSLATIONS[this.i18nService.language() === 'en' ? 'en' : 'es'],
+  );
+  readonly expectedCatCount = computed(() => this.sourceQuote()?.request.catCount ?? null);
+  readonly quoteBasis = computed<StayQuoteBasis>(() => ({
+    startAt: this.startAt(),
+    endAt: this.endAt(),
+    catCount: this.expectedCatCount() ?? this.selectedCatIds().length,
+    ...this.transferInputs(),
+  }));
+  readonly dateIssue = computed(() => {
+    const { datesRequired, endAfterStart } = this.text().stays.create.errors;
+    if (!this.startAt() || !this.endAt())
+      return { field: this.startAt() ? 'endAt' : 'startAt', message: datesRequired };
+    return Date.parse(this.endAt() + 'Z') > Date.parse(this.startAt() + 'Z')
+      ? null
+      : { field: 'endAt', message: endAfterStart };
   });
-  readonly numberOfNights = computed(() => calculateStayNights(this.startAt(), this.endAt()));
-  readonly nightCountLabel = computed(() => {
-    const numberOfNights = this.numberOfNights();
 
-    if (numberOfNights === null) {
-      return '';
-    }
-
-    const unit =
-      numberOfNights === 1 ? this.text().stays.nights.singular : this.text().stays.nights.plural;
-
-    return `${numberOfNights} ${unit}`;
-  });
+  readonly pricingBasis = computed(() =>
+    !this.dateIssue() && this.quoteBasis().catCount > 0 ? this.quoteBasis() : null,
+  );
 
   readonly submitting = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
-  readonly notesError = createLanguageResetError(this.i18nService.language);
+  readonly unconfirmedDeposit = signal<{ catId: string; date: string } | null>(null);
+  protected readonly allStayStatuses = Object.keys(BACKEND_STAY_STATUS).join(',');
+  readonly demoMode = inject(RuntimeConfigService).demoMode;
+  readonly attempted = signal<StaySection | null>(null);
+  protected readonly transferErrorVisible = computed(
+    () => this.attempted() === 'transfer' && this.transferLegsMissing(),
+  );
+  readonly catsIssue = computed(() => {
+    const selected = this.selectedCatIds().length;
+    if (!selected) return this.text().stays.create.errors.selectAtLeastOneCat;
+    const expected = this.expectedCatCount();
+    return expected !== null && selected !== expected
+      ? this.bookingText().quoteCatCount(expected)
+      : null;
+  });
+  readonly depositIssue = computed(() => {
+    const amount = this.depositAmount().trim();
+    if (!amount) return null;
+    const copy = this.bookingText();
+    if (!isValidWholeMoney(amount) || BigInt(amount) <= 0n)
+      return { field: 'depositAmount', message: copy.invalidDeposit };
+    if (!this.depositDate()) return { field: 'depositDate', message: copy.invalidDeposit };
+    const decision = this.pricingRequested() && this.price.request();
+    return decision && BigInt(amount) > BigInt(decision.agreedAmount)
+      ? { field: 'depositAmount', message: copy.depositAbovePrice }
+      : null;
+  });
+  readonly notesError = computed(() =>
+    this.notes().length > 10000 ? this.text().stays.create.errors.notesTooLong : null,
+  );
   readonly notesErrorStateMatcher: ErrorStateMatcher = {
     isErrorState: () => this.notesError() !== null,
   };
 
-  updateNotes(value: string): void {
-    this.notes.set(value);
-    this.notesError.set(value.length > 10000 ? this.text().stays.create.errors.notesTooLong : null);
-  }
-
   readonly availableCats = computed(() => this.selectedOwner()?.currentCats ?? []);
-  readonly reasonRequired = computed(() => {
-    const suggestion = this.pricingPreview()?.suggestedAmount;
+  private readonly practiceTask = signal<ReturnTask | null>(null);
+  private readonly practiceSaveFinished = signal(false);
+  private readonly practiceBooking = computed(() => {
+    const scenario = this.practice()?.run.scenario;
+    const task = this.practiceTask();
+    if (task === 'try-overlapping-dates') return scenario?.conflictingAttempt.booking;
+    if (task === 'correct-dates') return scenario?.returnVisit.booking;
+    return undefined;
+  });
+  protected readonly correction = computed(() =>
+    this.practiceTask() === 'correct-dates' ? this.practiceBooking() : undefined,
+  );
+  private readonly practiceFamilyReady = computed(() => {
+    const practice = this.practice();
     return (
-      suggestion !== null &&
-      suggestion !== undefined &&
-      !sameWholeMoney(this.agreedAmount(), suggestion)
+      !!practice &&
+      this.selectedOwnerId() === practice.ownerId &&
+      this.availableCats().some(({ id }) => id === practice.catId)
     );
   });
-  readonly decisionValid = computed(
+  readonly practiceOwnerLocked = computed(() => !!this.practice() && this.practiceFamilyReady());
+  readonly practiceCatsLocked = computed(
     () =>
-      isValidWholeMoney(this.agreedAmount()) &&
-      (!this.reasonRequired() || this.pricingReason().trim().length > 0),
+      !!this.practice() &&
+      (this.practiceTask() !== 'find-returning-family' || !this.practiceFamilyReady()),
   );
-  readonly canSubmitPricing = computed(
+  readonly practiceDatesLocked = computed(
     () =>
-      Boolean(this.pricingPreview()) &&
-      (this.pricePending() || (this.pricingConfirmed() && this.decisionValid())),
+      !!this.practice() &&
+      (!this.practiceBooking() || !this.practiceFamilyReady() || this.practiceSaveFinished()),
   );
-  readonly amountValid = computed(() => isValidWholeMoney(this.agreedAmount()));
-  readonly pricingReasonPlaceholder = computed(() => {
-    if (this.pricingReasonContext() === 'suggested') {
-      return this.text().stays.pricing.reasonSuggestedPlaceholder;
-    }
-    if (this.pricingReasonContext() === 'manual') {
-      return this.text().stays.pricing.reasonDifferentPlaceholder;
-    }
-    return '';
+  readonly practiceReadyToSave = computed(() => {
+    const practice = this.practice();
+    const booking = this.practiceBooking();
+    const catIds = this.selectedCatIds();
+    return (
+      !!practice &&
+      !!booking &&
+      !this.practiceDatesLocked() &&
+      catIds.length === 1 &&
+      catIds[0] === practice.catId &&
+      matchesPracticeDateTime(this.startAt(), booking.startAt) &&
+      matchesPracticeDateTime(this.endAt(), booking.endAt)
+    );
   });
-
-  private previewRequestSequence = 0;
+  readonly practiceOwnerLookupAdapter: EntityLookupAdapter<OwnerLookup> = {
+    id: (owner) => this.ownerLookupAdapter.id(owner),
+    present: (owner) => this.ownerLookupAdapter.present(owner),
+    resolve: (id) => this.ownerLookupAdapter.resolve(id),
+    search: (query, page) => {
+      const family = this.practice()!.run.scenario.families.ana;
+      const example = [family.cats[0].name, family.owner.fullName].find((name) =>
+        matchesPracticeName(query, name),
+      );
+      return this.ownerLookupAdapter.search(example ?? query, page);
+    },
+  };
   private ownerResetGeneration = 0;
+  private parked = false;
+  private confirmingVaccines = false;
   private vaccineOverrideRecoveryBasis: string | null = null;
   private returnQuerySelectionApplicable = true;
-  private pendingRestoredRelationships: Pick<
-    StayCreationDraft,
-    'ownerId' | 'catIds' | 'litterChoices'
-  > | null = null;
+  private pendingRestoredRelationships: Pick<StayCreationDraft, 'ownerId' | 'catIds'> | null = null;
+  private returnUrl = stayCreationReturnUrl(
+    this.router,
+    this.route.snapshot.queryParamMap.get('returnUrl'),
+  );
 
   constructor() {
-    this.transferRateApiService.getCurrentRate().subscribe({
-      next: ({ transferRate }) => this.currentTransferRate.set(transferRate),
-      error: () => this.currentTransferRate.set(null),
+    inject(PracticeReturn)
+      .parkingChanges(this.route)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((parked) => {
+        this.parked = parked;
+        this.quotePricing()?.setPreviewSuspended(parked);
+      });
+    stayForegroundReturns(inject(DOCUMENT))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (!this.parked && !this.practice() && !this.submitting() && !this.confirmingVaccines) {
+          this.quotePricing()?.refreshReference();
+        }
+      });
+    afterRenderEffect({
+      read: () => {
+        const card = this.practiceInstruction();
+        if (card) untracked(() => this.instruction.emit(card));
+      },
     });
   }
 
+  ngOnInit(): void {
+    const practice = this.practice();
+    if (!practice) return;
+    const { pending, scenario } = practice.run;
+    this.startAt.set('');
+    this.endAt.set('');
+    if (
+      pending === 'find-returning-family' ||
+      pending === 'try-overlapping-dates' ||
+      pending === 'correct-dates'
+    ) {
+      this.practiceTask.set(pending);
+    }
+    if (pending === 'correct-dates') {
+      // Reconstruct the rejected interval, still requiring both edits before the next write.
+      this.startAt.set(scenario.conflictingAttempt.booking.startAt);
+      this.endAt.set(scenario.conflictingAttempt.booking.endAt);
+    }
+  }
+
   ngAfterViewInit(): void {
+    const practice = this.practice();
+    if (practice) {
+      if (this.practiceBooking()) this.ownerSelector().resolveKnownId(practice.ownerId);
+      return;
+    }
     const queryParamMap = this.route.snapshot.queryParamMap;
     if (queryParamMap.has(CREATION_FLOW_QUERY_PARAM)) {
       const flowId = queryParamMap.get(CREATION_FLOW_QUERY_PARAM) ?? '';
@@ -205,14 +382,20 @@ export class StayCreatePage implements AfterViewInit {
   }
 
   onOwnerLookupInput(): void {
+    if (this.practice()) return;
     this.returnQuerySelectionApplicable = false;
     this.pendingRestoredRelationships = null;
   }
 
   onOwnerChange(owner: OwnerLookup | null): void {
+    if (this.practice()) {
+      this.selectPracticeOwner(owner);
+      return;
+    }
     if (owner === this.selectedOwner()) return;
     this.resetOwnerDependentState();
     this.selectedOwner.set(owner);
+    if (!owner && this.guide.step() === 'cats') this.guide.step.set('owner');
 
     const pendingRelationships = this.pendingRestoredRelationships;
     if (owner && pendingRelationships?.ownerId === owner.id) {
@@ -220,16 +403,7 @@ export class StayCreatePage implements AfterViewInit {
       this.selectedCatIds.set(
         [...new Set(pendingRelationships.catIds)].filter((catId) => validCatIds.has(catId)),
       );
-      const selected = new Set(this.selectedCatIds());
-      this.litterChoices.set(
-        Object.fromEntries(
-          Object.entries(pendingRelationships.litterChoices ?? {}).filter(([catId]) =>
-            selected.has(catId),
-          ),
-        ),
-      );
       this.pendingRestoredRelationships = null;
-      this.refreshPricingPreview();
       return;
     }
     this.pendingRestoredRelationships = null;
@@ -244,7 +418,6 @@ export class StayCreatePage implements AfterViewInit {
         owner.currentCats.some((cat) => cat.id === queryCatId)
       ) {
         this.selectedCatIds.set([queryCatId]);
-        this.refreshPricingPreview();
       }
     }
   }
@@ -253,220 +426,186 @@ export class StayCreatePage implements AfterViewInit {
     this.ownerResetGeneration++;
     this.clearVaccineOverrideRecovery();
     this.selectedCatIds.set([]);
-    this.litterChoices.set({});
-    this.previewRequestSequence++;
-    this.pricingPreview.set(null);
-    this.previewLoading.set(false);
-    this.previewError.set(null);
-    this.pricingConfirmed.set(false);
-    this.stalePricing.set(false);
-    if (this.pricingReasonContext() === 'suggested') this.pricingReasonContext.set('manual');
   }
 
   onCatToggle(catId: string, checked: boolean): void {
+    const practice = this.practice();
+    if (practice && (this.practiceCatsLocked() || catId !== practice.catId)) return;
     this.clearVaccineOverrideRecovery();
-    if (checked) {
-      this.selectedCatIds.update((catIds) => [...catIds, catId]);
-      this.refreshPricingPreview();
-      return;
-    }
-
-    this.selectedCatIds.update((catIds) => catIds.filter((currentCatId) => currentCatId !== catId));
-    this.litterChoices.update((choices) => {
-      const next = { ...choices };
-      delete next[catId];
-      return next;
-    });
-    this.refreshPricingPreview();
-  }
-
-  changeLitterChoice({ catId, choice }: { catId: string; choice: StayLitterChoice }): void {
-    this.clearVaccineOverrideRecovery();
-    this.litterChoices.update((choices) => ({ ...choices, [catId]: choice }));
-    this.refreshPricingPreview();
+    this.selectedCatIds.update((catIds) =>
+      checked ? [...new Set([...catIds, catId])] : catIds.filter((current) => current !== catId),
+    );
+    if (practice && checked) this.advancePractice('try-overlapping-dates');
   }
 
   onStartAtChange(value: string): void {
+    if (this.practiceDatesLocked() || (this.practice() && this.submitting())) return;
+    if (this.practice()) this.error.set(null);
     this.clearVaccineOverrideRecovery();
     this.startAt.set(value);
-    this.refreshPricingPreview();
   }
 
   onEndAtChange(value: string): void {
+    if (this.practiceDatesLocked() || (this.practice() && this.submitting())) return;
+    if (this.practice()) this.error.set(null);
     this.clearVaccineOverrideRecovery();
     this.endAt.set(value);
-    this.refreshPricingPreview();
   }
 
   onTransferAssistanceChange(active: boolean): void {
     this.transferAssistanceActive.set(active);
-
-    if (active) {
-      const transferStateChanged =
-        !this.arrivalTransferRequired() ||
-        !this.departureTransferRequired() ||
-        this.transferWaived();
-      this.arrivalTransferRequired.set(true);
-      this.departureTransferRequired.set(true);
+    if (!active) {
+      this.arrivalTransferRequired.set(false);
+      this.departureTransferRequired.set(false);
       this.transferWaived.set(false);
-
-      if (transferStateChanged) {
-        this.clearVaccineOverrideRecovery();
-        this.refreshPricingPreview();
-      }
-      return;
+      if (this.attempted() === 'transfer') this.attempted.set(null);
     }
-
-    const transferStateChanged =
-      this.arrivalTransferRequired() || this.departureTransferRequired() || this.transferWaived();
-    this.arrivalTransferRequired.set(false);
-    this.departureTransferRequired.set(false);
-    this.transferWaived.set(false);
-
-    if (transferStateChanged) {
-      this.clearVaccineOverrideRecovery();
-      this.refreshPricingPreview();
-    }
-  }
-
-  toggleTransferAssistanceFromPill(event: MouseEvent): void {
-    if (event.target !== event.currentTarget) return;
-
-    this.onTransferAssistanceChange(!this.transferAssistanceActive());
+    this.clearVaccineOverrideRecovery();
   }
 
   onTransferChange(kind: 'arrival' | 'departure' | 'waived', value: boolean): void {
+    if (!this.transferAssistanceActive()) return;
     if (kind === 'arrival') this.arrivalTransferRequired.set(value);
     else if (kind === 'departure') this.departureTransferRequired.set(value);
-    else this.transferWaived.set(value);
+    else if (this.hasTransferLeg()) this.transferWaived.set(value);
+    if (!this.hasTransferLeg()) this.transferWaived.set(false);
     this.clearVaccineOverrideRecovery();
-    this.refreshPricingPreview();
   }
 
-  toggleTransferFromPill(event: MouseEvent, kind: 'arrival' | 'departure' | 'waived'): void {
-    if (event.target !== event.currentTarget) return;
-
-    const currentValue =
-      kind === 'arrival'
-        ? this.arrivalTransferRequired()
-        : kind === 'departure'
-          ? this.departureTransferRequired()
-          : this.transferWaived();
-    this.onTransferChange(kind, !currentValue);
-  }
-
-  onPricingDecisionChange(): void {
-    this.pricingConfirmed.set(false);
-  }
-
-  setPricePending(pending: boolean): void {
-    this.pricePending.set(pending);
-    this.onPricingDecisionChange();
-  }
-
-  onAgreedAmountChange(value: string): void {
-    this.agreedAmount.set(value);
-    this.pricingReasonContext.set('manual');
-    this.onPricingDecisionChange();
-  }
-
-  confirmPricing(): void {
-    if (!this.previewLoading() && this.pricingPreview() && this.decisionValid()) {
-      this.pricingConfirmed.set(true);
+  setPricingRequested(requested: boolean): void {
+    if (!requested && this.sourceQuote()) return;
+    this.pricingRequested.set(requested);
+    this.clearVaccineOverrideRecovery();
+    if (!requested) {
+      this.seedInputs.set(undefined);
+      this.seedQuote.set(undefined);
+      this.price.restore({ agreedAmount: '' }, false);
+      this.price.quote.set(null);
       this.stalePricing.set(false);
-      this.scrollToSubmit();
+      if (this.attempted() === 'price') this.attempted.set(null);
     }
   }
 
-  useSuggestedAmount(): void {
-    if (this.previewLoading()) return;
-
-    const suggestedAmount = this.pricingPreview()?.suggestedAmount;
-    if (suggestedAmount === null || suggestedAmount === undefined) return;
-
-    this.agreedAmount.set(suggestedAmount);
-    this.pricingReason.set('');
-    this.pricingReasonContext.set('suggested');
-    this.pricingConfirmed.set(true);
-    this.stalePricing.set(false);
-    this.scrollToSubmit();
+  protected onDepositAmountChange(value: string): void {
+    if (!value.trim() && this.depositAmount().trim()) {
+      const picker = this.depositDatePicker();
+      if (picker) this.depositDateDraft.set(picker.captureIncompleteDraft());
+    }
+    this.depositAmount.set(value);
   }
 
-  toggleCatFromPill(event: MouseEvent, catId: string): void {
-    if (event.target !== event.currentTarget) {
-      return;
-    }
+  protected onDepositAmountBlur(): void {
+    if (this.depositAmount().trim()) return;
+    this.depositAmount.set('');
+    this.depositDate.set(this.defaultDepositDate());
+    this.depositDateDraft.set(undefined);
+    if (this.attempted() === 'deposit') this.attempted.set(null);
+  }
 
-    this.onCatToggle(catId, !this.isCatSelected(catId));
+  private defaultDepositDate(): string {
+    return this.businessTime.currentLocalDateTime().slice(0, 10);
   }
 
   isCatSelected(catId: string): boolean {
     return this.selectedCatIds().includes(catId);
   }
 
+  moveGuide(direction: -1 | 1): void {
+    const step = this.guide.step();
+    if (!step) return;
+    if (direction > 0 && (this.submitting() || !this.validateStep(step))) return;
+    this.guide.move(direction);
+    if (this.guide.step() === 'cats' && !this.selectedOwnerId()) this.guide.step.set('owner');
+  }
+
+  private validateStep(step: StaySection): boolean {
+    switch (step) {
+      case 'owner':
+        if (this.ownerSelector().markSubmitted(true) && this.selectedOwner()) return true;
+        break;
+      case 'cats':
+        if (!this.catsIssue()) return true;
+        this.feedback.report('.cat-group');
+        break;
+      case 'dates':
+      case 'deposit': {
+        const issue = step === 'dates' ? this.dateIssue() : this.depositIssue();
+        if (!issue) return true;
+        this.feedback.report(`[name="${issue.field}"]`);
+        break;
+      }
+      case 'price': {
+        if (!this.pricingRequested()) return true;
+        // An earlier edit can remove the basis while the price step is active.
+        if (!this.pricingBasis()) {
+          for (const required of ['owner', 'cats', 'dates'] as const) {
+            if (!this.validateStep(required)) return false;
+          }
+        }
+        const quote = this.quotePricing();
+        const fields = this.priceFields();
+        if (quote && fields && this.price.validate(quote, fields)) return true;
+        break;
+      }
+      case 'save':
+        if (!this.notesError()) return true;
+        this.feedback.report('[name="notes"]');
+        break;
+      case 'transfer':
+        if (!this.transferLegsMissing()) return true;
+        this.feedback.report('.transfer-options input', () => this.transferErrorVisible());
+        break;
+    }
+    this.attempted.set(step);
+    if (this.guide.step()) this.guide.step.set(step);
+    return false;
+  }
+
   submit(): void {
+    if (this.submitting()) return;
+    if (this.practice()) {
+      this.submitPractice();
+      return;
+    }
     this.error.set(null);
-    this.notesError.set(null);
+    if (!STAY_SECTIONS.every((step) => this.validateStep(step))) return;
 
-    if (this.notes().length > 10000) {
-      this.notesError.set(this.text().stays.create.errors.notesTooLong);
-      return;
-    }
-
-    if (!this.ownerSelector().markSubmitted() || !this.selectedOwner()) return;
-
-    if (this.selectedCatIds().length === 0) {
-      this.error.set(this.text().stays.create.errors.selectAtLeastOneCat);
-      return;
-    }
-
-    if (!this.startAt() || !this.endAt()) {
-      this.error.set(this.text().stays.create.errors.datesRequired);
-      return;
-    }
-
-    if (Date.parse(this.endAt() + 'Z') <= Date.parse(this.startAt() + 'Z')) {
-      this.error.set(this.text().stays.create.errors.endAfterStart);
-      return;
-    }
-
-    const preview = this.pricingPreview();
-    if (this.previewLoading() || !preview || !this.canSubmitPricing()) {
-      this.error.set(this.text().stays.pricing.errors.confirmationRequired);
-      return;
-    }
-
-    const basis = this.currentPreviewBasis();
+    const quote = this.price.quote();
+    const pricingDecision = this.price.request();
+    const depositAmount = this.depositAmount().trim();
+    const basis = this.currentSaveBasis();
     const overrideVaccineConflicts = this.vaccineOverrideRecoveryBasis === basis;
     const request: CreateStayRequest = {
+      ownerId: this.selectedOwnerId(),
       catIds: this.selectedCatIds(),
       startAt: this.startAt(),
       endAt: this.endAt(),
       notes: this.notes().trim() || null,
       overrideVaccineConflicts,
       ...this.transferInputs(),
-      ...this.litterInputs(),
-      pricingDecision: this.pricePending()
-        ? { pricePending: true }
-        : {
-            agreedAmount: this.agreedAmount(),
-            reason: this.pricingReason().trim() || null,
-          },
-      confirmation: preview.confirmation,
+      ...(this.pricingRequested() && quote && pricingDecision
+        ? { quote: quote.request, quoteVersion: quote.preview.version, pricingDecision }
+        : {}),
+      ...(depositAmount
+        ? { deposit: { amount: depositAmount, paymentDate: this.depositDate(), note: null } }
+        : {}),
     };
 
     this.saveStay(request, !overrideVaccineConflicts, basis, this.ownerResetGeneration);
   }
 
   cancel(): void {
-    if (this.submitting()) return;
+    if (this.practice() || this.submitting()) return;
+    const flowId = this.route.snapshot.queryParamMap.get(CREATION_FLOW_QUERY_PARAM);
+    this.guide.finish();
+    if (this.creationFlow.returnToStayQuote(flowId)) return;
     this.clearRootFlow();
-    this.router.navigate(['/stays']);
+    this.returnToOrigin();
   }
 
   createRelated(kind: 'owner' | 'cat', event: Event): void {
     event.preventDefault();
-    if (this.submitting()) return;
+    if (this.practice() || this.submitting()) return;
 
     const existingId = this.route.snapshot.queryParamMap.get(CREATION_FLOW_QUERY_PARAM);
     const flowId =
@@ -484,6 +623,166 @@ export class StayCreatePage implements AfterViewInit {
     this.router.navigate([destination], { queryParams });
   }
 
+  private selectPracticeOwner(owner: OwnerLookup | null): void {
+    const practice = this.practice();
+    if (!practice || this.submitting()) return;
+    // An ordinary lookup selection stays visible even when the exercise expects another family.
+    this.resetOwnerDependentState();
+    this.selectedOwner.set(owner);
+    if (this.practiceBooking() && this.practiceFamilyReady())
+      this.selectedCatIds.set([practice.catId]);
+  }
+
+  private advancePractice(task: ReturnTask): void {
+    this.practiceTask.set(task);
+    this.pending.emit(task);
+  }
+
+  private submitPractice(): void {
+    if (!this.practiceReadyToSave()) return;
+    const task = this.practiceTask();
+    const request: CreateStayRequest = {
+      ownerId: this.selectedOwnerId(),
+      catIds: this.selectedCatIds(),
+      startAt: this.startAt().slice(0, 16),
+      endAt: this.endAt().slice(0, 16),
+      notes: null,
+      overrideVaccineConflicts: false,
+      pricingDecision: { pricePending: true },
+    };
+
+    this.error.set(null);
+    this.submitting.set(true);
+    this.stayApiService
+      .createStay(request)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (created) => {
+          this.practiceSaveFinished.set(true);
+          this.submitting.set(false);
+          if (
+            task === 'correct-dates' &&
+            created.pricePending === true &&
+            created.ownerId === request.ownerId &&
+            created.catIds.length === 1 &&
+            created.catIds[0] === request.catIds[0] &&
+            matchesPracticeDateTime(created.startAt, request.startAt) &&
+            matchesPracticeDateTime(created.endAt, request.endAt)
+          ) {
+            this.practiceSaved.emit(created);
+          } else {
+            this.error.set(STAY_RETURN_PRACTICE_TEXT[this.i18nService.language()].unexpectedSave);
+          }
+        },
+        error: (error: unknown) => {
+          this.error.set(this.getCreateStayErrorMessage(error));
+          this.submitting.set(false);
+          if (
+            task === 'try-overlapping-dates' &&
+            error instanceof HttpErrorResponse &&
+            error.status === 409 &&
+            stayBookingConflictCatName(error) !== null
+          ) {
+            this.advancePractice('correct-dates');
+          }
+        },
+      });
+  }
+
+  private practiceInstruction(): PracticeCard | null {
+    const practice = this.practice();
+    const task = this.practiceTask();
+    if (!practice || !task) return null;
+    if (this.practiceSaveFinished()) {
+      const error = this.error();
+      return error ? { body: error } : null;
+    }
+
+    const copy = STAY_RETURN_PRACTICE_TEXT[this.i18nService.language()];
+    const fields = this.text().stays.create;
+    const family = practice.run.scenario.families.ana;
+    const cat = family.cats[0].name;
+    const owner = family.owner.fullName;
+    const ownerTarget = this.practiceOwner()?.nativeElement;
+
+    if (!this.practiceFamilyReady()) {
+      const selected = this.selectedOwner();
+      const search =
+        task === 'find-returning-family'
+          ? copy.find(cat, fields.owner, owner)
+          : copy.restore(owner);
+      return {
+        title: copy.returning(cat),
+        body: selected ? copy.wrongFamily(selected.fullName, cat, owner) : search,
+        target: ownerTarget,
+        interactive: true,
+      };
+    }
+    if (task === 'find-returning-family') {
+      return {
+        title: copy.returning(cat),
+        body: copy.selectCat(owner, cat),
+        target: this.practiceCats()?.nativeElement,
+        interactive: true,
+      };
+    }
+
+    const corrected = task === 'correct-dates';
+    const title = corrected ? copy.correct : copy.conflict(cat);
+    const dates = this.practiceBooking();
+    if (!dates) return null;
+    const locale = this.i18nService.formattingLocale();
+    const requested = practice.run.scenario.returnVisit.booking;
+    const ahead =
+      this.startAt().slice(0, 10) === requested.startAt.slice(0, 10) ||
+      this.endAt().slice(0, 10) === requested.endAt.slice(0, 10);
+    const setup = corrected
+      ? copy.correctSetup(
+          cat,
+          owner.split(' ')[0],
+          new Intl.DateTimeFormat(locale, {
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'UTC',
+          }).format(new Date(requested.startAt + 'Z')),
+        )
+      : ahead
+        ? copy.early
+        : copy.conflictSetup(cat);
+    const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' });
+    const format = (value: string) =>
+      dateFormat.format(new Date(value + 'Z')) +
+      ' · ' +
+      this.businessTime.formatLocalTime(value, locale);
+    const fieldHints = { startAt: format(dates.startAt), endAt: format(dates.endAt) };
+    const labels = this.text().calendar.compactMarkerLabels;
+    const instructions = `${labels.start} · ${fieldHints.startAt}\n${labels.end} · ${fieldHints.endAt}`;
+    const datesTarget = this.practiceDates()?.nativeElement;
+
+    if (!this.practiceReadyToSave()) {
+      return {
+        title,
+        body: `${setup}\n\n${instructions}`,
+        target: datesTarget,
+        interactive: true,
+        fieldHints,
+      };
+    }
+    const top = this.practiceSaveTop()?.nativeElement;
+    const bottom = this.practiceSaveBottom()?.nativeElement;
+    const target = top ?? bottom;
+    return {
+      title,
+      body: corrected ? copy.saveCorrected(fields.submit) : copy.save(fields.submit),
+      target,
+      fieldHints,
+      extraTargets: [top, bottom, datesTarget].filter(
+        (element): element is HTMLElement => !!element && element !== target,
+      ),
+      interactive: true,
+    };
+  }
+
   private saveStay(
     request: CreateStayRequest,
     showVaccineConflict: boolean,
@@ -491,12 +790,33 @@ export class StayCreatePage implements AfterViewInit {
     ownerGeneration: number,
   ): void {
     this.submitting.set(true);
+    this.unconfirmedDeposit.set(null);
 
     this.stayApiService.createStay(request).subscribe({
-      next: () => {
+      next: (created) => {
         this.submitting.set(false);
         this.clearRootFlow();
-        this.router.navigate(['/stays']);
+        if (!this.guide.step()) {
+          this.returnToOrigin(created.stayId);
+          return;
+        }
+        this.guide.finish();
+        this.dialog
+          .open(StaySavedDialog, { width: '26rem', maxWidth: 'calc(100vw - 1rem)' })
+          .afterClosed()
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe((show) => {
+            if (!show) {
+              this.returnToOrigin(created.stayId);
+              return;
+            }
+            this.guide.saved.set(created.stayId);
+            const day = (created.startAt ?? request.startAt).slice(0, 10);
+            void this.router.navigate(['/calendar'], {
+              queryParams: { month: day.slice(0, 7), day, view: 'daily-labels', statuses: '1111' },
+              replaceUrl: true,
+            });
+          });
       },
       error: (error: unknown) => {
         this.submitting.set(false);
@@ -505,9 +825,10 @@ export class StayCreatePage implements AfterViewInit {
         if (isStalePricingConfirmationError(error)) {
           this.vaccineOverrideRecoveryBasis = request.overrideVaccineConflicts ? basis : null;
           this.stalePricing.set(true);
-          this.pricingConfirmed.set(false);
-          this.error.set(this.text().stays.pricing.errors.stale);
-          this.refreshPricingPreview();
+          if (this.guide.step()) this.guide.step.set('price');
+          this.feedback.report('.pricing-warning');
+          this.price.refresh();
+          this.quotePricing()?.refresh();
           return;
         }
         if (showVaccineConflict && isVaccineConflictError(error)) {
@@ -518,7 +839,15 @@ export class StayCreatePage implements AfterViewInit {
         if (request.overrideVaccineConflicts) {
           this.clearVaccineOverrideRecovery();
         }
-        this.error.set(this.getCreateStayErrorMessage(error));
+        if (request.deposit && stayWriteOutcomeUnknown(error)) {
+          this.unconfirmedDeposit.set({
+            catId: request.catIds[0],
+            date: request.startAt.slice(0, 10),
+          });
+        } else {
+          this.error.set(this.getCreateStayErrorMessage(error));
+        }
+        this.feedback.report('.stay-form > app-ui-state [role="alert"]');
       },
     });
   }
@@ -535,6 +864,7 @@ export class StayCreatePage implements AfterViewInit {
       canOverride,
     };
 
+    this.confirmingVaccines = true;
     this.dialog
       .open<VaccineConflictDialog, VaccineConflictDialogData, boolean>(VaccineConflictDialog, {
         data,
@@ -543,12 +873,13 @@ export class StayCreatePage implements AfterViewInit {
       })
       .afterClosed()
       .subscribe((confirmed) => {
+        this.confirmingVaccines = false;
         if (
           confirmed !== true ||
           !canOverride ||
           !this.authSessionService.hasRole('ADMIN') ||
           ownerGeneration !== this.ownerResetGeneration ||
-          basis !== this.currentPreviewBasis()
+          basis !== this.currentSaveBasis()
         ) {
           return;
         }
@@ -562,61 +893,17 @@ export class StayCreatePage implements AfterViewInit {
       });
   }
 
-  private refreshPricingPreview(): void {
-    if (this.pricingReasonContext() === 'suggested') this.pricingReasonContext.set('manual');
-    this.pricingConfirmed.set(false);
-    this.previewError.set(null);
-    const sequence = ++this.previewRequestSequence;
-
-    if (
-      this.selectedCatIds().length === 0 ||
-      !this.startAt() ||
-      !this.endAt() ||
-      Date.parse(this.endAt() + 'Z') <= Date.parse(this.startAt() + 'Z')
-    ) {
-      this.pricingPreview.set(null);
-      this.previewLoading.set(false);
-      return;
-    }
-
-    const catIds = [...this.selectedCatIds()].sort();
-    const basis = this.currentPreviewBasis();
-    this.previewLoading.set(true);
-
-    this.stayApiService
-      .previewCreationPricing({
-        startAt: this.startAt(),
-        endAt: this.endAt(),
-        catIds,
-        ...this.transferInputs(),
-        ...this.litterInputs(),
-      })
-      .subscribe({
-        next: (preview) => {
-          if (sequence !== this.previewRequestSequence || basis !== this.currentPreviewBasis()) {
-            return;
-          }
-          this.pricingPreview.set(preview);
-          this.previewLoading.set(false);
-        },
-        error: () => {
-          if (sequence !== this.previewRequestSequence) return;
-          this.pricingPreview.set(null);
-          this.previewLoading.set(false);
-          this.previewError.set(this.text().stays.pricing.errors.previewFailed);
-        },
-      });
-  }
-
-  private currentPreviewBasis(): string {
+  private currentSaveBasis(): string {
     return JSON.stringify([
-      this.startAt(),
-      this.endAt(),
+      this.quoteBasis(),
+      this.transferAssistanceActive(),
       [...this.selectedCatIds()].sort(),
-      this.arrivalTransferRequired(),
-      this.departureTransferRequired(),
-      this.transferWaived(),
-      this.litterChoices(),
+      this.price.quote()?.request,
+      this.pricingRequested(),
+      this.price.decision(),
+      this.price.carried(),
+      this.depositAmount(),
+      this.depositDate(),
     ]);
   }
 
@@ -628,39 +915,47 @@ export class StayCreatePage implements AfterViewInit {
     };
   }
 
-  private litterInputs(): { litterChoices?: StayLitterChoices } {
-    const litterChoices = this.litterChoices();
-    return Object.keys(litterChoices).length ? { litterChoices } : {};
-  }
-
-  private scrollToSubmit(): void {
-    document
-      .getElementById('create-stay-submit')
-      ?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-  }
-
   private clearVaccineOverrideRecovery(): void {
     this.vaccineOverrideRecoveryBasis = null;
   }
 
   private captureDraft(): StayCreationDraft {
     const pendingRelationships = this.pendingRestoredRelationships;
+    const pricingRequested = this.pricingRequested();
+    const depositAmount = this.depositAmount();
+    const depositDatePicker = this.depositDatePicker();
     return {
       ownerId: pendingRelationships?.ownerId ?? this.selectedOwnerId(),
       catIds: pendingRelationships?.catIds ?? this.selectedCatIds(),
       startAt: this.startAt(),
       endAt: this.endAt(),
       notes: this.notes(),
-      agreedAmount: this.agreedAmount(),
-      ...(this.pricePending() ? { pricePending: true } : {}),
-      pricingReason: this.pricingReason(),
+      agreedAmount: this.price.decision().agreedAmount,
+      pricingReason: this.price.decision().reason ?? '',
+      pricingReasonCode: this.price.decision().reasonCode,
+      pricingRequested,
+      chosenPrice: this.price.chosen,
       transferAssistanceActive: this.transferAssistanceActive(),
       arrivalTransferRequired: this.arrivalTransferRequired(),
       departureTransferRequired: this.departureTransferRequired(),
       transferWaived: this.transferWaived(),
-      ...(pendingRelationships?.litterChoices
-        ? { litterChoices: pendingRelationships.litterChoices }
-        : this.litterInputs()),
+      quote: this.sourceQuote() ?? undefined,
+      pricingQuote: this.price.previous,
+      pricingInputs: pricingRequested
+        ? (this.quotePricing()?.captureInputs() ?? this.seedInputs())
+        : undefined,
+      priceFromQuote: this.price.fromQuote,
+      invalidPriceEntry: this.price.invalidEntry,
+      ...(depositAmount.trim()
+        ? {
+            depositAmount,
+            depositDate: this.depositDate(),
+            depositDateDraft: depositDatePicker
+              ? depositDatePicker.captureIncompleteDraft()
+              : this.depositDateDraft(),
+          }
+        : {}),
+      returnUrl: this.returnUrl ?? undefined,
     };
   }
 
@@ -668,26 +963,38 @@ export class StayCreatePage implements AfterViewInit {
     this.startAt.set(draft.startAt);
     this.endAt.set(draft.endAt);
     this.notes.set(draft.notes);
-    this.agreedAmount.set(draft.agreedAmount);
-    this.pricePending.set(draft.pricePending === true);
-    this.pricingReason.set(draft.pricingReason);
-    this.transferAssistanceActive.set(
-      draft.transferAssistanceActive ??
-        Boolean(draft.arrivalTransferRequired || draft.departureTransferRequired),
-    );
+    this.sourceQuote.set(draft.quote ?? null);
+    if (draft.pricingRequested !== false || draft.quote) {
+      this.seedQuote.set(draft.pricingQuote ?? draft.quote);
+      this.price.restore(
+        {
+          agreedAmount: draft.agreedAmount,
+          reasonCode: draft.pricingReasonCode,
+          reason: draft.pricingReason,
+        },
+        draft.chosenPrice ?? Boolean(draft.quote),
+        this.seedQuote(),
+        (draft.priceFromQuote ?? Boolean(draft.quote))
+          ? (draft.quote?.preview.adjustmentAmount ?? null)
+          : null,
+        draft.invalidPriceEntry,
+      );
+      this.seedInputs.set(draft.pricingInputs);
+    }
+    this.pricingRequested.set(draft.pricingRequested ?? Boolean(draft.quote));
+    if (draft.depositAmount?.trim()) {
+      this.depositAmount.set(draft.depositAmount);
+      if (draft.depositDate !== undefined) this.depositDate.set(draft.depositDate);
+      this.depositDateDraft.set(draft.depositDateDraft);
+    }
+    this.returnUrl = stayCreationReturnUrl(this.router, draft.returnUrl) ?? this.returnUrl;
     this.arrivalTransferRequired.set(Boolean(draft.arrivalTransferRequired));
     this.departureTransferRequired.set(Boolean(draft.departureTransferRequired));
-    this.transferWaived.set(Boolean(draft.transferWaived));
-    this.pricingReasonContext.set('manual');
+    this.transferAssistanceActive.set(
+      this.hasTransferLeg() || Boolean(draft.transferAssistanceActive),
+    );
+    this.transferWaived.set(this.hasTransferLeg() && Boolean(draft.transferWaived));
     this.clearVaccineOverrideRecovery();
-    this.previewRequestSequence++;
-    this.pricingPreview.set(null);
-    this.previewLoading.set(false);
-    this.previewError.set(null);
-    this.pricingConfirmed.set(false);
-    this.stalePricing.set(false);
-    this.error.set(null);
-    this.notesError.set(null);
 
     const returnedOwnerId = this.route.snapshot.queryParamMap.get('ownerId');
     const returnedCatId = this.route.snapshot.queryParamMap.get('catId');
@@ -704,13 +1011,7 @@ export class StayCreatePage implements AfterViewInit {
 
     if (!ownerId) return;
     this.returnQuerySelectionApplicable = false;
-    this.pendingRestoredRelationships = {
-      ownerId,
-      catIds,
-      ...(ownerId === draft.ownerId && draft.litterChoices
-        ? { litterChoices: draft.litterChoices }
-        : {}),
-    };
+    this.pendingRestoredRelationships = { ownerId, catIds };
     this.ownerSelector().resolveKnownId(ownerId);
   }
 
@@ -720,16 +1021,34 @@ export class StayCreatePage implements AfterViewInit {
   }
 
   private getCreateStayErrorMessage(error: unknown): string {
-    return stayFormError(
-      error,
-      this.text().stays.create.errors.createFailed,
-      this.text().stays.create.errors.bookingConflict,
-    );
+    return stayFormError(error, this.text().stays.create.errors.createFailed, this.text());
   }
 
-  private getDefaultDateTimeLocalValue(daysToAdd: number): string {
+  private returnToOrigin(createdStayId?: string): void {
+    if (this.returnUrl?.startsWith('/stays')) {
+      void this.router.navigateByUrl(this.returnUrl, {
+        info: { fromStayCreation: true, createdStayId },
+      });
+      return;
+    }
+    void (this.returnUrl
+      ? this.router.navigateByUrl(this.returnUrl)
+      : this.router.navigate(['/stays']));
+  }
+
+  private prefillDate(key: 'startAt' | 'endAt'): string | null {
+    const value = this.route.snapshot.queryParamMap.get(key);
+    if (!value || !/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(value)) return null;
+    const localDateTime = value.length === 10 ? value + 'T10:00' : value;
+    const parsed = new Date(localDateTime + 'Z');
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 16) === localDateTime
+      ? localDateTime
+      : null;
+  }
+
+  private getDefaultDateTimeLocalValue(daysToAdd: number, startAt?: string): string {
     const today = this.businessTime.currentLocalDateTime().slice(0, 10);
-    const date = new Date(today + 'T10:00:00Z');
+    const date = new Date((startAt ?? today + 'T10:00') + 'Z');
     date.setUTCDate(date.getUTCDate() + daysToAdd);
     return date.toISOString().slice(0, 16);
   }

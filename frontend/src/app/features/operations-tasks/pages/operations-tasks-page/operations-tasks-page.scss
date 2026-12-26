@@ -7,10 +7,11 @@
 }
 
 .operations-tasks {
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
-.page-header,
 .task-item,
 .task-actions {
   display: flex;
@@ -19,13 +20,8 @@
   gap: 0.75rem;
 }
 
-.page-header,
 .task-item {
   justify-content: space-between;
-}
-
-.page-header {
-  gap: 0.75rem 1rem;
 }
 
 h2,
@@ -35,7 +31,7 @@ p {
 }
 
 .task-list {
-  gap: 1.5rem;
+  gap: 1rem;
 }
 
 .task-group {
@@ -43,7 +39,9 @@ p {
 }
 
 .task-group h3 {
-  font-size: 1rem;
+  color: var(--color-text-heading);
+  font-size: 0.95rem;
+  font-weight: 650;
 }
 
 .task-items {
@@ -83,8 +81,24 @@ p {
   color: var(--color-text-muted);
 }
 
+.task-stay-link {
+  display: grid;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.task-stay-unavailable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
 .task-meta time {
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .task-actions {
@@ -96,13 +110,61 @@ p {
   color: var(--color-danger);
 }
 
-.task-actions button:not(:disabled) {
-  color: var(--color-primary-hover);
+@container (max-width: 28rem) {
+  .cw-control-help {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cw-control-help > app-context-help {
+    --cw-topic-label: inline;
+    justify-self: center;
+  }
+
+  .task-actions {
+    width: 100%;
+  }
+  .task-actions > button {
+    flex: 1 0 auto;
+  }
 }
 
-@media (max-width: 600px) {
-  button[mat-tab-link] {
-    min-width: 0;
-    padding-inline: 0.25rem;
+@container (max-width: 21rem) {
+  .task-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
+}
+.tab-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cw-tabs-per-row, 6), minmax(0, 1fr));
+  width: 100%;
+}
+
+button[mat-tab-link] {
+  min-width: 0;
+  padding-inline: 0.35rem;
+  white-space: normal;
+  text-wrap: balance;
+}
+
+@container (max-width: 40rem) {
+  .cw-wrapping-tabs {
+    --cw-tabs-per-row: 3;
+  }
+}
+@container (max-width: 20rem) {
+  .cw-wrapping-tabs {
+    --cw-tabs-per-row: 2;
+  }
+}
+@container (max-width: 10rem) {
+  .cw-wrapping-tabs {
+    --cw-tabs-per-row: 1;
+  }
+}
+
+.cw-wrapping-tabs {
+  min-inline-size: 0;
+  flex: 1;
 }

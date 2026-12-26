@@ -53,6 +53,15 @@ assert s["app"]["image"] == os.environ["BACKEND_IMAGE"]
 assert s["frontend"]["image"] == os.environ["FRONTEND_IMAGE"]
 assert not s["db"].get("ports") and not s["app"].get("ports")
 assert len(s["frontend"]["ports"]) == 1 and s["frontend"]["ports"][0]["host_ip"] == "127.0.0.1"
+
+for base, expected in (("compose.yml", "http://localhost:18422/"),
+                       ("compose.prod.yml", "https://fichas.catworld.com.ar/")):
+    intake = json.loads(subprocess.check_output(
+        ["docker", "compose", "-f", base, "-f", "compose.cat-intake.yml", "config", "--format", "json"],
+        env=dict(os.environ, CATWORLD_INTAKE_PORT="18422", CATWORLD_INTAKE_URL=""), text=True))["services"]
+    assert intake["app"]["environment"]["CATWORLD_INTAKE_URL"] == expected, base
+    assert any(p["host_ip"] == "127.0.0.1" and int(p["published"]) == 18422
+               for p in intake["frontend"]["ports"] if p["target"] == 8082), base
 PY
 docker compose -p "$project" -f compose.prod.yml up --no-build --pull never -d
 wait_for_app() {

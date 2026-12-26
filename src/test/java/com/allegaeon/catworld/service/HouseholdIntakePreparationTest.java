@@ -99,7 +99,7 @@ class HouseholdIntakePreparationTest {
     }
 
     @Test
-    void usesSelectedOverdueArrivalEvenWhenAnotherStayIsUpcomingForThatCat() {
+    void excludesAnArrivedStayAndUsesTheNextScheduledArrivalForThatCat() {
         Cat cat = saveCat(owner, "Alba", false);
         Cat deceased = saveCat(owner, "Absent", true);
         Cat foreign = saveCat(saveOwner("Another tutor"), "Foreign", false);
@@ -107,23 +107,26 @@ class HouseholdIntakePreparationTest {
                 null, cat, deceased, foreign);
         saveStay(owner, new Arrival("2026-11-24T09:00", "2026-11-26T09:00"), null, cat);
 
-        var result = preparation.prepare(owner.getId(), List.of(cat, deceased, foreign), overdue.getId());
+        assertThatThrownBy(() -> preparation.prepare(owner.getId(), List.of(cat), overdue.getId()))
+                .isInstanceOf(ResourceNotFoundException.class);
+        var result = preparation.prepare(owner.getId(), List.of(cat, deceased, foreign), null);
 
         assertThat(result).containsOnlyKeys(cat.getId());
-        assertThat(result.get(cat.getId()).through()).isEqualTo("2026-11-21");
+        assertThat(result.get(cat.getId()).through()).isEqualTo("2026-11-26");
     }
 
     @Test
-    void rejectsForeignCancelledAndConfirmedArrivalsAtIssuance() {
+    void rejectsForeignCancelledCompletedAndJustStartedStaysAtIssuance() {
         Cat cat = saveCat(owner, "Alba", false);
         Owner foreignOwner = saveOwner("Another tutor");
         Stay foreign = saveStay(foreignOwner, new Arrival("2026-11-21T09:00", "2026-11-22T09:00"), null);
         Stay cancelled = saveStay(owner, new Arrival("2026-11-21T09:00", "2026-11-22T09:00"),
                 LocalDateTime.now(CLOCK), cat);
-        Stay checkedIn = saveStay(owner, new Arrival("2026-11-20T19:00", "2026-11-23T09:00"), null, cat);
-        checkedIn.setMovementStatus(StayStatus.CHECKED_IN);
+        Stay checkedIn = saveStay(owner, new Arrival("2026-11-20T22:00", "2026-11-23T09:00"), null, cat);
+        Stay closed = saveStay(owner, new Arrival("2026-11-21T09:00", "2026-11-22T09:00"), null, cat);
+        closed.setMovementStatus(StayStatus.CHECKED_OUT);
 
-        for (Stay stay : List.of(foreign, cancelled, checkedIn)) {
+        for (Stay stay : List.of(foreign, cancelled, checkedIn, closed)) {
             assertThatThrownBy(() -> preparation.prepare(owner.getId(), List.of(cat), stay.getId()))
                     .isInstanceOf(ResourceNotFoundException.class);
         }

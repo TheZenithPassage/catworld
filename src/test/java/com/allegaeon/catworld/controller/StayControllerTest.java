@@ -226,17 +226,18 @@ public class StayControllerTest {
         }
 
         @Test
-        void shouldReturnBadRequest_whenPricingDecisionIsMissingOrFractional() throws Exception {
+        void creationAcceptsPendingPriceAndRejectsFractionalAgreement() throws Exception {
             String baseRequest = """
                     {
                       "startAt": "2026-08-01T12:00:00",
                       "endAt": "2026-08-03T12:00:00",
                       "catIds": ["%s"],
-                      "overrideVaccineConflicts": false,
                       %s
                     }
                     """;
             UUID catId = UUID.randomUUID();
+            when(stayService.createStay(any(StayRequestDTO.class))).thenReturn(
+                    StayResponseDTO.builder().pricePending(true).build());
 
             mockMvc.perform(post("/api/stays")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -244,9 +245,8 @@ public class StayControllerTest {
                                     catId,
                                     "\"pricingDecision\": null"
                             )))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.pricingDecision")
-                            .value("pricingDecision is required"));
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.pricePending").value(true));
 
             mockMvc.perform(post("/api/stays")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -259,7 +259,7 @@ public class StayControllerTest {
                             "$['pricingDecision.agreedAmountSupported']"
                     ).exists());
 
-            verify(stayService, never()).createStay(any(StayRequestDTO.class));
+            verify(stayService).createStay(argThat(request -> request.getPricingDecision() == null));
         }
 
         @Test
@@ -390,11 +390,30 @@ public class StayControllerTest {
     class PutStayTests {
 
         @Test
+        void optionalPricingAndVaccineFlagsMayBeOmitted() throws Exception {
+            UUID id = UUID.randomUUID();
+            when(stayService.updateStay(eq(id), any(StayUpdateDTO.class))).thenReturn(new StayResponseDTO());
+
+            mockMvc.perform(put("/api/stays/{id}", id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"startAt":"2026-08-01T12:00:00","endAt":"2026-08-03T12:00:00",
+                                     "expectedEditRevision":"edit-1"}
+                                    """))
+                    .andExpect(status().isOk());
+
+            verify(stayService).updateStay(eq(id),
+                    argThat(request -> "edit-1".equals(request.getExpectedEditRevision())
+                            && !request.isKeepAgreedPrice() && !request.isOverrideVaccineConflicts()));
+        }
+
+        @Test
         void shouldReturnOk_whenPutStayRequestIsValid() throws Exception {
 
             UUID stayId = UUID.randomUUID();
 
             StayUpdateDTO request = StayUpdateDTO.builder()
+                    .expectedEditRevision("edit-1")
                     .startAt(LocalDateTime.now().plusDays(1))
                     .endAt(LocalDateTime.now().plusDays(2))
                     .notes("Test stay")
@@ -426,6 +445,7 @@ public class StayControllerTest {
         void shouldReturnForbidden_whenServiceDeniesStaffNightCountChange() throws Exception {
             UUID stayId = UUID.randomUUID();
             StayUpdateDTO request = StayUpdateDTO.builder()
+                    .expectedEditRevision("edit-1")
                     .startAt(LocalDateTime.of(2026, 8, 1, 12, 0))
                     .endAt(LocalDateTime.of(2026, 8, 4, 12, 0))
                     .pricingDecision(PricingDecisionRequestDTO.builder()
@@ -470,6 +490,7 @@ public class StayControllerTest {
             UUID stayId = UUID.randomUUID();
 
             StayUpdateDTO request = StayUpdateDTO.builder()
+                    .expectedEditRevision("edit-1")
                     .startAt(LocalDateTime.now().plusDays(1))
                     .endAt(LocalDateTime.now().plusDays(2))
                     .notes("Test stay")

@@ -2,16 +2,32 @@ import { AppLanguage } from '../app-language';
 
 export interface CalendarTranslations {
   title: string;
-  description: string;
+  navigation: {
+    label: string;
+    previous: string;
+    next: string;
+    today: string;
+  };
   actions: {
-    viewStays: string;
+    quote: string;
     createStay: string;
     retry: string;
   };
+  preparation: {
+    open: string;
+    singular: string;
+    plural: string;
+    today: string;
+    through: string;
+  };
   statusFiltersAriaLabel: string;
+  filters: {
+    title: string;
+    noVisibleStatuses: string;
+    noneApplied: string;
+  };
   displayModes: {
     title: string;
-    description: string;
     options: {
       'daily-labels': {
         label: string;
@@ -54,11 +70,21 @@ export interface CalendarTranslations {
   };
   dailySummary: {
     title: string;
-    dateLabel: string;
     totalSingular: string;
     totalPlural: string;
-    entry: string;
-    exit: string;
+    empty: string;
+    movements: {
+      arrival: string;
+      departure: string;
+      continuing: string;
+    };
+    scheduled: {
+      arrival: string;
+      departure: string;
+    };
+    notices: string;
+    pendingReview: string;
+    preparationError: string;
     close: string;
   };
 }
@@ -66,35 +92,51 @@ export interface CalendarTranslations {
 export const CALENDAR_TRANSLATIONS = {
   es: {
     title: 'Calendario',
-    description: 'Vista gráfica de las estadías registradas.',
+    navigation: {
+      label: 'Navegación por mes',
+      previous: 'Mes anterior',
+      next: 'Mes siguiente',
+      today: 'Hoy',
+    },
     actions: {
-      viewStays: 'Ver estadías',
+      quote: 'Cotizar',
       createStay: 'Crear estadía',
       retry: 'Reintentar',
     },
+    preparation: {
+      open: 'Ingresos para preparar',
+      singular: '{{count}} ingreso para preparar',
+      plural: '{{count}} ingresos para preparar',
+      today: 'Lo que queda de hoy',
+      through: 'Hasta el {{date}} inclusive',
+    },
     statusFiltersAriaLabel: 'Filtros de estado del calendario',
+    filters: {
+      title: 'Filtros',
+      noVisibleStatuses: 'Ningún estado visible',
+      noneApplied: 'Sin filtros aplicados',
+    },
     displayModes: {
       title: 'Vista del calendario',
-      description: 'Elegí cómo mostrar las estadías.',
       options: {
         'daily-labels': {
           label: 'Estándar',
-          description: 'Diseño estándar.',
+          description: 'Los nombres de los gatos en cada día de su estadía.',
         },
         'daily-counts': {
           label: 'Totales diarios',
-          description: 'Muestra un resumen compacto del total de gatos de cada día.',
+          description: 'El total de gatos previstos cada día.',
         },
         'entry-exit-markers': {
           label: 'Entradas y salidas',
-          description: 'Muestra solo el inicio y el final de cada estadía.',
+          description: 'Las llegadas y salidas previstas.',
         },
       },
     },
     loading: 'Cargando calendario...',
-    empty: 'No hay estadías en el período mostrado.',
-    emptyFiltered: 'Ninguna estadía coincide con los filtros seleccionados.',
-    errorLoading: 'Error al cargar el calendario',
+    empty: 'No hay estadías en estas fechas.',
+    emptyFiltered: 'No hay estadías con estos filtros. Probá cambiarlos o limpiarlos.',
+    errorLoading: 'No pudimos cargar el calendario.',
     openStayInList: 'Abrir los detalles de la estadía',
     compactMarkerLabels: {
       start: 'Entrada',
@@ -118,45 +160,71 @@ export const CALENDAR_TRANSLATIONS = {
     },
     dailySummary: {
       title: 'Resumen diario',
-      dateLabel: 'Fecha',
       totalSingular: 'Total: {{count}} gato',
       totalPlural: 'Total: {{count}} gatos',
-      entry: 'Entrada',
-      exit: 'Salida',
+      empty: 'No hay estadías para mostrar este día.',
+      movements: {
+        arrival: 'Llegadas',
+        departure: 'Salidas',
+        continuing: 'Estadías que continúan',
+      },
+      scheduled: {
+        arrival: 'Llegadas previstas',
+        departure: 'Salidas previstas',
+      },
+      notices: 'Para resolver',
+      pendingReview: 'Ficha para revisar',
+      preparationError: 'No pudimos ver qué falta preparar para este día.',
       close: 'Cerrar',
     },
   },
   en: {
     title: 'Calendar',
-    description: 'Visual overview of registered stays.',
+    navigation: {
+      label: 'Month navigation',
+      previous: 'Previous month',
+      next: 'Next month',
+      today: 'Today',
+    },
     actions: {
-      viewStays: 'View stays',
+      quote: 'Quote a stay',
       createStay: 'Create stay',
       retry: 'Retry',
     },
+    preparation: {
+      open: 'Arrivals to prepare',
+      singular: '{{count}} arrival to prepare',
+      plural: '{{count}} arrivals to prepare',
+      today: 'Rest of today',
+      through: 'Through {{date}}',
+    },
     statusFiltersAriaLabel: 'Calendar status filters',
+    filters: {
+      title: 'Filters',
+      noVisibleStatuses: 'No visible statuses',
+      noneApplied: 'No filters applied',
+    },
     displayModes: {
       title: 'Calendar view',
-      description: 'Choose how stays are displayed, with or without a cat or owner filter.',
       options: {
         'daily-labels': {
           label: 'Standard',
-          description: 'Standard design.',
+          description: 'Cat names on every day of their stay.',
         },
         'daily-counts': {
-          label: 'Daily counts',
-          description: 'Shows a compact summary of the total cats for each day.',
+          label: 'Daily totals',
+          description: 'The total number of cats scheduled each day.',
         },
         'entry-exit-markers': {
-          label: 'Entry and exit markers',
-          description: 'Shows only the start and end of each stay.',
+          label: 'Arrivals and departures',
+          description: 'Scheduled arrivals and departures.',
         },
       },
     },
     loading: 'Loading calendar...',
-    empty: 'No stays in the displayed period.',
-    emptyFiltered: 'No stays match the selected filters.',
-    errorLoading: 'Error loading calendar',
+    empty: 'No stays on these dates.',
+    emptyFiltered: 'No stays match these filters. Try changing or clearing them.',
+    errorLoading: 'We couldn’t load the calendar.',
     openStayInList: 'Open stay details',
     compactMarkerLabels: {
       start: 'Check-in',
@@ -180,11 +248,21 @@ export const CALENDAR_TRANSLATIONS = {
     },
     dailySummary: {
       title: 'Daily summary',
-      dateLabel: 'Date',
       totalSingular: 'Total: {{count}} cat',
       totalPlural: 'Total: {{count}} cats',
-      entry: 'Entry',
-      exit: 'Exit',
+      empty: 'No stays to show for this day.',
+      movements: {
+        arrival: 'Arrivals',
+        departure: 'Departures',
+        continuing: 'Continuing stays',
+      },
+      scheduled: {
+        arrival: 'Scheduled arrivals',
+        departure: 'Scheduled departures',
+      },
+      notices: 'Needs attention',
+      pendingReview: 'Submission to review',
+      preparationError: 'We couldn’t check what needs to be prepared for this day.',
       close: 'Close',
     },
   },

@@ -1,31 +1,49 @@
-<section class="arrivals-page" aria-labelledby="arrivals-title">
-  <header class="page-heading">
-    <div>
-      <h2 id="arrivals-title">{{ copy().title }}</h2>
-      <p>{{ copy().subtitle }}</p>
+<section
+  class="arrivals-page cw-page"
+  aria-labelledby="arrivals-title"
+  [attr.data-practice]="state() === 'ready' ? 'family-preparations-ready' : null"
+>
+  <header class="page-header page-header--split">
+    <div class="heading-with-help">
+      <h2 #title id="arrivals-title" tabindex="-1" data-practice="family-preparations-heading">
+        {{ copy().title }}
+      </h2>
+      <app-section-help [questions]="[{ topic: 'prepareArrival' }]" section="arrivals" />
     </div>
-    @if (state() === 'ready') {
-      <button mat-stroked-button type="button" (click)="loadMovements()">
-        {{ copy().refresh }}
+    <div class="page-actions">
+      <button
+        mat-stroked-button
+        class="cw-async-action"
+        type="button"
+        [disabled]="state() === 'loading'"
+        [disabledInteractive]="true"
+        (click)="refreshManually()"
+      >
+        {{ state() === 'error' ? copy().retry : copy().refresh }}
       </button>
-    }
+      <a mat-stroked-button data-practice="family-return-calendar" [routerLink]="calendarLink">{{
+        copy().backToCalendar
+      }}</a>
+    </div>
   </header>
 
-  <nav mat-tab-nav-bar [tabPanel]="movementPanel" [attr.aria-label]="copy().tabs.label">
-    <button mat-tab-link type="button" [active]="isArrivals()" (click)="changeTab('arrivals')">
-      {{ copy().tabs.arrivals }}
-    </button>
-    <button mat-tab-link type="button" [active]="!isArrivals()" (click)="changeTab('departures')">
-      {{ copy().tabs.departures }}
-    </button>
-  </nav>
+  @let reviewMessage = reviewNotice();
+  @if (reviewMessage && !reviewedStayVisible()) {
+    <p class="review-notice" role="status">
+      {{ reviewMessage }}
+      @if (reviewedArrivalRemoved()) {
+        {{ copy().reviewedArrivalRemoved }}
+      }
+    </p>
+  }
 
   <details class="arrival-settings">
-    <summary>{{ copy().settings }}</summary>
+    <summary cwHelp="arrivalRange">{{ copy().settings }}</summary>
     <div class="arrival-filters">
-      <label class="days-ahead">
-        {{ copy().daysAhead[tab()] }}
+      <mat-form-field class="days-ahead" appearance="outline">
+        <mat-label>{{ copy().daysAhead }}</mat-label>
         <input
+          matInput
           #days
           type="text"
           inputmode="numeric"
@@ -34,10 +52,9 @@
           [value]="daysAhead()"
           [attr.aria-invalid]="invalidDaysAhead() || null"
           [attr.aria-describedby]="invalidDaysAhead() ? 'arrivals-days-error' : null"
-          (input)="changeDaysAhead(days.value)"
-        />
-        {{ copy().daysAhead.suffix }}
-      </label>
+          (input)="changeDaysAhead(days.value)" />
+        <app-context-help matIconSuffix topic="arrivalRange"
+      /></mat-form-field>
       @if (invalidDaysAhead()) {
         <p id="arrivals-days-error" class="days-error" role="status">
           {{ copy().invalidDaysAhead }}
@@ -46,142 +63,135 @@
     </div>
   </details>
 
-  <mat-tab-nav-panel #movementPanel>
-    @if (state() === 'loading') {
-      <app-ui-state kind="loading" [message]="copy().loading[tab()]" />
-    } @else if (state() === 'error') {
-      <app-ui-state
-        kind="error"
-        [message]="copy().error[tab()]"
-        [actionLabel]="copy().retry"
-        (actionTriggered)="loadMovements()"
-      />
-    } @else if (stays().length === 0) {
-      <app-ui-state kind="empty" [message]="copy().empty[tab()]" />
-    } @else {
-      <div class="arrival-list">
-        @for (stay of stays(); track stay.id) {
-          <article class="arrival">
-            <div class="stay-heading">
-              <div>
-                <h3>
-                  <button
-                    class="detail-link"
-                    type="button"
-                    (click)="openDetail('owner', stay.owner.id)"
-                  >
-                    {{ stay.owner.fullName }}
-                  </button>
-                </h3>
-                <dl class="dates">
-                  <div>
-                    <dt>{{ copy().arrival }}</dt>
-                    <dd>
-                      <time [attr.datetime]="stay.startAt">{{
-                        formatLocalDateTime(stay.startAt)
-                      }}</time>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{{ copy().departure }}</dt>
-                    <dd>
-                      <time [attr.datetime]="stay.endAt">{{
-                        formatLocalDateTime(stay.endAt)
-                      }}</time>
-                    </dd>
-                  </div>
-                </dl>
-                @if (stay.overdue) {
-                  @if (isArrivals()) {
-                    <p class="movement-note overdue">{{ copy().unrecordedArrival }}</p>
-                    <p class="movement-note">{{ copy().plannedArrivalPassed }}</p>
-                  } @else {
-                    <p class="movement-note overdue">{{ copy().overdue }}</p>
-                  }
-                }
-                @if (stay.transferRequired) {
-                  <p class="movement-note">{{ copy().transfer[tab()] }}</p>
-                }
-              </div>
-              <div class="stay-actions">
-                @if (isArrivals() && isAdmin()) {
-                  <button
-                    mat-stroked-button
-                    type="button"
-                    [attr.aria-label]="copy().shareProfile + ' · ' + stay.owner.fullName"
-                    (click)="openInvitation(stay)"
-                  >
-                    {{ copy().shareProfile }}
-                  </button>
-                }
+  @if (state() === 'loading') {
+    <app-ui-state kind="loading" [message]="copy().loading" />
+  } @else if (state() === 'error') {
+    <app-ui-state kind="error" [message]="copy().error" />
+  } @else if (stays().length === 0) {
+    <app-ui-state kind="empty" [message]="copy().empty" data-practice="family-preparations-empty" />
+  } @else {
+    <div class="arrival-list" data-practice="family-preparations-list">
+      @for (stay of stays(); track stay.id) {
+        <article
+          #arrivalCard
+          class="arrival"
+          [attr.data-stay-id]="stay.id"
+          [attr.data-practice]="'family-arrival:' + stay.id"
+        >
+          <div class="stay-heading">
+            <div [attr.data-practice]="'family-arrival-identity:' + stay.id">
+              <h3>
+                <button
+                  mat-button
+                  class="detail-link cw-inline-link"
+                  type="button"
+                  (click)="openDetail('owner', stay.owner.id)"
+                >
+                  {{ stay.owner.fullName }}
+                </button>
+              </h3>
+              <dl class="dates">
+                <div>
+                  <dt>{{ copy().arrival }}</dt>
+                  <dd>
+                    <time [attr.datetime]="stay.startAt">{{
+                      formatLocalDateTime(stay.startAt)
+                    }}</time>
+                  </dd>
+                </div>
+                <div>
+                  <dt>{{ copy().departure }}</dt>
+                  <dd>
+                    <time [attr.datetime]="stay.endAt">{{ formatLocalDateTime(stay.endAt) }}</time>
+                  </dd>
+                </div>
+              </dl>
+            </div>
+            <div class="stay-actions">
+              <button
+                mat-stroked-button
+                type="button"
+                [attr.aria-label]="
+                  copy().openStay +
+                  ' · ' +
+                  stay.owner.fullName +
+                  ' · ' +
+                  formatLocalDateTime(stay.startAt)
+                "
+                (click)="openDetail('stay', stay.id)"
+              >
+                {{ copy().openStay }}
+              </button>
+              @if (canRequestEvidence(stay)) {
                 <button
                   mat-stroked-button
                   type="button"
-                  [attr.aria-label]="
-                    copy().openStay +
-                    ' · ' +
-                    stay.owner.fullName +
-                    ' · ' +
-                    formatLocalDateTime(stay.startAt)
-                  "
-                  (click)="openDetail('stay', stay.id)"
+                  [attr.data-practice]="'family-share:' + stay.id"
+                  [attr.aria-label]="copy().shareProfile + ' · ' + stay.owner.fullName"
+                  (click)="openInvitation(stay)"
                 >
-                  {{ copy().openStay }}
+                  {{ copy().shareProfile }}
                 </button>
-                @if (
-                  stay.canRecord || (stay.overdue && (isArrivals() || stay.status === 'CHECKED_IN'))
-                ) {
-                  <button mat-flat-button type="button" (click)="openMovement(stay)">
-                    {{ movementCopy().title[recordAction()] }}
-                  </button>
-                }
-              </div>
+              }
             </div>
+          </div>
 
-            @let hasPending = hasPendingPreparation(stay);
-            @if (stay.cats.length) {
-              <ul class="cats" [class.cats-with-pending]="hasPending">
-                @for (cat of stay.cats; track cat.id) {
-                  <li class="cat">
-                    <h4>
-                      <button class="detail-link" type="button" (click)="openDetail('cat', cat.id)">
-                        {{ cat.name }}
-                      </button>
-                    </h4>
-                    @if (isArrivals() && hasPreparationWarnings(cat)) {
-                      <ul class="preparation-warnings">
-                        @for (field of missingProfileFields(cat); track field) {
-                          <li>{{ profileFieldLabel(field) }} · {{ copy().toConfirm }}</li>
-                        }
-                        @for (warning of cat.vaccineWarnings ?? []; track warning.vaccineType) {
-                          <li>{{ vaccineWarning(warning) }}</li>
-                        }
-                      </ul>
+          @if (reviewMessage && stay.id === reviewedStayId) {
+            <p class="review-notice" role="status">{{ reviewMessage }}</p>
+          }
+
+          <ul class="cats">
+            @for (cat of stay.cats; track cat.id) {
+              <li
+                class="cat"
+                [class.cat-with-pending]="
+                  cat.vaccineWarnings.length > 0 || !!cat.pendingReviews?.length
+                "
+              >
+                <h4>
+                  <button
+                    mat-button
+                    class="detail-link cw-inline-link"
+                    type="button"
+                    [attr.data-practice]="'family-cat:' + cat.id"
+                    (click)="openDetail('cat', cat.id)"
+                  >
+                    {{ cat.name }}
+                  </button>
+                </h4>
+                @if (cat.vaccineWarnings.length) {
+                  <ul class="preparation-warnings">
+                    @for (warning of cat.vaccineWarnings; track warning.vaccineType) {
+                      <li
+                        [attr.data-practice]="
+                          'family-warning:' + cat.id + ':' + warning.vaccineType
+                        "
+                      >
+                        {{ vaccineWarning(warning) }}
+                      </li>
                     }
-                    @if (isArrivals() && isAdmin()) {
-                      @for (review of cat.pendingReviews ?? []; track review.id) {
-                        <a
-                          class="review-link"
-                          routerLink="/cat-intake"
-                          [queryParams]="{ reviewId: review.id }"
-                        >
-                          {{ copy().reviewProposal }} ·
-                          <time [attr.datetime]="review.submittedAt">{{
-                            formatInstant(review.submittedAt)
-                          }}</time>
-                        </a>
-                      }
-                    }
-                  </li>
+                  </ul>
                 }
-              </ul>
+                @for (review of cat.pendingReviews ?? []; track review.id) {
+                  @let submittedAt = formatInstant(review.submittedAt);
+                  <a
+                    class="review-link cw-inline-link"
+                    routerLink="/cat-intake"
+                    [queryParams]="{ reviewId: review.id, returnUrl, preparationStayId: stay.id }"
+                    [attr.data-review-id]="review.id"
+                    [attr.aria-label]="
+                      copy().reviewProposal + ' · ' + cat.name + ' · ' + submittedAt
+                    "
+                  >
+                    {{ copy().reviewProposal }} ·
+                    <time [attr.datetime]="review.submittedAt">{{ submittedAt }}</time>
+                  </a>
+                }
+              </li>
             }
-            @if (isArrivals() && !hasPending) {
-              <p class="preparation-complete">{{ copy().complete }}</p>
-            }
-          </article>
-        }
-      </div>
-    }
-  </mat-tab-nav-panel>
+          </ul>
+        </article>
+      }
+    </div>
+  }
 </section>

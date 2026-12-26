@@ -1,27 +1,44 @@
 import type { CatPhotoFrame } from '../../models/cat.model';
-import { afterNextRender, Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { DeceasedMarker } from '../../../../shared/deceased-marker/deceased-marker';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
+import { DirectoryDetailReturn } from '../../../../shared/entity-detail/directory-detail-return';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { CatOverviewItem } from '../../models/cat.model';
 import { CatApiService } from '../../services/cat-api.service';
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-cats-overview-page',
   imports: [
+    SectionHelp,
+    ContextHelp,
     DeceasedMarker,
     MatButton,
     MatFormField,
+    MatSuffix,
     MatInput,
     MatLabel,
     MatPaginator,
+    PaginatorLayout,
     RouterLink,
     UiStateComponent,
   ],
@@ -32,6 +49,7 @@ export class CatsOverviewPage {
   private readonly api = inject(CatApiService);
   private readonly i18n = inject(I18nService);
   private readonly details = inject(EntityDetailDialogService);
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('q');
   private request?: Subscription;
   private emptyStateRequest?: Subscription;
   private timer?: ReturnType<typeof setTimeout>;
@@ -62,13 +80,13 @@ export class CatsOverviewPage {
     });
     afterNextRender(() => this.loadCats());
   }
-  loadCats(page = this.page()): void {
+  loadCats(page = this.page(), refresh?: DirectoryDetailReturn): void {
     if (this.destroyed) return;
     const id = ++this.requestId;
     this.request?.unsubscribe();
     this.emptyStateRequest?.unsubscribe();
-    this.retirePhotos();
-    this.loading.set(true);
+    if (!refresh) this.retirePhotos();
+    if (!refresh) this.loading.set(true);
     this.error.set(null);
     const query = this.searchText().trim();
     this.request = this.api.getCatOverview(page, query).subscribe({
@@ -76,9 +94,11 @@ export class CatsOverviewPage {
         if (id !== this.requestId) return;
         const lastValidPage = Math.max(0, Math.ceil(r.totalElements / this.pageSize) - 1);
         if (page > lastValidPage) {
-          this.loadCats(lastValidPage);
+          this.loadCats(lastValidPage, refresh);
           return;
         }
+        if (refresh) this.retirePhotos();
+        refresh?.replacing(r.items);
         this.cats.set(r.items);
         this.page.set(r.page);
         this.totalElements.set(r.totalElements);
@@ -95,6 +115,7 @@ export class CatsOverviewPage {
       },
       error: () => {
         if (id === this.requestId) {
+          refresh?.replacing([]);
           this.error.set(this.text().cats.overview.errorLoading);
           this.loading.set(false);
         }
@@ -123,13 +144,17 @@ export class CatsOverviewPage {
   changePage(e: PageEvent): void {
     this.loadCats(e.pageIndex);
   }
-  openCat(c: CatOverviewItem): void {
-    this.details.open({ entityType: 'cat', entityId: c.id }).subscribe(() => this.loadCats());
+  openCat(c: CatOverviewItem, trigger?: EventTarget | null): void {
+    const focus = new DirectoryDetailReturn(c.id, trigger, () => this.searchInput()?.nativeElement);
+    this.details.open({ entityType: 'cat', entityId: c.id }).subscribe({
+      next: () => this.loadCats(this.page(), focus),
+      complete: () => focus.closed(),
+    });
   }
   activateCat(e: KeyboardEvent, c: CatOverviewItem): void {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      this.openCat(c);
+      this.openCat(c, e.currentTarget);
     }
   }
   private resolveGlobalEmptyState(id: number): void {

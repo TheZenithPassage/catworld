@@ -21,7 +21,6 @@ export interface VetsTranslations {
   };
   create: {
     title: string;
-    description: string;
     cancel: string;
     submit: string;
     submitting: string;
@@ -34,7 +33,6 @@ export interface VetsTranslations {
   };
   edit: {
     title: string;
-    description: string;
     backToVets: string;
     loading: string;
     submit: string;
@@ -51,7 +49,6 @@ export interface VetsTranslations {
   };
   overview: {
     title: string;
-    description: string;
     create: string;
     loading: string;
     retry: string;
@@ -77,7 +74,7 @@ export const VETS_TRANSLATIONS = {
     detail: {
       title: 'Detalles del veterinario',
       loading: 'Cargando veterinario...',
-      loadFailed: 'Error al cargar el veterinario',
+      loadFailed: 'No pudimos cargar los datos del veterinario.',
       retry: 'Reintentar',
       edit: 'Editar',
       cancel: 'Cancelar',
@@ -87,52 +84,49 @@ export const VETS_TRANSLATIONS = {
     form: {
       name: 'Nombre',
       address: 'Dirección',
-      phoneNumber: 'Número de teléfono',
-      registrationNumber: 'Número de matrícula profesional',
+      phoneNumber: 'Teléfono',
+      registrationNumber: 'Matrícula',
       notes: 'Notas',
     },
     create: {
       title: 'Crear veterinario',
-      description: 'Registrar un nuevo veterinario.',
       cancel: 'Cancelar',
       submit: 'Crear veterinario',
       submitting: 'Creando...',
       errors: {
-        nameRequired: 'El nombre es obligatorio',
+        nameRequired: 'Ingresá el nombre.',
         registrationNumberTooLong: 'El número de matrícula no puede superar los 100 caracteres',
-        createFailed: 'Error al crear el veterinario',
+        createFailed: 'No pudimos crear el veterinario. Volvé a intentarlo.',
         notesTooLong: 'Las notas no pueden superar los 10.000 caracteres',
       },
     },
     edit: {
       title: 'Editar veterinario',
-      description: 'Actualizar información de contacto del veterinario.',
       backToVets: 'Volver',
       loading: 'Cargando veterinario...',
       submit: 'Guardar cambios',
       submitting: 'Guardando...',
       errors: {
-        vetIdMissing: 'Falta el id del veterinario',
-        loadFailed: 'Error al cargar el veterinario',
-        dataNotLoaded: 'Los datos del veterinario no están cargados',
-        nameRequired: 'El nombre es obligatorio',
+        vetIdMissing: 'No encontramos el veterinario que querés editar.',
+        loadFailed: 'No pudimos cargar los datos del veterinario.',
+        dataNotLoaded: 'Volvé a abrir el veterinario antes de editar sus datos.',
+        nameRequired: 'Ingresá el nombre.',
         registrationNumberTooLong: 'El número de matrícula no puede superar los 100 caracteres',
-        updateFailed: 'Error al actualizar el veterinario',
+        updateFailed: 'No pudimos guardar los cambios. Volvé a intentarlo.',
         notesTooLong: 'Las notas no pueden superar los 10.000 caracteres',
       },
     },
     overview: {
       title: 'Veterinarios',
-      description: 'Desde aquí podés administrar los veterinarios registrados y crear nuevos.',
       create: 'Crear veterinario',
       loading: 'Cargando veterinarios...',
       retry: 'Reintentar',
-      empty: 'No hay veterinarios registrados.',
+      empty: 'Todavía no hay veterinarios registrados.',
       searchLabel: 'Buscar',
       searchPlaceholder: 'Buscar veterinario',
       clearSearch: 'Limpiar',
-      emptyFiltered: 'Ningún veterinario coincide con la búsqueda.',
-      errorLoading: 'Error al cargar veterinarios',
+      emptyFiltered: 'No encontramos veterinarios con ese nombre. Probá otra búsqueda.',
+      errorLoading: 'No pudimos cargar la lista de veterinarios.',
       table: {
         name: 'Nombre',
         phoneNumber: 'Número de teléfono',
@@ -147,7 +141,7 @@ export const VETS_TRANSLATIONS = {
     detail: {
       title: 'Vet details',
       loading: 'Loading vet...',
-      loadFailed: 'Error loading vet',
+      loadFailed: 'We couldn’t load the vet’s details.',
       retry: 'Retry',
       edit: 'Edit',
       cancel: 'Cancel',
@@ -158,51 +152,48 @@ export const VETS_TRANSLATIONS = {
       name: 'Name',
       address: 'Address',
       phoneNumber: 'Phone number',
-      registrationNumber: 'Professional registration number',
+      registrationNumber: 'Registration no.',
       notes: 'Notes',
     },
     create: {
       title: 'Create vet',
-      description: 'Register a new vet.',
       cancel: 'Cancel',
       submit: 'Create vet',
       submitting: 'Creating...',
       errors: {
-        nameRequired: 'Name is required',
+        nameRequired: 'Enter the name.',
         registrationNumberTooLong: 'Registration number must not exceed 100 characters',
-        createFailed: 'Error creating vet',
+        createFailed: 'We couldn’t add the vet. Try again.',
         notesTooLong: 'Notes must not exceed 10,000 characters',
       },
     },
     edit: {
       title: 'Edit vet',
-      description: 'Update vet contact information.',
       backToVets: 'Back to vets',
       loading: 'Loading vet...',
       submit: 'Save changes',
       submitting: 'Saving...',
       errors: {
-        vetIdMissing: 'Vet id is missing',
-        loadFailed: 'Error loading vet',
-        dataNotLoaded: 'Vet data is not loaded',
-        nameRequired: 'Name is required',
+        vetIdMissing: 'We couldn’t find the vet you want to edit.',
+        loadFailed: 'We couldn’t load the vet’s details.',
+        dataNotLoaded: 'Reopen the vet’s details before editing.',
+        nameRequired: 'Enter the name.',
         registrationNumberTooLong: 'Registration number must not exceed 100 characters',
-        updateFailed: 'Error updating vet',
+        updateFailed: 'We couldn’t save your changes. Try again.',
         notesTooLong: 'Notes must not exceed 10,000 characters',
       },
     },
     overview: {
       title: 'Vets',
-      description: 'Here you can manage existing vets and create new ones.',
       create: 'Create vet',
       loading: 'Loading vets...',
       retry: 'Retry',
-      empty: 'No vets registered.',
+      empty: 'No vets have been added yet.',
       searchLabel: 'Search',
       searchPlaceholder: 'Search vet',
       clearSearch: 'Clear',
-      emptyFiltered: 'No vets match the search.',
-      errorLoading: 'Error loading vets',
+      emptyFiltered: 'No vets match that name. Try another search.',
+      errorLoading: 'We couldn’t load the vets list.',
       table: {
         name: 'Name',
         phoneNumber: 'Phone number',

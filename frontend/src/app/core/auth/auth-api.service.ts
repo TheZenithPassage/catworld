@@ -6,27 +6,54 @@ import { API_BASE_URL } from '../config/api.config';
 import {
   AuthUser,
   basicAuthorization,
+  CSRF_HEADER,
   DEMO_AUTHORIZATION,
   DEMO_GENERATION_HEADER,
   LoginRequest,
+  STAFF_ACCOUNT_HEADER,
+  StaffLoginRequest,
+  StaffSessionResponse,
 } from './auth.model';
+
+export const STAFF_SESSION_URL = `${API_BASE_URL}/auth/session`;
+export const DEMO_LOGIN_URL = `${API_BASE_URL}/auth/login`;
+const SESSION_TIMEOUT_MS = 10_000;
 
 @Injectable({
   providedIn: 'root',
 })
 export class AuthApiService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = `${API_BASE_URL}/auth`;
+  getSession(): Observable<StaffSessionResponse> {
+    return this.http.get<StaffSessionResponse>(STAFF_SESSION_URL, {
+      timeout: SESSION_TIMEOUT_MS,
+    });
+  }
 
-  login(request: LoginRequest): Observable<AuthUser> {
-    return this.http.post<AuthUser>(`${this.baseUrl}/login`, null, {
-      headers: { Authorization: basicAuthorization(request) },
+  createSession(request: StaffLoginRequest, csrfToken: string): Observable<StaffSessionResponse> {
+    return this.http.post<StaffSessionResponse>(STAFF_SESSION_URL, request, {
+      headers: { [CSRF_HEADER]: csrfToken },
+      timeout: SESSION_TIMEOUT_MS,
+    });
+  }
+
+  recordActivity(accountId: string, csrfToken: string): Observable<StaffSessionResponse> {
+    return this.http.put<StaffSessionResponse>(STAFF_SESSION_URL, null, {
+      headers: { [STAFF_ACCOUNT_HEADER]: accountId, [CSRF_HEADER]: csrfToken },
+      timeout: SESSION_TIMEOUT_MS,
+    });
+  }
+
+  deleteSession(accountId: string, csrfToken: string): Observable<void> {
+    return this.http.delete<void>(STAFF_SESSION_URL, {
+      headers: { [STAFF_ACCOUNT_HEADER]: accountId, [CSRF_HEADER]: csrfToken },
+      timeout: SESSION_TIMEOUT_MS,
     });
   }
 
   loginDemo(credentials?: LoginRequest): Observable<{ user: AuthUser; generation: string }> {
     return this.http
-      .post<AuthUser>(`${this.baseUrl}/login`, null, {
+      .post<AuthUser>(DEMO_LOGIN_URL, null, {
         headers: {
           Authorization: credentials ? basicAuthorization(credentials) : DEMO_AUTHORIZATION,
         },

@@ -110,12 +110,41 @@ describe('StaySearchFiltersComponent', () => {
     expect(emittedFilters).toEqual([]);
 
     catRequests[0].result.next({ items: [cat], page: 0, pageSize: 5, totalElements: 1 });
+    expect(component.validate()).toBe(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('mat-error').textContent).toContain(
+      component.text().entityLookup.chooseCat,
+    );
+    expect(fixture.nativeElement.querySelector('.search-help')).toBeNull();
+    expect(inputs[0].value).toBe('mil');
+    expect(emittedFilters).toEqual([]);
+
     component.catSelector()?.select(cat);
     fixture.detectChanges();
 
+    expect(component.validate()).toBe(true);
+    expect(fixture.nativeElement.querySelector('.search-help').textContent).toContain(
+      component.text().stays.filters.apply,
+    );
     expect(emittedFilters).toContainEqual(
       expect.objectContaining({ catId: 'cat-current', ownerId: null }),
     );
+  });
+
+  it('shows how to apply a changed date and clears the notice once applied', () => {
+    const applied = { dateFrom: '2030-01-01', dateTo: null, dateMatchMode: 'OVERLAPS' };
+    const draft = { ...applied, dateFrom: '2030-01-02' };
+    fixture.componentRef.setInput('appliedDateFilters', applied);
+    fixture.componentRef.setInput('dateFilters', draft);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.search-help').textContent).toContain(
+      component.text().stays.filters.apply,
+    );
+
+    fixture.componentRef.setInput('appliedDateFilters', draft);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.search-help')).toBeNull();
   });
 
   it('applies mutual exclusion only to positive selections and preserves the opposite filter otherwise', () => {

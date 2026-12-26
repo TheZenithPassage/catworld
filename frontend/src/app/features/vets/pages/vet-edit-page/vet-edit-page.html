@@ -1,9 +1,9 @@
-<section class="vet-edit-page">
+<section class="vet-edit-page cw-page cw-page--form">
   @if (routed()) {
-    <header class="page-header">
-      <div>
+    <header class="page-header page-header--split">
+      <div class="heading-with-help">
         <h2>{{ text().vets.edit.title }}</h2>
-        <p>{{ text().vets.edit.description }}</p>
+        <app-section-help section="vets" />
       </div>
 
       <a mat-stroked-button routerLink="/vets" class="form-back-link">
@@ -20,22 +20,34 @@
     }
 
     @if (vetLoaded()) {
-      <form class="vet-form" (ngSubmit)="submit()">
+      <form class="vet-form" [class.vet-form--in-dialog]="!routed()" (ngSubmit)="submit()">
+        @if (review.state(); as state) {
+          <app-edit-conflict-review
+            [state]="state"
+            [comparisons]="review.comparisons()"
+            [readyToApply]="review.readyToApply()"
+            (choiceChanged)="review.choose($event.index, $event.choice)"
+            (applied)="review.apply()"
+            (retry)="review.loadLatest()"
+          />
+        }
         <mat-form-field appearance="outline">
           <mat-label>{{ text().vets.form.name }}</mat-label>
           <input
             matInput
             type="text"
             name="name"
+            [readonly]="submitting()"
             required
             appTrimRequired
+            [errorStateMatcher]="fields.name.matcher"
             [ngModel]="name()"
-            (ngModelChange)="name.set($event)"
-          />
-          @if (nameError(); as message) {
+            (ngModelChange)="name.set($event)" />
+          @if (fields.name.error(); as message) {
             <mat-error>{{ message }}</mat-error>
           }
-        </mat-form-field>
+          <app-context-help matIconSuffix topic="vetProfile"
+        /></mat-form-field>
 
         <mat-form-field appearance="outline">
           <mat-label>{{ text().vets.form.address }}</mat-label>
@@ -43,9 +55,14 @@
             matInput
             type="text"
             name="address"
+            [readonly]="submitting()"
+            [errorStateMatcher]="fields.address.matcher"
             [ngModel]="address()"
             (ngModelChange)="address.set($event)"
           />
+          @if (fields.address.error(); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
         </mat-form-field>
 
         <mat-form-field appearance="outline">
@@ -54,9 +71,14 @@
             matInput
             type="text"
             name="phoneNumber"
+            [readonly]="submitting()"
+            [errorStateMatcher]="fields.phoneNumber.matcher"
             [ngModel]="phoneNumber()"
             (ngModelChange)="phoneNumber.set($event)"
           />
+          @if (fields.phoneNumber.error(); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
         </mat-form-field>
 
         <mat-form-field appearance="outline">
@@ -65,11 +87,12 @@
             matInput
             type="text"
             name="registrationNumber"
-            [errorStateMatcher]="registrationNumberErrorStateMatcher"
+            [readonly]="submitting()"
+            [errorStateMatcher]="fields.registrationNumber.matcher"
             [ngModel]="registrationNumber()"
             (ngModelChange)="registrationNumber.set($event)"
           />
-          @if (registrationNumberError(); as message) {
+          @if (fields.registrationNumber.error(); as message) {
             <mat-error>{{ message }}</mat-error>
           }
         </mat-form-field>
@@ -79,12 +102,14 @@
           <textarea
             matInput
             name="notes"
+            [readonly]="submitting()"
+            data-practice="vet-notes-input"
             rows="5"
-            [errorStateMatcher]="notesErrorStateMatcher"
+            [errorStateMatcher]="fields.notes.matcher"
             [ngModel]="notes()"
-            (ngModelChange)="updateNotes($event)"
+            (ngModelChange)="notes.set($event)"
           ></textarea>
-          @if (notesError(); as message) {
+          @if (fields.notes.error(); as message) {
             <mat-error>{{ message }}</mat-error>
           }
         </mat-form-field>
@@ -100,7 +125,12 @@
               {{ text().vets.detail.cancel }}
             </button>
           }
-          <button mat-flat-button type="submit" [disabled]="saveDisabled()">
+          <button
+            mat-flat-button
+            type="submit"
+            data-practice="vet-save-footer"
+            [disabled]="saveDisabled()"
+          >
             {{ submitting() ? text().vets.edit.submitting : text().vets.edit.submit }}
           </button>
         </div>

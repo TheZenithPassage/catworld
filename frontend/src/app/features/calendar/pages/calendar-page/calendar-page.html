@@ -1,71 +1,202 @@
-<section class="calendar-page">
-  <header class="page-header">
-    <div>
-      <h2>{{ text().calendar.title }}</h2>
-      <p>{{ text().calendar.description }}</p>
+<section class="calendar-page cw-page cw-page--wide" [attr.aria-label]="text().calendar.title">
+  <header class="calendar-heading">
+    <div class="month-heading">
+      <h2 class="month-title" aria-live="polite">{{ monthLabel() }}</h2>
+      @if (!practice) {
+        <app-section-help
+          section="calendar"
+          [ready]="helpReady()"
+          [welcome]="guide.text().welcome"
+          [intro]="['booking', 'movement', 'count', 'day', 'views', 'prep', 'bookingActions']"
+          [taskLabel]="guide.text().create"
+          [separateReminder]="true"
+          (task)="startGuide()"
+        />
+      }
     </div>
-
-    <div class="header-actions">
-      <a mat-stroked-button routerLink="/stays" class="secondary-action">
-        {{ text().calendar.actions.viewStays }}
-      </a>
-
-      <a mat-flat-button routerLink="/stays/new" class="primary-action">
-        {{ text().calendar.actions.createStay }}
-      </a>
+    <div
+      class="month-navigation"
+      role="group"
+      [attr.aria-label]="text().calendar.navigation.label"
+      [attr.inert]="practice && !practice.exploration ? '' : null"
+    >
+      <button
+        mat-icon-button
+        type="button"
+        data-calendar-navigation="prev"
+        [aria-label]="text().calendar.navigation.previous"
+        (click)="navigateMonth('prev')"
+      >
+        <span aria-hidden="true">‹</span>
+      </button>
+      <button
+        mat-icon-button
+        type="button"
+        data-calendar-navigation="next"
+        [aria-label]="text().calendar.navigation.next"
+        (click)="navigateMonth('next')"
+      >
+        <span aria-hidden="true">›</span>
+      </button>
+      <button
+        mat-stroked-button
+        type="button"
+        class="calendar-today"
+        data-calendar-navigation="today"
+        (click)="navigateMonth('today')"
+      >
+        {{ text().calendar.navigation.today }}
+      </button>
+      <span class="calendar-loading-indicator">
+        @if (loading() && practice?.reveal !== 'support') {
+          <mat-progress-spinner
+            mode="indeterminate"
+            [diameter]="16"
+            [attr.aria-label]="text().calendar.loading"
+          ></mat-progress-spinner>
+        }
+      </span>
     </div>
+    <ng-content select="[practiceExit]" />
+    <div
+      class="header-actions"
+      [cwHelp]="practice ? undefined : 'bookingActions'"
+      [style.visibility]="practiceTransition() ? 'hidden' : null"
+    >
+      <div class="booking-buttons">
+        <a
+          mat-stroked-button
+          [routerLink]="practice ? null : '/stays/quote'"
+          [queryParams]="practice ? null : { returnUrl: returnUrl() }"
+          [attr.inert]="practice ? '' : null"
+        >
+          {{ text().calendar.actions.quote }}
+        </a>
+        @if (practice) {
+          <button
+            #practiceCreateButton
+            mat-flat-button
+            type="button"
+            (click)="practiceCreate.emit()"
+          >
+            {{ text().calendar.actions.createStay }}
+          </button>
+        } @else {
+          <a mat-flat-button routerLink="/stays/new" [queryParams]="{ returnUrl: returnUrl() }">
+            {{ text().calendar.actions.createStay }}
+          </a>
+        }
+      </div>
+      @if (!practice) {
+        <app-context-help topic="bookingActions" />
+      }
+    </div>
+    @if (!practice) {
+      <div class="preparation">
+        <a
+          routerLink="/operations/arrivals"
+          [queryParams]="{ returnUrl: returnUrl() }"
+          data-practice="calendar-preparation"
+          cwHelp="prep"
+          class="preparation-link cw-inline-link"
+          aria-describedby="calendar-preparation-scope"
+        >
+          {{ preparationLabel() }}<span aria-hidden="true">&nbsp;›</span>
+        </a>
+        <app-context-help topic="prep" />
+        <span id="calendar-preparation-scope" class="preparation-scope">{{
+          preparationScope()
+        }}</span>
+      </div>
+    }
+    @if (sectionHelp()?.reminder(); as reminder) {
+      <div class="calendar-help-reminder">
+        <ng-container [ngTemplateOutlet]="reminder" />
+      </div>
+    }
   </header>
 
-  <div class="status-filters" [attr.aria-label]="text().calendar.statusFiltersAriaLabel">
-    @for (option of statusFilterOptions; track option.status) {
-      <mat-checkbox
-        class="status-filter"
-        [checked]="isStatusVisible(option.status)"
-        (click)="toggleStatusFromPill($event, option.status)"
-        (change)="setStatusVisibility(option.status, $event.checked)"
+  <div class="calendar-controls" [attr.inert]="practice && !practice.exploration ? '' : null">
+    <div class="view-controls">
+      <mat-button-toggle-group
+        [cwHelp]="practice ? undefined : 'views'"
+        class="view-selector cw-segments"
+        [attr.aria-label]="text().calendar.displayModes.title"
+        [hideSingleSelectionIndicator]="true"
+        [value]="displayMode()"
+        (change)="setDisplayMode($event.value)"
       >
-        <span class="status-filter-label">
-          {{ text().stays.status[option.status] }}
-        </span>
-      </mat-checkbox>
-    }
-  </div>
-
-  <app-stay-search-filters
-    [dateFilters]="draftSearchFilters()"
-    (filtersChange)="setSearchFilters($event)"
-  >
-    <button mat-stroked-button class="clear-filters" (click)="clearFilters()">
-      {{ text().stays.filters.clear }}
-    </button>
-    <button mat-flat-button class="apply-filters" (click)="applyFilters()">
-      {{ text().stays.filters.apply }}
-    </button>
-  </app-stay-search-filters>
-
-  <div class="calendar-display-options">
-    <div class="calendar-display-options-header">
-      <strong>{{ text().calendar.displayModes.title }}</strong>
-      <p>{{ text().calendar.displayModes.description }}</p>
-    </div>
-
-    <mat-radio-group
-      class="calendar-display-options-list"
-      [value]="displayMode()"
-      (change)="setDisplayMode($event.value)"
-    >
-      @for (displayMode of displayModeOptions; track displayMode) {
-        <div class="calendar-display-option" (click)="activateDisplayOption(displayMode)">
-          <mat-radio-button class="calendar-display-control" [value]="displayMode">
-            <span class="calendar-display-option-content">
-              <strong>{{ text().calendar.displayModes.options[displayMode].label }}</strong>
-              <small>{{ text().calendar.displayModes.options[displayMode].description }}</small>
-            </span>
-          </mat-radio-button>
-        </div>
+        @for (mode of displayModeOptions; track mode) {
+          <mat-button-toggle
+            [value]="mode"
+            [attr.data-calendar-view]="mode"
+            [aria-labelledby]="'calendar-view-label-' + mode + ' calendar-view-description-' + mode"
+          >
+            <span class="view-label" [id]="'calendar-view-label-' + mode">{{
+              text().calendar.displayModes.options[mode].label
+            }}</span>
+            <span hidden [id]="'calendar-view-description-' + mode">{{
+              text().calendar.displayModes.options[mode].description
+            }}</span>
+          </mat-button-toggle>
+        }
+      </mat-button-toggle-group>
+      @if (!practice) {
+        <app-context-help topic="views" />
       }
-    </mat-radio-group>
+    </div>
+    <div class="filter-disclosure">
+      <div class="filter-button-group">
+        <button
+          mat-stroked-button
+          type="button"
+          [attr.aria-expanded]="filtersOpen()"
+          [cwHelp]="practice ? undefined : 'filters'"
+          aria-controls="calendar-filters"
+          aria-describedby="calendar-applied-filters"
+          (click)="filtersOpen.set(!filtersOpen())"
+        >
+          {{ text().calendar.filters.title }}
+          <span class="filter-chevron" aria-hidden="true"></span>
+        </button>
+        @if (!practice) {
+          <app-context-help topic="filters" />
+        }
+      </div>
+      <span id="calendar-applied-filters" aria-live="polite">{{ appliedFiltersLabel() }}</span>
+    </div>
   </div>
+
+  @if (!practice || practice.exploration) {
+    <div id="calendar-filters" class="calendar-filters" [hidden]="!filtersOpen()">
+      <div class="status-filter-row">
+        <app-stay-status-filters
+          [cwHelp]="practice ? undefined : 'states'"
+          class="status-filters"
+          [attr.aria-label]="text().calendar.statusFiltersAriaLabel"
+          [visibility]="statusVisibility()"
+          (visibilityChange)="setStatusVisibility($event.status, $event.checked)"
+        />
+        @if (!practice) {
+          <app-context-help topic="states" />
+        }
+      </div>
+      <app-stay-search-filters
+        [dateFilters]="draftSearchFilters()"
+        [appliedDateFilters]="searchFilters()"
+        [initialCatId]="searchFilters().catId"
+        [initialOwnerId]="searchFilters().ownerId"
+        (filtersChange)="setSearchFilters($event)"
+      >
+        <button mat-stroked-button type="button" class="clear-filters" (click)="clearFilters()">
+          {{ text().stays.filters.clear }}
+        </button>
+        <button mat-flat-button type="button" class="apply-filters" (click)="applyFilters()">
+          {{ text().stays.filters.apply }}
+        </button>
+      </app-stay-search-filters>
+    </div>
+  }
 
   @if (!loading() && error()) {
     <app-ui-state
@@ -75,25 +206,28 @@
       (actionTriggered)="loadStays()"
     ></app-ui-state>
   } @else if (!loading()) {
-    @if (stays().length === 0) {
+    @if (!practice && stays().length === 0) {
       <app-ui-state kind="empty" [message]="text().calendar.empty"></app-ui-state>
-    } @else if (filteredStays().length === 0) {
+    } @else if (!practice && filteredStays().length === 0) {
       <app-ui-state kind="empty" [message]="text().calendar.emptyFiltered"></app-ui-state>
     }
   }
   <div
+    #calendarGrid
+    [attr.aria-busy]="loading() ? 'true' : null"
     [class]="'calendar-wrapper calendar-wrapper--' + displayMode()"
-    [style.--calendar-sticky-top.px]="calendarStickyTop()"
+    [class.practice-grid]="practice && !practice.exploration"
   >
-    <span #loadingIndicator class="calendar-loading-indicator">
-      @if (loading()) {
-        <mat-progress-spinner
-          mode="indeterminate"
-          [diameter]="18"
-          [attr.aria-label]="text().calendar.loading"
-        ></mat-progress-spinner>
-      }
-    </span>
-    <full-calendar [options]="calendarOptions()" [events]="calendarEvents()"></full-calendar>
+    <span #monthBoundary class="month-boundary" aria-hidden="true"></span>
+    @if (practice) {
+      <span #practiceOverview class="practice-overview" aria-hidden="true"></span>
+    }
+    <full-calendar
+      [options]="calendarOptions()"
+      [events]="calendarEvents()"
+      (click)="activateDayCell($event)"
+      (keydown.enter)="activateDayCell($event)"
+      (keydown.space)="activateDayCell($event)"
+    ></full-calendar>
   </div>
 </section>

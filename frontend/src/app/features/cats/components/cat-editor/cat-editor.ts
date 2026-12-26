@@ -1,23 +1,27 @@
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
+import { CatFormFeedback } from '../cat-form-feedback';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
   effect,
   inject,
+  Injector,
   input,
   output,
   signal,
   untracked,
   viewChild,
   ViewChild,
+  viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
-import { ErrorStateMatcher } from '@angular/material/core';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
@@ -38,6 +42,7 @@ import {
   Cat,
   CatCatalogSelection,
   CatCatalogSelectionField,
+  CatCatalogText,
   CatLitterPreference,
   Sex,
   UpdateCatRequest,
@@ -47,11 +52,11 @@ import { CatalogTextConfirmation } from '../../../../shared/cat-profile-options/
 import {
   catalogOptionKey,
   CatProfileOptionsService,
-  matchingFoodBrandId,
 } from '../../../../shared/cat-profile-options/cat-profile-options.service';
 import { catLitterRequest } from '../../utils/cat-litter-label';
 import { catCatalogSelectionRequest } from '../../utils/cat-catalog-selection';
-import { CatBirthField, parseBirthYear } from '../cat-birth-field/cat-birth-field';
+import { CatCatalogDraft } from '../../utils/cat-catalog-draft';
+import { CatBirthField } from '../cat-birth-field/cat-birth-field';
 import { CatApiService } from '../../services/cat-api.service';
 import { catPhotoErrorMessage } from '../../utils/cat-photo-error';
 import { CatPhotoInput } from '../cat-photo-input/cat-photo-input';
@@ -59,15 +64,31 @@ import { CatCareFields } from '../cat-care-fields/cat-care-fields';
 import { CatInformationalPhotoGallery } from '../cat-informational-photos/cat-informational-photo-gallery';
 import { catPhotoRequestError } from '../../utils/cat-photo-file';
 
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
+const CATALOG_CONTROL_NAMES = {
+  breed: 'breed',
+  foodBrand: 'foodBrand',
+  foodDetail: 'foodDetail',
+  litterDetail: 'litterBrand',
+  lastInternalDewormerName: 'lastInternalDewormerName',
+  lastExternalDewormerName: 'lastExternalDewormerName',
+} satisfies Record<CatCatalogSelectionField, string>;
+
 @Component({
   selector: 'app-cat-editor',
   imports: [
+    TemporalPicker,
+    SectionHelp,
+    ContextHelp,
     FormsModule,
     RouterLink,
     MatButton,
     MatCheckbox,
     MatError,
     MatFormField,
+    MatSuffix,
     MatInput,
     MatLabel,
     RemoteEntitySelector,
@@ -85,12 +106,15 @@ import { catPhotoRequestError } from '../../utils/cat-photo-file';
 export class CatEditor {
   private readonly photoInput = viewChild(CatPhotoInput);
   private readonly gallery = viewChild(CatInformationalPhotoGallery);
+  private readonly birthField = viewChild(CatBirthField);
+  private readonly healthDates = viewChildren(TemporalPicker);
   private readonly initialDraft = signal<string | null>(null);
   private ownerSelector?: RemoteEntitySelector<OwnerLookup>;
   private vetSelector?: RemoteEntitySelector<VetLookup>;
   private initialCat: Cat | null = null;
   private readonly api = inject(CatApiService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly profileOptions = inject(CatProfileOptionsService);
   private readonly catalogTextConfirmation = inject(CatalogTextConfirmation);
   private readonly i18n = inject(I18nService);
@@ -116,19 +140,10 @@ export class CatEditor {
   readonly breed = signal('');
   readonly coat = signal('');
   readonly color = signal('');
-  readonly foodBrand = signal('');
-  readonly foodDetail = signal('');
   readonly catalogSelection = signal<CatCatalogSelection>({});
-  readonly foodBrandId = computed(() => {
-    const selected = this.catalogSelection().foodBrand;
-    const name = this.foodBrand();
-    return (
-      selected ??
-      (name !== (this.initialCat?.foodBrand ?? '')
-        ? matchingFoodBrandId(this.profileOptions.catalog()?.foodBrand, name)
-        : undefined)
-    );
-  });
+  protected readonly catalogDraft = new CatCatalogDraft(this.profileOptions, this.catalogSelection);
+  readonly foodBrand = this.catalogDraft.brand;
+  readonly foodDetail = this.catalogDraft.detail;
   readonly coatLengths = CAT_COAT_LENGTHS;
   readonly historicalCoat = signal('');
   readonly litterBrand = signal('');
@@ -159,6 +174,8 @@ export class CatEditor {
     return (
       initial !== null &&
       (this.draftValues() !== initial ||
+        this.birthField()?.badInput ||
+        this.healthDates().some((control) => control.badInput) ||
         !!photo?.photo ||
         !!photo?.removePhoto ||
         !!photo?.frame ||
@@ -166,42 +183,20 @@ export class CatEditor {
         !!gallery?.removals().length)
     );
   });
-  readonly nameError = createLanguageResetError(this.i18n.language);
-  readonly birthDateError = createLanguageResetError(this.i18n.language);
-  readonly sexError = createLanguageResetError(this.i18n.language);
-  readonly notesError = createLanguageResetError(this.i18n.language);
-  readonly careInstructionsError = createLanguageResetError(this.i18n.language);
-  readonly careInstructionsErrorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.careInstructionsError() !== null,
-  };
-  readonly notesErrorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.notesError() !== null,
-  };
+  readonly feedback = new CatFormFeedback(this, 'edit', () => this.initialCat?.birthYear ?? null);
+
+  closeGalleryPreview(): boolean {
+    return this.gallery()?.closePreview() ?? false;
+  }
 
   setCatalogSelection(field: CatCatalogSelectionField, id?: string): void {
     this.catalogSelection.update((current) => ({ ...current, [field]: id }));
   }
 
   changeFoodBrand(value: string): void {
-    const previous = this.foodBrand();
-    this.foodBrand.set(value);
-    if (catalogOptionKey(value) !== catalogOptionKey(previous)) {
-      this.foodDetail.set('');
-      this.setCatalogSelection('foodDetail');
-    }
+    this.catalogDraft.editBrand(value);
   }
 
-  updateCareInstructions(value: string): void {
-    this.careInstructions.set(value);
-    this.careInstructionsError.set(
-      value.trim().length > 2000 ? this.text().cats.form.careInstructionsTooLong : null,
-    );
-  }
-
-  updateNotes(value: string): void {
-    this.notes.set(value);
-    this.notesError.set(value.length > 10000 ? this.text().cats.edit.errors.notesTooLong : null);
-  }
   constructor() {
     effect(() => {
       const id = this.entityId();
@@ -255,19 +250,22 @@ export class CatEditor {
         },
         error: (e) => {
           if (id !== this.entityId()) return;
-          this.error.set(this.apiMessage(e, this.text().cats.edit.errors.loadFormDataFailed));
+          const errors = this.text().cats.edit.errors;
+          this.error.set(
+            reload ? errors.staleReloadFailed : this.apiMessage(e, errors.loadFormDataFailed),
+          );
           this.loadingData.set(false);
+          if (reload) this.feedback.revealFirstError();
         },
       });
   }
   submit(): void {
     if (this.submitting() || this.staleEdit() || this.loadingData()) return;
+    if (this.catalogDraft.changedField()) {
+      this.error.set(this.text().cats.form.catalogSelectionChanged);
+      return;
+    }
     this.error.set(null);
-    this.nameError.set(null);
-    this.birthDateError.set(null);
-    this.sexError.set(null);
-    this.notesError.set(null);
-    this.careInstructionsError.set(null);
     if (this.photoInput()?.valid() === false) return;
     if (!this.entityId()) {
       this.error.set(this.text().cats.edit.errors.catIdMissing);
@@ -278,36 +276,20 @@ export class CatEditor {
       this.error.set(this.text().cats.edit.errors.dataNotLoaded);
       return;
     }
-    if (!this.name().trim()) {
-      this.nameError.set(this.text().cats.edit.errors.nameRequired);
+    if (!this.feedback.validateDraft()) return;
+    if (this.healthDates().some((control) => control.badInput)) {
+      this.feedback.revealFirstError();
       return;
     }
-    const birthYear = this.yearOnly() ? parseBirthYear(this.birthYear()) : null;
-    if (this.yearOnly() && birthYear === null) {
-      this.birthDateError.set(this.text().cats.form.birthYearInvalid);
-      return;
-    }
-    if (!this.yearOnly() && !this.birthDate()) {
-      this.birthDateError.set(this.text().cats.edit.errors.birthDateRequired);
-      return;
-    }
-    if (!this.sex()) {
-      this.sexError.set(this.text().cats.edit.errors.sexRequired);
-      return;
-    }
-    if (this.notes().length > 10000) {
-      this.notesError.set(this.text().cats.edit.errors.notesTooLong);
-      return;
-    }
+    const birthYear = this.feedback.parsedBirthYear();
     const careInstructions = this.careInstructions().trim();
-    if (careInstructions.length > 2000) {
-      this.careInstructionsError.set(this.text().cats.form.careInstructionsTooLong);
-      return;
-    }
 
     this.ownerSelector?.markSubmitted();
     this.vetSelector?.markSubmitted();
-    if (!this.ownerId() || (this.vetRawContentPresent() && !this.vetId())) return;
+    if (!this.ownerId() || (this.vetRawContentPresent() && !this.vetId())) {
+      this.feedback.revealFirstError();
+      return;
+    }
     const photoMutation = this.photoInput()?.mutation() ?? { photo: null, removePhoto: false };
     const attachments = this.gallery()?.files() ?? [];
     const photoError = catPhotoRequestError(photoMutation.photo, attachments, true);
@@ -317,6 +299,15 @@ export class CatEditor {
     }
     const removedInformationalPhotoIds = this.gallery()?.removals();
     const original = this.initialCat;
+    const catalogSelection = catCatalogSelectionRequest(
+      this.catalogSelection(),
+      this.savedCatalogSelection(original),
+    );
+    const unavailableCatalogFields = this.catalogDraft.unavailableFields();
+    const foodDetail = this.optional(this.foodDetail());
+    const foodBrandChanged =
+      !!catalogSelection.foodBrandId ||
+      catalogOptionKey(this.foodBrand()) !== catalogOptionKey(original?.foodBrand ?? '');
     const request: UpdateCatRequest = {
       expectedUpdatedAt,
       ...(photoMutation.frame ? { photoFrame: photoMutation.frame } : {}),
@@ -329,13 +320,19 @@ export class CatEditor {
       breed: this.storedValue(this.breed(), original?.breed),
       coat: this.storedValue(this.coat(), original?.coat),
       color: this.storedValue(this.color(), original?.color),
-      ...(this.foodBrand() !== (original?.foodBrand ?? '')
+      ...(this.foodBrand() !== (original?.foodBrand ?? '') ||
+      catalogSelection.foodBrandId ||
+      unavailableCatalogFields.includes('foodBrand')
         ? { foodBrand: this.optional(this.foodBrand()) }
         : {}),
-      ...(this.foodDetail() !== (this.initialCat?.foodDetail ?? '')
-        ? { foodDetail: this.optional(this.foodDetail()) }
+      ...(this.foodDetail() !== (original?.foodDetail ?? '') ||
+      (foodBrandChanged && foodDetail) ||
+      catalogSelection.foodVarietyId ||
+      unavailableCatalogFields.includes('foodDetail')
+        ? { foodDetail }
         : {}),
-      ...catCatalogSelectionRequest(this.catalogSelection(), this.savedCatalogSelection(original)),
+      ...catalogSelection,
+      ...(unavailableCatalogFields.length ? { unavailableCatalogFields } : {}),
       ...this.litterUpdate(original),
       personality: this.optional(this.personality()),
       ...(this.careInstructions() !== (this.initialCat?.careInstructions ?? '')
@@ -360,14 +357,17 @@ export class CatEditor {
     const id = this.entityId();
     this.setSubmitting(true);
     this.catalogTextConfirmation
-      .save((confirmedCatalogText) =>
-        this.api.updateCat(
-          id,
-          confirmedCatalogText ? { ...request, confirmedCatalogText } : request,
-          photoMutation.photo,
-          photoMutation.removePhoto,
-          attachments,
-        ),
+      .save(
+        (confirmedCatalogText) =>
+          this.api.updateCat(
+            id,
+            confirmedCatalogText ? { ...request, confirmedCatalogText } : request,
+            photoMutation.photo,
+            photoMutation.removePhoto,
+            attachments,
+          ),
+        (fields) => this.revealCatalogCorrection(fields),
+        (fields) => this.catalogDraft.markRejected(fields),
       )
       .pipe(
         takeUntilDestroyed(this.destroyRef),
@@ -383,12 +383,15 @@ export class CatEditor {
           this.saved.emit(c);
         },
         error: (e) => {
+          this.feedback.revealFirstError();
           if (
             e instanceof HttpErrorResponse &&
             e.status === 409 &&
             e.error?.code === 'CAT_EDIT_STALE'
           ) {
             this.staleEdit.set(true);
+          } else if (this.catalogDraft.markChanged(e)) {
+            this.error.set(this.text().cats.form.catalogSelectionChanged);
           } else {
             this.error.set(
               catPhotoErrorMessage(e, this.text().cats.photo.errors) ??
@@ -398,6 +401,24 @@ export class CatEditor {
         },
       });
   }
+
+  private revealCatalogCorrection(fields: CatCatalogText): void {
+    const catalogFields = Object.keys(CATALOG_CONTROL_NAMES) as CatCatalogSelectionField[];
+    const controls = catalogFields
+      .filter((field) => fields[field])
+      .map((field) => `input[name="${CATALOG_CONTROL_NAMES[field]}"]`);
+    if (!controls.length) return;
+    const selector = controls.join(', ');
+    // ngModel re-enables inputs in a microtask after the submitting state renders.
+    afterNextRender(
+      () =>
+        queueMicrotask(() => {
+          if (!this.destroyRef.destroyed && !this.submitting()) this.feedback.report(selector);
+        }),
+      { injector: this.injector },
+    );
+  }
+
   cancel(): void {
     this.cancelled.emit();
   }
@@ -420,11 +441,9 @@ export class CatEditor {
     this.initialCat = c;
     untracked(() => this.releaseDraftMedia());
     this.staleEdit.set(false);
-    this.notesError.set(null);
-    this.careInstructionsError.set(null);
+    this.feedback.attempted.set(false);
     this.name.set(c.name);
     this.deceased.set(c.deceased ?? false);
-    this.birthDateError.set(null);
     this.birthDate.set(c.birthDate ?? '');
     this.birthYear.set(c.birthYear?.toString() ?? '');
     this.yearOnly.set(!c.birthDate && c.birthYear != null);
@@ -438,9 +457,11 @@ export class CatEditor {
       this.coatLengths.some((length) => length === c.coat) ? '' : (c.coat ?? ''),
     );
     this.color.set(c.color ?? '');
-    this.foodBrand.set(c.foodBrand ?? '');
-    this.foodDetail.set(c.foodDetail ?? '');
-    this.catalogSelection.set(this.savedCatalogSelection(c));
+    this.catalogDraft.loadSaved(
+      c.foodBrand ?? '',
+      c.foodDetail ?? '',
+      this.savedCatalogSelection(c),
+    );
     this.litterPreference.set(c.litterPreference);
     this.litterBrand.set((c.litterPreference === undefined ? c.litterBrand : c.litterDetail) ?? '');
     this.personality.set(c.personality ?? '');
@@ -502,7 +523,8 @@ export class CatEditor {
     if (
       preference !== original?.litterPreference ||
       value !== (originalValue ?? '') ||
-      newSelection
+      newSelection ||
+      this.catalogDraft.unavailableFields().includes('litterDetail')
     ) {
       return catLitterRequest(value, newSelection ? 'OWN' : preference);
     }

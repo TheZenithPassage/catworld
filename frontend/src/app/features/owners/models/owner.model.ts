@@ -1,5 +1,6 @@
 export interface Owner {
   id: string;
+  editVersion: number;
   canDelete?: boolean;
   deceased?: boolean;
   fullName: string;
@@ -24,6 +25,7 @@ export interface CreateOwnerRequest {
 }
 
 export interface UpdateOwnerRequest extends CreateOwnerRequest {
+  expectedEditVersion: number;
   deceased?: boolean;
 }
 

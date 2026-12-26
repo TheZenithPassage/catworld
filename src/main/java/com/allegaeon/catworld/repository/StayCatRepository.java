@@ -24,20 +24,20 @@ public interface StayCatRepository extends JpaRepository<StayCat, StayCatId> {
     List<StayCat> findOverviewCatsByStayIds(@Param("stayIds") Collection<UUID> stayIds);
 
     @Query("""
-            select sc.cat.id as catId, s.id as stayId, s.endAt as endAt
+            select sc.cat.id as catId, s.id as stayId, s.startAt as startAt, s.endAt as endAt
             from StayCat sc join sc.stay s
             where sc.cat.id in :catIds and sc.cat.owner.id = :ownerId and s.owner.id = :ownerId
-                and s.cancelledAt is null and (s.startAt > :now or s.id = :selectedStayId)
+                and s.cancelledAt is null and s.movementStatus <> CHECKED_OUT and s.startAt >= :cutoff
             order by s.startAt, s.id
             """)
     List<UpcomingCatStay> findPreparationStaysForOwnerCats(@Param("ownerId") UUID ownerId,
                                                           @Param("catIds") Collection<UUID> catIds,
-                                                          @Param("now") LocalDateTime now,
-                                                          @Param("selectedStayId") UUID selectedStayId);
+                                                          @Param("cutoff") LocalDateTime cutoff);
 
     interface UpcomingCatStay {
         UUID getCatId();
         UUID getStayId();
+        LocalDateTime getStartAt();
         LocalDateTime getEndAt();
     }
 
@@ -48,20 +48,6 @@ public interface StayCatRepository extends JpaRepository<StayCat, StayCatId> {
     Page<Cat> findCatsByStayId(@Param("stayId") UUID stayId, Pageable pageable);
 
     boolean existsByCat_Id(UUID catId);
-
-    @Query("""
-            select count(sc) > 0
-            from StayCat sc join sc.stay s
-            left join StayActualMovement d
-                on d.id.stayId = s.id and d.id.type = com.allegaeon.catworld.model.StayMovementType.DEPARTURE
-            where sc.cat.id in :catIds and s.id <> :stayId and s.cancelledAt is null
-              and (s.movementStatus = com.allegaeon.catworld.model.StayStatus.CHECKED_IN
-                or (s.movementStatus = com.allegaeon.catworld.model.StayStatus.CHECKED_OUT
-                  and d.occurredAtUtc > :arrivalUtc))
-            """)
-    boolean hasOverlappingActualOccupancy(@Param("catIds") Collection<UUID> catIds,
-                                          @Param("stayId") UUID stayId,
-                                          @Param("arrivalUtc") LocalDateTime arrivalUtc);
 
     @Query("""
             select distinct sc.cat.id

@@ -1,0 +1,176 @@
+:host {
+  display: contents;
+}
+
+.session-lock-dialog {
+  --gutter: clamp(0.5rem, 3vw, 1.25rem);
+  position: fixed;
+  inset: 0;
+  max-inline-size: calc(100% - 2 * var(--gutter));
+  max-block-size: calc(100% - 2 * var(--gutter));
+  inline-size: 26rem;
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--floating-shadow);
+  color: var(--color-text);
+  font-family: var(--font-body);
+}
+
+.session-lock-dialog::backdrop {
+  background: rgb(25 13 24 / 68%);
+}
+
+.session-lock-dialog--locked {
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  padding-block: max(var(--gutter), env(safe-area-inset-top))
+    max(var(--gutter), env(safe-area-inset-bottom));
+  padding-inline: max(var(--gutter), env(safe-area-inset-left))
+    max(var(--gutter), env(safe-area-inset-right));
+  border-radius: 0;
+  background: var(--color-background);
+  box-shadow: none;
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &::backdrop {
+    background: var(--color-background, #191714);
+  }
+
+  .session-lock-panel {
+    flex: none;
+    inline-size: min(100%, 28rem);
+    margin: auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-card);
+  }
+}
+
+.session-lock-panel {
+  display: grid;
+  gap: 0.85rem;
+  padding: clamp(0.85rem, 4vw, 2rem);
+  overflow-wrap: anywhere;
+}
+
+.session-lock-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+
+  img {
+    flex: none;
+    border-radius: 25%;
+  }
+}
+
+h2 {
+  margin: 0;
+  // This announces the dialog on entry. Only the interactive controls can be tabbed to.
+  outline: none;
+  color: var(--color-plum);
+  font-family: var(--font-display);
+  font-size: clamp(1.375rem, 4.5vw, 1.875rem);
+  font-weight: 580;
+  line-height: 1.15;
+}
+
+p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.94rem;
+  line-height: 1.45;
+}
+
+.countdown {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.unlock-form,
+.password-entry {
+  display: grid;
+  gap: 0.625rem;
+  min-inline-size: 0;
+}
+
+.unlock-form {
+  scroll-margin-block: 0.75rem;
+}
+
+.password-entry {
+  gap: 0.25rem;
+}
+
+label {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 2.75rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+
+  &[aria-invalid='true'] {
+    border-color: var(--color-danger);
+  }
+}
+
+.session-error {
+  color: var(--color-danger);
+}
+
+button {
+  min-block-size: 2.75rem;
+  white-space: normal;
+}
+
+.discard-actions {
+  display: grid;
+  justify-items: start;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--color-border);
+
+  p {
+    font-size: 0.875rem;
+  }
+}
+
+@media (max-height: 420px) {
+  .session-lock-panel {
+    gap: 0.5rem;
+    padding-block: 0.75rem;
+  }
+
+  .session-lock-heading img {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .unlock-form {
+    gap: 0.5rem;
+  }
+
+  .discard-actions {
+    padding-block-start: 0.5rem;
+  }
+}

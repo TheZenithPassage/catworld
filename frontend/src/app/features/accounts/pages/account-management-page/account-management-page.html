@@ -1,7 +1,9 @@
-<section class="account-management-page">
+<section class="account-management-page cw-page cw-page--wide">
   <header class="page-header">
-    <h2>{{ text().accounts.title }}</h2>
-    <p>{{ text().accounts.description }}</p>
+    <div class="heading-with-help">
+      <h2>{{ text().accounts.title }}</h2>
+      <app-section-help section="accounts" />
+    </div>
   </header>
 
   @if (actionError(); as errorMessage) {
@@ -9,40 +11,54 @@
   }
 
   <form class="account-form" (ngSubmit)="createAccount()">
-    <h3>{{ text().accounts.create.title }}</h3>
-    @if (demoMode()) {
-      <p class="account-form-hint">{{ text().accounts.create.demoCredentials }}</p>
-    }
+    <div class="heading-with-help heading-with-help--start">
+      <h3>{{ text().accounts.create.title }}</h3>
+      <app-context-help topic="accountRole" />
+    </div>
 
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ text().accounts.create.username }}</mat-label>
       <input
         matInput
         type="text"
         name="username"
         autocomplete="off"
+        [readonly]="creating()"
+        required
+        [errorStateMatcher]="usernameErrorStateMatcher"
         [ngModel]="username()"
         (ngModelChange)="username.set($event)"
       />
+      @if (usernameError(); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
     </mat-form-field>
 
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ text().accounts.create.password }}</mat-label>
       <input
         matInput
         type="password"
         name="password"
         autocomplete="new-password"
+        [readonly]="creating()"
+        required
+        [errorStateMatcher]="passwordErrorStateMatcher"
         [ngModel]="password()"
         (ngModelChange)="password.set($event)"
       />
+      @if (passwordError(); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
     </mat-form-field>
 
-    <mat-form-field appearance="outline">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ text().accounts.create.role }}</mat-label>
       <select
         matNativeControl
+        data-practice="accounts-role"
         name="newAccountRole"
+        [disabled]="creating()"
         [ngModel]="newAccountRole()"
         (ngModelChange)="newAccountRole.set($event)"
       >
@@ -70,8 +86,15 @@
   } @else if (accounts().length === 0) {
     <p>{{ text().accounts.empty }}</p>
   } @else {
-    <div class="accounts-table-wrapper">
-      <table mat-table [dataSource]="accounts()" class="accounts-table">
+    <app-context-help class="list-help" topic="accountAccess" />
+    <div
+      cwRecordList
+      class="accounts-table-wrapper"
+      data-practice="accounts-list"
+      role="region"
+      [attr.aria-label]="text().accounts.title"
+    >
+      <table mat-table [dataSource]="accounts()" class="accounts-table cw-record-table">
         <ng-container matColumnDef="username">
           <th mat-header-cell *matHeaderCellDef>{{ text().accounts.table.username }}</th>
           <td mat-cell *matCellDef="let account">
@@ -93,7 +116,7 @@
               @if (!canManageAccount(account)) {
                 <span class="state-marker">{{ text().accounts.roles.admin }}</span>
               } @else {
-                <mat-form-field appearance="outline" class="role-select">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic" class="role-select">
                   <mat-label>{{ text().accounts.table.role }}</mat-label>
                   <select
                     matNativeControl
@@ -175,7 +198,11 @@
         </ng-container>
 
         <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-        <tr mat-row *matRowDef="let account; columns: displayedColumns"></tr>
+        <tr
+          mat-row
+          *matRowDef="let account; columns: displayedColumns"
+          [attr.data-practice]="'account-role-' + account.role"
+        ></tr>
       </table>
     </div>
   }

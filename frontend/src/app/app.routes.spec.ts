@@ -3,6 +3,20 @@ import { adminGuard } from './core/auth/admin.guard';
 import { authGuard } from './core/auth/auth.guard';
 
 describe('application routes', () => {
+  it('lands on the authenticated calendar and exposes quote and preparation routes', () => {
+    expect(routes.find(({ path }) => path === '')).toEqual({
+      path: '',
+      pathMatch: 'full',
+      redirectTo: 'calendar',
+    });
+    for (const path of ['calendar', 'stays/quote', 'operations/arrivals']) {
+      expect(routes.find((route) => route.path === path)).toMatchObject({
+        canActivate: [authGuard],
+        loadComponent: expect.any(Function),
+      });
+    }
+  });
+
   it('protects catalog management with the admin guard', () => {
     const catalog = routes.find((candidate) => candidate.path === 'catalogs');
     expect(catalog?.canActivate).toEqual([adminGuard]);

@@ -8,7 +8,7 @@
 
 .violation-list {
   display: grid;
-  gap: 0.75rem;
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -17,10 +17,8 @@
 .violation-list li {
   display: grid;
   gap: 0.2rem;
-  padding: 0.85rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  padding-block: 0.65rem;
+  border-block-start: 1px solid var(--color-border);
 }
 
 .violation-reason {

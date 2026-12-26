@@ -27,7 +27,8 @@ PROJECT = "catworld-demo"
 TASK = "CatWorldDemoHourlyReset"
 BUSINESS_ZONE = "America/Argentina/Buenos_Aires"
 SCHEDULE_ZONE = "Europe/Madrid"
-DOCKER = ("docker", "--context", "desktop-linux")
+DOCKER_CONTEXT = "desktop-linux"
+DOCKER = ("docker", "--context", DOCKER_CONTEXT)
 APP_SERVICES = {"app", "frontend"}
 SHA = re.compile(r"[0-9a-f]{40}")
 MYSQL = 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --default-character-set=utf8mb4'
@@ -78,15 +79,25 @@ def lock(directory):
 
 def initialize(directory):
     settings = directory / "demo.env"
-    if not settings.exists():
+    if settings.exists():
+        content = settings.read_text(encoding="utf-8")
+    else:
         password = secrets.token_urlsafe()
         basic = base64.b64encode(f"demo:{password}".encode()).decode()
-        atomic_write(settings, (
+        content = (
             f"CATWORLD_DEMO_DB_PASSWORD={secrets.token_urlsafe()}\n"
             f"CATWORLD_DEMO_DB_ROOT_PASSWORD={secrets.token_urlsafe()}\n"
             f"CATWORLD_DEMO_APP_PASSWORD={password}\n"
             f"CATWORLD_DEMO_BASIC={basic}\n"
-        ))
+        )
+    keys = {line.partition("=")[0].strip() for line in content.splitlines()}
+    additions = []
+    if "CATWORLD_DEMO_PRACTICE_DB_USER" not in keys:
+        additions.append("CATWORLD_DEMO_PRACTICE_DB_USER=catworld_practice")
+    if "CATWORLD_DEMO_PRACTICE_DB_PASSWORD" not in keys:
+        additions.append(f"CATWORLD_DEMO_PRACTICE_DB_PASSWORD={secrets.token_urlsafe()}")
+    if additions:
+        atomic_write(settings, "\n".join([content.rstrip("\n"), *additions, ""]))
 
 
 def image_tag(service, revision):
@@ -104,19 +115,10 @@ def verify_image(service, revision):
         raise DemoError(f"Image {tag} has an unexpected source revision label.")
 
 
-def require_main_revision(sha):
-    try:
-        run("git", "merge-base", "--is-ancestor", sha, "origin/main")
-    except subprocess.CalledProcessError as error:
-        raise DemoError("Select a validated revision on origin/main. Run git fetch origin first.") from error
-
-
 def build(revision):
     sha = run("git", "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}", capture=True)
     if not SHA.fullmatch(sha):
         raise DemoError("Git did not resolve a full source revision.")
-    require_main_revision(sha)
-
     with tempfile.TemporaryDirectory(prefix="catworld-demo-") as temporary:
         archive_path = Path(temporary) / "source.tar"
         archive_root = Path(temporary) / "checkout"
@@ -190,6 +192,12 @@ class Demo:
 
     def ensure_db(self):
         self.compose("up", "--detach", "--no-build", "--wait", "--wait-timeout", "120", "db")
+
+    def provision_practice(self):
+        run(sys.executable, str(ROOT / "scripts" / "provision_practice.py"),
+            "--context", DOCKER_CONTEXT, "--project-name", self.project,
+            "--env-file", str(self.directory / "demo.env"),
+            "-f", str(ROOT / "compose.demo.yml"), env=self.env)
 
     def stop_ingress(self):
         if self.public:
@@ -353,6 +361,7 @@ def fixture_source(demo):
 
 def prepare_baseline(demo, baseline_date=None, *, full_path=None):
     stage = Demo(demo.directory, demo.revision, project=f"{demo.project}-baseline", port=0)
+    stage.env.update(CATWORLD_DEMO_PRACTICE_DB_USER="", CATWORLD_DEMO_PRACTICE_DB_PASSWORD="")
     stage.compose("down", "--volumes", "--remove-orphans")
     try:
         stage.ensure_db()
@@ -538,10 +547,11 @@ def tick(demo, now):
 
 
 def start(target, previous, running, *, publish):
+    if "db" not in running:
+        target.ensure_db()
+        running = running | {"db"}
+    target.provision_practice()
     if previous and target.revision == previous.revision and target.modern:
-        if "db" not in running:
-            previous.ensure_db()
-            running = running | {"db"}
         baseline_date = previous.activity()[2]
         if baseline_date is not None and target.baseline_path(baseline_date).exists():
             replace_workspace(target, previous, running, publish=publish, baseline_date=baseline_date)
@@ -569,7 +579,7 @@ def parse_args():
     parser.add_argument("--working-tree-seed", action="store_true",
                         help="Use the checkout fixtures for an alternate project built from local changes")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("build", help="Build the pair from a validated origin/main revision").add_argument("revision")
+    commands.add_parser("build", help="Build the pair from a commit available in the local repository").add_argument("revision")
     start_command = commands.add_parser("start", help="Prepare the baseline and start a locally built image pair")
     start_command.add_argument("revision", help="Full source SHA of both local images")
     start_command.add_argument("--local-only", action="store_true", help="Keep the Cloudflare Tunnel stopped")
@@ -641,7 +651,6 @@ def operate(args, directory):
             if not args.local_only:
                 if not target.token:
                     raise DemoError("Save the dedicated tunnel token, or start with --local-only.")
-                require_main_revision(args.revision)
             verify_image("backend", args.revision)
             verify_image("frontend", args.revision)
             start(target, demo if revision else None, demo.running(), publish=not args.local_only)
@@ -655,7 +664,6 @@ def operate(args, directory):
         elif args.command == "publish":
             if not revision or not {"db", *APP_SERVICES} <= demo.running():
                 raise DemoError("Start and seed the demo locally before publishing.")
-            require_main_revision(revision)
             demo.wait_ready()
             demo.publish()
         elif args.command == "stop":

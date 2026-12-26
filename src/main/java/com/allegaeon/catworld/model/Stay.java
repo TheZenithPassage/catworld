@@ -33,6 +33,7 @@ public class Stay extends AuditableEntity {
 
     private LocalDateTime cancelledAt;
 
+    // A persisted checkout preserves final closures recorded by earlier versions.
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 11)
@@ -71,6 +72,14 @@ public class Stay extends AuditableEntity {
     @Column(nullable = false)
     private boolean pricePending;
 
+    @Column(nullable = false)
+    private boolean quotePriceCaptured;
+
+    private Long retainedPricingNights;
+
+    @Column(precision = 20, scale = 0)
+    private BigDecimal retainedTransferContribution;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "owner_id", nullable = false)
     private Owner owner;
@@ -97,20 +106,8 @@ public class Stay extends AuditableEntity {
         return actualTime(type, zone).orElse(type == StayMovementType.ARRIVAL ? startAt : endAt);
     }
 
-    public StayStatus status() {
-        return cancelledAt == null ? movementStatus : StayStatus.CANCELLED;
-    }
-
-    public boolean canEdit() {
-        return status() == StayStatus.RESERVED || status() == StayStatus.CHECKED_IN;
-    }
-
-    public boolean canCancel() {
-        return status() == StayStatus.RESERVED;
-    }
-
-    public void advanceMovementRevision() {
-        movementRevision++;
+    public StayStatus statusAt(StaySchedule schedule) {
+        return schedule.status(startAt, endAt, cancelledAt != null, movementStatus == StayStatus.CHECKED_OUT);
     }
 
 }

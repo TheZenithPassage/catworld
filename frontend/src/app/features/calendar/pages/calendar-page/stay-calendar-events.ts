@@ -4,7 +4,7 @@ import { Stay } from '../../../stays/models/stay.model';
 import { getStayStatus, StayStatus } from '../../../stays/utils/stay-status.util';
 import { STAY_COLOR_PALETTE, StayCalendarColor } from './stay-calendar-colors';
 import { CalendarDisplayMode } from './calendar-display-mode';
-import { CalendarDailyAggregate } from './calendar-daily-aggregate';
+import { CalendarDailyAggregate, isCalendarAttendanceDay } from './calendar-daily-aggregate';
 
 type CompactMarkerKind = 'start' | 'end';
 
@@ -20,17 +20,8 @@ export type StayCalendarTransferIndicatorKind = 'arrival' | 'departure' | 'arriv
 
 export type StayCalendarBoundaryKind = 'arrival' | 'departure' | 'arrival-and-departure';
 
-const ARRIVAL_MARKER_COLOR = {
-  backgroundColor: '#15803d',
-  borderColor: '#166534',
-  textColor: '#ffffff',
-};
-
-const DEPARTURE_MARKER_COLOR = {
-  backgroundColor: '#b42318',
-  borderColor: '#912018',
-  textColor: '#ffffff',
-};
+const ARRIVAL_MARKER_COLOR = 'var(--color-arrival)';
+const DEPARTURE_MARKER_COLOR = 'var(--color-departure)';
 
 export interface DailyCountEventLabels {
   singular: string;
@@ -132,7 +123,18 @@ function formatCountLabel(template: string, count: number): string {
   return template.replace('{{count}}', String(count));
 }
 
-export function compareStayCalendarEvents(firstEvent: unknown, secondEvent: unknown): number {
+export function compareStayCalendarEvents(
+  firstEvent: unknown,
+  secondEvent: unknown,
+  priorityStayId?: string | null,
+): number {
+  // Keep the reservation being taught at the top as nearby labels appear.
+  if (priorityStayId) {
+    const firstHasPriority = getEventExtendedProp(firstEvent, 'stayId') === priorityStayId;
+    const secondHasPriority = getEventExtendedProp(secondEvent, 'stayId') === priorityStayId;
+    if (firstHasPriority !== secondHasPriority) return firstHasPriority ? -1 : 1;
+  }
+
   const startComparison = compareEventStringProp(firstEvent, secondEvent, 'stayStartAt');
 
   if (startComparison !== 0) {
@@ -198,23 +200,23 @@ function toCompactCalendarEvent(
   compactMarkerLabels: StayCalendarCompactMarkerLabels,
   transferIndicatorLabels: StayCalendarTransferIndicatorLabels,
 ): EventInput {
-  const eventColor = markerKind === 'start' ? ARRIVAL_MARKER_COLOR : DEPARTURE_MARKER_COLOR;
+  const accent = markerKind === 'start' ? ARRIVAL_MARKER_COLOR : DEPARTURE_MARKER_COLOR;
+  const catNames = stay.cats.map((cat) => cat.name);
 
   return {
     id: `${stay.stayId}-${markerKind}-${dateValue}`,
     groupId: stay.stayId,
-    title: getEventTitle(stay),
+    title: catNames.join(', '),
     start: dateValue,
     allDay: true,
-    backgroundColor: eventColor.backgroundColor,
-    borderColor: eventColor.borderColor,
-    textColor: eventColor.textColor,
+    ...getEventColor(status, accent),
     classNames: getStayEventClassNames(status, [
       'stay-event--compact',
       `stay-event--compact-${markerKind}`,
     ]),
     extendedProps: {
       stayId: stay.stayId,
+      catNames,
       status,
       stayStartAt: stay.startAt,
       stayCreatedAt: stay.createdAt,
@@ -249,15 +251,14 @@ function toDailyCalendarEvents(
   const events: EventInput[] = [];
 
   while (currentDate <= lastDate) {
-    events.push(
-      toCalendarEventForDate(
-        stay,
-        currentDate.toISOString().slice(0, 10),
-        status,
-        color,
-        transferIndicatorLabels,
-      ),
-    );
+    const date = currentDate.toISOString().slice(0, 10);
+    if (
+      date === stay.startAt.slice(0, 10) ||
+      currentDate.getTime() === lastDate.getTime() ||
+      isCalendarAttendanceDay(stay, date)
+    ) {
+      events.push(toCalendarEventForDate(stay, date, status, color, transferIndicatorLabels));
+    }
     currentDate.setUTCDate(currentDate.getUTCDate() + 1);
   }
 
@@ -271,22 +272,21 @@ function toCalendarEventForDate(
   color: StayCalendarColor | undefined,
   transferIndicatorLabels: StayCalendarTransferIndicatorLabels,
 ): EventInput {
-  const eventColor = getEventColor(status, color);
   const isArrivalBoundary = dateValue === stay.startAt.slice(0, 10);
   const isDepartureBoundary = dateValue === stay.endAt.slice(0, 10);
+  const catNames = stay.cats.map((cat) => cat.name);
 
   return {
     id: `${stay.stayId}-${dateValue}`,
     groupId: stay.stayId,
-    title: getEventTitle(stay),
+    title: catNames.join(', '),
     start: dateValue,
     allDay: true,
-    backgroundColor: eventColor.backgroundColor,
-    borderColor: eventColor.borderColor,
-    textColor: eventColor.textColor,
+    ...getEventColor(status, color),
     classNames: getStayEventClassNames(status),
     extendedProps: {
       stayId: stay.stayId,
+      catNames,
       status,
       stayStartAt: stay.startAt,
       stayCreatedAt: stay.createdAt,
@@ -365,14 +365,6 @@ function getTransferIndicatorKind(
   return isDepartureBoundary && stay.departureTransferRequired === true ? 'departure' : null;
 }
 
-function getCatNames(stay: Stay): string {
-  return stay.cats.map((cat) => cat.name).join(', ');
-}
-
-function getEventTitle(stay: Stay): string {
-  return getCatNames(stay);
-}
-
 function getStayEventClassNames(status: StayStatus, extraClassNames: string[] = []): string[] {
   return [`stay-event--${status}`, ...extraClassNames];
 }
@@ -383,20 +375,19 @@ function getCompactMarkerOrder(markerKind: CompactMarkerKind): number {
 
 function getEventColor(
   status: StayStatus,
-  color = STAY_COLOR_PALETTE[0],
-): Pick<StayCalendarColor, 'backgroundColor' | 'borderColor' | 'textColor'> {
-  if (status === 'checked-out' || status === 'cancelled') {
-    return {
-      backgroundColor: color.mutedBackgroundColor,
-      borderColor: color.mutedBorderColor,
-      textColor: color.mutedTextColor,
-    };
-  }
-
+  accent: StayCalendarColor = STAY_COLOR_PALETTE[0],
+): Pick<EventInput, 'backgroundColor' | 'borderColor' | 'textColor'> {
+  const muted = status === 'checked-out' || status === 'cancelled';
+  const strip =
+    status === 'cancelled'
+      ? 'var(--color-text-muted)'
+      : muted
+        ? `color-mix(in srgb, ${accent} 55%, var(--color-text-muted))`
+        : accent;
   return {
-    backgroundColor: color.backgroundColor,
-    borderColor: color.borderColor,
-    textColor: color.textColor,
+    backgroundColor: `color-mix(in srgb, ${strip} ${muted ? 9 : 20}%, var(--color-surface))`,
+    borderColor: strip,
+    textColor: muted ? 'var(--color-text-muted)' : 'var(--color-text)',
   };
 }
 

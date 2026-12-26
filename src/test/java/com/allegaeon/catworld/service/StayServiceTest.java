@@ -29,6 +29,7 @@ import com.allegaeon.catworld.model.NightlyReferenceRate;
 import com.allegaeon.catworld.model.NightlyReferenceRateKey;
 import com.allegaeon.catworld.model.Owner;
 import com.allegaeon.catworld.model.Stay;
+import com.allegaeon.catworld.model.StayEditRevision;
 import com.allegaeon.catworld.model.StayStatus;
 import com.allegaeon.catworld.model.StayAgreedAmountCorrection;
 import com.allegaeon.catworld.model.StayCat;
@@ -57,7 +58,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -124,12 +124,12 @@ public class StayServiceTest {
     @Mock
     private StayCatRepository stayCatRepository;
 
-    @Mock
-    private NightlyReferenceRateRepository nightlyReferenceRateRepository;
+    private final NightlyReferenceRateRepository nightlyReferenceRateRepository =
+            mock(NightlyReferenceRateRepository.class);
 
     @Spy
-    private NightlyReferenceRateResolver nightlyReferenceRateResolver =
-            new NightlyReferenceRateResolver();
+    private NightlyReferenceRatePeriodResolver nightlyRates =
+            new NightlyReferenceRatePeriodResolver(nightlyReferenceRateRepository, new NightlyReferenceRateResolver());
 
     @Mock
     private com.allegaeon.catworld.repository.TransferRateRepository transferRateRepository;
@@ -193,14 +193,8 @@ public class StayServiceTest {
 
     @BeforeEach
     void configurePricingDefaults() {
-        lenient().when(nightlyReferenceRateRepository.findById(any()))
-                .thenReturn(Optional.of(NightlyReferenceRate.builder()
-                        .key(NightlyReferenceRateKey.ONE_CAT)
-                        .build()));
-        lenient().when(nightlyReferenceRateRepository.findByKeyForUpdate(any()))
-                .thenReturn(Optional.of(NightlyReferenceRate.builder()
-                        .key(NightlyReferenceRateKey.ONE_CAT)
-                        .build()));
+        when(nightlyReferenceRateRepository.findAll()).thenReturn(baselineRates(null, null));
+        when(nightlyReferenceRateRepository.findAllForUpdate()).thenReturn(baselineRates(null, null));
         lenient().when(transferRateRepository.findById(1L)).thenReturn(Optional.empty());
         lenient().when(transferRateRepository.findCurrentForUpdate()).thenReturn(Optional.of(com.allegaeon.catworld.model.TransferRate.builder().id(1L).transferRate(new BigDecimal("10")).build()));
         lenient().when(stayRepository.findByIdForUpdate(any()))
@@ -535,15 +529,8 @@ public class StayServiceTest {
     class StayPricingTests {
 
         @ParameterizedTest
-        @CsvSource({
-                "1, ONE_CAT",
-                "2, TWO_CATS",
-                "3, THREE_PLUS_CATS",
-                "4, THREE_PLUS_CATS"
-        })
-        void creationSelectsActualCatCountCategoryAndRecordsExactInitialDecision(
-                int catCount,
-                NightlyReferenceRateKey expectedKey) {
+        @ValueSource(ints = {1, 2, 3, 4})
+        void creationSelectsActualCatCountCategoryAndRecordsExactInitialDecision(int catCount) {
             LocalDateTime startAt = LocalDateTime.of(2027, 8, 1, 12, 0);
             LocalDateTime endAt = LocalDateTime.of(2027, 8, 3, 12, 0);
             CreationFixture fixture = stubPricingCreation(
@@ -558,8 +545,7 @@ public class StayServiceTest {
 
             service.createStay(fixture.request());
 
-            verify(nightlyReferenceRateRepository)
-                    .findByKeyForUpdate(expectedKey);
+            verify(nightlyReferenceRateRepository).findAllForUpdate();
             assertEquals(new BigDecimal("25"), fixture.stay().getRetainedNightlyRate());
             assertEquals(new BigDecimal("50"), fixture.stay().getAgreedAmount());
             verify(stayPricingDecisionRepository).saveAndFlush(
@@ -729,13 +715,12 @@ public class StayServiceTest {
             when(stayMapper.toResponseDTO(stay, false)).thenReturn(new StayResponseDTO());
 
             confirmDateChange(stay, request);
-            service.updateStay(stay.getId(), request);
+            updateCurrentStay(stay, request);
 
             assertEquals(new BigDecimal("10"), stay.getRetainedNightlyRate());
             assertEquals(new BigDecimal("20"), stay.getAgreedAmount());
             verify(stayRepository).findByIdForUpdate(stay.getId());
-            verify(nightlyReferenceRateRepository)
-                    .findById(NightlyReferenceRateKey.ONE_CAT);
+            verify(nightlyReferenceRateRepository).findAll();
             verify(stayPricingDecisionRepository).saveAndFlush(
                     pricingDecisionCaptor.capture()
             );
@@ -753,7 +738,7 @@ public class StayServiceTest {
             LocalDateTime start = LocalDateTime.of(2027,8,1,12,0); Stay stay=Stay.builder().id(UUID.randomUUID()).startAt(start).endAt(start.plusDays(2)).retainedNightlyRate(new BigDecimal("10")).agreedAmount(new BigDecimal("20")).build();
             StayUpdateDTO request=StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).arrivalTransferRequired(true).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("30")).build()).build();
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(currentUserAccountService.getCurrentUserAccount()).thenReturn(user(UserRole.ADMIN)); when(stayMapper.updateEntity(stay,request)).thenAnswer(x->{stay.setArrivalTransferRequired(true);return stay;}); when(stayRepository.save(stay)).thenReturn(stay); when(stayMapper.toResponseDTO(stay,false)).thenReturn(new StayResponseDTO()); when(transferRateRepository.findById(1L)).thenReturn(Optional.of(com.allegaeon.catworld.model.TransferRate.builder().id(1L).transferRate(new BigDecimal("10")).build())); when(transferRateRepository.findCurrentForUpdate()).thenReturn(Optional.of(com.allegaeon.catworld.model.TransferRate.builder().id(1L).transferRate(new BigDecimal("10")).build()));
-            confirmDateChange(stay,request); service.updateStay(stay.getId(),request); assertEquals(new BigDecimal("10"),stay.getRetainedTransferRate());
+            confirmDateChange(stay,request); updateCurrentStay(stay, request); assertEquals(new BigDecimal("10"),stay.getRetainedTransferRate());
         }
 
         @Test
@@ -781,7 +766,7 @@ public class StayServiceTest {
                     .confirmation(preview.getConfirmation()).build();
 
             assertThrows(StalePricingConfirmationException.class,
-                    () -> service.updateStay(stay.getId(), request));
+                    () -> updateCurrentStay(stay, request));
             assertFalse(stay.isArrivalTransferRequired());
             assertNull(stay.getRetainedTransferRate());
             verify(stayRepository, never()).save(any());
@@ -812,7 +797,7 @@ public class StayServiceTest {
             assertFalse(preview.isPricingDecisionRequired());
             assertNull(preview.getConfirmation());
 
-            service.updateStay(stay.getId(), request);
+            updateCurrentStay(stay, request);
 
             assertTrue(stay.isArrivalTransferRequired());
             assertNull(stay.getRetainedTransferRate());
@@ -823,64 +808,64 @@ public class StayServiceTest {
         @Test
         void arrivalToNoneClearsCapturedTransferRate() {
             LocalDateTime start=LocalDateTime.of(2027,8,1,12,0); Stay stay=Stay.builder().id(UUID.randomUUID()).startAt(start).endAt(start.plusDays(2)).retainedNightlyRate(new BigDecimal("10")).retainedTransferRate(new BigDecimal("10")).arrivalTransferRequired(true).agreedAmount(new BigDecimal("30")).build(); StayUpdateDTO request=StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).arrivalTransferRequired(false).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("20")).build()).build();
-            when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(currentUserAccountService.getCurrentUserAccount()).thenReturn(user(UserRole.ADMIN)); when(stayMapper.updateEntity(stay,request)).thenAnswer(x->{stay.setArrivalTransferRequired(false);return stay;}); when(stayRepository.save(stay)).thenReturn(stay); when(stayMapper.toResponseDTO(stay,false)).thenReturn(new StayResponseDTO()); confirmDateChange(stay,request); service.updateStay(stay.getId(),request); assertNull(stay.getRetainedTransferRate());
+            when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(currentUserAccountService.getCurrentUserAccount()).thenReturn(user(UserRole.ADMIN)); when(stayMapper.updateEntity(stay,request)).thenAnswer(x->{stay.setArrivalTransferRequired(false);return stay;}); when(stayRepository.save(stay)).thenReturn(stay); when(stayMapper.toResponseDTO(stay,false)).thenReturn(new StayResponseDTO()); confirmDateChange(stay,request); updateCurrentStay(stay, request); assertNull(stay.getRetainedTransferRate());
         }
 
         @Test
         void readdingTransferCapturesNewCurrentRateNotHistoricalBasis() {
             LocalDateTime start=LocalDateTime.of(2027,8,1,12,0); Stay stay=Stay.builder().id(UUID.randomUUID()).startAt(start).endAt(start.plusDays(2)).retainedNightlyRate(new BigDecimal("10")).retainedTransferRate(null).agreedAmount(new BigDecimal("20")).build(); StayUpdateDTO request=StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).arrivalTransferRequired(true).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("35")).build()).build();
-            when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(currentUserAccountService.getCurrentUserAccount()).thenReturn(user(UserRole.ADMIN)); when(stayMapper.updateEntity(stay,request)).thenAnswer(x->{stay.setArrivalTransferRequired(true);return stay;}); when(stayRepository.save(stay)).thenReturn(stay); when(stayMapper.toResponseDTO(stay,false)).thenReturn(new StayResponseDTO()); when(transferRateRepository.findById(1L)).thenReturn(Optional.of(com.allegaeon.catworld.model.TransferRate.builder().id(1L).transferRate(new BigDecimal("15")).build())); when(transferRateRepository.findCurrentForUpdate()).thenReturn(Optional.of(com.allegaeon.catworld.model.TransferRate.builder().id(1L).transferRate(new BigDecimal("15")).build())); confirmDateChange(stay,request); service.updateStay(stay.getId(),request); assertEquals(new BigDecimal("15"),stay.getRetainedTransferRate());
+            when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(currentUserAccountService.getCurrentUserAccount()).thenReturn(user(UserRole.ADMIN)); when(stayMapper.updateEntity(stay,request)).thenAnswer(x->{stay.setArrivalTransferRequired(true);return stay;}); when(stayRepository.save(stay)).thenReturn(stay); when(stayMapper.toResponseDTO(stay,false)).thenReturn(new StayResponseDTO()); when(transferRateRepository.findById(1L)).thenReturn(Optional.of(com.allegaeon.catworld.model.TransferRate.builder().id(1L).transferRate(new BigDecimal("15")).build())); when(transferRateRepository.findCurrentForUpdate()).thenReturn(Optional.of(com.allegaeon.catworld.model.TransferRate.builder().id(1L).transferRate(new BigDecimal("15")).build())); confirmDateChange(stay,request); updateCurrentStay(stay, request); assertEquals(new BigDecimal("15"),stay.getRetainedTransferRate());
         }
 
         @Test
         void oneToBothRetainsCapturedRateWhenCurrentRateChanged() {
             LocalDateTime start=LocalDateTime.of(2027,8,1,12,0); Stay stay=Stay.builder().id(UUID.randomUUID()).startAt(start).endAt(start.plusDays(2)).retainedNightlyRate(new BigDecimal("10")).retainedTransferRate(new BigDecimal("10")).arrivalTransferRequired(true).agreedAmount(new BigDecimal("30")).build(); StayUpdateDTO request=StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).arrivalTransferRequired(true).departureTransferRequired(true).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("40")).build()).build();
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(currentUserAccountService.getCurrentUserAccount()).thenReturn(user(UserRole.ADMIN)); when(stayMapper.updateEntity(stay,request)).thenAnswer(x->{stay.setDepartureTransferRequired(true);return stay;}); when(stayRepository.save(stay)).thenReturn(stay); when(stayMapper.toResponseDTO(stay,false)).thenReturn(new StayResponseDTO());
-            confirmDateChange(stay,request); service.updateStay(stay.getId(),request); assertEquals(new BigDecimal("10"),stay.getRetainedTransferRate()); verify(transferRateRepository,never()).findCurrentForUpdate();
+            confirmDateChange(stay,request); updateCurrentStay(stay, request); assertEquals(new BigDecimal("10"),stay.getRetainedTransferRate()); verify(transferRateRepository,never()).findCurrentForUpdate();
         }
 
         @Test
         void capturedNullRateIsRetainedAcrossAnyToAnySwap() {
             LocalDateTime start=LocalDateTime.of(2027,8,1,12,0); Stay stay=Stay.builder().id(UUID.randomUUID()).startAt(start).endAt(start.plusDays(2)).retainedNightlyRate(new BigDecimal("10")).arrivalTransferRequired(true).agreedAmount(new BigDecimal("20")).build(); StayUpdateDTO request=StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).arrivalTransferRequired(false).departureTransferRequired(true).build();
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(stayMapper.updateEntity(stay,request)).thenAnswer(x->{stay.setArrivalTransferRequired(false);stay.setDepartureTransferRequired(true);return stay;}); when(stayRepository.save(stay)).thenReturn(stay); when(stayMapper.toResponseDTO(stay,false)).thenReturn(new StayResponseDTO());
-            service.updateStay(stay.getId(),request); assertNull(stay.getRetainedTransferRate()); verify(transferRateRepository,never()).findCurrentForUpdate(); verify(stayPricingDecisionRepository,never()).saveAndFlush(any());
+            updateCurrentStay(stay, request); assertNull(stay.getRetainedTransferRate()); verify(transferRateRepository,never()).findCurrentForUpdate(); verify(stayPricingDecisionRepository,never()).saveAndFlush(any());
         }
 
         @Test
         void waivedZeroChargeAdditionNeedsNoPricingDecisionButCapturesBasis() {
             LocalDateTime start=LocalDateTime.of(2027,8,1,12,0); Stay stay=Stay.builder().id(UUID.randomUUID()).startAt(start).endAt(start.plusDays(2)).retainedNightlyRate(new BigDecimal("10")).agreedAmount(new BigDecimal("20")).build(); StayUpdateDTO request=StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).arrivalTransferRequired(true).transferWaived(true).build();
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(stayMapper.updateEntity(stay,request)).thenAnswer(x->{stay.setArrivalTransferRequired(true);stay.setTransferWaived(true);return stay;}); when(stayRepository.save(stay)).thenReturn(stay); when(stayMapper.toResponseDTO(stay,false)).thenReturn(new StayResponseDTO()); when(transferRateRepository.findCurrentForUpdate()).thenReturn(Optional.of(com.allegaeon.catworld.model.TransferRate.builder().id(1L).transferRate(new BigDecimal("10")).build()));
-            service.updateStay(stay.getId(),request); assertEquals(new BigDecimal("10"),stay.getRetainedTransferRate()); verify(stayPricingDecisionRepository,never()).saveAndFlush(any());
+            updateCurrentStay(stay, request); assertEquals(new BigDecimal("10"),stay.getRetainedTransferRate()); verify(stayPricingDecisionRepository,never()).saveAndFlush(any());
         }
 
         @Test
         void staleNullTransferConfirmationIsRejectedWhenCurrentRateAppears() {
             LocalDateTime start=LocalDateTime.of(2027,8,1,12,0); Stay stay=Stay.builder().id(UUID.randomUUID()).startAt(start).endAt(start.plusDays(2)).retainedNightlyRate(new BigDecimal("10")).agreedAmount(new BigDecimal("20")).build(); StayUpdateDTO request=StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(3)).arrivalTransferRequired(true).transferWaived(true).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("30")).build()).confirmation(ExistingStayPricingConfirmationDTO.builder().previousNumberOfNights(2L).previousAgreedAmount(new BigDecimal("20")).numberOfNights(3L).retainedNightlyRate(new BigDecimal("10")).suggestedAmount(new BigDecimal("30")).arrivalTransferRequired(true).departureTransferRequired(false).transferWaived(true).retainedTransferRate(null).transferSuggestedAmount(BigDecimal.ZERO).build()).build();
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(currentUserAccountService.getCurrentUserAccount()).thenReturn(user(UserRole.ADMIN)); when(transferRateRepository.findCurrentForUpdate()).thenReturn(Optional.of(com.allegaeon.catworld.model.TransferRate.builder().id(1L).transferRate(new BigDecimal("10")).build()));
-            assertThrows(StalePricingConfirmationException.class,()->service.updateStay(stay.getId(),request)); verify(stayRepository,never()).save(any());
+            assertThrows(StalePricingConfirmationException.class,()->updateCurrentStay(stay, request)); verify(stayRepository,never()).save(any());
         }
 
         @Test
         void oneToBothCanAdoptCurrentTransferRateAndRetainsAccommodationBasis() {
             LocalDateTime start=LocalDateTime.of(2027,8,1,12,0); Stay stay=Stay.builder().id(UUID.randomUUID()).startAt(start).endAt(start.plusDays(2)).retainedNightlyRate(new BigDecimal("10")).retainedTransferRate(new BigDecimal("10")).arrivalTransferRequired(true).agreedAmount(new BigDecimal("30")).build(); StayUpdateDTO request=StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).arrivalTransferRequired(true).departureTransferRequired(true).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("50")).build()).build();
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(currentUserAccountService.getCurrentUserAccount()).thenReturn(user(UserRole.ADMIN)); when(stayMapper.updateEntity(stay,request)).thenReturn(stay); when(stayRepository.save(stay)).thenReturn(stay); when(stayMapper.toResponseDTO(stay,false)).thenReturn(new StayResponseDTO()); when(transferRateRepository.findCurrentForUpdate()).thenReturn(Optional.of(com.allegaeon.catworld.model.TransferRate.builder().id(1L).transferRate(new BigDecimal("15")).build()));
-            request.setConfirmation(ExistingStayPricingConfirmationDTO.builder().previousNumberOfNights(2L).previousAgreedAmount(new BigDecimal("30")).numberOfNights(2L).retainedNightlyRate(new BigDecimal("10")).suggestedAmount(new BigDecimal("50")).arrivalTransferRequired(true).departureTransferRequired(true).transferWaived(false).retainedTransferRate(new BigDecimal("15")).selectedTransferRate(new BigDecimal("15")).transferSuggestedAmount(new BigDecimal("30")).build()); service.updateStay(stay.getId(),request); assertEquals(new BigDecimal("15"),stay.getRetainedTransferRate()); assertEquals(new BigDecimal("10"),stay.getRetainedNightlyRate());
+            request.setConfirmation(ExistingStayPricingConfirmationDTO.builder().previousNumberOfNights(2L).previousAgreedAmount(new BigDecimal("30")).numberOfNights(2L).retainedNightlyRate(new BigDecimal("10")).suggestedAmount(new BigDecimal("50")).arrivalTransferRequired(true).departureTransferRequired(true).transferWaived(false).retainedTransferRate(new BigDecimal("15")).selectedTransferRate(new BigDecimal("15")).transferSuggestedAmount(new BigDecimal("30")).build()); updateCurrentStay(stay, request); assertEquals(new BigDecimal("15"),stay.getRetainedTransferRate()); assertEquals(new BigDecimal("10"),stay.getRetainedNightlyRate());
         }
 
         @Test
         void transferRateSelectionWithoutTransferPricingChangeIsRejected() {
             LocalDateTime start=LocalDateTime.of(2027,8,1,12,0); Stay stay=Stay.builder().id(UUID.randomUUID()).startAt(start).endAt(start.plusDays(2)).retainedNightlyRate(new BigDecimal("10")).retainedTransferRate(new BigDecimal("10")).arrivalTransferRequired(true).agreedAmount(new BigDecimal("30")).build(); StayUpdateDTO request=StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).arrivalTransferRequired(true).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("34")).build()).confirmation(ExistingStayPricingConfirmationDTO.builder().previousNumberOfNights(2L).previousAgreedAmount(new BigDecimal("30")).numberOfNights(2L).retainedNightlyRate(new BigDecimal("10")).suggestedAmount(new BigDecimal("34")).arrivalTransferRequired(true).retainedTransferRate(new BigDecimal("10")).selectedTransferRate(new BigDecimal("14")).transferSuggestedAmount(new BigDecimal("14")).build()).build();
-            when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); assertThrows(StalePricingConfirmationException.class,()->service.updateStay(stay.getId(),request)); assertEquals(new BigDecimal("10"),stay.getRetainedNightlyRate()); verify(stayRepository,never()).save(any()); verify(transferRateRepository, never()).findCurrentForUpdate();
+            when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); assertThrows(StalePricingConfirmationException.class,()->updateCurrentStay(stay, request)); assertEquals(new BigDecimal("10"),stay.getRetainedNightlyRate()); verify(stayRepository,never()).save(any()); verify(transferRateRepository, never()).findCurrentForUpdate();
         }
 
         @Test
         void transferOnlyConfirmationCannotAdoptAccommodationRate() {
-            LocalDateTime start=LocalDateTime.of(2027,8,1,12,0); Stay stay=Stay.builder().id(UUID.randomUUID()).startAt(start).endAt(start.plusDays(2)).retainedNightlyRate(new BigDecimal("10")).retainedTransferRate(new BigDecimal("10")).arrivalTransferRequired(true).agreedAmount(new BigDecimal("30")).build(); ExistingStayPricingConfirmationDTO confirmation=ExistingStayPricingConfirmationDTO.builder().previousNumberOfNights(2L).previousAgreedAmount(new BigDecimal("30")).numberOfNights(2L).retainedNightlyRate(new BigDecimal("12")).suggestedAmount(new BigDecimal("44")).arrivalTransferRequired(true).departureTransferRequired(true).retainedTransferRate(new BigDecimal("12")).selectedTransferRate(new BigDecimal("12")).transferSuggestedAmount(new BigDecimal("24")).build(); StayUpdateDTO request=StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).arrivalTransferRequired(true).departureTransferRequired(true).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("44")).build()).confirmation(confirmation).build(); when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(currentUserAccountService.getCurrentUserAccount()).thenReturn(user(UserRole.ADMIN)); assertThrows(StalePricingConfirmationException.class,()->service.updateStay(stay.getId(),request)); verify(stayRepository,never()).save(any());
+            LocalDateTime start=LocalDateTime.of(2027,8,1,12,0); Stay stay=Stay.builder().id(UUID.randomUUID()).startAt(start).endAt(start.plusDays(2)).retainedNightlyRate(new BigDecimal("10")).retainedTransferRate(new BigDecimal("10")).arrivalTransferRequired(true).agreedAmount(new BigDecimal("30")).build(); ExistingStayPricingConfirmationDTO confirmation=ExistingStayPricingConfirmationDTO.builder().previousNumberOfNights(2L).previousAgreedAmount(new BigDecimal("30")).numberOfNights(2L).retainedNightlyRate(new BigDecimal("12")).suggestedAmount(new BigDecimal("44")).arrivalTransferRequired(true).departureTransferRequired(true).retainedTransferRate(new BigDecimal("12")).selectedTransferRate(new BigDecimal("12")).transferSuggestedAmount(new BigDecimal("24")).build(); StayUpdateDTO request=StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).arrivalTransferRequired(true).departureTransferRequired(true).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("44")).build()).confirmation(confirmation).build(); when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(currentUserAccountService.getCurrentUserAccount()).thenReturn(user(UserRole.ADMIN)); assertThrows(StalePricingConfirmationException.class,()->updateCurrentStay(stay, request)); verify(stayRepository,never()).save(any());
         }
 
         @Test
         void equalPriceArrivalDepartureSwapNeedsNoPricingDecision() {
-            LocalDateTime start=LocalDateTime.of(2027,8,1,12,0); Stay stay=Stay.builder().id(UUID.randomUUID()).startAt(start).endAt(start.plusDays(2)).retainedNightlyRate(new BigDecimal("10")).retainedTransferRate(new BigDecimal("10")).arrivalTransferRequired(true).agreedAmount(new BigDecimal("30")).build(); StayUpdateDTO request=StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).arrivalTransferRequired(false).departureTransferRequired(true).build(); when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(stayMapper.updateEntity(stay,request)).thenAnswer(x->{stay.setArrivalTransferRequired(false);stay.setDepartureTransferRequired(true);return stay;}); when(stayRepository.save(stay)).thenReturn(stay); when(stayMapper.toResponseDTO(stay,false)).thenReturn(new StayResponseDTO()); service.updateStay(stay.getId(),request); verify(stayPricingDecisionRepository,never()).saveAndFlush(any());
+            LocalDateTime start=LocalDateTime.of(2027,8,1,12,0); Stay stay=Stay.builder().id(UUID.randomUUID()).startAt(start).endAt(start.plusDays(2)).retainedNightlyRate(new BigDecimal("10")).retainedTransferRate(new BigDecimal("10")).arrivalTransferRequired(true).agreedAmount(new BigDecimal("30")).build(); StayUpdateDTO request=StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).arrivalTransferRequired(false).departureTransferRequired(true).build(); when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(stayMapper.updateEntity(stay,request)).thenAnswer(x->{stay.setArrivalTransferRequired(false);stay.setDepartureTransferRequired(true);return stay;}); when(stayRepository.save(stay)).thenReturn(stay); when(stayMapper.toResponseDTO(stay,false)).thenReturn(new StayResponseDTO()); updateCurrentStay(stay, request); verify(stayPricingDecisionRepository,never()).saveAndFlush(any());
         }
 
         @Test
@@ -890,12 +875,12 @@ public class StayServiceTest {
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay)); when(currentUserAccountService.getCurrentUserAccount()).thenReturn(user(UserRole.ADMIN));
             ExistingStayPricingConfirmationDTO missing = ExistingStayPricingConfirmationDTO.builder().previousNumberOfNights(2L).previousAgreedAmount(new BigDecimal("10")).numberOfNights(3L).retainedNightlyRate(null).suggestedAmount(null).build();
             StayUpdateDTO request = StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(3)).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("10")).build()).confirmation(missing).build();
-            assertThrows(StalePricingConfirmationException.class, () -> service.updateStay(stay.getId(), request));
+            assertThrows(StalePricingConfirmationException.class, () -> updateCurrentStay(stay, request));
             request.setConfirmation(ExistingStayPricingConfirmationDTO.builder().previousNumberOfNights(2L).previousAgreedAmount(new BigDecimal("10")).numberOfNights(3L).retainedNightlyRate(null).suggestedAmount(null).arrivalTransferRequired(false).departureTransferRequired(false).transferWaived(false).retainedTransferRate(new BigDecimal("10")).transferSuggestedAmount(new BigDecimal("10")).build());
-            assertThrows(StalePricingConfirmationException.class, () -> service.updateStay(stay.getId(), request));
+            assertThrows(StalePricingConfirmationException.class, () -> updateCurrentStay(stay, request));
             request.setConfirmation(ExistingStayPricingConfirmationDTO.builder().previousNumberOfNights(2L).previousAgreedAmount(new BigDecimal("10")).numberOfNights(3L).retainedNightlyRate(null).suggestedAmount(null).arrivalTransferRequired(true).departureTransferRequired(false).transferWaived(false).retainedTransferRate(new BigDecimal("10")).transferSuggestedAmount(new BigDecimal("10")).build());
             when(stayMapper.updateEntity(stay, request)).thenReturn(stay); when(stayRepository.save(stay)).thenReturn(stay); when(stayMapper.toResponseDTO(stay, false)).thenReturn(new StayResponseDTO());
-            service.updateStay(stay.getId(), request); verify(stayRepository).save(stay);
+            updateCurrentStay(stay, request); verify(stayRepository).save(stay);
         }
 
         @Test
@@ -919,7 +904,7 @@ public class StayServiceTest {
 
             assertThrows(
                     ForbiddenException.class,
-                    () -> service.updateStay(stay.getId(), request)
+                    () -> updateCurrentStay(stay, request)
             );
 
             verify(stayMapper, never()).updateEntity(any(), any());
@@ -957,11 +942,11 @@ public class StayServiceTest {
 
             assertThrows(
                     BadRequestException.class,
-                    () -> service.updateStay(stay.getId(), missingDecision)
+                    () -> updateCurrentStay(stay, missingDecision)
             );
             assertThrows(
                     BadRequestException.class,
-                    () -> service.updateStay(stay.getId(), blankReason)
+                    () -> updateCurrentStay(stay, blankReason)
             );
 
             verify(stayMapper, never()).updateEntity(any(), any());
@@ -1000,12 +985,11 @@ public class StayServiceTest {
             when(stayMapper.toResponseDTO(stay, false)).thenReturn(new StayResponseDTO());
 
             confirmDateChange(stay, request);
-            service.updateStay(stay.getId(), request);
+            updateCurrentStay(stay, request);
 
             assertNull(stay.getRetainedNightlyRate());
             assertEquals(new BigDecimal("25"), stay.getAgreedAmount());
-            verify(nightlyReferenceRateRepository)
-                    .findById(NightlyReferenceRateKey.ONE_CAT);
+            verify(nightlyReferenceRateRepository).findAll();
             verify(stayPricingDecisionRepository).saveAndFlush(
                     pricingDecisionCaptor.capture()
             );
@@ -1042,12 +1026,8 @@ public class StayServiceTest {
 
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay));
             when(currentUserAccountService.getCurrentUserAccount()).thenReturn(admin);
-            when(nightlyReferenceRateRepository.findByKeyForUpdate(
-                    NightlyReferenceRateKey.ONE_CAT))
-                    .thenReturn(Optional.of(NightlyReferenceRate.builder()
-                            .key(NightlyReferenceRateKey.ONE_CAT)
-                            .nightlyRate(new BigDecimal("12"))
-                            .build()));
+            when(nightlyReferenceRateRepository.findAllForUpdate())
+                    .thenReturn(baselineRates(NightlyReferenceRateKey.ONE_CAT, new BigDecimal("12")));
             when(stayMapper.updateEntity(stay, request)).thenAnswer(invocation -> {
                 stay.setStartAt(request.getStartAt());
                 stay.setEndAt(request.getEndAt());
@@ -1056,7 +1036,7 @@ public class StayServiceTest {
             when(stayRepository.save(stay)).thenReturn(stay);
             when(stayMapper.toResponseDTO(stay, false)).thenReturn(new StayResponseDTO());
 
-            service.updateStay(stay.getId(), request);
+            updateCurrentStay(stay, request);
 
             assertEquals(new BigDecimal("12"), stay.getRetainedNightlyRate());
             assertEquals(new BigDecimal("24"), stay.getAgreedAmount());
@@ -1097,15 +1077,11 @@ public class StayServiceTest {
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay));
             when(currentUserAccountService.getCurrentUserAccount())
                     .thenReturn(user(UserRole.ADMIN));
-            when(nightlyReferenceRateRepository.findByKeyForUpdate(
-                    NightlyReferenceRateKey.ONE_CAT))
-                    .thenReturn(Optional.of(NightlyReferenceRate.builder()
-                            .key(NightlyReferenceRateKey.ONE_CAT)
-                            .nightlyRate(new BigDecimal("13"))
-                            .build()));
+            when(nightlyReferenceRateRepository.findAllForUpdate())
+                    .thenReturn(baselineRates(NightlyReferenceRateKey.ONE_CAT, new BigDecimal("13")));
 
             assertThrows(StalePricingConfirmationException.class,
-                    () -> service.updateStay(stay.getId(), request));
+                    () -> updateCurrentStay(stay, request));
 
             assertEquals(new BigDecimal("10"), stay.getRetainedNightlyRate());
             assertEquals(new BigDecimal("30"), stay.getAgreedAmount());
@@ -1143,14 +1119,11 @@ public class StayServiceTest {
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay));
             when(currentUserAccountService.getCurrentUserAccount())
                     .thenReturn(user(UserRole.ADMIN));
-            when(nightlyReferenceRateRepository.findByKeyForUpdate(
-                    NightlyReferenceRateKey.ONE_CAT))
-                    .thenReturn(Optional.of(NightlyReferenceRate.builder()
-                            .key(NightlyReferenceRateKey.ONE_CAT)
-                            .nightlyRate(new BigDecimal("12")).build()));
+            when(nightlyReferenceRateRepository.findAllForUpdate())
+                    .thenReturn(baselineRates(NightlyReferenceRateKey.ONE_CAT, new BigDecimal("12")));
 
             assertThrows(ConflictException.class,
-                    () -> service.updateStay(stay.getId(), request));
+                    () -> updateCurrentStay(stay, request));
 
             assertEquals(new BigDecimal("10"), stay.getRetainedNightlyRate());
             assertEquals(new BigDecimal("30"), stay.getAgreedAmount());
@@ -1190,7 +1163,7 @@ public class StayServiceTest {
             when(stayRepository.save(stay)).thenReturn(stay);
             when(stayMapper.toResponseDTO(stay, false)).thenReturn(new StayResponseDTO());
 
-            service.updateStay(stay.getId(), request);
+            updateCurrentStay(stay, request);
 
             verify(currentUserAccountService, never()).getCurrentUserAccount();
             verify(stayPricingDecisionRepository, never())
@@ -1225,7 +1198,7 @@ public class StayServiceTest {
             when(stayRepository.save(stay)).thenReturn(stay);
             when(stayMapper.toResponseDTO(stay, false)).thenReturn(new StayResponseDTO());
 
-            service.updateStay(stay.getId(), request);
+            updateCurrentStay(stay, request);
 
             assertNull(stay.getAgreedAmount());
             assertEquals("Updated historical note", stay.getNotes());
@@ -1261,7 +1234,7 @@ public class StayServiceTest {
             when(stayRepository.save(stay)).thenReturn(stay);
             when(stayMapper.toResponseDTO(stay, false)).thenReturn(new StayResponseDTO());
 
-            service.updateStay(stay.getId(), request);
+            updateCurrentStay(stay, request);
 
             verify(currentUserAccountService, never()).getCurrentUserAccount();
             verify(stayPricingDecisionRepository, never())
@@ -1308,18 +1281,8 @@ public class StayServiceTest {
             when(catRepository.findById(cat.getId())).thenReturn(Optional.of(cat));
             when(currentUserAccountService.getCurrentUserAccount())
                     .thenReturn(user(UserRole.STAFF));
-            when(nightlyReferenceRateRepository.findById(
-                    NightlyReferenceRateKey.ONE_CAT_30_PLUS))
-                    .thenReturn(Optional.of(NightlyReferenceRate.builder()
-                            .key(NightlyReferenceRateKey.ONE_CAT_30_PLUS)
-                            .nightlyRate(null)
-                            .build()));
-            when(nightlyReferenceRateRepository.findById(
-                    NightlyReferenceRateKey.ONE_CAT_15_TO_29))
-                    .thenReturn(Optional.of(NightlyReferenceRate.builder()
-                            .key(NightlyReferenceRateKey.ONE_CAT_15_TO_29)
-                            .nightlyRate(new BigDecimal("17"))
-                            .build()));
+            when(nightlyReferenceRateRepository.findAll())
+                    .thenReturn(baselineRates(NightlyReferenceRateKey.ONE_CAT_15_TO_29, new BigDecimal("17")));
 
             StayCreationPricingPreviewRequestDTO request =
                     StayCreationPricingPreviewRequestDTO.builder()
@@ -1353,30 +1316,10 @@ public class StayServiceTest {
                     .build();
             when(catRepository.findById(cat.getId())).thenReturn(Optional.of(cat));
             when(currentUserAccountService.getCurrentUserAccount()).thenReturn(actor);
-            when(nightlyReferenceRateRepository.findById(
-                    NightlyReferenceRateKey.ONE_CAT_30_PLUS))
-                    .thenReturn(Optional.of(NightlyReferenceRate.builder()
-                            .key(NightlyReferenceRateKey.ONE_CAT_30_PLUS)
-                            .nightlyRate(null)
-                            .build()));
-            when(nightlyReferenceRateRepository.findById(
-                    NightlyReferenceRateKey.ONE_CAT_15_TO_29))
-                    .thenReturn(Optional.of(NightlyReferenceRate.builder()
-                            .key(NightlyReferenceRateKey.ONE_CAT_15_TO_29)
-                            .nightlyRate(new BigDecimal("17"))
-                            .build()));
-            when(nightlyReferenceRateRepository.findByKeyForUpdate(
-                    NightlyReferenceRateKey.ONE_CAT_30_PLUS))
-                    .thenReturn(Optional.of(NightlyReferenceRate.builder()
-                            .key(NightlyReferenceRateKey.ONE_CAT_30_PLUS)
-                            .nightlyRate(null)
-                            .build()));
-            when(nightlyReferenceRateRepository.findByKeyForUpdate(
-                    NightlyReferenceRateKey.ONE_CAT_15_TO_29))
-                    .thenReturn(Optional.of(NightlyReferenceRate.builder()
-                            .key(NightlyReferenceRateKey.ONE_CAT_15_TO_29)
-                            .nightlyRate(new BigDecimal("17"))
-                            .build()));
+            when(nightlyReferenceRateRepository.findAll())
+                    .thenReturn(baselineRates(NightlyReferenceRateKey.ONE_CAT_15_TO_29, new BigDecimal("17")));
+            when(nightlyReferenceRateRepository.findAllForUpdate())
+                    .thenReturn(baselineRates(NightlyReferenceRateKey.ONE_CAT_15_TO_29, new BigDecimal("17")));
 
             StayCreationPricingPreviewRequestDTO previewRequest =
                     StayCreationPricingPreviewRequestDTO.builder()
@@ -1457,11 +1400,8 @@ public class StayServiceTest {
                     1, startAt, startAt.plusDays(2), new BigDecimal("10"),
                     PricingDecisionRequestDTO.builder()
                             .agreedAmount(new BigDecimal("20")).build());
-            when(nightlyReferenceRateRepository
-                    .findByKeyForUpdate(NightlyReferenceRateKey.ONE_CAT))
-                    .thenReturn(Optional.of(NightlyReferenceRate.builder()
-                            .key(NightlyReferenceRateKey.ONE_CAT)
-                            .nightlyRate(new BigDecimal("11")).build()));
+            when(nightlyReferenceRateRepository.findAllForUpdate())
+                    .thenReturn(baselineRates(NightlyReferenceRateKey.ONE_CAT, new BigDecimal("11")));
 
             assertThrows(StalePricingConfirmationException.class,
                     () -> service.createStay(fixture.request()));
@@ -1507,18 +1447,8 @@ public class StayServiceTest {
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay));
             when(currentUserAccountService.getCurrentUserAccount())
                     .thenReturn(user(UserRole.ADMIN));
-            when(nightlyReferenceRateRepository.findById(
-                    NightlyReferenceRateKey.ONE_CAT_30_PLUS))
-                    .thenReturn(Optional.of(NightlyReferenceRate.builder()
-                            .key(NightlyReferenceRateKey.ONE_CAT_30_PLUS)
-                            .nightlyRate(null)
-                            .build()));
-            when(nightlyReferenceRateRepository.findById(
-                    NightlyReferenceRateKey.ONE_CAT_15_TO_29))
-                    .thenReturn(Optional.of(NightlyReferenceRate.builder()
-                            .key(NightlyReferenceRateKey.ONE_CAT_15_TO_29)
-                            .nightlyRate(new BigDecimal("17"))
-                            .build()));
+            when(nightlyReferenceRateRepository.findAll())
+                    .thenReturn(baselineRates(NightlyReferenceRateKey.ONE_CAT_15_TO_29, new BigDecimal("17")));
 
             var preview = service.previewDateChangePricing(
                     stay.getId(),
@@ -1557,7 +1487,8 @@ public class StayServiceTest {
                     .stayCats(Set.of(StayCat.builder().cat(Cat.builder().id(UUID.randomUUID()).build()).build())).build();
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay));
             when(currentUserAccountService.getCurrentUserAccount()).thenReturn(user(UserRole.ADMIN));
-            when(nightlyReferenceRateRepository.findById(NightlyReferenceRateKey.ONE_CAT)).thenReturn(Optional.of(NightlyReferenceRate.builder().key(NightlyReferenceRateKey.ONE_CAT).nightlyRate(new BigDecimal("15")).build()));
+            when(nightlyReferenceRateRepository.findAll())
+                    .thenReturn(baselineRates(NightlyReferenceRateKey.ONE_CAT, new BigDecimal("15")));
             when(transferRateRepository.findById(1L)).thenReturn(Optional.of(com.allegaeon.catworld.model.TransferRate.builder().id(1L).transferRate(new BigDecimal("12")).build()));
             assertEquals(new BigDecimal("35"), service.previewDateChangePricing(stay.getId(), StayDatePricingPreviewRequestDTO.builder().startAt(start).endAt(start.plusDays(3)).build()).getSuggestedAmount());
             assertEquals(new BigDecimal("50"), service.previewDateChangePricing(stay.getId(), StayDatePricingPreviewRequestDTO.builder().startAt(start).endAt(start.plusDays(3)).selectedNightlyRate(new BigDecimal("15")).build()).getSuggestedAmount());
@@ -1592,7 +1523,7 @@ public class StayServiceTest {
                             .retainedTransferRate(new BigDecimal("15")).selectedTransferRate(new BigDecimal("15"))
                             .transferSuggestedAmount(BigDecimal.ZERO).build()).build();
             assertThrows(StalePricingConfirmationException.class,
-                    () -> service.updateStay(stay.getId(), update));
+                    () -> updateCurrentStay(stay, update));
             assertEquals(new BigDecimal("10"), stay.getRetainedTransferRate());
             verify(stayRepository, never()).save(any());
         }
@@ -1623,7 +1554,7 @@ public class StayServiceTest {
             });
             when(stayRepository.save(stay)).thenReturn(stay);
             when(stayMapper.toResponseDTO(stay, false)).thenReturn(new StayResponseDTO());
-            service.updateStay(stay.getId(), update);
+            updateCurrentStay(stay, update);
             assertEquals(new BigDecimal("15"), stay.getRetainedTransferRate());
             assertEquals(new BigDecimal("10"), stay.getRetainedNightlyRate());
         }
@@ -1634,7 +1565,7 @@ public class StayServiceTest {
             ExistingStayPricingConfirmationDTO confirmation=ExistingStayPricingConfirmationDTO.builder().previousNumberOfNights(2L).previousAgreedAmount(new BigDecimal("30")).numberOfNights(3L).retainedNightlyRate(new BigDecimal("10")).suggestedAmount(new BigDecimal("40")).arrivalTransferRequired(true).departureTransferRequired(false).transferWaived(false).retainedTransferRate(new BigDecimal("10")).selectedTransferRate(new BigDecimal("10")).transferSuggestedAmount(new BigDecimal("10")).build();
             StayUpdateDTO request=StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(3)).arrivalTransferRequired(true).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("40")).build()).confirmation(confirmation).build();
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay));
-            assertThrows(StalePricingConfirmationException.class,()->service.updateStay(stay.getId(),request)); verify(stayRepository,never()).save(any()); verify(stayPricingDecisionRepository,never()).saveAndFlush(any());
+            assertThrows(StalePricingConfirmationException.class,()->updateCurrentStay(stay, request)); verify(stayRepository,never()).save(any()); verify(stayPricingDecisionRepository,never()).saveAndFlush(any());
         }
 
         @Test
@@ -1678,7 +1609,7 @@ public class StayServiceTest {
             assertEquals(0, new BigDecimal("51")
                     .compareTo(preview.getSuggestedAmount()));
             assertThrows(StalePricingConfirmationException.class,
-                    () -> service.updateStay(stay.getId(), request));
+                    () -> updateCurrentStay(stay, request));
             verify(stayRepository, never()).save(any());
             verify(stayPricingDecisionRepository, never()).saveAndFlush(any());
         }
@@ -1707,7 +1638,7 @@ public class StayServiceTest {
             stay.setAgreedAmount(new BigDecimal("25"));
 
             assertThrows(StalePricingConfirmationException.class,
-                    () -> service.updateStay(stay.getId(), request));
+                    () -> updateCurrentStay(stay, request));
             verify(stayMapper, never()).updateEntity(any(), any());
             verify(stayRepository, never()).save(any());
             verify(stayPricingDecisionRepository, never()).saveAndFlush(any());
@@ -1742,7 +1673,7 @@ public class StayServiceTest {
             stay.setPricePending(!wasPending);
 
             assertThrows(StalePricingConfirmationException.class,
-                    () -> service.updateStay(stay.getId(), request));
+                    () -> updateCurrentStay(stay, request));
             verify(stayRepository).findByIdForUpdate(stay.getId());
             verify(stayRepository, never()).save(any());
             verify(stayPricingDecisionRepository, never()).saveAndFlush(any());
@@ -1785,7 +1716,7 @@ public class StayServiceTest {
                     .confirmation(confirmation).build();
 
             assertThrows(StalePricingConfirmationException.class,
-                    () -> service.updateStay(stay.getId(), request));
+                    () -> updateCurrentStay(stay, request));
             verify(stayRepository, never()).save(any());
             verify(stayPricingDecisionRepository, never()).saveAndFlush(any());
         }
@@ -2514,7 +2445,7 @@ public class StayServiceTest {
             confirmDateChange(stay, request);
             assertThrows(
                     ConflictException.class,
-                    () -> service.updateStay(stay.getId(), request)
+                    () -> updateCurrentStay(stay, request)
             );
             verify(stayMapper, never()).updateEntity(any(), any());
         }
@@ -2677,8 +2608,8 @@ public class StayServiceTest {
         void cancelsAnOpenStayAtTheBusinessLocalTimeEvenAfterUtcMidnight() {
             LocalDateTime businessNow = LocalDateTime.parse("2026-08-31T22:30:00");
             Stay stay = Stay.builder().id(UUID.randomUUID())
-                    .startAt(businessNow.minusHours(1))
-                    .endAt(businessNow.plusHours(1)).build();
+                    .startAt(businessNow.plusHours(1))
+                    .endAt(businessNow.plusHours(2)).build();
             lenient().when(clock.instant()).thenReturn(Instant.parse("2026-09-01T01:30:00Z"));
             lenient().when(clock.getZone()).thenReturn(java.time.ZoneId.of("America/Argentina/Buenos_Aires"));
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay));
@@ -3045,7 +2976,7 @@ public class StayServiceTest {
 
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay));
 
-            assertThrows(ConflictException.class, () -> service.updateStay(stay.getId(), requestDto));
+            assertThrows(ConflictException.class, () -> updateCurrentStay(stay, requestDto));
 
         }
 
@@ -3071,7 +3002,7 @@ public class StayServiceTest {
 
             when(stayRepository.findById(stay.getId())).thenReturn(Optional.of(stay));
 
-            assertThrows(ConflictException.class, () -> service.updateStay(stay.getId(), requestDto));
+            assertThrows(ConflictException.class, () -> updateCurrentStay(stay, requestDto));
 
         }
 
@@ -3122,7 +3053,7 @@ public class StayServiceTest {
 
             confirmDateChange(stayToModify, updateDto);
             assertThrows(ConflictException.class, () -> {
-                service.updateStay(stayToModify.getId(), updateDto);
+                updateCurrentStay(stayToModify, updateDto);
             });
 
         }
@@ -3139,6 +3070,7 @@ public class StayServiceTest {
                     .id(UUID.randomUUID())
                     .startAt(startAt)
                     .endAt(endAt)
+                    .agreedAmount(BigDecimal.ZERO)
                     .build();
 
             StayUpdateDTO updateDto = StayUpdateDTO.builder()
@@ -3179,7 +3111,7 @@ public class StayServiceTest {
             when(stayMapper.toResponseDTO(updatedStay, true)).thenReturn(expectedResponseDTO);
 
             confirmDateChange(stay, updateDto);
-            StayResponseDTO result = service.updateStay(stay.getId(), updateDto);
+            StayResponseDTO result = updateCurrentStay(stay, updateDto);
 
             assertSame(expectedResponseDTO, result);
 
@@ -3201,6 +3133,7 @@ public class StayServiceTest {
                     .id(UUID.randomUUID())
                     .startAt(startAt)
                     .endAt(endAt)
+                    .agreedAmount(BigDecimal.ZERO)
                     .build();
 
             Cat cat = Cat.builder()
@@ -3240,7 +3173,7 @@ public class StayServiceTest {
             when(stayMapper.toResponseDTO(updatedStay, true)).thenReturn(expectedResponseDTO);
 
             confirmDateChange(stay, updateDto);
-            StayResponseDTO result = assertDoesNotThrow(() -> service.updateStay(stay.getId(), updateDto));
+            StayResponseDTO result = assertDoesNotThrow(() -> updateCurrentStay(stay, updateDto));
 
             assertSame(expectedResponseDTO, result);
 
@@ -3307,7 +3240,7 @@ public class StayServiceTest {
             when(deletionAuthorizationPolicy.canDelete(any(), any())).thenReturn(true);
             when(stayMapper.toResponseDTO(updatedStay, true)).thenReturn(expectedResponseDTO);
 
-            StayResponseDTO result = assertDoesNotThrow(() -> service.updateStay(activeStay.getId(), updateDto));
+            StayResponseDTO result = assertDoesNotThrow(() -> updateCurrentStay(activeStay, updateDto));
 
             assertSame(expectedResponseDTO, result);
 
@@ -3528,7 +3461,7 @@ public class StayServiceTest {
             when(stayRepository.save(updatedStay)).thenReturn(updatedStay);
             when(stayMapper.toResponseDTO(updatedStay, false)).thenReturn(response);
 
-            assertSame(response, service.updateStay(stay.getId(), request));
+            assertSame(response, updateCurrentStay(stay, request));
 
             verify(stayRepository).save(updatedStay);
             verify(currentUserAccountService, never()).getCurrentUserAccount();
@@ -3545,6 +3478,7 @@ public class StayServiceTest {
                     .id(UUID.randomUUID())
                     .startAt(persistedStartAt)
                     .endAt(persistedEndAt)
+                    .agreedAmount(BigDecimal.ZERO)
                     .build();
             StayCat stayCat = linkStayAndCat(stay, cat);
             StayUpdateDTO request = StayUpdateDTO.builder()
@@ -3568,7 +3502,7 @@ public class StayServiceTest {
             when(stayMapper.toResponseDTO(updatedStay, false)).thenReturn(response);
 
             confirmDateChange(stay, request);
-            assertSame(response, service.updateStay(stay.getId(), request));
+            assertSame(response, updateCurrentStay(stay, request));
 
             verify(stayRepository).save(updatedStay);
             verify(currentUserAccountService).getCurrentUserAccount();
@@ -3589,6 +3523,7 @@ public class StayServiceTest {
                     .id(UUID.randomUUID())
                     .startAt(startAt)
                     .endAt(persistedEndAt)
+                    .agreedAmount(BigDecimal.ZERO)
                     .build();
             StayCat stayCat = linkStayAndCat(stay, cat);
             StayUpdateDTO request = StayUpdateDTO.builder()
@@ -3612,7 +3547,7 @@ public class StayServiceTest {
             when(stayMapper.toResponseDTO(updatedStay, false)).thenReturn(response);
 
             confirmDateChange(stay, request);
-            assertSame(response, service.updateStay(stay.getId(), request));
+            assertSame(response, updateCurrentStay(stay, request));
 
             verify(stayRepository).save(updatedStay);
             verify(currentUserAccountService).getCurrentUserAccount();
@@ -3647,7 +3582,7 @@ public class StayServiceTest {
 
             ForbiddenException exception = assertThrows(
                     ForbiddenException.class,
-                    () -> service.updateStay(stay.getId(), request));
+                    () -> updateCurrentStay(stay, request));
 
             assertEquals(
                     "Only administrators can change a stay's number of nights",
@@ -3668,6 +3603,7 @@ public class StayServiceTest {
                     .id(UUID.randomUUID())
                     .startAt(startAt)
                     .endAt(persistedEndAt)
+                    .agreedAmount(BigDecimal.ZERO)
                     .build();
             linkStayAndCat(stay, cat);
             StayUpdateDTO request = StayUpdateDTO.builder()
@@ -3680,7 +3616,7 @@ public class StayServiceTest {
             when(currentUserAccountService.getCurrentUserAccount()).thenReturn(user(UserRole.ADMIN));
 
             confirmDateChange(stay, request);
-            assertThrows(VaccineConflictException.class, () -> service.updateStay(stay.getId(), request));
+            assertThrows(VaccineConflictException.class, () -> updateCurrentStay(stay, request));
             verify(stayRepository, never()).save(any(Stay.class));
 
         }
@@ -3696,6 +3632,7 @@ public class StayServiceTest {
                     .id(UUID.randomUUID())
                     .startAt(startAt)
                     .endAt(persistedEndAt)
+                    .agreedAmount(BigDecimal.ZERO)
                     .build();
             StayCat stayCat = linkStayAndCat(stay, cat);
             StayUpdateDTO request = StayUpdateDTO.builder()
@@ -3719,7 +3656,7 @@ public class StayServiceTest {
             when(stayMapper.toResponseDTO(updatedStay, false)).thenReturn(response);
 
             confirmDateChange(stay, request);
-            assertSame(response, service.updateStay(stay.getId(), request));
+            assertSame(response, updateCurrentStay(stay, request));
 
             verify(stayRepository).save(updatedStay);
 
@@ -3851,14 +3788,8 @@ public class StayServiceTest {
 
         lenient().when(stayMapper.toEntity(request)).thenReturn(stay);
         when(currentUserAccountService.getCurrentUserAccount()).thenReturn(actor);
-        NightlyReferenceRate configuredRate = NightlyReferenceRate.builder()
-                .key(key)
-                .nightlyRate(nightlyRate)
-                .build();
-        when(nightlyReferenceRateRepository.findById(key))
-                .thenReturn(Optional.of(configuredRate));
-        lenient().when(nightlyReferenceRateRepository.findByKeyForUpdate(key))
-                .thenReturn(Optional.of(configuredRate));
+        when(nightlyReferenceRateRepository.findAll()).thenReturn(baselineRates(key, nightlyRate));
+        when(nightlyReferenceRateRepository.findAllForUpdate()).thenReturn(baselineRates(key, nightlyRate));
         lenient().when(stayRepository.save(stay)).thenAnswer(invocation -> {
             if (stay.getId() == null) {
                 stay.setId(UUID.randomUUID());
@@ -3882,10 +3813,22 @@ public class StayServiceTest {
         return new CreationFixture(request, stay, actor);
     }
 
+    private List<NightlyReferenceRate> baselineRates(NightlyReferenceRateKey key, BigDecimal rate) {
+        return Arrays.stream(NightlyReferenceRateKey.values())
+                .map(category -> NightlyReferenceRate.builder().key(category)
+                        .nightlyRate(category == key ? rate : null).build())
+                .toList();
+    }
+
     private record CreationFixture(
             StayRequestDTO request,
             Stay stay,
             UserAccount actor) {
+    }
+
+    private StayResponseDTO updateCurrentStay(Stay stay, StayUpdateDTO request) {
+        request.setExpectedEditRevision(StayEditRevision.of(stay));
+        return service.updateStay(stay.getId(), request);
     }
 
     private void confirmDateChange(Stay stay, StayUpdateDTO request) {

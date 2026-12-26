@@ -3,13 +3,12 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 1rem;
+  min-width: 0;
+  container-type: inline-size;
 }
 mat-form-field {
-  flex: 1 1 12rem;
+  flex: 1 1 100%;
   min-width: 0;
-}
-.date-mode-filter {
-  flex: 2 1 20rem;
 }
 .date-option-copy {
   display: grid;
@@ -22,21 +21,39 @@ mat-form-field {
   line-height: 1.4;
   color: var(--color-text-muted);
 }
-@media (width >= 800px) {
-  :host {
-    flex-wrap: nowrap;
-  }
+.date-mode-filter {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 0.35rem;
+  min-inline-size: 0;
+
   mat-form-field {
-    flex: 1 1 0;
-    min-width: 10rem;
-  }
-  .date-mode-filter {
-    flex: 2 1 0;
-    min-width: 0;
+    flex: 1 1 auto;
   }
 }
-@media (max-width: 520px) {
-  mat-form-field {
-    flex-basis: 100%;
+@container (min-width: 25rem) {
+  :host > mat-form-field {
+    flex-basis: 12rem;
+  }
+}
+@container (max-width: 16rem) {
+  .date-mode-filter {
+    flex-direction: column;
+    align-items: stretch;
+    --cw-topic-label: inline;
+
+    > app-context-help {
+      align-self: center;
+    }
+  }
+}
+@container (min-width: 47rem) {
+  .date-mode-filter {
+    flex: 1.65 1 20rem;
+
+    mat-form-field {
+      flex-basis: 14rem;
+    }
   }
 }

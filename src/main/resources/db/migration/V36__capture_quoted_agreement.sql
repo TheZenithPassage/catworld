@@ -1,0 +1,26 @@
+ALTER TABLE stays ADD COLUMN quote_price_captured BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE stays ADD COLUMN retained_pricing_nights BIGINT NULL;
+ALTER TABLE stays ADD COLUMN retained_transfer_contribution DECIMAL(20, 0) NULL;
+
+ALTER TABLE stay_pricing_decisions ADD COLUMN previous_nightly_reference DECIMAL(19, 0) NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN previous_transfer_reference DECIMAL(19, 0) NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_start_at DATETIME(6) NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_end_at DATETIME(6) NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_nights BIGINT NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_rate_effective_from DATE NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_nightly_amount DECIMAL(19, 0) NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_special_nightly BOOLEAN NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_accommodation_amount DECIMAL(19, 0) NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_arrival_transfer BOOLEAN NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_departure_transfer BOOLEAN NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_transfer_waived BOOLEAN NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_transfer_rate DECIMAL(19, 0) NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_transfer_amount DECIMAL(19, 0) NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_litter_mode VARCHAR(20) NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_litter_amount DECIMAL(19, 0) NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_litter_kg DECIMAL(22, 3) NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_litter_rate DECIMAL(19, 0) NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_subtotal DECIMAL(19, 0) NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_adjustment_amount DECIMAL(19, 0) NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_adjustment_reason TEXT NULL;
+ALTER TABLE stay_pricing_decisions ADD COLUMN quoted_adjustment_reason_code VARCHAR(20) NULL;

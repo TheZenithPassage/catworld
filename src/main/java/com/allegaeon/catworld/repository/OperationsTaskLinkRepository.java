@@ -45,18 +45,19 @@ public interface OperationsTaskLinkRepository extends Repository<OperationsTask,
             where lower(o.fullName) like lower(:pattern) escape '!'
                or exists (select 1 from StayCat sc where sc.stay = s and lower(sc.cat.name) like lower(:pattern) escape '!')
             order by
-                case when s.cancelledAt is not null or s.movementStatus = CHECKED_OUT then 3
-                     when s.movementStatus = CHECKED_IN then 0
-                     when s.startAt >= :todayStart then 1 else 2 end,
-                case when s.cancelledAt is null and s.movementStatus = CHECKED_IN then s.endAt
-                     when s.cancelledAt is null and s.movementStatus = RESERVED and s.startAt >= :todayStart
-                     then s.startAt end,
-                case when s.cancelledAt is null and s.movementStatus = RESERVED and s.startAt < :todayStart
-                     then s.startAt end desc,
+                case when s.cancelledAt is not null or s.movementStatus = CHECKED_OUT
+                          or s.endAt < :cutoff or (:inclusive = true and s.endAt = :cutoff) then 2
+                     when s.startAt < :cutoff or (:inclusive = true and s.startAt = :cutoff) then 0
+                     else 1 end,
+                case when s.cancelledAt is null and s.movementStatus <> CHECKED_OUT
+                          and (s.endAt > :cutoff or (:inclusive = false and s.endAt = :cutoff))
+                     then case when s.startAt < :cutoff or (:inclusive = true and s.startAt = :cutoff)
+                               then s.endAt else s.startAt end end,
                 coalesce(s.cancelledAt, s.endAt) desc,
                 s.id
             """)
-    Slice<Stay> searchStays(@Param("pattern") String pattern, @Param("todayStart") LocalDateTime todayStart, Pageable page);
+    Slice<Stay> searchStays(@Param("pattern") String pattern, @Param("cutoff") LocalDateTime cutoff,
+                            @Param("inclusive") boolean inclusive, Pageable page);
 
     interface OwnerMatch {
         Owner getOwner();

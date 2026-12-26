@@ -1,0 +1,57 @@
+<header>
+  <span class="step">
+    <app-help-symbol />
+    {{ copy().help }}
+    @if (count() > 1) {
+      · {{ index() + 1 }} {{ copy().of }} {{ count() }}
+    }
+  </span>
+  <button
+    mat-icon-button
+    type="button"
+    class="compact"
+    [attr.aria-expanded]="!collapsed()"
+    [attr.aria-label]="collapsed() ? copy().expand : copy().collapse"
+    [title]="collapsed() ? copy().expand : copy().collapse"
+    (click)="collapsed.set(!collapsed())"
+  >
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  </button>
+</header>
+<div class="explanation" aria-live="polite" aria-atomic="true">
+  <h3>{{ title() }}</h3>
+  @if (!collapsed()) {
+    <p>{{ body() }}</p>
+    @if (note(); as extra) {
+      <p>{{ extra }}</p>
+    }
+  }
+</div>
+<footer>
+  <button
+    mat-button
+    type="button"
+    class="exit-guide"
+    [attr.aria-label]="exitLabel()"
+    (click)="exit.emit()"
+  >
+    <span class="full-label">{{ exitLabel() }}</span
+    ><span class="short-label">{{ copy().exit }}</span>
+  </button>
+  @if (index() > 0) {
+    <button mat-button type="button" (click)="move.emit(-1)">{{ copy().back }}</button>
+  }
+  @if (index() < count() - 1) {
+    <button mat-flat-button type="button" (click)="move.emit(1)">{{ copy().next }}</button>
+  }
+</footer>

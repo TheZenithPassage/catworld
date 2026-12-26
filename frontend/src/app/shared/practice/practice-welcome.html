@@ -1,0 +1,177 @@
+@let currentMode = mode();
+@let text = copy();
+@let isDemo = demoMode();
+@let returnLabel = isDemo ? text.actions.demoReturn : text.actions.return;
+
+<dialog
+  #dialog
+  [style.--practice-entrance]="entrance + 'ms'"
+  class="practice-overlay"
+  [class.practice-overlay--welcome]="currentMode === 'welcome'"
+  [class.practice-overlay--preparing]="currentMode === 'preparing'"
+  [attr.aria-label]="currentMode === 'preparing' ? text.preparing.title : null"
+  [attr.aria-labelledby]="currentMode === 'preparing' ? null : 'practice-welcome-title'"
+  [attr.aria-describedby]="
+    currentMode === 'welcome' || currentMode === 'preparing'
+      ? null
+      : 'practice-welcome-message' + (currentMode === 'exit' ? ' practice-welcome-help' : '')
+  "
+  (cancel)="$event.preventDefault()"
+  (keydown.escape)="$event.stopPropagation()"
+>
+  @switch (currentMode) {
+    @case ('welcome') {
+      <div
+        class="welcome-content"
+        tabindex="0"
+        role="region"
+        aria-labelledby="practice-welcome-title"
+      >
+        <section class="welcome-story">
+          <header>
+            <img src="/catworld-mark.svg" width="56" height="56" alt="" />
+            <h1 #focusTarget id="practice-welcome-title" tabindex="-1" autofocus>
+              {{ text.welcome.title }}
+            </h1>
+          </header>
+          @for (paragraph of text.welcome.story; track paragraph; let first = $first) {
+            <p [class.welcome-lead]="first">{{ paragraph }}</p>
+          }
+        </section>
+        <section class="welcome-invitation" aria-labelledby="practice-invitation-title">
+          <h2 id="practice-invitation-title">{{ text.welcome.invitation }}</h2>
+          <p>{{ text.welcome.introduction }}</p>
+          <p id="practice-example-data">{{ text.welcome.exampleData }}</p>
+          <p id="practice-work-data">
+            {{ isDemo ? text.welcome.demoWork : text.welcome.work }}
+          </p>
+        </section>
+      </div>
+      <footer class="welcome-footer">
+        <div class="practice-actions">
+          <button
+            type="button"
+            mat-flat-button
+            aria-describedby="practice-example-data"
+            (click)="begin.emit()"
+          >
+            {{ text.welcome.start }}
+          </button>
+          <button
+            type="button"
+            mat-stroked-button
+            aria-describedby="practice-work-data"
+            (click)="decline.emit()"
+          >
+            {{ isDemo ? text.welcome.demoDecline : text.welcome.decline }}
+          </button>
+        </div>
+        <p>{{ text.welcome.later }}</p>
+      </footer>
+    }
+    @case ('preparing') {
+      <div #curtain class="preparation-curtain" aria-hidden="true"></div>
+      <div #frame class="preparation-frame" aria-hidden="true"></div>
+      <div #focusTarget class="preparation-stage" tabindex="-1" autofocus>
+        <div
+          #mark
+          class="preparation-mark"
+          [class.preparation-mark--opening]="opening()"
+          aria-hidden="true"
+        >
+          <img src="/catworld-mark.svg" width="128" height="128" alt="" />
+        </div>
+        <div class="preparation-message" role="status">
+          @if (showPreparationMessage()) {
+            <span>{{ text.preparing.message }}</span>
+          }
+        </div>
+      </div>
+      <button type="button" class="preparation-leave" mat-button (click)="leave.emit()">
+        {{ text.actions.leave }}
+      </button>
+    }
+    @default {
+      @let message = text[currentMode];
+      <section class="practice-decision">
+        <img src="/catworld-mark.svg" width="48" height="48" alt="" />
+        <h2 #focusTarget id="practice-welcome-title" tabindex="-1" autofocus>
+          {{ message.title }}
+        </h2>
+        <p id="practice-welcome-message">
+          @if (currentMode === 'exit' && isDemo) {
+            {{ text.exit.demoMessage }}
+          } @else if (currentMode === 'section' && !nextSection()) {
+            {{ text.section.finished }}
+          } @else {
+            {{ message.message }}
+          }
+        </p>
+        @if (currentMode === 'exit') {
+          <p id="practice-welcome-help">
+            {{ persistent() ? text.exit.help : text.exit.unavailable }}
+          </p>
+        }
+        <div class="practice-actions">
+          @switch (currentMode) {
+            @case ('exit') {
+              <button type="button" mat-flat-button (click)="stay.emit()">
+                {{ text.actions.stay }}
+              </button>
+              <button type="button" mat-stroked-button (click)="leave.emit()">
+                {{ persistent() ? text.actions.save : text.actions.leave }}
+              </button>
+            }
+            @case ('restart') {
+              <button type="button" mat-flat-button (click)="stay.emit()">
+                {{ text.actions.back }}
+              </button>
+              <button type="button" mat-stroked-button (click)="restart.emit()">
+                {{ text.actions.restart }}
+              </button>
+            }
+            @case ('section') {
+              <button type="button" mat-flat-button (click)="leave.emit()">
+                {{ returnLabel }}
+              </button>
+              @if (nextSection()) {
+                <button type="button" mat-stroked-button (click)="resume.emit()">
+                  {{ text.actions.next }} · {{ nextSection() }}
+                </button>
+              }
+            }
+            @case ('resume') {
+              <ng-container [ngTemplateOutlet]="recoveryActions" />
+            }
+            @case ('expired') {
+              <ng-container [ngTemplateOutlet]="recoveryActions" />
+            }
+            @case ('restricted') {
+              <button type="button" mat-flat-button (click)="decline.emit()">
+                {{ returnLabel }}
+              </button>
+            }
+            @default {
+              <button type="button" mat-flat-button (click)="retry.emit()">
+                {{ text.actions.retry }}
+              </button>
+              <button type="button" mat-stroked-button (click)="decline.emit()">
+                {{ text.actions.continueAlone }}
+              </button>
+            }
+          }
+        </div>
+      </section>
+    }
+  }
+</dialog>
+
+<ng-template #recoveryActions>
+  <button type="button" mat-flat-button (click)="resume.emit()">
+    {{ fullTutorial() ? copy().actions.resume : copy().actions.resumePractice }}
+  </button>
+  <button type="button" mat-stroked-button (click)="restart.emit()">
+    {{ copy().actions.restart }}
+  </button>
+  <button type="button" mat-button (click)="leave.emit()">{{ copy().actions.leave }}</button>
+</ng-template>

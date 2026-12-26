@@ -1,4 +1,4 @@
-<mat-form-field appearance="outline">
+<mat-form-field appearance="outline" subscriptSizing="dynamic">
   <mat-label>{{ yearOnly() ? text().cats.form.birthYear : text().cats.form.birthDate }}</mat-label>
   @if (yearOnly()) {
     <input
@@ -6,23 +6,22 @@
       type="text"
       inputmode="numeric"
       name="birthYear"
-      maxlength="4"
       required
       [disabled]="disabled()"
       [errorStateMatcher]="errorStateMatcher"
       [ngModel]="birthYear()"
-      (ngModelChange)="birthYear.set($event); error.set(null)"
+      (ngModelChange)="birthYear.set($event)"
     />
   } @else {
-    <input
-      matInput
+    <app-temporal-picker
       type="date"
       name="birthDate"
+      [restoredDraft]="restoredDraft()"
       required
       [disabled]="disabled()"
       [errorStateMatcher]="errorStateMatcher"
       [ngModel]="birthDate()"
-      (ngModelChange)="birthDate.set($event); error.set(null)"
+      (ngModelChange)="birthDate.set($event)"
     />
   }
   @if (error(); as message) {

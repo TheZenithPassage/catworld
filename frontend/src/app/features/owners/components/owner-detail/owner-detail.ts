@@ -32,9 +32,12 @@ import {
 } from '../../../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
 import { deletionErrorMessage } from '../../../../shared/permanent-deletion/deletion-error';
 import type { CatIntakeInvitationDialogData } from '../../../cat-intake/cat-intake-invitation-dialog';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-owner-detail',
   imports: [
+    ContextHelp,
     DeceasedMarker,
     MatButton,
     MatProgressSpinner,
@@ -72,12 +75,15 @@ import type { CatIntakeInvitationDialogData } from '../../../cat-intake/cat-inta
           (submittingChanged)="submittingChanged.emit($event)"
         />
       } @else {
-        <dl class="detail-fields">
-          <div class="detail-field">
+        <dl class="detail-fields" [attr.data-practice]="'owner-detail-' + owner.id">
+          <div
+            class="detail-field detail-field-identity"
+            [attr.data-practice]="'owner-name-' + owner.id"
+          >
             <dt>{{ text().owners.form.fullName }}</dt>
             <dd>{{ owner.fullName }}<app-deceased-marker [deceased]="owner.deceased" /></dd>
           </div>
-          <div class="detail-field">
+          <div class="detail-field" [attr.data-practice]="'owner-phone-' + owner.id">
             <dt>{{ text().owners.form.primaryPhone }}</dt>
             <dd>{{ owner.primaryPhone }}</dd>
           </div>
@@ -137,6 +143,7 @@ import type { CatIntakeInvitationDialogData } from '../../../cat-intake/cat-inta
                   mat-button
                   type="button"
                   [disabled]="deleting()"
+                  [attr.data-practice]="'owner-stay-' + stay.stayId"
                   (click)="navigate.emit({ entityType: 'stay', entityId: stay.stayId })"
                 >
                   <app-stay-relationship-label [item]="stay" />
@@ -158,19 +165,22 @@ import type { CatIntakeInvitationDialogData } from '../../../cat-intake/cat-inta
         <div class="detail-actions">
           <div class="detail-actions-start">
             @if (owner.canDelete === true) {
-              <button
-                class="permanent-delete-action"
-                mat-stroked-button
-                type="button"
-                [disabled]="deleting()"
-                (click)="confirmPermanentDeletion(owner)"
-              >
-                {{
-                  deleting()
-                    ? text().deletion.actions.deleting
-                    : text().deletion.actions.deletePermanently
-                }}
-              </button>
+              <div class="detail-delete-action cw-control-help">
+                <app-context-help topic="deleteRecord" />
+                <button
+                  class="permanent-delete-action"
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="deleting()"
+                  (click)="confirmPermanentDeletion(owner)"
+                >
+                  {{
+                    deleting()
+                      ? text().deletion.actions.deleting
+                      : text().deletion.actions.deletePermanently
+                  }}
+                </button>
+              </div>
             }
           </div>
           <div class="detail-actions-end">
@@ -268,6 +278,7 @@ export class OwnerDetail {
         await import('../../../cat-intake/cat-intake-invitation-dialog');
       if (!canOpen()) return;
       this.dialog.open(CatIntakeInvitationDialog, {
+        panelClass: 'cw-full-dialog',
         data: {
           ownerId: owner.id,
           ownerName: owner.fullName,
