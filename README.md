@@ -16,6 +16,8 @@ CatWorld is an administration system for cat boarding. Its Angular interface and
 - Review durable sensitive economic activity with actor and stay context. The backend enforces role and status restrictions for economic changes and permanent deletion.
 - Sign in with a database-backed account. The private administration restores a valid [server session](docs/ARCHITECTURE.md#authentication) on reload. `ADMIN` manages accounts and rates. `STAFF` has operational access within the backend's role rules.
 - Store normalized cat photos in MySQL; serve them through an authenticated JPEG resource with a digest ETag.
+- Try a first booking in guided practice, then return to the calendar. Each practice session uses a separate database with fictional records.
+- Publish a visitor guide with an introduction, an album and common questions. Administrators can preview edits privately. The public website runs independently.
 
 Use the [architecture map](docs/ARCHITECTURE.md#source-of-truth) to locate domain decisions, role boundaries and the code behind them.
 
@@ -38,6 +40,22 @@ docker compose up --build
 Open `http://localhost:4200`. On a fresh database, the configured bootstrap credentials create the first administrator. This is the local development stack; production uses the image-only procedure in [Operations](docs/OPERATIONS.md).
 
 For a local feature preview, read `CATWORLD_SECURITY_USERNAME` and `CATWORLD_SECURITY_PASSWORD` from the main checkout's ignored `.env`. Keep the preview's ports, origins and test database separate. On a populated database, changing the bootstrap configuration leaves existing accounts untouched. Use Accounts to provision the configured local login if it is missing.
+
+### Explore CatWorld locally
+
+The basic stack starts the private administration. Add the parts you want to try on the same checkout. Use fictional records throughout.
+
+| What to try | How to start |
+| --- | --- |
+| Book a visit with guidance | [Enable practice](docs/OPERATIONS.md#enable-administration-practice) on the running database. Start from the welcome screen or Help. |
+| Open the guide as a visitor | Run `docker compose -f compose.public-site.yml up -d` and open [the guide](http://localhost:4173/). No account is needed. |
+| Edit the guide and request a family update | Run the command below. Sign in as an administrator. Look in **More** for the [website editor](docs/OPERATIONS.md#public-boarding-website). Issue a [private invitation](docs/OPERATIONS.md#enable-private-cat-intake-links) from the owner's details and open it on this computer. |
+
+```bash
+docker compose -f compose.yml -f compose.public-site-admin.yml -f compose.cat-intake.yml up -d --build
+```
+
+Keep the same files on later updates to retain both optional features. For a populated, shared workspace on Windows, follow the separate [demo instructions](docs/OPERATIONS.md#public-demo-on-windows).
 
 ## Demo Flow
 

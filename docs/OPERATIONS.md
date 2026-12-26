@@ -297,9 +297,21 @@ python3 scripts/provision_practice.py --project-name catworld-prod --env-file .e
 ```
 
 Apply the app settings through the [authorized release command](#prepare-ec2-and-deploy-without-compiling).
-For local development, use the existing project name and `--env-file .env -f compose.yml`.
-When applying the new settings with `up -d`, keep the project's Compose files,
-including `-f compose.public-site-admin.yml` when the editor is enabled.
+
+For local development, start the ordinary database first. After setting the
+practice credentials in `.env`, use the existing project name shown by
+`docker compose ls`. Run these commands from the same checkout, replacing
+`PROJECT` with that name. On Windows, use `python` if needed.
+
+```bash
+python3 scripts/provision_practice.py --project-name PROJECT --env-file .env -f compose.yml
+docker compose -p PROJECT -f compose.yml up -d
+```
+
+Keep any other active Compose files in the `up` command, such as
+`-f compose.public-site-admin.yml` and `-f compose.cat-intake.yml`.
+Sign in and start a lesson from the welcome screen or Help. Exit practice
+to return to the ordinary calendar.
 
 Provisioning works on existing and new MySQL volumes. It updates only the dedicated
 account, whose grants cover the ten reserved databases `catworld_practice_01`
@@ -427,6 +439,13 @@ migrations in order. V26.4 leaves existing litter text and proposal data in plac
 
 ## Enable private cat intake links
 
+For a local check, run `docker compose -f compose.yml -f compose.cat-intake.yml up -d`
+with any other active files. The invitation opens on this computer at
+`http://localhost:4202/` by default. Change `CATWORLD_INTAKE_PORT` to move
+both the listener and the generated link. An explicit `CATWORLD_INTAKE_URL`
+takes precedence. Check the destination before using a link. Generate a new
+one after changing the address. Local records belong to the local form.
+
 When authorized, download `compose.cat-intake.yml` next to `compose.prod.yml`
 from the same pinned source commit. Add `--enable-listener intake` to
 `production_pair.py --deploy` on each deployment that should expose the intake
@@ -461,15 +480,19 @@ installation can use `python` in place of `uv run --python 3.12 python`.
 
 ### Select and run a revision
 
-Choose a commit available in the local Git repository. It can be a branch,
-tag or full SHA; the build resolves it to a full commit SHA and reads that
-exact commit from Git. Build while the existing demo is running if needed.
-Both local images are labeled with the resolved SHA, which `start` verifies.
+Resolve a local branch, tag or commit to its full SHA once. The build reads
+that commit from Git and labels both images with it. You can build while
+the current demo is running. The `start` command requires the full SHA and
+verifies both labels.
 
 ```powershell
 $revision = '<local branch, tag or commit SHA>'
-uv run --python 3.12 python scripts/demo/manage.py build $revision
-uv run --python 3.12 python scripts/demo/manage.py start $revision --local-only
+$sha = git rev-parse --verify --end-of-options "${revision}^{commit}"
+if ($LASTEXITCODE) { throw 'Choose a revision available locally.' }
+uv run --python 3.12 python scripts/demo/manage.py build $sha
+if ($LASTEXITCODE) { throw 'Demo build failed.' }
+uv run --python 3.12 python scripts/demo/manage.py start $sha --local-only
+if ($LASTEXITCODE) { throw 'Demo startup failed.' }
 uv run --python 3.12 python scripts/demo/manage.py status
 ```
 
