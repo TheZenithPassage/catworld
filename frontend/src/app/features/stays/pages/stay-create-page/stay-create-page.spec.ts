@@ -917,9 +917,14 @@ describe('StayCreatePage', () => {
       if (demo) {
         expect(link).toBeNull();
       } else {
-        expect(link?.getAttribute('href')).toBe(
-          '/stays?catId=cat-1&dateFrom=2099-01-02&dateTo=2099-01-02',
-        );
+        const target = new URL(link!.href);
+        expect(target.pathname).toBe('/stays');
+        expect(Object.fromEntries(target.searchParams)).toEqual({
+          catId: 'cat-1',
+          dateFrom: '2099-01-02',
+          dateTo: '2099-01-02',
+          statusFilter: 'RESERVED,CHECKED_IN,CHECKED_OUT,CANCELLED',
+        });
       }
       expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(
         component.text().stays.create.errors.depositOutcomeUnknown,

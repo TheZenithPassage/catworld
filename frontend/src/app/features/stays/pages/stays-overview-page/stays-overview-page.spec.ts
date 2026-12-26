@@ -83,6 +83,28 @@ describe('StaysOverviewPage server paging', () => {
     }).compileComponents();
   });
 
+  it('uses the states requested by a link without replacing the operator preference', () => {
+    queryParams.next(convertToParamMap({ statusFilter: 'CHECKED_OUT' }));
+    const fixture = TestBed.createComponent(StaysOverviewPage);
+    fixture.detectChanges();
+
+    expect(api.getStayOverview).toHaveBeenNthCalledWith(
+      1,
+      0,
+      expect.objectContaining({ statuses: ['CHECKED_OUT'] }),
+      false,
+    );
+    expect(visibility.store).not.toHaveBeenCalled();
+    fixture.componentInstance.setStatusVisibility('reserved', true);
+    fixture.detectChanges();
+    expect(visibility.store).toHaveBeenCalledExactlyOnceWith({
+      reserved: true,
+      'checked-in': false,
+      'checked-out': true,
+      cancelled: false,
+    });
+  });
+
   it('discards a held list read on foreground return and keeps the requested page and selection', () => {
     const visibilityState = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     const item = {

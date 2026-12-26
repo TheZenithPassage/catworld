@@ -201,7 +201,6 @@ export class StaysOverviewPage {
       this.requestedLookup = key;
       untracked(() => this.recoverAppliedName(controls, kind, id));
     });
-    effect(() => this.preferences.store(this.statusVisibility()));
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((p) => {
       if (this.syncingQuery) return;
       this.selectedStayId.set(p.get('selectedStayId'));
@@ -407,6 +406,8 @@ export class StaysOverviewPage {
   }
   setStatusVisibility(s: StayStatus, v: boolean): void {
     this.statusVisibility.update((x) => ({ ...x, [s]: v }));
+    // A linked search may need different statuses from the operator's usual list.
+    this.preferences.store(this.statusVisibility());
     this.page.set(0);
     this.syncPage();
     this.loadStays(0);

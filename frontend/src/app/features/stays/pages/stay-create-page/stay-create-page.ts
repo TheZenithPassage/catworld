@@ -82,6 +82,7 @@ import {
 import { StayApiService } from '../../services/stay-api.service';
 import { stayForegroundReturns } from '../../services/stay-status-reads';
 import { stayCreationReturnUrl } from '../../utils/stay-return-url';
+import { BACKEND_STAY_STATUS } from '../../utils/stay-status.util';
 import { isValidWholeMoney } from '../../utils/stay-money.util';
 import {
   matchesPracticeDateTime,
@@ -217,6 +218,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   readonly submitting = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
   readonly unconfirmedDeposit = signal<{ catId: string; date: string } | null>(null);
+  protected readonly allStayStatuses = Object.keys(BACKEND_STAY_STATUS).join(',');
   readonly demoMode = inject(RuntimeConfigService).demoMode;
   readonly attempted = signal<StaySection | null>(null);
   protected readonly transferErrorVisible = computed(
