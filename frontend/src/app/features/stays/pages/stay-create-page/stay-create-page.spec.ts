@@ -1312,6 +1312,7 @@ describe('StayCreatePage', () => {
   it.each([false, true])(
     'converts an updated quote after owner and cat registration (adopt suggestion: %s)',
     async (adoptSuggestion) => {
+      TestBed.inject(I18nService).language.set('es');
       const flow = TestBed.inject(CreationFlowService);
       const id = arriveFromQuote(originalQuote);
       function arrive(path: string, params: Record<string, string> = {}): void {
