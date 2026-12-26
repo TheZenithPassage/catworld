@@ -66,6 +66,11 @@ public class GlobalExceptionHandler {
 
     }
 
+    @ExceptionHandler(CatDateValidationException.class)
+    public ResponseEntity<Map<String, String>> handleCatDateValidation(CatDateValidationException exception) {
+        return ResponseEntity.badRequest().body(exception.getErrors());
+    }
+
     @ExceptionHandler(BadRequestException.class)
     public ResponseEntity<String> handleBadRequest(BadRequestException exception) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(exception.getMessage());

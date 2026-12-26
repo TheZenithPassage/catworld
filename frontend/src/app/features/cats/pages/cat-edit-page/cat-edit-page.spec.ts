@@ -406,6 +406,36 @@ describe('CatEditor', () => {
     }
   });
 
+  it('keeps an unchanged saved birth year if a different value would still be in the future', async () => {
+    const clock = vi
+      .spyOn(TestBed.inject(BusinessTimeService), 'currentLocalDateTime')
+      .mockReturnValue('2098-12-31T23:59:59');
+    try {
+      const saved = { ...cat, birthDate: null, birthYear: 2099 };
+      catApiService.getCatById.mockReturnValue(of(saved));
+      catApiService.updateCat.mockReturnValue(of(saved));
+      createComponent();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      component.careInstructions.set('Keep her blanket');
+
+      component.birthYear.set('2100');
+      component.submit();
+      expect(catApiService.updateCat).not.toHaveBeenCalled();
+
+      component.birthYear.set('2099');
+      component.submit();
+      expect(catApiService.updateCat).toHaveBeenCalledOnce();
+      expect(catApiService.updateCat.mock.lastCall?.[1]).toMatchObject({
+        birthDate: null,
+        birthYear: 2099,
+        careInstructions: 'Keep her blanket',
+      });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('loads year-only precision, rejects overlong care instructions and clears them explicitly', async () => {
     const yearOnlyCat = {
       ...cat,

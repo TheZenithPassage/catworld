@@ -32,6 +32,7 @@ public class CatRequestDTO {
     public interface Create {}
 
     public interface Update {}
+    public interface DateLimits {}
 
     @NotNull(groups = Update.class, message = "Expected update timestamp is required")
     private Instant expectedUpdatedAt;
@@ -51,7 +52,7 @@ public class CatRequestDTO {
 
     private Boolean deceased;
 
-    @PastOrPresent(message = "Birth date cannot be in the future")
+    @PastOrPresent(groups = DateLimits.class, message = "Birth date cannot be in the future")
     private LocalDate birthDate;
 
     @Min(value = 1000, message = "Birth year must have four digits")
@@ -70,8 +71,8 @@ public class CatRequestDTO {
     }
 
     @JsonIgnore
-    @PastOrPresent(message = "Birth year cannot be in the future")
-    public Year getBirthYearForValidation() {
+    @PastOrPresent(groups = DateLimits.class, message = "Birth year cannot be in the future")
+    public Year getBirthYearPastOrPresent() {
         return birthYear == null ? null : Year.of(Math.clamp(birthYear, Year.MIN_VALUE, Year.MAX_VALUE));
     }
 
@@ -239,7 +240,7 @@ public class CatRequestDTO {
         return lastInternalDewormerNameSupplied || lastInternalDewormerName != null;
     }
 
-    @PastOrPresent(message = "Last internal deworming date cannot be in the future")
+    @PastOrPresent(groups = DateLimits.class, message = "Last internal deworming date cannot be in the future")
     private LocalDate lastInternalDewormingDate;
 
     @Size(max = 100, message = "Last external dewormer name must not exceed 100 characters")
@@ -258,13 +259,13 @@ public class CatRequestDTO {
         return lastExternalDewormerNameSupplied || lastExternalDewormerName != null;
     }
 
-    @PastOrPresent(message = "Last external deworming date cannot be in the future")
+    @PastOrPresent(groups = DateLimits.class, message = "Last external deworming date cannot be in the future")
     private LocalDate lastExternalDewormingDate;
 
-    @PastOrPresent(message = "Last triple feline date cannot be in the future")
+    @PastOrPresent(groups = DateLimits.class, message = "Last triple feline date cannot be in the future")
     private LocalDate lastTripleFelineDate;
 
-    @PastOrPresent(message = "Last rabies date cannot be in the future")
+    @PastOrPresent(groups = DateLimits.class, message = "Last rabies date cannot be in the future")
     private LocalDate lastRabiesDate;
 
     @NotNull(message = "Owner id is required")

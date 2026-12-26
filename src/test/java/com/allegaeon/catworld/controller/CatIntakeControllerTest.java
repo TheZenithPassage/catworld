@@ -795,6 +795,40 @@ class CatIntakeControllerTest {
     }
 
     @Test
+    void internalCatEditKeepsUnchangedDatesFromThePreviousClock() throws Exception {
+        when(clock.instant()).thenReturn(Instant.parse("2027-01-01T02:59:59Z"));
+        var existing = cat(owner(), "Dates already recorded");
+        LocalDate retained = LocalDate.parse("2027-01-01");
+        existing.setBirthDate(null);
+        existing.setBirthYear(2027);
+        existing.setLastInternalDewormingDate(retained);
+        existing.setLastExternalDewormingDate(retained);
+        existing.setLastRabiesDate(retained);
+        existing.setLastTripleFelineDate(retained);
+        cats.saveAndFlush(existing);
+        var current = mvc.perform(get("/api/cats/{id}", existing.getId()).with(admin()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        String version = json.readTree(current).get("updatedAt").asString();
+        var change = new HashMap<String, Object>(Map.of("birthYear", 2028, "careInstructions", "Keep her blanket",
+                "lastInternalDewormingDate", retained, "lastExternalDewormingDate", retained));
+
+        mvc.perform(internalCatEdit(existing, existing.getCoat(), version, change))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.birthYearPastOrPresent").value("Birth year cannot be in the future"));
+
+        change.put("birthYear", 2027);
+        mvc.perform(internalCatEdit(existing, existing.getCoat(), version, change))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.birthYear").value(2027))
+                .andExpect(jsonPath("$.careInstructions").value("Keep her blanket"));
+        var saved = cats.findById(existing.getId()).orElseThrow();
+        assertThat(saved.getLastInternalDewormingDate()).isEqualTo(retained);
+        assertThat(saved.getLastExternalDewormingDate()).isEqualTo(retained);
+        assertThat(saved.getLastRabiesDate()).isEqualTo(retained);
+        assertThat(saved.getLastTripleFelineDate()).isEqualTo(retained);
+    }
+
+    @Test
     void householdVaccineWindowUsesTheBusinessDayAndLeavesHistoricalCorrectionsToAdmin() throws Exception {
         when(clock.instant()).thenReturn(Instant.parse("2026-11-22T01:00:00Z"));
         Owner owner = owner();

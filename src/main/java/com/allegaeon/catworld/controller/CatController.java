@@ -67,7 +67,8 @@ public class CatController {
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<CatResponseDTO> createCat(
-            @Validated({Default.class, CatRequestDTO.Create.class}) @RequestPart("cat") CatRequestDTO catRequestDTO,
+            @Validated({Default.class, CatRequestDTO.Create.class, CatRequestDTO.DateLimits.class})
+            @RequestPart("cat") CatRequestDTO catRequestDTO,
             @RequestPart(value = "photo", required = false) MultipartFile photo,
             @RequestPart(value = "informationalPhotos", required = false) List<MultipartFile> informationalPhotos) {
         checkPhotoChanges(catRequestDTO, photo, informationalPhotos, false);

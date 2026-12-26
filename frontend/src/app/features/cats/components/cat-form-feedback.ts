@@ -35,6 +35,7 @@ export class CatFormFeedback extends FormFeedback {
   constructor(
     private readonly draft: CatDraft,
     private readonly mode: 'create' | 'edit',
+    private readonly storedBirthYear?: () => number | null,
   ) {
     super();
   }
@@ -53,7 +54,10 @@ export class CatFormFeedback extends FormFeedback {
     const value = this.draft.birthYear();
     const latestYear =
       this.latestBirthYear() ?? this.businessTime.currentLocalDateTime().slice(0, 4);
-    return /^[1-9]\d{3}$/.test(value) && value <= latestYear ? Number(value) : null;
+    const year = Number(value);
+    return /^[1-9]\d{3}$/.test(value) && (value <= latestYear || year === this.storedBirthYear?.())
+      ? year
+      : null;
   });
 
   readonly birthDateError = computed(() => {

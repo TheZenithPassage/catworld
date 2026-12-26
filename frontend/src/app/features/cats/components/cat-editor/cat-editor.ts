@@ -170,7 +170,7 @@ export class CatEditor {
         !!gallery?.removals().length)
     );
   });
-  readonly feedback = new CatFormFeedback(this, 'edit');
+  readonly feedback = new CatFormFeedback(this, 'edit', () => this.initialCat?.birthYear ?? null);
 
   setCatalogSelection(field: CatCatalogSelectionField, id?: string): void {
     this.catalogSelection.update((current) => ({ ...current, [field]: id }));
