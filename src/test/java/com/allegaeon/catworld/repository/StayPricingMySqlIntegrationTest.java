@@ -462,8 +462,19 @@ class StayPricingMySqlIntegrationTest {
         assertEquals(originalTransferAmount, before.getTransferSuggestedAmount());
         assertEquals(new BigDecimal("30"), before.getRetainedTransferRate());
 
+        jdbcTemplate.update("update transfer_rates set transfer_rate = 40 where id = 1");
         stayService.updateStay(id, StayUpdateDTO.builder().startAt(start).endAt(end)
                 .expectedEditRevision(before.getEditRevision()).keepAgreedPrice(true)
+                .arrivalTransferRequired(true).restartTransferSelection(true).build());
+        var reselected = stayService.getStay(id);
+        assertTrue(reselected.isArrivalTransferRequired());
+        assertFalse(reselected.isTransferWaived());
+        assertEquals(new BigDecimal("40"), reselected.getRetainedTransferRate());
+        assertEquals(originalTransferAmount, reselected.getTransferSuggestedAmount());
+        assertEquals(before.getQuotePricing(), reselected.getQuotePricing());
+
+        stayService.updateStay(id, StayUpdateDTO.builder().startAt(start).endAt(end)
+                .expectedEditRevision(reselected.getEditRevision()).keepAgreedPrice(true)
                 .arrivalTransferRequired(false).build());
         var removed = stayService.getStay(id);
         assertFalse(removed.isArrivalTransferRequired());

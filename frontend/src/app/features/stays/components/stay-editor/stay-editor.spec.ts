@@ -465,7 +465,7 @@ describe('StayEditor', () => {
   });
 
   it('retries once with the captured update when an administrator continues', () => {
-    createComponent();
+    createComponent({ ...stay, arrivalTransferRequired: true });
     stayApiService.updateStay
       .mockReturnValueOnce(
         throwError(
@@ -481,6 +481,8 @@ describe('StayEditor', () => {
     component.startAt.set('2099-02-02T10:00');
     component.endAt.set('2099-02-09T10:00');
     component.notes.set('updated notes');
+    component.onTransferChange('arrival', false);
+    component.onTransferChange('arrival', true);
 
     component.submit();
     dialogClosed.next(true);
@@ -490,6 +492,8 @@ describe('StayEditor', () => {
       startAt: '2099-02-02T10:00',
       endAt: '2099-02-09T10:00',
       notes: 'updated notes',
+      arrivalTransferRequired: true,
+      restartTransferSelection: true,
       overrideVaccineConflicts: true,
       keepAgreedPrice: true,
     });
@@ -668,6 +672,9 @@ describe('StayEditor', () => {
       component.submit();
       fixture.detectChanges();
 
+      expect(stayApiService.updateStay.mock.calls[0][1].restartTransferSelection).toBe(
+        choseTransferAgain ? true : undefined,
+      );
       const page = fixture.nativeElement as HTMLElement;
       const review = page.querySelector('app-edit-conflict-review')!;
       const apply = review.querySelector('button')!;
@@ -691,6 +698,9 @@ describe('StayEditor', () => {
           arrivalTransferRequired: true,
           transferWaived: !choseTransferAgain,
         }),
+      );
+      expect(stayApiService.updateStay.mock.calls[1][1].restartTransferSelection).toBe(
+        choseTransferAgain ? true : undefined,
       );
     },
   );
@@ -743,6 +753,7 @@ describe('StayEditor', () => {
           expectedEditRevision: waivedAgain.editRevision,
           arrivalTransferRequired: true,
           transferWaived: false,
+          restartTransferSelection: true,
         }),
       );
     },
@@ -770,6 +781,9 @@ describe('StayEditor', () => {
 
     component.submit();
     fixture.detectChanges();
+    expect(stayApiService.updateStay.mock.calls[1][1]).not.toHaveProperty(
+      'restartTransferSelection',
+    );
     expect(review().querySelectorAll('mat-radio-group')).toHaveLength(0);
     review().querySelector('button')!.click();
     expect(component.departureTransferRequired()).toBe(true);
@@ -958,6 +972,34 @@ describe('StayEditor', () => {
     expect(matDialog.open).toHaveBeenCalledTimes(2);
   });
 
+  it('requires fresh vaccine approval when a transfer is reselected with the same final legs', () => {
+    stayApiService.updateStay
+      .mockReturnValueOnce(
+        throwError(() => new HttpErrorResponse({ error: vaccineConflict, status: 409 })),
+      )
+      .mockReturnValueOnce(of(stay));
+    createComponent({ ...stay, arrivalTransferRequired: true });
+    component.onEndAtChange('2099-01-15T10:00');
+    component.submit();
+    expect(matDialog.open).toHaveBeenCalledOnce();
+
+    component.onTransferChange('arrival', false);
+    component.onTransferChange('arrival', true);
+    dialogClosed.next(true);
+    expect(stayApiService.updateStay).toHaveBeenCalledTimes(1);
+
+    component.submit();
+    expect(stayApiService.updateStay).toHaveBeenNthCalledWith(
+      2,
+      'stay-1',
+      expect.objectContaining({
+        arrivalTransferRequired: true,
+        restartTransferSelection: true,
+        overrideVaccineConflicts: false,
+      }),
+    );
+  });
+
   it('keeps a staff date draft when the server rejects an edit that requires administration', () => {
     authSessionService.hasRole.mockReturnValue(false);
     stayApiService.updateStay.mockReturnValue(
@@ -1091,6 +1133,30 @@ describe('StayEditor', () => {
       overrideVaccineConflicts: false,
     });
     expect(saved).toHaveBeenCalledWith(updatedStay);
+  });
+
+  it('quotes current pricing and keeps the saved transfer basis when a leg stays selected', () => {
+    createComponent({ ...stay, arrivalTransferRequired: true, retainedTransferRate: '20' });
+    stayApiService.previewQuote.mockReturnValue(of({ total: '150', transferRate: '50' }));
+    stayApiService.updateStay.mockReturnValue(of(stay));
+
+    component.requestCurrentPricing();
+    expect(component.pricingPreview()?.transferRate).toBe('50');
+    expect(stayApiService.previewQuote.mock.lastCall?.[0]).not.toHaveProperty(
+      'restartTransferSelection',
+    );
+
+    component.onTransferChange('departure', true);
+    component.onTransferChange('arrival', false);
+    component.submit();
+    expect(stayApiService.updateStay.mock.lastCall?.[1]).toMatchObject({
+      arrivalTransferRequired: false,
+      departureTransferRequired: true,
+      keepAgreedPrice: true,
+    });
+    expect(stayApiService.updateStay.mock.lastCall?.[1]).not.toHaveProperty(
+      'restartTransferSelection',
+    );
   });
 
   it('shows only the current suggestion when a preview for an earlier draft arrives late', () => {

@@ -158,6 +158,14 @@ export class StayEditor {
   private readonly matchingEdits = signal<ReadonlySet<keyof StayEditFields>>(new Set());
   // Selecting a leg after removing the whole transfer starts a new choice.
   private readonly transferWasRemoved = signal(false);
+  private readonly restartsTransferSelection = computed(() => {
+    const saved = this.stay();
+    return (
+      Boolean(saved?.arrivalTransferRequired || saved?.departureTransferRequired) &&
+      this.transferWasRemoved() &&
+      this.hasTransferLeg()
+    );
+  });
   private readonly closedReviewNotice =
     viewChild<ElementRef<HTMLParagraphElement>>('closedReviewNotice');
   protected readonly reviewClosed = computed(
@@ -278,6 +286,7 @@ export class StayEditor {
       notes: draft.notes.trim() || null,
       overrideVaccineConflicts: false,
       ...this.transferInputs(),
+      ...(this.restartsTransferSelection() ? { restartTransferSelection: true } : {}),
       keepAgreedPrice: true,
     };
 
@@ -521,8 +530,7 @@ export class StayEditor {
 
   private hasExplicitDraftChoice(key: keyof StayEditFields): boolean {
     return (
-      this.matchingEdits().has(key) ||
-      (key === 'transfer' && this.transferWasRemoved() && this.hasTransferLeg())
+      this.matchingEdits().has(key) || (key === 'transfer' && this.restartsTransferSelection())
     );
   }
 
@@ -684,6 +692,7 @@ export class StayEditor {
       this.notes(),
       this.transferAssistanceActive(),
       this.transferInputs(),
+      this.restartsTransferSelection(),
     ]);
   }
 

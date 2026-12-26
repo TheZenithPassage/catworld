@@ -9,6 +9,7 @@ import com.allegaeon.catworld.model.StayActualMovementId;
 import com.allegaeon.catworld.model.StayCat;
 import com.allegaeon.catworld.model.StayMovementType;
 import com.allegaeon.catworld.model.StayStatus;
+import com.allegaeon.catworld.model.TransferRate;
 import com.allegaeon.catworld.model.UserAccount;
 import com.allegaeon.catworld.model.UserRole;
 import com.jayway.jsonpath.JsonPath;
@@ -218,6 +219,49 @@ class StayScheduledLifecycleIntegrationTest {
     }
 
     @Test
+    void reselectingTheSameTransferAppliesTheCurrentRateAndItsAuthorization() throws Exception {
+        entityManager.find(Stay.class, stayId).setArrivalTransferRequired(true);
+        entityManager.persist(TransferRate.builder().id(1L).transferRate(new BigDecimal("50")).build());
+        flushAndClear();
+        String currentDraft = """
+                {"startAt":"2030-06-01T20:00","endAt":"2030-06-01T22:45",
+                 "keepAgreedPrice":true,"arrivalTransferRequired":true,
+                 "expectedEditRevision":"%s","restartTransferSelection":%s}
+                """;
+
+        edit(stayId, staff, currentDraft.formatted(editRevision(stayId), false)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.retainedTransferRate").doesNotExist());
+        flushAndClear();
+        String restartedDraft = currentDraft.formatted(editRevision(stayId), true);
+        edit(stayId, staff, restartedDraft).andExpect(status().isForbidden());
+        flushAndClear();
+        edit(stayId, restartedDraft).andExpect(status().isOk())
+                .andExpect(jsonPath("$.retainedTransferRate").value("50"))
+                .andExpect(jsonPath("$.transferSuggestedAmount").value("0"))
+                .andExpect(jsonPath("$.agreedAmount").value("500"));
+        flushAndClear();
+        entityManager.find(TransferRate.class, 1L).setTransferRate(null);
+        flushAndClear();
+
+        edit(stayId, staff, """
+                {"startAt":"2030-06-01T20:00","endAt":"2030-06-01T22:45",
+                 "keepAgreedPrice":true,"arrivalTransferRequired":false,
+                 "departureTransferRequired":true,"expectedEditRevision":"%s"}
+                """.formatted(editRevision(stayId))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.retainedTransferRate").value("50"));
+        flushAndClear();
+        edit(stayId, """
+                {"startAt":"2030-06-01T20:00","endAt":"2030-06-01T22:45",
+                 "keepAgreedPrice":true,"departureTransferRequired":true,
+                 "expectedEditRevision":"%s","restartTransferSelection":true}
+                """.formatted(editRevision(stayId))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.retainedTransferRate").doesNotExist())
+                .andExpect(jsonPath("$.departureTransferRequired").value(true))
+                .andExpect(jsonPath("$.transferSuggestedAmount").value("0"))
+                .andExpect(jsonPath("$.agreedAmount").value("500"));
+    }
+
+    @Test
     void repeatedBusinessHourDoesNotRestoreEditOrStaffPaymentPermissions() throws Exception {
         Stay stay = entityManager.find(Stay.class, stayId);
         stay.setStartAt(LocalDateTime.parse("2026-10-24T11:00"));
@@ -317,7 +361,12 @@ class StayScheduledLifecycleIntegrationTest {
     }
 
     private ResultActions edit(UUID id, String body) throws Exception {
-        return mvc.perform(put("/api/stays/{id}", id).with(user(admin.getUsername()).roles("ADMIN"))
+        return edit(id, admin, body);
+    }
+
+    private ResultActions edit(UUID id, UserAccount actor, String body) throws Exception {
+        return mvc.perform(put("/api/stays/{id}", id)
+                .with(user(actor.getUsername()).roles(actor.getRole().name()))
                 .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 

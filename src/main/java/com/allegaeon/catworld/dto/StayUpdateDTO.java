@@ -32,6 +32,8 @@ public class StayUpdateDTO {
     private Boolean arrivalTransferRequired;
     private Boolean departureTransferRequired;
     private Boolean transferWaived;
+    @Getter(AccessLevel.NONE)
+    private Boolean restartTransferSelection;
     private Map<UUID, LitterChoice> litterChoices;
     @Getter(AccessLevel.NONE)
     private Boolean keepAgreedPrice;
@@ -48,5 +50,9 @@ public class StayUpdateDTO {
 
     public boolean isKeepAgreedPrice() {
         return Boolean.TRUE.equals(keepAgreedPrice);
+    }
+
+    public boolean isRestartTransferSelection() {
+        return Boolean.TRUE.equals(restartTransferSelection);
     }
 }

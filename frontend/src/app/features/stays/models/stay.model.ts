@@ -287,6 +287,7 @@ export interface UpdateStayRequest {
   arrivalTransferRequired?: boolean;
   departureTransferRequired?: boolean;
   transferWaived?: boolean;
+  restartTransferSelection?: boolean;
   litterChoices?: StayLitterChoices;
   pricingDecision?: PricingDecision;
   confirmation?: ExistingStayPricingConfirmation;

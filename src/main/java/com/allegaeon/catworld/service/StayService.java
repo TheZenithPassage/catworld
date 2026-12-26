@@ -545,21 +545,25 @@ public class StayService implements IStayService {
         int existingLegsForDecision = (stay.isArrivalTransferRequired() ? 1 : 0)
                 + (stay.isDepartureTransferRequired() ? 1 : 0);
         int requestedLegsForDecision = (requestedArrival ? 1 : 0) + (requestedDeparture ? 1 : 0);
+        boolean keepAgreedPrice = stayUpdateDTO.isKeepAgreedPrice() || stay.isQuotePriceCaptured();
+        boolean restartTransfer = keepAgreedPrice && requestedLegsForDecision > 0
+                && stayUpdateDTO.isRestartTransferSelection();
         boolean existingWaived = existingLegsForDecision > 0 && stay.isTransferWaived();
         boolean requestedWaived = requestedLegsForDecision > 0 && (stayUpdateDTO.getTransferWaived() == null
-                ? existingWaived : stayUpdateDTO.getTransferWaived());
+                ? existingWaived && !restartTransfer : stayUpdateDTO.getTransferWaived());
         boolean transferChanged = requestedArrival != stay.isArrivalTransferRequired()
                 || requestedDeparture != stay.isDepartureTransferRequired() || requestedWaived != existingWaived;
-        if (stayUpdateDTO.isKeepAgreedPrice() || stay.isQuotePriceCaptured()) {
+        if (keepAgreedPrice) {
             rejectPriceChangesOnScheduleEdit(stayUpdateDTO);
+            boolean transferBasisChanged = transferChanged || restartTransfer;
             BigDecimal previousTransfer = stayMapper.calculateTransferSuggestedAmount(stay);
-            BigDecimal rate = existingLegsForDecision == 0 && requestedLegsForDecision > 0
+            BigDecimal rate = (existingLegsForDecision == 0 || restartTransfer) && requestedLegsForDecision > 0
                     ? currentTransferRateForUpdate() : stay.getRetainedTransferRate();
             var requestedTransfer = StayQuoteEconomics.transfer(
                     requestedArrival, requestedDeparture, requestedWaived, rate);
             UserAccount currentUser = null;
             if (previousNumberOfNights != newNumberOfNights
-                    || (transferChanged && !sameMoney(previousTransfer, requestedTransfer.amount()))) {
+                    || (transferBasisChanged && !sameMoney(previousTransfer, requestedTransfer.amount()))) {
                 currentUser = currentUserAccountService.getCurrentUserAccount();
                 stayPricingAuthorizationPolicy.authorizeNightCountChange(currentUser);
             }
@@ -567,17 +571,17 @@ public class StayService implements IStayService {
             if (!stay.isQuotePriceCaptured() && (stay.getAgreedAmount() != null
                     || stay.getRetainedNightlyRate() != null || stay.getRetainedTransferRate() != null
                     || stay.getRetainedLitterRatePerKg() != null
-                    || (transferChanged && stay.isPricePending() && stayAgreedAmountCorrectionRepository
+                    || (transferBasisChanged && stay.isPricePending() && stayAgreedAmountCorrectionRepository
                             .existsByStayIdAndPreviousAgreedAmountIsNotNull(stay.getId())))) {
                 if (previousNumberOfNights != newNumberOfNights && stay.getRetainedPricingNights() == null) {
                     stay.setRetainedPricingNights(previousNumberOfNights);
                 }
-                if (transferChanged && stay.getRetainedTransferContribution() == null) {
+                if (transferBasisChanged && stay.getRetainedTransferContribution() == null) {
                     stay.setRetainedTransferContribution(previousTransfer);
                 }
             }
             Stay updated = applyScheduleEdit(stay, stayUpdateDTO, requestedWaived);
-            if (transferChanged) {
+            if (transferBasisChanged) {
                 updated.setRetainedTransferRate(requestedTransfer.rate());
             }
             return toResponseDTO(stayRepository.save(updated));
