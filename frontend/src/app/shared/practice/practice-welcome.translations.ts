@@ -11,12 +11,13 @@ interface PracticeWelcomeCopy {
     demoWork: string;
     start: string;
     decline: string;
+    demoDecline: string;
     later: string;
   };
   preparing: { title: string; message: string };
   resume: { title: string; message: string };
   expired: { title: string; message: string };
-  exit: { title: string; message: string; help: string; unavailable: string };
+  exit: { title: string; message: string; demoMessage: string; help: string; unavailable: string };
   restart: { title: string; message: string };
   section: { title: string; message: string; finished: string };
   capacity: { title: string; message: string };
@@ -33,6 +34,7 @@ interface PracticeWelcomeCopy {
     save: string;
     back: string;
     return: string;
+    demoReturn: string;
     next: string;
   };
 }
@@ -54,9 +56,10 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
       exampleData: 'Vas a practicar con datos de ejemplo.',
       work: 'Si preferís, también podés entrar directamente a tu guardería y empezar a trabajar con datos reales.',
       demoWork:
-        'Si preferís, también podés entrar directamente a tu guardería y trabajar con los datos compartidos de la demostración.',
+        'Si preferís, podés explorar por tu cuenta los datos compartidos de la demostración.',
       start: 'Iniciar tutorial',
       decline: 'Entrar a mi guardería',
+      demoDecline: 'Explorar la demo compartida',
       later: 'También podés iniciar la práctica más adelante desde Ayuda.',
     },
     preparing: {
@@ -84,6 +87,7 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
     exit: {
       title: '¿Querés dejar la práctica por ahora?',
       message: 'Vas a volver a trabajar con los datos de tu guardería.',
+      demoMessage: 'Vas a volver a los datos compartidos de la demo.',
       help: 'Podés retomar la actividad desde Ayuda en este navegador. Cuando vuelvas, prepararemos otra vez los datos de ejemplo.',
       unavailable:
         'Este navegador no pudo guardar tu avance. Podés retomar desde Ayuda mientras mantengas abierta esta página.',
@@ -111,6 +115,7 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
       save: 'Guardar y salir',
       back: 'Volver',
       return: 'Volver a mi trabajo',
+      demoReturn: 'Volver a la demo',
       next: 'Seguir',
       retry: 'Volver a intentar',
       continueAlone: 'Continuar por mi cuenta',
@@ -131,10 +136,10 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
       introduction: 'The tutorial will guide you through CatWorld step by step, at your own pace.',
       exampleData: 'You’ll practise with sample data.',
       work: 'If you prefer, you can go straight to your cattery and start working with real data.',
-      demoWork:
-        'If you prefer, you can go straight to your cattery and work with the shared demo data.',
+      demoWork: 'If you prefer, you can explore the shared demo data on your own.',
       start: 'Start tutorial',
       decline: 'Go to my cattery',
+      demoDecline: 'Explore the shared demo',
       later: 'You can also start guided practice later from Help.',
     },
     preparing: {
@@ -162,6 +167,7 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
     exit: {
       title: 'Leave practice for now?',
       message: 'You’ll go back to working with your boarding records.',
+      demoMessage: 'You’ll return to the shared demo data.',
       help: 'You can resume this activity from Help in this browser. We’ll prepare the sample data again when you return.',
       unavailable:
         'This browser couldn’t save your progress. You can resume from Help while this page stays open.',
@@ -188,6 +194,7 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
       save: 'Save and leave',
       back: 'Go back',
       return: 'Return to work',
+      demoReturn: 'Return to the demo',
       next: 'Continue',
       retry: 'Try again',
       continueAlone: 'Continue on my own',

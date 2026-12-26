@@ -97,14 +97,25 @@ describe('PracticeWelcome', () => {
   });
 
   it.each([
-    ['es', 'datos compartidos de la demostración', 'datos reales'],
-    ['en', 'shared demo data', 'real data'],
+    [
+      'es',
+      'datos compartidos de la demostración',
+      'datos reales',
+      'Explorar la demo compartida',
+      'Entrar a mi guardería',
+    ],
+    ['en', 'shared demo data', 'real data', 'Explore the shared demo', 'Go to my cattery'],
   ] as const)(
     'describes the actual workspace in %s without changing the story',
-    (language, shared, real) => {
+    (language, shared, real, demoDecline, privateDecline) => {
       TestBed.inject(I18nService).language.set(language);
       show('welcome');
       const story = dialog.querySelector('.welcome-story')!.textContent;
+      const decline = vi.fn();
+      fixture.componentInstance.decline.subscribe(decline);
+      const actionLabel = () =>
+        dialog.querySelector('[aria-describedby="practice-work-data"]')?.textContent?.trim();
+      expect(actionLabel()).toBe(privateDecline);
       expect(dialog.textContent).toContain(real);
       expect(dialog.textContent).not.toContain(shared);
 
@@ -114,6 +125,9 @@ describe('PracticeWelcome', () => {
       expect(dialog.querySelector('.welcome-story')!.textContent).toBe(story);
       expect(dialog.textContent).toContain(shared);
       expect(dialog.textContent).not.toContain(real);
+      expect(actionLabel()).toBe(demoDecline);
+      press(demoDecline);
+      expect(decline).toHaveBeenCalledOnce();
     },
   );
 
@@ -150,6 +164,45 @@ describe('PracticeWelcome', () => {
     expect(stay).toHaveBeenCalledOnce();
     expect(leave).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    [
+      'es',
+      'Vas a volver a los datos compartidos de la demo.',
+      'Vas a volver a trabajar con los datos de tu guardería.',
+      'Volver a la demo',
+      'Volver a mi trabajo',
+    ],
+    [
+      'en',
+      'You’ll return to the shared demo data.',
+      'You’ll go back to working with your boarding records.',
+      'Return to the demo',
+      'Return to work',
+    ],
+  ] as const)(
+    'describes the return destination in %s for the demo and the private workspace',
+    (language, demoMessage, privateMessage, demoReturn, privateReturn) => {
+      TestBed.inject(I18nService).language.set(language);
+      const runtime = TestBed.inject(RuntimeConfigService);
+      const message = () => dialog.querySelector('#practice-welcome-message')?.textContent?.trim();
+
+      show('exit');
+      expect(message()).toBe(privateMessage);
+      runtime.demoMode.set(true);
+      fixture.detectChanges();
+      expect(message()).toBe(demoMessage);
+
+      const leave = vi.fn();
+      fixture.componentInstance.leave.subscribe(leave);
+      show('section');
+      press(demoReturn);
+      runtime.demoMode.set(false);
+      fixture.detectChanges();
+      press(privateReturn);
+      expect(leave).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it.each(['capacity', 'error'] as const)('offers retry and independent use in %s mode', (mode) => {
     const component = fixture.componentInstance;

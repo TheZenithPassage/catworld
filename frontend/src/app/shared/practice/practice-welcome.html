@@ -1,5 +1,7 @@
 @let currentMode = mode();
 @let text = copy();
+@let isDemo = demoMode();
+@let returnLabel = isDemo ? text.actions.demoReturn : text.actions.return;
 
 <dialog
   #dialog
@@ -41,7 +43,7 @@
           <p>{{ text.welcome.introduction }}</p>
           <p id="practice-example-data">{{ text.welcome.exampleData }}</p>
           <p id="practice-work-data">
-            {{ demoMode() ? text.welcome.demoWork : text.welcome.work }}
+            {{ isDemo ? text.welcome.demoWork : text.welcome.work }}
           </p>
         </section>
       </div>
@@ -61,7 +63,7 @@
             aria-describedby="practice-work-data"
             (click)="decline.emit()"
           >
-            {{ text.welcome.decline }}
+            {{ isDemo ? text.welcome.demoDecline : text.welcome.decline }}
           </button>
         </div>
         <p>{{ text.welcome.later }}</p>
@@ -97,9 +99,13 @@
           {{ message.title }}
         </h2>
         <p id="practice-welcome-message">
-          {{
-            currentMode === 'section' && !nextSection() ? text.section.finished : message.message
-          }}
+          @if (currentMode === 'exit' && isDemo) {
+            {{ text.exit.demoMessage }}
+          } @else if (currentMode === 'section' && !nextSection()) {
+            {{ text.section.finished }}
+          } @else {
+            {{ message.message }}
+          }
         </p>
         @if (currentMode === 'exit') {
           <p id="practice-welcome-help">
@@ -126,7 +132,7 @@
             }
             @case ('section') {
               <button type="button" mat-flat-button (click)="leave.emit()">
-                {{ text.actions.return }}
+                {{ returnLabel }}
               </button>
               @if (nextSection()) {
                 <button type="button" mat-stroked-button (click)="resume.emit()">
@@ -142,7 +148,7 @@
             }
             @case ('restricted') {
               <button type="button" mat-flat-button (click)="decline.emit()">
-                {{ text.actions.return }}
+                {{ returnLabel }}
               </button>
             }
             @default {
