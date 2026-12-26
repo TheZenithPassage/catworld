@@ -54,7 +54,7 @@ describe('Administration help', () => {
     expect(new HelpPreferences().contextHidden('one')).toBe(false);
   });
 
-  it('opens a question on demand, returns focus on Escape and hides it in practice', async () => {
+  it('returns focus on Escape, and closes without moving focus when leaving a contextual question', async () => {
     const active = signal(false);
     const canPractice = signal(false);
     const open = vi.fn();
@@ -94,6 +94,25 @@ describe('Administration help', () => {
     fixture.detectChanges();
     expect(card()).toBeNull();
     expect(document.activeElement).toBe(marker);
+
+    const nextField = document.createElement('input');
+    root.appendChild(nextField);
+    marker.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    card()!.querySelector('button')!.focus();
+    fixture.detectChanges();
+    expect(card()).not.toBeNull();
+
+    marker.focus();
+    fixture.detectChanges();
+    expect(card()).not.toBeNull();
+
+    card()!.querySelector('button')!.focus();
+    nextField.focus();
+    fixture.detectChanges();
+    expect(card()).toBeNull();
+    expect(document.activeElement).toBe(nextField);
 
     canPractice.set(true);
     marker.click();

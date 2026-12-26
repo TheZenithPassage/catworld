@@ -43,11 +43,17 @@ let nextCardId = 0;
       cdkConnectedOverlayUsePopover="inline"
       [cdkConnectedOverlayDisableClose]="true"
       (attach)="focusHeading()"
-      (overlayKeydown)="handleKey($event)"
       (overlayOutsideClick)="close(false)"
     >
       @if (question(); as data) {
-        <section class="context-card" [id]="id" role="region" [attr.aria-labelledby]="headingId">
+        <section
+          class="context-card"
+          [id]="id"
+          role="region"
+          [attr.aria-labelledby]="headingId"
+          (focusout)="closeWhenFocusLeaves($event)"
+          (keydown.escape)="closeOnEscape($event)"
+        >
           <h2 [id]="headingId" tabindex="-1">{{ title() }}</h2>
           <p>{{ tip()?.body }}</p>
           <div class="context-actions">
@@ -158,8 +164,15 @@ export class ContextHelpCard {
     );
   }
 
-  protected handleKey(event: KeyboardEvent): void {
-    if (event.key !== 'Escape') return;
+  closeWhenFocusLeaves(event: FocusEvent): void {
+    const next = event.relatedTarget;
+    if (!this.question() || !(next instanceof Node)) return;
+    const anchor = this.anchor().elementRef.nativeElement;
+    const card = this.element.nativeElement.ownerDocument.getElementById(this.id);
+    if (!anchor.contains(next) && !card?.contains(next)) this.close(false);
+  }
+
+  protected closeOnEscape(event: Event): void {
     event.preventDefault();
     event.stopPropagation();
     this.close(true);
@@ -192,6 +205,7 @@ export class ContextHelpCard {
         [attr.aria-controls]="question() ? card.id : null"
         [attr.aria-label]="label()"
         (click)="open($event)"
+        (focusout)="card.closeWhenFocusLeaves($event)"
       >
         <app-help-symbol [outlined]="true" />
         <span>{{ title() }}</span>

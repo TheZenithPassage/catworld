@@ -80,6 +80,7 @@ const PRACTICE_MENU = {
       class="help-entry"
       [matMenuTriggerFor]="options"
       (menuOpened)="refreshPreference()"
+      (focusout)="helpCard.closeWhenFocusLeaves($event)"
     >
       <app-help-symbol matButtonIcon [outlined]="true" />{{ copy().help }}
     </button>
@@ -193,7 +194,7 @@ const PRACTICE_MENU = {
         </button>
       }
     </mat-menu>
-    <app-context-help-card [anchor]="helpAnchor" [(question)]="selectedQuestion" />
+    <app-context-help-card #helpCard [anchor]="helpAnchor" [(question)]="selectedQuestion" />
     @if (showHint() && !separateReminder()) {
       <ng-container [ngTemplateOutlet]="reminderContent" />
     }
