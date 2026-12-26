@@ -8,6 +8,7 @@ import com.allegaeon.catworld.dto.overview.*;
 import com.allegaeon.catworld.exception.BadRequestException;
 import com.allegaeon.catworld.exception.ConflictException;
 import com.allegaeon.catworld.exception.ResourceNotFoundException;
+import com.allegaeon.catworld.exception.StaleContactEditException;
 import com.allegaeon.catworld.mapper.OwnerMapper;
 import com.allegaeon.catworld.model.Owner;
 import com.allegaeon.catworld.model.Cat;
@@ -29,6 +30,7 @@ import org.springframework.data.domain.Sort;
 import java.time.Clock;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -168,10 +170,16 @@ public class OwnerService implements IOwnerService {
     }
 
     @Override
+    @Transactional
     public OwnerResponseDTO updateOwner(UUID id, OwnerRequestDTO ownerRequestDTO) {
-        return toResponseDTO(
-                ownerRepository.save(
-                        ownerMapper.updateEntity(getEntity(id), ownerRequestDTO)));
+        Owner owner = ownerRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Owner", id));
+        if (!Objects.equals(owner.getEditVersion(), ownerRequestDTO.getExpectedEditVersion())) {
+            throw new StaleContactEditException();
+        }
+        ownerMapper.updateEntity(owner, ownerRequestDTO);
+        ownerRepository.flush();
+        return toResponseDTO(owner);
     }
 
     @Override

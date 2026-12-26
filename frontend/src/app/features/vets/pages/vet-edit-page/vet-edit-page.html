@@ -21,6 +21,16 @@
 
     @if (vetLoaded()) {
       <form class="vet-form" [class.vet-form--in-dialog]="!routed()" (ngSubmit)="submit()">
+        @if (review.state(); as state) {
+          <app-edit-conflict-review
+            [state]="state"
+            [comparisons]="review.comparisons()"
+            [readyToApply]="review.readyToApply()"
+            (choiceChanged)="review.choose($event.index, $event.choice)"
+            (applied)="review.apply()"
+            (retry)="review.loadLatest()"
+          />
+        }
         <mat-form-field appearance="outline">
           <mat-label>{{ text().vets.form.name }}</mat-label>
           <input

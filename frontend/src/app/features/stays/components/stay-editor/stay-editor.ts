@@ -3,20 +3,32 @@ import { formatPesos } from '../../utils/stay-money.util';
 import { stayFormError } from '../../utils/stay-form-error';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
+  afterRenderEffect,
   Component,
   computed,
+  DestroyRef,
   effect,
+  ElementRef,
   inject,
   input,
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { Choice } from '../../../../shared/forms/choice.directive';
+import {
+  EditConflictReview,
+  EditReviewChoice,
+  EditReviewComparison,
+  EditReviewState,
+} from '../../../../shared/forms/edit-conflict-review';
 import { FormFeedback } from '../../../../shared/forms/form-field-error';
+import { keepsMatchingDraftEdit } from '../../../../shared/forms/matching-draft-edit';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
@@ -45,6 +57,28 @@ import { quoteWithCapturedLitter } from '../../utils/stay-pricing-preview.util';
 
 import { ContextHelp } from '../../../../shared/guidance/context-help';
 
+interface TransferDraft {
+  arrival: boolean;
+  departure: boolean;
+  waived: boolean;
+}
+
+interface StayEditFields {
+  startAt: string;
+  endAt: string;
+  notes: string;
+  transfer: TransferDraft;
+}
+
+const STAY_EDIT_FIELDS = ['startAt', 'endAt', 'transfer', 'notes'] as const;
+type EditFieldValue = StayEditFields[keyof StayEditFields];
+type ConflictRow = EditReviewComparison & {
+  key: keyof StayEditFields;
+  draftValue: EditFieldValue;
+  choiceRequired: boolean;
+};
+type ComparedChoice = { choice: EditReviewChoice; draft: EditFieldValue };
+
 @Component({
   selector: 'app-stay-editor',
   imports: [
@@ -54,6 +88,7 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
     MatButton,
     MatCheckbox,
     Choice,
+    EditConflictReview,
     MatError,
     MatFormField,
     MatInput,
@@ -69,6 +104,7 @@ export class StayEditor {
   private readonly businessTime = inject(BusinessTimeService);
   private readonly authSessionService = inject(AuthSessionService);
   private readonly dialog = inject(MatDialog);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly feedback = new FormFeedback();
 
   readonly text = this.i18nService.text;
@@ -113,6 +149,31 @@ export class StayEditor {
       !this.arrivalDayChanged(),
   );
   readonly submitting = signal(false);
+  protected readonly reviewState = signal<EditReviewState | null>(null);
+  private readonly latestStay = signal<Stay | null>(null);
+  private readonly reviewChoices = signal<Partial<Record<keyof StayEditFields, ComparedChoice>>>(
+    {},
+  );
+  // Matching a saved value during review can still reflect a deliberate draft edit.
+  private readonly matchingEdits = signal<ReadonlySet<keyof StayEditFields>>(new Set());
+  // Selecting a leg after removing the whole transfer starts a new choice.
+  private readonly transferWasRemoved = signal(false);
+  private readonly closedReviewNotice =
+    viewChild<ElementRef<HTMLParagraphElement>>('closedReviewNotice');
+  protected readonly reviewClosed = computed(
+    () => this.reviewState() !== null && (!this.canEditStay() || !this.editAllowed()),
+  );
+  protected readonly reviewComparisons = computed(() => this.compareEdit());
+  protected readonly reviewReady = computed(
+    () =>
+      this.reviewState() === 'comparing' &&
+      !this.reviewClosed() &&
+      this.reviewComparisons().every((row) => !row.choiceRequired || row.choice !== undefined),
+  );
+  private readonly reviewPending = computed(() => {
+    const state = this.reviewState();
+    return state !== null && state !== 'ready';
+  });
   readonly error = createLanguageResetError(this.i18nService.language);
   readonly notesError = createLanguageResetError(this.i18nService.language);
   readonly notesErrorStateMatcher: ErrorStateMatcher = {
@@ -126,7 +187,7 @@ export class StayEditor {
   readonly stayLoaded = signal(false);
   readonly stay = signal<Stay | null>(null);
   readonly canEditStay = computed(() => {
-    const current = this.stay();
+    const current = this.latestStay() ?? this.stay();
     return current !== null && canModifyStay(current, this.businessTime.currentLocalDateTime());
   });
   readonly lockedArrivalDay = computed(() => {
@@ -138,20 +199,20 @@ export class StayEditor {
     return day !== null && !!this.startAt() && this.startAt().slice(0, 10) !== day;
   });
   readonly saveDisabled = computed(
-    () =>
-      !this.canEditStay() ||
-      !this.editAllowed() ||
-      this.submitting() ||
-      !this.datesValid() ||
-      this.endBeforeActualArrival(),
+    () => this.formLocked() || !this.datesValid() || this.endBeforeActualArrival(),
+  );
+  protected readonly formLocked = computed(
+    () => this.submitting() || this.reviewPending() || !this.canEditStay() || !this.editAllowed(),
   );
 
   private get stayId(): string {
     return this.entity().stayId;
   }
   private previewRequestSequence = 0;
+  private reviewRequestSequence = 0;
 
   constructor() {
+    afterRenderEffect(() => this.closedReviewNotice()?.nativeElement.focus());
     effect(() => {
       const entity = this.entity();
       untracked(() => this.setFormValues(entity));
@@ -159,7 +220,7 @@ export class StayEditor {
   }
 
   submit(): void {
-    if (this.submitting()) return;
+    if (this.submitting() || this.reviewPending()) return;
     this.error.set(null);
     this.notesError.set(null);
 
@@ -204,10 +265,17 @@ export class StayEditor {
       return;
     }
 
+    const revision = this.stay()?.editRevision;
+    if (!revision) {
+      this.reviewLatest();
+      return;
+    }
+    const draft = this.draftFields();
     const request: UpdateStayRequest = {
-      startAt: this.startAt(),
-      endAt: this.endAt(),
-      notes: this.notes().trim() || null,
+      expectedEditRevision: revision,
+      startAt: draft.startAt,
+      endAt: draft.endAt,
+      notes: draft.notes.trim() || null,
       overrideVaccineConflicts: false,
       ...this.transferInputs(),
       keepAgreedPrice: true,
@@ -217,7 +285,8 @@ export class StayEditor {
   }
 
   private saveStay(request: UpdateStayRequest, showVaccineConflict: boolean, basis: string): void {
-    if (!this.editAllowed()) {
+    if (this.reviewPending()) return;
+    if (!this.canEditStay() || !this.editAllowed()) {
       this.showError(this.text().stays.edit.errors.closedCannotBeModified);
       return;
     }
@@ -228,31 +297,45 @@ export class StayEditor {
 
     this.setSubmitting(true);
 
-    this.stayApiService.updateStay(this.stayId, request).subscribe({
-      next: (updated) => {
-        this.setSubmitting(false);
-        this.stay.set(updated);
-        this.saved.emit(updated);
-      },
-      error: (error: unknown) => {
-        if (showVaccineConflict && isVaccineConflictError(error)) {
+    this.stayApiService
+      .updateStay(this.stayId, request)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => {
           this.setSubmitting(false);
-          this.openVaccineConflictDialog(error.error, request, basis);
-          return;
-        }
+          this.matchingEdits.set(new Set());
+          this.transferWasRemoved.set(false);
+          this.stay.set(updated);
+          this.saved.emit(updated);
+        },
+        error: (error: unknown) => {
+          if (
+            error instanceof HttpErrorResponse &&
+            error.status === 409 &&
+            error.error?.code === 'STAY_EDIT_STALE'
+          ) {
+            this.setSubmitting(false);
+            this.reviewLatest();
+            return;
+          }
+          if (showVaccineConflict && isVaccineConflictError(error)) {
+            this.setSubmitting(false);
+            this.openVaccineConflictDialog(error.error, request, basis);
+            return;
+          }
 
-        if (this.isEndBeforeActualArrivalError(error)) {
-          this.endBeforeActualArrival.set(true);
-        } else {
-          this.showError(
-            error instanceof HttpErrorResponse && error.status === 403
-              ? this.text().stays.pricing.errors.adminRequired
-              : this.getApiErrorMessage(error, this.text().stays.edit.errors.updateFailed),
-          );
-        }
-        this.setSubmitting(false);
-      },
-    });
+          if (this.isEndBeforeActualArrivalError(error)) {
+            this.endBeforeActualArrival.set(true);
+          } else {
+            this.showError(
+              error instanceof HttpErrorResponse && error.status === 403
+                ? this.text().stays.pricing.errors.adminRequired
+                : this.getApiErrorMessage(error, this.text().stays.edit.errors.updateFailed),
+            );
+          }
+          this.setSubmitting(false);
+        },
+      });
   }
 
   private openVaccineConflictDialog(
@@ -273,6 +356,7 @@ export class StayEditor {
         maxWidth: 'calc(100vw - 2rem)',
       })
       .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((confirmed) => {
         if (
           confirmed !== true ||
@@ -289,20 +373,216 @@ export class StayEditor {
   }
 
   private setFormValues(stay: Stay): void {
+    this.reviewRequestSequence++;
+    this.reviewState.set(null);
+    this.latestStay.set(null);
+    this.matchingEdits.set(new Set());
+    this.transferWasRemoved.set(false);
     this.stay.set(stay);
     this.stayLoaded.set(true);
     this.ownerName.set(stay.ownerName);
     this.catNames.set(stay.cats.map((cat) => cat.name).join(', '));
-    this.startAt.set(this.toDateTimeLocalValue(stay.startAt));
-    this.endAt.set(this.toDateTimeLocalValue(stay.endAt));
-    this.notes.set(stay.notes ?? '');
-    this.arrivalTransferRequired.set(Boolean(stay.arrivalTransferRequired));
-    this.departureTransferRequired.set(Boolean(stay.departureTransferRequired));
-    this.transferAssistanceActive.set(this.hasTransferLeg());
-    this.transferWaived.set(this.hasTransferLeg() && Boolean(stay.transferWaived));
-    this.feedback.report(null);
     this.pricingRequested.set(false);
+    this.setEditableValues(this.savedFields(stay));
+  }
+
+  private setEditableValues(fields: StayEditFields): void {
+    this.startAt.set(fields.startAt);
+    this.endAt.set(fields.endAt);
+    this.updateNotes(fields.notes);
+    this.arrivalTransferRequired.set(fields.transfer.arrival);
+    this.departureTransferRequired.set(fields.transfer.departure);
+    this.transferAssistanceActive.set(this.hasTransferLeg());
+    this.transferWaived.set(fields.transfer.waived);
+    this.feedback.report(null);
     this.onScheduleChange();
+  }
+
+  protected reviewLatest(): void {
+    if (this.reviewClosed()) return;
+    const sequence = ++this.reviewRequestSequence;
+    this.reviewState.set('loading');
+    this.latestStay.set(null);
+    this.reviewChoices.set({});
+    this.error.set(null);
+    this.stayApiService
+      .getStayById(this.stayId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (stay) => {
+          if (sequence !== this.reviewRequestSequence) return;
+          this.latestStay.set(stay);
+          if (!stay.editRevision) {
+            this.reviewState.set('failed');
+            return;
+          }
+          this.reviewState.set('comparing');
+        },
+        error: () => {
+          if (sequence === this.reviewRequestSequence) this.reviewState.set('failed');
+        },
+      });
+  }
+
+  protected chooseComparedValue(
+    event: { index: number; choice: EditReviewChoice },
+    renderedRows: ConflictRow[],
+  ): void {
+    if (this.reviewClosed()) return;
+    const row = renderedRows[event.index];
+    if (row?.choiceRequired) {
+      this.reviewChoices.update((choices) => ({
+        ...choices,
+        [row.key]: { choice: event.choice, draft: row.draftValue },
+      }));
+    }
+  }
+
+  protected applyReview(): void {
+    const original = this.stay();
+    const latest = this.latestStay();
+    if (!original || !latest || !this.reviewReady()) return;
+    const base = this.savedFields(original);
+    const draft = this.draftFields();
+    const saved = this.savedFields(latest);
+    const useSaved = new Set(
+      this.reviewComparisons()
+        .filter((row) => !row.choiceRequired || row.choice === 'saved')
+        .map((row) => row.key),
+    );
+    this.matchingEdits.set(
+      new Set(
+        STAY_EDIT_FIELDS.filter(
+          (key) =>
+            !useSaved.has(key) &&
+            keepsMatchingDraftEdit(
+              draft[key],
+              base[key],
+              saved[key],
+              this.hasExplicitDraftChoice(key),
+              this.sameEditValue,
+            ),
+        ),
+      ),
+    );
+    if (useSaved.has('transfer')) this.transferWasRemoved.set(false);
+    const resolve = <K extends keyof StayEditFields>(key: K): StayEditFields[K] => {
+      return useSaved.has(key) ? saved[key] : draft[key];
+    };
+    this.stay.set(latest);
+    this.setEditableValues({
+      startAt: resolve('startAt'),
+      endAt: resolve('endAt'),
+      notes: resolve('notes'),
+      transfer: resolve('transfer'),
+    });
+    this.latestStay.set(null);
+    this.reviewState.set('ready');
+  }
+
+  private compareEdit(): ConflictRow[] {
+    const latest = this.latestStay();
+    const original = this.stay();
+    if (!original || !latest) return [];
+
+    const base = this.savedFields(original);
+    const saved = this.savedFields(latest);
+    const draft = this.draftFields();
+    const { edit, pricing } = this.text().stays;
+    const labels = {
+      startAt: edit.startDateTime,
+      endAt: edit.endDateTime,
+      notes: edit.notes,
+      transfer: pricing.transferAssistance,
+    };
+    return STAY_EDIT_FIELDS.flatMap((key) => {
+      if (this.sameEditValue(saved[key], base[key]) || this.sameEditValue(saved[key], draft[key]))
+        return [];
+      const selected = this.reviewChoices()[key];
+      return [
+        {
+          key,
+          label: labels[key],
+          saved: this.formatComparison(key, saved),
+          draft: this.formatComparison(key, draft),
+          draftValue: draft[key],
+          choiceRequired:
+            selected !== undefined ||
+            this.hasExplicitDraftChoice(key) ||
+            !this.sameEditValue(draft[key], base[key]),
+          choice:
+            selected && this.sameEditValue(selected.draft, draft[key])
+              ? selected.choice
+              : undefined,
+        },
+      ];
+    });
+  }
+
+  private hasExplicitDraftChoice(key: keyof StayEditFields): boolean {
+    return (
+      this.matchingEdits().has(key) ||
+      (key === 'transfer' && this.transferWasRemoved() && this.hasTransferLeg())
+    );
+  }
+
+  private sameEditValue(first: EditFieldValue, second: EditFieldValue): boolean {
+    if (typeof first === 'string' || typeof second === 'string') return first === second;
+    return (
+      first.arrival === second.arrival &&
+      first.departure === second.departure &&
+      first.waived === second.waived
+    );
+  }
+
+  private formatComparison(key: keyof StayEditFields, fields: StayEditFields): string {
+    if (key === 'notes') return fields.notes;
+    if (key === 'transfer') {
+      const { arrival, departure, waived } = fields.transfer;
+      const { pricing, edit } = this.text().stays;
+      if (!arrival && !departure) return edit.noTransfer;
+      return [
+        arrival && pricing.arrivalTransfer,
+        departure && pricing.departureTransfer,
+        waived ? pricing.transferWaived : edit.transferNotWaived,
+      ]
+        .filter(Boolean)
+        .join('\n');
+    }
+    const dateTime = fields[key];
+    if (!dateTime) return '';
+    return (
+      this.businessTime.formatLocalDateTime(dateTime, this.i18nService.dateLocale()) +
+      dateTime.slice(16)
+    );
+  }
+
+  private savedFields(stay: Stay): StayEditFields {
+    const arrival = Boolean(stay.arrivalTransferRequired);
+    const departure = Boolean(stay.departureTransferRequired);
+    return {
+      startAt: this.editableDate(stay.startAt),
+      endAt: this.editableDate(stay.endAt),
+      notes: stay.notes ?? '',
+      transfer: {
+        arrival,
+        departure,
+        waived: (arrival || departure) && Boolean(stay.transferWaived),
+      },
+    };
+  }
+
+  private draftFields(): StayEditFields {
+    return {
+      startAt: this.startAt(),
+      endAt: this.endAt(),
+      notes: this.notes(),
+      transfer: {
+        arrival: this.arrivalTransferRequired(),
+        departure: this.departureTransferRequired(),
+        waived: this.transferWaived(),
+      },
+    };
   }
 
   onStartAtChange(value: string): void {
@@ -324,15 +604,22 @@ export class StayEditor {
     this.departureTransferRequired.set(false);
     this.transferWaived.set(false);
     this.feedback.report(null);
-    if (hadTransfer) this.onScheduleChange();
+    if (hadTransfer) {
+      this.transferWasRemoved.set(true);
+      this.onScheduleChange();
+    }
   }
 
   onTransferChange(kind: 'arrival' | 'departure' | 'waived', value: boolean): void {
     if (!this.transferAssistanceActive()) return;
+    const hadTransfer = this.hasTransferLeg();
     if (kind === 'arrival') this.arrivalTransferRequired.set(value);
     else if (kind === 'departure') this.departureTransferRequired.set(value);
     else if (this.hasTransferLeg()) this.transferWaived.set(value);
-    if (!this.hasTransferLeg()) this.transferWaived.set(false);
+    if (!this.hasTransferLeg()) {
+      this.transferWaived.set(false);
+      if (hadTransfer) this.transferWasRemoved.set(true);
+    }
     this.onScheduleChange();
   }
 
@@ -391,6 +678,7 @@ export class StayEditor {
   private currentEditBasis(): string {
     return JSON.stringify([
       this.stayId,
+      this.stay()?.editRevision,
       this.startAt(),
       this.endAt(),
       this.notes(),
@@ -401,7 +689,6 @@ export class StayEditor {
 
   private transferInputs(): Record<string, boolean> {
     const stay = this.stay();
-    const hadTransfer = stay?.arrivalTransferRequired || stay?.departureTransferRequired;
     return {
       ...(this.arrivalTransferRequired() || stay?.arrivalTransferRequired
         ? { arrivalTransferRequired: this.arrivalTransferRequired() }
@@ -409,14 +696,14 @@ export class StayEditor {
       ...(this.departureTransferRequired() || stay?.departureTransferRequired
         ? { departureTransferRequired: this.departureTransferRequired() }
         : {}),
-      ...(this.transferWaived() || (stay?.transferWaived && (hadTransfer || this.hasTransferLeg()))
+      ...(this.transferWaived() || stay?.transferWaived
         ? { transferWaived: this.transferWaived() }
         : {}),
     };
   }
 
-  private toDateTimeLocalValue(value: string): string {
-    return value.slice(0, 16);
+  private editableDate(value: string): string {
+    return /^:00(?:\.0+)?$/.test(value.slice(16)) ? value.slice(0, 16) : value;
   }
 
   private showError(message: string): void {

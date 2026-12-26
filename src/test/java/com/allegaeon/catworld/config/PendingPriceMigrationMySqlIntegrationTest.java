@@ -44,6 +44,8 @@ class PendingPriceMigrationMySqlIntegrationTest {
             "stay_cat", Set.of("litter_choice"),
             "stay_pricing_decisions", Set.of("litter_rate_per_kg", "litter_daily_half_kilos", "litter_choices"),
             "stay_agreed_amount_corrections", Set.of("litter_rate_per_kg", "litter_choices"));
+    private static final Map<String, Set<String>> CONTACT_EDIT_VERSION_COLUMNS = Map.of(
+            "owners", Set.of("edit_version"), "vets", Set.of("edit_version"));
 
     @TempDir Path temporary;
     private JdbcTemplate administrator;
@@ -119,12 +121,13 @@ class PendingPriceMigrationMySqlIntegrationTest {
             HistoricalMigrationConfig.migrate(candidate);
         }
 
-        // Profile and litter pricing additions have their initialization checked separately.
-        assertEquals(before, dataSnapshot(LITTER_PRICING_COLUMNS,
+        // Check the initialization of added columns separately from the preserved historical data.
+        assertEquals(before, dataSnapshotAcrossV39(LITTER_PRICING_COLUMNS,
                 "food_brand_id", "food_detail", "birth_year", "care_instructions",
                 "breed_option_id", "coat_option_id", "color_option_id",
                 "last_internal_dewormer_option_id", "last_external_dewormer_option_id", "food_variety_id",
                 "litter_preference", "litter_detail", "litter_detail_option_id"));
+        assertHistoricalContactEditVersions();
         assertEquals(0, jdbc.queryForObject("""
                 select count(*) from cats where food_brand_id is not null or food_detail is not null
                 """, Integer.class), "V23 must leave food brand references and diet details unset for historical cats");
@@ -180,6 +183,8 @@ class PendingPriceMigrationMySqlIntegrationTest {
         assertEquals("0", jdbc.queryForObject("select agreed_amount from stays where id = ?",
                 String.class, id(8)));
 
+        jdbc.update("update owners set edit_version = 1");
+        jdbc.update("update vets set edit_version = 2");
         List<Map<String, Object>> migratedHistory = history();
         Map<String, List<String>> migratedData = dataSnapshot();
         HistoricalMigrationConfig.migrate(Flyway.configure().dataSource(dataSource).load());
@@ -226,7 +231,8 @@ class PendingPriceMigrationMySqlIntegrationTest {
 
         HistoricalMigrationConfig.migrate(Flyway.configure().dataSource(dataSource).load());
 
-        assertEquals(beforeV28, dataSnapshot(LITTER_PRICING_COLUMNS));
+        assertEquals(beforeV28, dataSnapshotAcrossV39(LITTER_PRICING_COLUMNS));
+        assertHistoricalContactEditVersions();
         assertNull(jdbc.queryForObject("select litter_choice from stay_cat where stay_id = ? and cat_id = ?",
                 String.class, id(9), id(4)));
         assertEquals("HALF", jdbc.queryForObject("select litter_choice from stay_cat where stay_id = ? and cat_id = ?",
@@ -420,12 +426,13 @@ class PendingPriceMigrationMySqlIntegrationTest {
                 """, id(33), id(1));
 
         var oldHistory = history();
-        var oldRows = v33Snapshot();
+        var oldRows = v33Snapshot(Map.of());
         var candidate = Flyway.configure().dataSource(dataSource).load();
         HistoricalMigrationConfig.migrate(candidate);
 
         assertEquals(oldHistory, history().subList(0, oldHistory.size()));
-        assertEquals(oldRows, v33Snapshot());
+        assertEquals(oldRows, v33Snapshot(CONTACT_EDIT_VERSION_COLUMNS));
+        assertHistoricalContactEditVersions();
         assertEquals(List.of("1000-01-01"), jdbc.queryForList(
                 "select distinct effective_from from nightly_reference_rates", String.class));
         assertEquals("1000-01-01", jdbc.queryForObject(
@@ -748,8 +755,8 @@ class PendingPriceMigrationMySqlIntegrationTest {
                 "cat_informational_photos", snapshotRows("cat_informational_photos", Set.of()));
     }
 
-    private Map<String, List<String>> v33Snapshot() {
-        var result = dataSnapshot();
+    private Map<String, List<String>> v33Snapshot(Map<String, Set<String>> excludedNewColumns) {
+        var result = dataSnapshot(excludedNewColumns);
         result.putAll(householdSnapshot());
         result.put("stay_states", jdbc.queryForList("""
                 select concat_ws('|', hex(id), price_pending, movement_status, movement_revision) from stays order by id
@@ -786,6 +793,18 @@ class PendingPriceMigrationMySqlIntegrationTest {
                 select count(*) from stay_agreed_amount_corrections
                 where litter_rate_per_kg is not null or litter_choices is not null
                 """, Integer.class));
+    }
+
+    private void assertHistoricalContactEditVersions() {
+        assertEquals(List.of(0L), jdbc.queryForList("select distinct edit_version from owners", Long.class));
+        assertEquals(List.of(0L), jdbc.queryForList("select distinct edit_version from vets", Long.class));
+    }
+
+    private Map<String, List<String>> dataSnapshotAcrossV39(Map<String, Set<String>> excludedNewColumns,
+                                                          String... excludedCatColumns) {
+        var excludedColumns = new LinkedHashMap<>(excludedNewColumns);
+        excludedColumns.putAll(CONTACT_EDIT_VERSION_COLUMNS);
+        return dataSnapshot(excludedColumns, excludedCatColumns);
     }
 
     private Map<String, List<String>> dataSnapshot(String... excludedCatColumns) {

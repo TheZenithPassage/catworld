@@ -188,6 +188,100 @@ test('Calendar markers keep the transfer direction and similar cat names visible
   );
 });
 
+test('Stay review leaves room above the floating date label', async (t) => {
+  const browser = await launchLayoutBrowser(t);
+  const page = await browser.newPage({
+    baseURL: origin,
+    viewport: { width: 320, height: 650 },
+    reducedMotion: 'reduce',
+    locale: 'es-AR',
+    timezoneId: 'America/Argentina/Buenos_Aires',
+    serviceWorkers: 'block',
+  });
+  page.setDefaultTimeout(7500);
+  await page.addInitScript(() => {
+    localStorage.setItem('catworld.language', 'es');
+    localStorage.setItem('catworld.reading-preferences', '{"size":"larger","font":"default"}');
+    localStorage.setItem('catworld.help.layout-operator.disabled', '1');
+  });
+  const stay = {
+    ...transferStay('review-stay', ['Luna'], '2026-06-17T10:00:00', '2026-06-21T18:00:00', true),
+    id: 'review-stay',
+    editRevision: 'initial',
+    notes: 'Original',
+    pricePending: true,
+  };
+  const unexpectedApi = new Set();
+  await serveBuild(page.context(), unexpectedApi, { practiceEnabled: false });
+  await page.route('/api/stays/overview?*', (route) =>
+    route.fulfill({ json: { items: [stay], page: 0, totalElements: 1, totalPages: 1 } }),
+  );
+  await page.route('/api/stays/review-stay/detail', (route) =>
+    route.fulfill({
+      json: {
+        ...stay,
+        owner: { id: stay.ownerId, fullName: stay.ownerName },
+        cats: {
+          items: stay.cats.map(({ catId, name }) => ({ id: catId, name })),
+          totalElements: 1,
+        },
+        canEdit: true,
+        canCancel: true,
+      },
+    }),
+  );
+  let conflicted = false;
+  await page.route('/api/stays/review-stay', (route) => {
+    if (route.request().method() === 'GET') {
+      const current = conflicted
+        ? { ...stay, editRevision: 'revised', notes: 'Saved elsewhere' }
+        : stay;
+      return route.fulfill({ json: current });
+    }
+    conflicted = true;
+    return route.fulfill({ status: 409, json: { code: 'STAY_EDIT_STALE' } });
+  });
+  await page.clock.setFixedTime(new Date('2026-06-15T15:00:00Z'));
+  await page.goto('/login?returnUrl=%2Fstays');
+  await signIn(page);
+  await page.locator('#stay-review-stay').click();
+  const dialog = page.locator('app-entity-detail-dialog');
+  await dialog.locator('.stay-header-menu').click();
+  await page.getByRole('menuitem', { name: 'Editar', exact: true }).click();
+  const editor = dialog.locator('app-stay-editor');
+  const review = editor.locator('app-edit-conflict-review');
+  const save = editor.locator('button[type=submit]');
+  await editor.locator('[name=notes]').fill('Edited draft');
+  await save.click();
+  await review.getByRole('heading', { name: 'La ficha cambió mientras la editabas' }).waitFor();
+  await review.getByText('Conservar el dato del borrador', { exact: true }).click();
+  await checkReviewSpacing(editor, 320);
+  await review.getByRole('button', { name: 'Aplicar al borrador' }).click();
+  await review.getByRole('heading', { name: 'Revisión completada' }).waitFor();
+  await checkReviewSpacing(editor, 320);
+  await save.click({ trial: true });
+
+  await page.setViewportSize({ width: 1366, height: 820 });
+  await checkReviewSpacing(editor, 1366);
+  assert.deepEqual([...unexpectedApi], [], 'Unexpected API requests in the stay review fixture');
+});
+
+async function checkReviewSpacing(editor, width) {
+  const { gap, fontSize } = await editor.evaluate((element) => {
+    const notice = element.querySelector('app-edit-conflict-review').getBoundingClientRect();
+    const label = element.querySelector('.dates .mdc-floating-label').getBoundingClientRect();
+    return {
+      gap: label.top - notice.bottom,
+      fontSize: parseFloat(getComputedStyle(document.documentElement).fontSize),
+    };
+  });
+  assert.ok(
+    gap >= fontSize / 2,
+    `Stay review at ${width}px leaves only ${gap}px above the field label`,
+  );
+  await checkContents(editor.locator('form'), width);
+}
+
 async function launchLayoutBrowser(t) {
   await access(join(build, 'index.html')).catch(() => {
     assert.fail('Angular browser build is missing. Run npm run build first.');

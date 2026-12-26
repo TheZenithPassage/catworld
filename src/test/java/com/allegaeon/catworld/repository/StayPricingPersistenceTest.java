@@ -220,6 +220,7 @@ class StayPricingPersistenceTest {
         assertEquals(new BigDecimal("169500"), activity.suggestedAmount());
 
         stayService.updateStay(id, StayUpdateDTO.builder()
+                .expectedEditRevision(stayService.getStay(id).getEditRevision())
                 .startAt(start).endAt(start.plusDays(3)).arrivalTransferRequired(true).keepAgreedPrice(true).build());
         StayResponseDTO rescheduled = stayService.getStay(id);
         assertEquals(3L, rescheduled.getNumberOfNights());
@@ -463,7 +464,8 @@ class StayPricingPersistenceTest {
         assertEquals(new BigDecimal("14"), retained.getCurrentApplicableNightlyRate());
         var selected = stayService.previewDateChangePricing(id, StayDatePricingPreviewRequestDTO.builder()
                 .startAt(start).endAt(end).selectedNightlyRate(new BigDecimal("14")).build());
-        var update = StayUpdateDTO.builder().startAt(start).endAt(end).confirmation(selected.getConfirmation())
+        var update = StayUpdateDTO.builder().expectedEditRevision(stayService.getStay(id).getEditRevision())
+                .startAt(start).endAt(end).confirmation(selected.getConfirmation())
                 .pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("70")).build())
                 .build();
 
@@ -686,7 +688,8 @@ class StayPricingPersistenceTest {
         var useLitter = Map.of(catId, LitterChoice.ONE);
         var preview = stayService.previewDateChangePricing(stayId, StayDatePricingPreviewRequestDTO.builder()
                 .startAt(start).endAt(start.plusDays(2)).litterChoices(useLitter).build());
-        var add = StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).litterChoices(useLitter)
+        var add = StayUpdateDTO.builder().expectedEditRevision(stayService.getStay(stayId).getEditRevision())
+                .startAt(start).endAt(start.plusDays(2)).litterChoices(useLitter)
                 .confirmation(preview.getConfirmation()).pricingDecision(PricingDecisionRequestDTO.builder()
                         .agreedAmount(new BigDecimal("31")).reason("Whole-stay amount agreed with the tutor").build()).build();
         stayService.updateStay(stayId, add);
@@ -708,6 +711,7 @@ class StayPricingPersistenceTest {
         assertEquals(new BigDecimal("30"), activity.suggestedAmount());
 
         StayResponseDTO rescheduled = stayService.updateStay(stayId, StayUpdateDTO.builder()
+                .expectedEditRevision(stayService.getStay(stayId).getEditRevision())
                 .startAt(start).endAt(start.plusDays(3)).keepAgreedPrice(true).build());
         assertEquals(3L, rescheduled.getNumberOfNights());
         assertEquals(2L, rescheduled.getPricingNumberOfNights());
@@ -847,6 +851,7 @@ class StayPricingPersistenceTest {
         stayService.updateStay(
                 retainedFixture.response().getStayId(),
                 StayUpdateDTO.builder()
+                        .expectedEditRevision(retainedFixture.response().getEditRevision())
                         .startAt(retainedFixture.startAt())
                         .endAt(retainedFixture.startAt().plusDays(40))
                         .pricingDecision(PricingDecisionRequestDTO.builder()
@@ -871,6 +876,7 @@ class StayPricingPersistenceTest {
         stayService.updateStay(
                 currentFixture.response().getStayId(),
                 StayUpdateDTO.builder()
+                        .expectedEditRevision(currentFixture.response().getEditRevision())
                         .startAt(currentFixture.startAt())
                         .endAt(currentFixture.startAt().plusDays(40))
                         .pricingDecision(PricingDecisionRequestDTO.builder()
@@ -903,6 +909,7 @@ class StayPricingPersistenceTest {
         var preview = stayService.previewDateChangePricing(stayId,
                 StayDatePricingPreviewRequestDTO.builder().startAt(start).endAt(proposedEnd).build());
         var updated = stayService.updateStay(stayId, StayUpdateDTO.builder()
+                .expectedEditRevision(stayService.getStay(stayId).getEditRevision())
                 .startAt(start).endAt(proposedEnd).confirmation(preview.getConfirmation()).build());
 
         assertEquals(proposedEnd, updated.getEndAt());
@@ -984,6 +991,7 @@ class StayPricingPersistenceTest {
         assertThrows(ConflictException.class, () -> stayService.updateStay(id, update));
 
         var saved = stayService.updateStay(id, StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(3))
+                .expectedEditRevision(stayService.getStay(id).getEditRevision())
                 .keepAgreedPrice(true).build());
         assertEquals(start.plusDays(3), saved.getEndAt());
         assertNull(saved.getAgreedAmount());
@@ -1467,6 +1475,7 @@ class StayPricingPersistenceTest {
                                 .build())
                 .getConfirmation();
         return StayUpdateDTO.builder()
+                .expectedEditRevision(stayService.getStay(stayId).getEditRevision())
                 .startAt(startAt)
                 .endAt(startAt.plusDays(nights))
                 .pricingDecision(PricingDecisionRequestDTO.builder()

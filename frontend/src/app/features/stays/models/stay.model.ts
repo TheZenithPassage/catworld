@@ -24,6 +24,7 @@ export interface Stay {
   effectiveStartAt?: string;
   effectiveEndAt?: string;
   stayId: string;
+  editRevision?: string;
   status?: StayOverviewStatus;
   canDelete?: boolean;
   startAt: string;
@@ -278,6 +279,7 @@ export interface CreateStayRequest {
 }
 
 export interface UpdateStayRequest {
+  expectedEditRevision: string;
   startAt: string;
   endAt: string;
   notes: string | null;

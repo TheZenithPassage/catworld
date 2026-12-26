@@ -16,6 +16,8 @@ import java.util.UUID;
 @Builder
 public class StayUpdateDTO {
 
+    private String expectedEditRevision;
+
     @NotNull(message = "startAt is required")
     private LocalDateTime startAt;
 

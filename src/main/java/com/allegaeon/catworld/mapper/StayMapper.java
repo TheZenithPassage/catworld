@@ -7,6 +7,7 @@ import com.allegaeon.catworld.dto.StayPaymentResponseDTO;
 import com.allegaeon.catworld.dto.StayResponseDTO;
 import com.allegaeon.catworld.dto.StayUpdateDTO;
 import com.allegaeon.catworld.model.Stay;
+import com.allegaeon.catworld.model.StayEditRevision;
 import com.allegaeon.catworld.model.StayPayment;
 import com.allegaeon.catworld.model.StayPaymentAnnulment;
 import com.allegaeon.catworld.service.StayLitterPricing;
@@ -34,6 +35,7 @@ public class StayMapper {
 
         return StayResponseDTO.builder()
                 .stayId(stay.getId())
+                .editRevision(StayEditRevision.of(stay))
                 .startAt(stay.getStartAt())
                 .endAt(stay.getEndAt())
                 .cancelledAt(stay.getCancelledAt())
@@ -82,7 +84,6 @@ public class StayMapper {
         stay.setNotes(normalizeOptional(stayUpdateDTO.getNotes()));
         if (stayUpdateDTO.getArrivalTransferRequired() != null) stay.setArrivalTransferRequired(stayUpdateDTO.getArrivalTransferRequired());
         if (stayUpdateDTO.getDepartureTransferRequired() != null) stay.setDepartureTransferRequired(stayUpdateDTO.getDepartureTransferRequired());
-        if (stayUpdateDTO.getTransferWaived() != null) stay.setTransferWaived(stayUpdateDTO.getTransferWaived());
 
         return stay;
 

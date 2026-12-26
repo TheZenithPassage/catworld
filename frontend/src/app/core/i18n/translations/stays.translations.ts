@@ -277,6 +277,9 @@ export interface StaysTranslations {
     startDateTime: string;
     endDateTime: string;
     notes: string;
+    noTransfer: string;
+    transferNotWaived: string;
+    closedReview: string;
     submit: string;
     submitting: string;
     errors: {
@@ -639,6 +642,9 @@ export const STAYS_TRANSLATIONS = {
       endDateTime: 'Fecha y hora de salida',
       notes: 'Notas',
       submit: 'Guardar cambios',
+      noTransfer: 'Sin traslado',
+      transferNotWaived: 'Sin exención',
+      closedReview: 'La estadía cerró. Podés consultar tu borrador antes de salir de la edición.',
       submitting: 'Guardando...',
       errors: {
         stayIdMissing: 'No encontramos la estadía que querés editar.',
@@ -994,6 +1000,9 @@ export const STAYS_TRANSLATIONS = {
       endDateTime: 'Departure date and time',
       notes: 'Notes',
       submit: 'Save changes',
+      noTransfer: 'No transfer',
+      transferNotWaived: 'No waiver',
+      closedReview: 'This stay has closed. You can review your draft before leaving the editor.',
       submitting: 'Saving...',
       errors: {
         stayIdMissing: 'We couldn’t find the stay you want to edit.',

@@ -32,6 +32,7 @@ import { RouterLink } from '@angular/router';
 import { finalize, map, Observable, of, switchMap } from 'rxjs';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { PUBLIC_SITE_TRANSLATIONS } from '../../core/i18n/translations/public-site.translations';
 import { openDiscardChangesDialog } from '../../shared/discard-changes-dialog/discard-changes-dialog';
 import { FormFeedback } from '../../shared/forms/form-field-error';
 import { PermanentDeletionConfirmationDialog } from '../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
@@ -82,7 +83,7 @@ interface PhotoDraft {
 }
 
 type WriteAction = 'guide' | 'photo' | 'remove';
-type ErrorKey = keyof ReturnType<I18nService['text']>['publicSite']['errors'];
+type ErrorKey = keyof (typeof PUBLIC_SITE_TRANSLATIONS)['es']['errors'];
 type GuideSubject = GuideSection | GuidePresentation;
 
 const GUIDE_UPLOAD_ERRORS = new Set<ErrorKey>([
@@ -152,7 +153,7 @@ export class PublicSiteEditor {
   private readonly uploads = new Map<string, File>();
   private nextUpload = 0;
 
-  protected readonly text = computed(() => this.i18n.text().publicSite);
+  protected readonly text = computed(() => PUBLIC_SITE_TRANSLATIONS[this.i18n.language()]);
   protected readonly title = computed(() => this.i18n.text().app.nav.publicSite);
   protected readonly compactSiteFields = computed(
     () => this.guideWidthInRem() < SITE_LABEL_MIN_WIDTH_REM,

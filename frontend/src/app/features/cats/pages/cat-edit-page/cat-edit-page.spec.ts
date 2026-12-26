@@ -35,6 +35,7 @@ describe('CatEditor', () => {
   const owners: Owner[] = [
     {
       id: 'owner-1',
+      editVersion: 0,
       fullName: 'Ada Lovelace',
       address: null,
       primaryPhone: '555-1111',
@@ -49,6 +50,7 @@ describe('CatEditor', () => {
   const vets: Vet[] = [
     {
       id: 'vet-1',
+      editVersion: 0,
       name: 'Dr. Vet',
       address: null,
       phoneNumber: null,

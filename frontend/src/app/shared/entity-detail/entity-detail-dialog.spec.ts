@@ -47,6 +47,7 @@ class CatDraftTestRoute {}
 describe('EntityDetailDialog', () => {
   const owner: Owner = {
     id: 'owner-1',
+    editVersion: 0,
     fullName: 'Ada Lovelace',
     address: null,
     primaryPhone: '555-1111',
@@ -86,6 +87,7 @@ describe('EntityDetailDialog', () => {
   const updatedCat = { ...cat, name: 'Milo Updated' };
   const vet: Vet = {
     id: 'vet-1',
+    editVersion: 0,
     name: 'Dr. Vet',
     phoneNumber: null,
     address: null,
@@ -158,6 +160,7 @@ describe('EntityDetailDialog', () => {
     deleteStay: vi.fn(),
   };
   const operationalStay: Stay = {
+    editRevision: 'stay-edit-1',
     stayId: 'stay-1',
     startAt: '2030-01-01T10:00:00',
     endAt: '2030-01-03T10:00:00',
@@ -397,6 +400,7 @@ describe('EntityDetailDialog', () => {
         of({
           vet: {
             id: 'vet-1',
+            editVersion: 0,
             name: 'Dr. Vet',
             phoneNumber: null,
             address: null,
@@ -1838,13 +1842,22 @@ describe('EntityDetailDialog', () => {
   it.each([
     { selector: 'header', returnUrl: undefined },
     { selector: '.detail-actions-end', returnUrl: undefined },
-    { selector: 'header', returnUrl: '/calendar?selectedDate=2026-12-10&expanded=true' },
+    {
+      selector: 'header',
+      currentUrl: '/calendar',
+      returnUrl: '/calendar?selectedDate=2026-12-10&expanded=true',
+    },
+    {
+      selector: 'header',
+      currentUrl: '/stays?page=1&statusFilter=RESERVED',
+      returnUrl: '/stays?page=1&statusFilter=RESERVED#stay-stay-1',
+    },
   ])(
     'navigates to pricing from $selector with the exact origin $returnUrl',
-    async ({ selector, returnUrl }) => {
+    async ({ selector, returnUrl, currentUrl }) => {
       const router = {
         events: EMPTY,
-        url: returnUrl ? '/calendar' : '/stays?selectedStayId=stay-1&owner=Ada%20Lovelace',
+        url: currentUrl ?? '/stays?selectedStayId=stay-1&owner=Ada%20Lovelace',
         navigate: vi.fn().mockResolvedValue(true),
       };
       const location = { path: () => router.url, replaceState: vi.fn(), getState: () => null };

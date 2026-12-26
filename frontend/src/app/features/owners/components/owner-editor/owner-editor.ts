@@ -7,6 +7,8 @@ import { MatInput } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { TrimRequiredDirective } from '../../../../shared/forms/trim-required.directive';
+import { ContactEditReview, contactField } from '../../../../shared/forms/contact-edit-review';
+import { EditConflictReview } from '../../../../shared/forms/edit-conflict-review';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { OwnerFormFeedback } from '../owner-form-feedback';
 import { Owner } from '../../models/owner.model';
@@ -30,6 +32,7 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
     MatInput,
     MatLabel,
     TrimRequiredDirective,
+    EditConflictReview,
     UiStateComponent,
   ],
   templateUrl: '../../pages/owner-edit-page/owner-edit-page.html',
@@ -56,9 +59,60 @@ export class OwnerEditor {
   readonly notes = signal('');
   readonly loading = signal(false);
   readonly submitting = signal(false);
-  readonly ownerLoaded = signal(false);
+  private readonly labels = () => this.text().owners.form;
+  readonly review = new ContactEditReview<Owner>(
+    [
+      contactField(
+        () => this.labels().fullName,
+        this.fullName,
+        (o: Owner) => o.fullName,
+      ),
+      contactField(
+        () => this.labels().primaryPhone,
+        this.primaryPhone,
+        (o: Owner) => o.primaryPhone,
+      ),
+      contactField(
+        () => this.labels().address,
+        this.address,
+        (o: Owner) => o.address ?? '',
+      ),
+      contactField(
+        () => this.labels().secondaryPhone,
+        this.secondaryPhone,
+        (o: Owner) => o.secondaryPhone ?? '',
+      ),
+      contactField(
+        () => this.labels().secondaryPhoneName,
+        this.secondaryPhoneName,
+        (o: Owner) => o.secondaryPhoneName ?? '',
+      ),
+      contactField(
+        () => this.labels().instagram,
+        this.instagram,
+        (o: Owner) => o.instagram ?? '',
+      ),
+      contactField(
+        () => this.labels().facebook,
+        this.facebook,
+        (o: Owner) => o.facebook ?? '',
+      ),
+      contactField(
+        () => this.labels().notes,
+        this.notes,
+        (o: Owner) => o.notes ?? '',
+      ),
+      contactField(
+        () => this.text().entityDetail.noLongerWithUs,
+        this.deceased,
+        (o: Owner) => o.deceased ?? false,
+      ),
+    ],
+    (id) => this.api.getOwnerById(id),
+  );
+  readonly ownerLoaded = computed(() => this.review.version() !== undefined);
   readonly saveDisabled = computed(
-    () => this.loading() || !this.ownerLoaded() || this.submitting(),
+    () => this.loading() || !this.ownerLoaded() || this.submitting() || this.review.blocked(),
   );
   private readonly feedback = new OwnerFormFeedback(this, 'edit');
   readonly fields = this.feedback.fields;
@@ -72,7 +126,7 @@ export class OwnerEditor {
   }
   loadOwner(): void {
     this.error.set(null);
-    this.ownerLoaded.set(false);
+    this.review.setInitial(null);
     if (!this.entityId()) {
       this.error.set(this.text().owners.edit.errors.ownerIdMissing);
       return;
@@ -90,15 +144,17 @@ export class OwnerEditor {
     });
   }
   submit(): void {
-    if (this.submitting()) return;
+    if (this.submitting() || this.review.blocked()) return;
     if (!this.entityId()) {
       this.error.set(this.text().owners.edit.errors.ownerIdMissing);
       this.feedback.revealFirstError();
       return;
     }
+    const expectedEditVersion = this.review.version();
+    if (expectedEditVersion === undefined || this.loading()) return;
     if (!this.feedback.validateDraft()) return;
 
-    const request = { ...this.feedback.request(), deceased: this.deceased() };
+    const request = { ...this.feedback.request(), deceased: this.deceased(), expectedEditVersion };
     this.setSubmitting(true);
     this.api.updateOwner(this.entityId(), request).subscribe({
       next: (o) => {
@@ -106,7 +162,9 @@ export class OwnerEditor {
         this.saved.emit(o);
       },
       error: (e) => {
-        this.feedback.saveFailure(e, request, this.text().owners.edit.errors.updateFailed);
+        if (!this.review.handleSaveFailure(e)) {
+          this.feedback.saveFailure(e, request, this.text().owners.edit.errors.updateFailed);
+        }
         this.setSubmitting(false);
       },
     });
@@ -117,15 +175,6 @@ export class OwnerEditor {
   }
   private setValues(o: Owner): void {
     this.feedback.reset();
-    this.fullName.set(o.fullName);
-    this.deceased.set(o.deceased ?? false);
-    this.address.set(o.address ?? '');
-    this.primaryPhone.set(o.primaryPhone);
-    this.secondaryPhone.set(o.secondaryPhone ?? '');
-    this.secondaryPhoneName.set(o.secondaryPhoneName ?? '');
-    this.instagram.set(o.instagram ?? '');
-    this.facebook.set(o.facebook ?? '');
-    this.notes.set(o.notes ?? '');
-    this.ownerLoaded.set(true);
+    this.review.setInitial(o);
   }
 }

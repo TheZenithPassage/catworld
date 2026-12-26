@@ -129,6 +129,16 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code", "CAT_EDIT_STALE"));
     }
 
+    @ExceptionHandler(StaleContactEditException.class)
+    public ResponseEntity<Map<String, String>> handleStaleContactEdit(StaleContactEditException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code", "CONTACT_EDIT_STALE"));
+    }
+
+    @ExceptionHandler(StaleStayEditException.class)
+    public ResponseEntity<Map<String, String>> handleStaleStayEdit() {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code", "STAY_EDIT_STALE"));
+    }
+
     @ExceptionHandler(StalePricingConfirmationException.class)
     public ResponseEntity<StalePricingConfirmationResponseDTO> handleStalePricingConfirmation(
             StalePricingConfirmationException exception) {

@@ -1,3 +1,4 @@
+import { EDIT_CONFLICT_TRANSLATIONS } from '../../../../core/i18n/translations/edit-conflict.translations';
 import { HttpErrorResponse } from '@angular/common/http';
 import { NgModel } from '@angular/forms';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -19,6 +20,7 @@ describe('VetEditor', () => {
 
   const vet: Vet = {
     id: 'vet-1',
+    editVersion: 0,
     name: 'Dr. Whiskers',
     address: 'Clinic Street 1',
     phoneNumber: '555-3333',
@@ -153,6 +155,7 @@ describe('VetEditor', () => {
     component.submit();
 
     expect(vetApiService.updateVet).toHaveBeenCalledWith('vet-1', {
+      expectedEditVersion: 0,
       name: 'Dr. Whiskers',
       address: null,
       phoneNumber: '555-4444',
@@ -162,6 +165,79 @@ describe('VetEditor', () => {
     expect(saved).toHaveBeenCalledWith(vet);
     expect(router.navigate).not.toHaveBeenCalled();
     expect(component.submitting()).toBe(false);
+  });
+
+  it('keeps a conflicting draft on a failed check and reviews a later change before retrying', async () => {
+    const second = { ...vet, editVersion: 1, phoneNumber: null, address: 'New address' };
+    const third = { ...second, editVersion: 2, phoneNumber: '555-7777' };
+    const stale = new HttpErrorResponse({ status: 409, error: { code: 'CONTACT_EDIT_STALE' } });
+    vetApiService.getVetById
+      .mockReturnValueOnce(of(vet))
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })))
+      .mockReturnValueOnce(of(second))
+      .mockReturnValueOnce(of(third));
+    vetApiService.updateVet.mockReturnValue(throwError(() => stale));
+    createComponent();
+    component.address.set('My address');
+    component.notes.set('Call in the morning');
+
+    await submitRenderedForm();
+    const root = fixture.nativeElement as HTMLElement;
+    const panel = root.querySelector('app-edit-conflict-review')!;
+    expect(panel.querySelector('[role="alert"]')).not.toBeNull();
+    expect(component.notes()).toBe('Call in the morning');
+    expect(component.saveDisabled()).toBe(true);
+
+    panel.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(panel.querySelectorAll('mat-radio-group')).toHaveLength(1);
+    const i18n = TestBed.inject(I18nService);
+    i18n.language.set('en');
+    fixture.detectChanges();
+    expect(panel.textContent).toContain(EDIT_CONFLICT_TRANSLATIONS.en.compare);
+    expect(panel.querySelector('dl')?.textContent).toContain(EDIT_CONFLICT_TRANSLATIONS.en.empty);
+    i18n.language.set('es');
+    fixture.detectChanges();
+    expect(panel.textContent).toContain(EDIT_CONFLICT_TRANSLATIONS.es.compare);
+    expect(panel.querySelector('dl')?.textContent).toContain(EDIT_CONFLICT_TRANSLATIONS.es.empty);
+    panel.querySelector<HTMLInputElement>('input[value="draft"]')!.click();
+    fixture.detectChanges();
+    expect(panel.querySelector('button')?.disabled).toBe(false);
+
+    setInputValue('phoneNumber', '555-4444');
+    const groups = panel.querySelectorAll('mat-radio-group');
+    expect(groups).toHaveLength(2);
+    fixture.detectChanges();
+    expect(panel.querySelector('button')?.disabled).toBe(true);
+    groups[1].querySelector<HTMLInputElement>('input[value="saved"]')!.click();
+    fixture.detectChanges();
+    expect(panel.querySelector('button')?.disabled).toBe(false);
+
+    setInputValue('phoneNumber', '555-5555');
+    expect(panel.querySelector('button')?.disabled).toBe(true);
+    expect(component.phoneNumber()).toBe('555-5555');
+    groups[1].querySelector<HTMLInputElement>('input[value="saved"]')!.click();
+    fixture.detectChanges();
+    panel.querySelector('button')!.click();
+    fixture.detectChanges();
+
+    expect(component.phoneNumber()).toBe('');
+    expect(component.address()).toBe('My address');
+    await submitRenderedForm();
+    expect(vetApiService.updateVet).toHaveBeenLastCalledWith(
+      vet.id,
+      expect.objectContaining({
+        expectedEditVersion: 1,
+        phoneNumber: null,
+        address: 'My address',
+        notes: 'Call in the morning',
+      }),
+    );
+    expect(panel.textContent).toContain('555-7777');
+    expect(panel.textContent).not.toContain('New address');
+    expect(panel.querySelector('mat-radio-group')).toBeNull();
+    expect(component.saveDisabled()).toBe(true);
+    expect(component.notes()).toBe('Call in the morning');
   });
 
   it('shows a localized Material error and does not update for overlong notes', async () => {

@@ -15,6 +15,7 @@ describe('OwnerDetail permanent deletion', () => {
   const detail = (canDelete?: boolean): OwnerDetailResponse => ({
     owner: {
       id: ownerId,
+      editVersion: 0,
       canDelete,
       fullName: 'Ana Owner',
       address: null,

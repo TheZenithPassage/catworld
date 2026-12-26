@@ -240,6 +240,7 @@ class SensitiveEconomicActivityMySqlIntegrationTest {
             assertThrows(ForbiddenException.class, () -> stayService.registerPayment(closedId, registration("40")));
         }
         assertThrows(ConflictException.class, () -> stayService.updateStay(closedId, StayUpdateDTO.builder()
+                .expectedEditRevision(stayService.getStay(closedId).getEditRevision())
                 .startAt(closed.stay().getStartAt()).endAt(firstDeparture.plusMinutes(5)).build()));
         assertThrows(ConflictException.class, () -> stayService.cancelStay(closedId));
         assertThrows(ConflictException.class, () -> stayService.cancelStay(openId));
@@ -261,6 +262,7 @@ class SensitiveEconomicActivityMySqlIntegrationTest {
         when(currentUserAccountService.getCurrentUserAccount()).thenReturn(fixture.actor());
 
         var updated = stayService.updateStay(stayId, StayUpdateDTO.builder()
+                .expectedEditRevision(stayService.getStay(stayId).getEditRevision())
                 .startAt(correctedArrival).endAt(correctedDeparture).build());
 
         assertEquals(correctedArrival, updated.getStartAt());

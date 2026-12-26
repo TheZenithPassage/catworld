@@ -135,6 +135,56 @@ describe('StaysOverviewPage server paging', () => {
     }
   });
 
+  it.each([false, true])(
+    'restores a pending return after a foreground replacement, respecting other focus: %s',
+    async (focusFilter) => {
+      queryParams.next(convertToParamMap({ statusFilter: 'RESERVED', ownerId: 'o' }));
+      (TestBed.inject(ActivatedRoute).snapshot as { fragment: string }).fragment = 'stay-s';
+      const item = {
+        id: 's',
+        status: 'RESERVED',
+        startAt: '2099-01-01T10:00:00',
+        endAt: '2099-01-02T10:00:00',
+        ownerId: 'o',
+        ownerName: 'Ada',
+        cats: [{ id: 'c', name: 'Milo' }],
+      };
+      const held = new Subject<any>();
+      const replacement = new Subject<any>();
+      const result = { items: [item], page: 0, totalElements: 1 };
+      api.getStayOverview
+        .mockReturnValueOnce(held)
+        .mockReturnValueOnce(replacement)
+        .mockReturnValue(of(result));
+      const fixture = TestBed.createComponent(StaysOverviewPage);
+      fixture.detectChanges();
+      expect(held.observed).toBe(true);
+      window.dispatchEvent(new Event('focus'));
+      expect(held.observed).toBe(false);
+      if (focusFilter)
+        (fixture.nativeElement.querySelector('.apply-filters') as HTMLElement).focus();
+      replacement.next(result);
+      fixture.detectChanges();
+      const row = fixture.nativeElement.querySelector('#stay-s') as HTMLElement;
+      const scroll = vi.fn();
+      row.scrollIntoView = scroll;
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(scroll).toHaveBeenCalledTimes(focusFilter ? 0 : 1);
+      expect(document.activeElement).toBe(
+        focusFilter ? fixture.nativeElement.querySelector('.apply-filters') : row,
+      );
+      expect(fixture.componentInstance.searchFilters().ownerId).toBe('o');
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(scroll).toHaveBeenCalledTimes(focusFilter ? 0 : 1);
+      fixture.destroy();
+    },
+  );
+
   it('updates a previously empty status filter on foreground return', () => {
     queryParams.next(convertToParamMap({ statusFilter: 'CHECKED_OUT' }));
     const empty = { items: [], page: 0, totalElements: 0 };
@@ -294,6 +344,68 @@ describe('StaysOverviewPage server paging', () => {
     }
   });
 
+  it('keeps the active row through held scheduled and detail updates', () => {
+    vi.useFakeTimers();
+    try {
+      queryParams.next(convertToParamMap({ statusFilter: 'RESERVED,CHECKED_IN,CANCELLED' }));
+      const item = {
+        id: 's',
+        status: 'RESERVED',
+        startAt: '2099-01-01T10:00:00',
+        endAt: '2099-01-02T10:00:00',
+        ownerId: 'o',
+        ownerName: 'Ada',
+        cats: [{ id: 'c', name: 'Milo' }],
+      };
+      const other = { ...item, id: 'to-cancel' };
+      const inProgress = { ...item, status: 'CHECKED_IN' };
+      const page = { items: [item, other], page: 0, totalElements: 2 };
+      const scheduled = new Subject<typeof page>();
+      const refreshed = new Subject<typeof page>();
+      const update = new Subject<{ entityType: 'stay'; entityId: string }>();
+      vi.spyOn(TestBed.inject(EntityDetailDialogService), 'open').mockReturnValue(update);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      api.getStayOverview
+        .mockReturnValueOnce(of({ ...page, statusRefreshDelay: 1000 }))
+        .mockReturnValueOnce(scheduled)
+        .mockReturnValueOnce(refreshed);
+      const fixture = TestBed.createComponent(StaysOverviewPage);
+      fixture.detectChanges();
+      navigate.mockClear();
+      const row = fixture.nativeElement.querySelector('#stay-s') as HTMLElement;
+      row.focus();
+
+      vi.advanceTimersByTime(1000);
+      fixture.detectChanges();
+      expect(scheduled.observed).toBe(true);
+      expect(fixture.nativeElement.querySelector('#stay-s')).toBe(row);
+      expect(document.activeElement).toBe(row);
+      scheduled.next({ ...page, items: [inProgress, other] });
+      fixture.detectChanges();
+      expect(row.textContent).toContain(
+        fixture.componentInstance.text().stays.status['checked-in'],
+      );
+
+      const cancelRow = fixture.nativeElement.querySelector('#stay-to-cancel') as HTMLElement;
+      cancelRow.focus();
+      cancelRow.click();
+      update.next({ entityType: 'stay', entityId: other.id });
+      fixture.detectChanges();
+      expect(refreshed.observed).toBe(true);
+      expect(fixture.nativeElement.querySelector('#stay-to-cancel')).toBe(cancelRow);
+      refreshed.next({ ...page, items: [inProgress, { ...other, status: 'CANCELLED' }] });
+      fixture.detectChanges();
+      expect(cancelRow.textContent).toContain(
+        fixture.componentInstance.text().stays.status.cancelled,
+      );
+      expect(document.activeElement).toBe(cancelRow);
+      expect(navigate).not.toHaveBeenCalled();
+      fixture.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('renders approved compact summary with direct paginator and opens via keyboard', () => {
     api.getStayOverview.mockReturnValue(
       of({
@@ -324,7 +436,11 @@ describe('StaysOverviewPage server paging', () => {
       { key: 'Enter', preventDefault: vi.fn() } as unknown as KeyboardEvent,
       f.componentInstance.stays()[0],
     );
-    expect(open).toHaveBeenCalledWith({ entityType: 'stay', entityId: 's' });
+    expect(open).toHaveBeenCalledWith({
+      entityType: 'stay',
+      entityId: 's',
+      returnUrl: '/stays#stay-s',
+    });
   });
   it.each([
     ['arrival', { arrivalTransferRequired: true }],
@@ -401,7 +517,11 @@ describe('StaysOverviewPage server paging', () => {
     expect(contextual.textContent).toContain(f.componentInstance.text().stays.status.reserved);
     const open = vi.spyOn(TestBed.inject(EntityDetailDialogService), 'open');
     contextual.click();
-    expect(open).toHaveBeenCalledWith({ entityType: 'stay', entityId: 's' });
+    expect(open).toHaveBeenCalledWith({
+      entityType: 'stay',
+      entityId: 's',
+      returnUrl: '/stays#stay-s',
+    });
   });
   it('shows the transfer indicator for a contextual selected Stay', () => {
     api.getStayById.mockReturnValue(

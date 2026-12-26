@@ -9,6 +9,7 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
   signal,
   viewChild,
 } from '@angular/core';
@@ -46,6 +47,8 @@ import {
 } from '../../utils/stay-status.util';
 import { ContextHelp } from '../../../../shared/guidance/context-help';
 
+type StayListRefresh = 'focus' | 'scheduled' | 'detail-update';
+
 @Component({
   selector: 'app-stays-overview-page',
   imports: [
@@ -67,6 +70,8 @@ export class StaysOverviewPage {
   private readonly api = inject(StayApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
   private readonly createLink = viewChild.required('createLink', {
     read: ElementRef<HTMLAnchorElement>,
   });
@@ -85,6 +90,7 @@ export class StaysOverviewPage {
   private statusRefreshTimer?: ReturnType<typeof setTimeout>;
   private requestId = 0;
   private requestedPage = 0;
+  private returnRow = this.route.snapshot.fragment ?? null;
   private destroyed = false;
   readonly text = this.i18n.text;
   readonly dateLocale = this.i18n.dateLocale;
@@ -152,36 +158,37 @@ export class StaysOverviewPage {
       this.draftSearchFilters.set(this.searchFilters());
       this.loadStays(this.page());
     });
-    stayForegroundReturns(inject(DOCUMENT))
+    stayForegroundReturns(this.document)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         if ((practice?.current ?? 'ordinary') === 'ordinary')
           this.loadStays(this.requestedPage, 'focus');
       });
   }
-  loadStays(page = this.requestedPage, refresh?: 'focus' | 'scheduled'): void {
+  loadStays(page = this.requestedPage, refresh?: StayListRefresh): void {
     if (this.destroyed) return;
-    const background = refresh === 'focus';
+    const keepResults = refresh !== undefined;
     const passive = refresh === 'scheduled';
     this.requestedPage = page;
     clearTimeout(this.statusRefreshTimer);
-    if (!background) this.selectedStay.set(null);
+    if (!keepResults) this.selectedStay.set(null);
     this.selectedRequest?.unsubscribe();
     const id = ++this.requestId;
     this.request?.unsubscribe();
     this.emptyStateRequest?.unsubscribe();
-    if (!background) this.loading.set(true);
+    if (!keepResults) this.loading.set(true);
     this.error.set(null);
     const statuses = Object.entries(this.statusVisibility())
       .filter(([, v]) => v)
       .map(([s]) => this.toBackendStatus(s as StayStatus));
     const search = this.searchFilters();
     if (statuses.length === 0) {
+      const syncUrl = !keepResults || this.page() !== 0;
       this.stays.set([]);
       this.page.set(0);
       this.requestedPage = 0;
       this.totalElements.set(0);
-      this.resolveGlobalEmptyState(id, background, passive);
+      this.resolveGlobalEmptyState(id, keepResults, passive, syncUrl);
       return;
     }
     this.request = this.api.getStayOverview(page, { statuses, ...search }, passive).subscribe({
@@ -192,6 +199,7 @@ export class StaysOverviewPage {
           this.loadStays(lastValidPage, refresh);
           return;
         }
+        const syncUrl = !keepResults || this.page() !== r.page;
         this.stays.set(r.items);
         this.page.set(r.page);
         this.totalElements.set(r.totalElements);
@@ -202,14 +210,14 @@ export class StaysOverviewPage {
           );
         }
         if (r.totalElements === 0) {
-          this.resolveGlobalEmptyState(id, background, passive);
+          this.resolveGlobalEmptyState(id, keepResults, passive, syncUrl);
           return;
         }
         this.globallyEmpty.set(false);
         this.loading.set(false);
-        // A late list response must not supersede a navigation the user started.
-        if (!this.router.currentNavigation()) this.syncPage();
-        this.resolveSelectedStay(r.items, background, passive);
+        // Even a same-URL navigation sends the router's scroll restoration to the top.
+        if (syncUrl && !this.router.currentNavigation()) this.syncPage();
+        this.resolveSelectedStay(r.items, keepResults, passive);
       },
       error: () => {
         if (!this.destroyed && id === this.requestId) {
@@ -219,7 +227,12 @@ export class StaysOverviewPage {
       },
     });
   }
-  private resolveGlobalEmptyState(id: number, background: boolean, passive: boolean): void {
+  private resolveGlobalEmptyState(
+    id: number,
+    keepResults: boolean,
+    passive: boolean,
+    syncUrl: boolean,
+  ): void {
     if (this.destroyed || id !== this.requestId) return;
     this.emptyStateRequest = this.api
       .getStayOverview(
@@ -236,8 +249,8 @@ export class StaysOverviewPage {
           if (this.destroyed || id !== this.requestId) return;
           this.globallyEmpty.set(r.totalElements === 0);
           this.loading.set(false);
-          if (!this.router.currentNavigation()) this.syncPage();
-          this.resolveSelectedStay([], background, passive);
+          if (syncUrl && !this.router.currentNavigation()) this.syncPage();
+          this.resolveSelectedStay([], keepResults, passive);
         },
         error: () => {
           if (!this.destroyed && id === this.requestId) {
@@ -275,13 +288,15 @@ export class StaysOverviewPage {
     return s.arrivalTransferRequired === true || s.departureTransferRequired === true;
   }
   openDetail(s: StayOverviewItem): void {
-    this.openStay(s.id);
+    const origin = this.router.parseUrl(this.returnUrl());
+    origin.fragment = `stay-${s.id}`;
+    this.openStay(s.id, this.router.serializeUrl(origin));
   }
-  private openStay(stayId: string): void {
+  private openStay(stayId: string, returnUrl?: string): void {
     this.details
-      .open({ entityType: 'stay', entityId: stayId })
+      .open({ entityType: 'stay', entityId: stayId, ...(returnUrl ? { returnUrl } : {}) })
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.loadStays());
+      .subscribe(() => this.loadStays(this.requestedPage, 'detail-update'));
   }
   activateRow(e: KeyboardEvent, s: StayOverviewItem): void {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -349,6 +364,7 @@ export class StaysOverviewPage {
           outstandingOnly: null,
         },
         queryParamsHandling: 'merge',
+        preserveFragment: !!this.returnRow,
         replaceUrl: true,
       })
       .finally(() => {
@@ -357,18 +373,31 @@ export class StaysOverviewPage {
   }
   private scrollSelected(): void {
     clearTimeout(this.scrollTimer);
-    const id = this.selectedStayId();
-    if (id) {
-      this.scrollTimer = setTimeout(() => {
-        this.scrollTimer = undefined;
-        if (!this.destroyed)
-          document.getElementById(`stay-${id}`)?.scrollIntoView({ block: 'center' });
-      });
+    const selected = this.selectedStayId();
+    const returnRow = this.returnRow?.startsWith('stay-') ? this.returnRow : null;
+    this.returnRow = null;
+    const id = returnRow ?? (selected ? `stay-${selected}` : null);
+    if (!id) return;
+    const scroll = () => {
+      this.scrollTimer = undefined;
+      if (this.destroyed) return;
+      const row = this.document.getElementById(id);
+      if (returnRow) {
+        if (this.document.activeElement !== this.document.body) return;
+        row?.focus({ preventScroll: true });
+      }
+      row?.scrollIntoView({ block: 'center' });
+    };
+    if (returnRow) {
+      // Browser Back can deliver the list response before Angular has rendered the rows.
+      afterNextRender(() => (this.scrollTimer = setTimeout(scroll)), { injector: this.injector });
+    } else {
+      this.scrollTimer = setTimeout(scroll);
     }
   }
   private resolveSelectedStay(
     items: StayOverviewItem[],
-    background: boolean,
+    keepResults: boolean,
     passive: boolean,
   ): void {
     if (this.destroyed) return;
@@ -376,10 +405,10 @@ export class StaysOverviewPage {
     this.selectedRequest?.unsubscribe();
     if (!selectedId || items.some((stay) => stay.id === selectedId)) {
       this.selectedStay.set(null);
-      if (!background) this.scrollSelected();
+      if (!keepResults || this.returnRow?.startsWith('stay-')) this.scrollSelected();
       return;
     }
-    if (!background) this.selectedStay.set(null);
+    if (!keepResults) this.selectedStay.set(null);
     this.selectedRequest = forkJoin({
       detail: this.api.getStayDetail(selectedId, passive),
       stay: this.api.getStayById(selectedId, passive),
@@ -391,7 +420,7 @@ export class StaysOverviewPage {
           return;
         }
         this.selectedStay.set(this.selectedOverview(detail, stay));
-        if (!background) this.scrollSelected();
+        if (!keepResults || this.returnRow?.startsWith('stay-')) this.scrollSelected();
       },
       error: () => {
         if (!this.destroyed) this.selectedStay.set(null);

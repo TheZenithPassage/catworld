@@ -17,8 +17,24 @@
       </p>
     </div>
 
-    @if (canEditStay()) {
-      @if (!editAllowed()) {
+    @if (reviewClosed()) {
+      <p #closedReviewNotice class="read-only-stay" role="status" tabindex="-1">
+        {{ text().stays.edit.closedReview }}
+      </p>
+    } @else if (reviewState(); as state) {
+      @let comparisons = reviewComparisons();
+      <app-edit-conflict-review
+        [state]="state"
+        [comparisons]="comparisons"
+        [readyToApply]="reviewReady()"
+        (choiceChanged)="chooseComparedValue($event, comparisons)"
+        (applied)="applyReview()"
+        (retry)="reviewLatest()"
+      />
+    }
+
+    @if (canEditStay() || reviewState()) {
+      @if ((!canEditStay() || !editAllowed()) && !reviewClosed()) {
         <p class="read-only-stay" role="status">
           {{ text().stays.edit.errors.closedCannotBeModified }}
         </p>
@@ -35,7 +51,7 @@
                 [min]="lockedArrivalDay() ? lockedArrivalDay() + 'T00:00' : null"
                 [max]="lockedArrivalDay() ? lockedArrivalDay() + 'T23:59' : null"
                 [aria-describedby]="arrivalDayChanged() ? 'stay-arrival-day-locked' : undefined"
-                [disabled]="submitting()"
+                [disabled]="formLocked()"
                 [ngModel]="startAt()"
                 (ngModelChange)="onStartAtChange($event)"
               />
@@ -53,7 +69,7 @@
                   [aria-describedby]="
                     endBeforeActualArrival() ? 'stay-departure-before-actual-arrival' : undefined
                   "
-                  [disabled]="submitting()"
+                  [disabled]="formLocked()"
                   [ngModel]="endAt()"
                   (ngModelChange)="onEndAtChange($event)"
                 />
@@ -70,7 +86,7 @@
               cwChoice
               class="transfer-option"
               [checked]="transferAssistanceActive()"
-              [disabled]="submitting()"
+              [disabled]="formLocked()"
               (change)="onTransferAssistanceChange($event.checked)"
             >
               <span class="cw-choice-label">{{ text().stays.pricing.transferAssistance }}</span>
@@ -83,6 +99,11 @@
           <p id="stay-arrival-day-locked" class="pricing-warning" role="status">
             {{ text().stays.edit.errors.arrivalDayLocked }}
           </p>
+        }
+        @if (
+          reviewState() === 'ready' && !datesValid() && !arrivalDayChanged() && startAt() && endAt()
+        ) {
+          <p class="pricing-warning" role="status">{{ text().stays.edit.errors.endAfterStart }}</p>
         }
 
         @if (transferAssistanceActive()) {
@@ -102,7 +123,7 @@
                 cwChoice
                 class="transfer-option"
                 [checked]="arrivalTransferRequired()"
-                [disabled]="submitting()"
+                [disabled]="formLocked()"
                 [aria-describedby]="transferErrorVisible() ? 'stay-edit-transfer-error' : ''"
                 (change)="onTransferChange('arrival', $event.checked)"
               >
@@ -112,7 +133,7 @@
                 cwChoice
                 class="transfer-option"
                 [checked]="departureTransferRequired()"
-                [disabled]="submitting()"
+                [disabled]="formLocked()"
                 (change)="onTransferChange('departure', $event.checked)"
               >
                 <span class="cw-choice-label">{{ text().stays.pricing.departureTransfer }}</span>
@@ -121,7 +142,7 @@
                 cwChoice
                 class="transfer-option"
                 [checked]="transferWaived()"
-                [disabled]="submitting() || !hasTransferLeg()"
+                [disabled]="formLocked() || !hasTransferLeg()"
                 (change)="onTransferChange('waived', $event.checked)"
               >
                 <span class="cw-choice-label">{{ text().stays.pricing.transferWaived }}</span>
@@ -135,19 +156,17 @@
             <h3>{{ text().stays.pricing.title }}</h3>
             <app-context-help topic="extendStay" />
           </div>
-          @if (entity().pricePending) {
+          @if (stay()?.pricePending) {
             <p data-practice="stay-edit-price-pending">{{ text().stays.pricing.pricePending }}</p>
-          } @else if (entity().agreedAmount !== null) {
-            <p>
-              {{ text().stays.pricing.currentAgreement }} {{ formatMoney(entity().agreedAmount!) }}
-            </p>
+          } @else if (stay()?.agreedAmount; as agreedAmount) {
+            <p>{{ text().stays.pricing.currentAgreement }} {{ formatMoney(agreedAmount) }}</p>
           }
-          @if (!previewLoading() && !pricingPreview()) {
+          @if (!previewLoading() && !pricingPreview() && !reviewClosed()) {
             <button
               mat-stroked-button
               type="button"
               data-practice="stay-check-new-price"
-              [disabled]="!datesValid() || submitting()"
+              [disabled]="!datesValid() || formLocked()"
               (click)="requestCurrentPricing()"
             >
               {{ previewError() ? text().entityDetail.retry : bookingText().checkNewPrice }}
@@ -166,7 +185,7 @@
                   : text().stays.pricing.unavailable
               }}
             </p>
-            @if (entity().agreedAmount !== null) {
+            @if (stay()?.agreedAmount !== null) {
               <p>{{ bookingText().agreementKept }}</p>
             }
           }
@@ -179,7 +198,7 @@
             name="notes"
             rows="4"
             [errorStateMatcher]="notesErrorStateMatcher"
-            [readonly]="submitting()"
+            [readonly]="formLocked()"
             [ngModel]="notes()"
             (ngModelChange)="updateNotes($event)"
           ></textarea>
@@ -189,15 +208,17 @@
         </mat-form-field>
 
         <div class="form-actions">
-          <button
-            id="update-stay-submit"
-            mat-flat-button
-            type="submit"
-            data-practice="stay-save"
-            [disabled]="saveDisabled()"
-          >
-            {{ submitting() ? text().stays.edit.submitting : text().stays.edit.submit }}
-          </button>
+          @if (!reviewClosed()) {
+            <button
+              id="update-stay-submit"
+              mat-flat-button
+              type="submit"
+              data-practice="stay-save"
+              [disabled]="saveDisabled()"
+            >
+              {{ submitting() ? text().stays.edit.submitting : text().stays.edit.submit }}
+            </button>
+          }
           @if (showCancel()) {
             <button
               class="cancel-edit"

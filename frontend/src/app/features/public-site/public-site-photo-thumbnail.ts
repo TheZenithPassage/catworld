@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { PUBLIC_SITE_TRANSLATIONS } from '../../core/i18n/translations/public-site.translations';
 import { PublicSiteApiService } from './public-site-api.service';
 
 @Component({
@@ -37,7 +38,9 @@ export class PublicSitePhotoThumbnail {
   readonly alt = input.required<string>();
   protected readonly url = signal<string | null>(null);
   protected readonly failed = signal(false);
-  protected readonly unavailable = computed(() => this.i18n.text().publicSite.previewUnavailable);
+  protected readonly unavailable = computed(
+    () => PUBLIC_SITE_TRANSLATIONS[this.i18n.language()].previewUnavailable,
+  );
 
   constructor() {
     effect((cleanup) => {

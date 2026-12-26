@@ -262,6 +262,7 @@ class VetServiceTest {
     void updateVetCalculatesCanDeleteForSavedVet() {
         UUID vetId = UUID.randomUUID();
         VetRequestDTO request = VetRequestDTO.builder()
+                .expectedEditVersion(0L)
                 .name("Updated Vet")
                 .build();
         Vet vet = vet(vetId, creator());
@@ -271,9 +272,8 @@ class VetServiceTest {
                 .canDelete(true)
                 .build();
 
-        when(vetRepository.findById(vetId)).thenReturn(Optional.of(vet));
+        when(vetRepository.findByIdForUpdate(vetId)).thenReturn(Optional.of(vet));
         when(vetMapper.updateEntity(vet, request)).thenReturn(vet);
-        when(vetRepository.save(vet)).thenReturn(vet);
         when(deletionAuthorizationPolicy.canDelete(vet.getCreatedBy(), CREATED_AT)).thenReturn(true);
         when(vetRepository.existsByIdAndCatsIsNotEmpty(vetId)).thenReturn(false);
         when(vetMapper.toResponseDTO(vet, true)).thenReturn(expectedResponse);

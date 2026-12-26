@@ -6,6 +6,8 @@ import { MatInput } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { TrimRequiredDirective } from '../../../../shared/forms/trim-required.directive';
+import { ContactEditReview, contactField } from '../../../../shared/forms/contact-edit-review';
+import { EditConflictReview } from '../../../../shared/forms/edit-conflict-review';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { VetFormFeedback } from '../vet-form-feedback';
 import { Vet } from '../../models/vet.model';
@@ -28,6 +30,7 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
     MatInput,
     MatLabel,
     TrimRequiredDirective,
+    EditConflictReview,
     UiStateComponent,
   ],
   templateUrl: '../../pages/vet-edit-page/vet-edit-page.html',
@@ -50,8 +53,41 @@ export class VetEditor {
   readonly notes = signal('');
   readonly loading = signal(false);
   readonly submitting = signal(false);
-  readonly vetLoaded = signal(false);
-  readonly saveDisabled = computed(() => this.loading() || !this.vetLoaded() || this.submitting());
+  private readonly labels = () => this.text().vets.form;
+  readonly review = new ContactEditReview<Vet>(
+    [
+      contactField(
+        () => this.labels().name,
+        this.name,
+        (v: Vet) => v.name,
+      ),
+      contactField(
+        () => this.labels().address,
+        this.address,
+        (v: Vet) => v.address ?? '',
+      ),
+      contactField(
+        () => this.labels().phoneNumber,
+        this.phoneNumber,
+        (v: Vet) => v.phoneNumber ?? '',
+      ),
+      contactField(
+        () => this.labels().registrationNumber,
+        this.registrationNumber,
+        (v: Vet) => v.registrationNumber ?? '',
+      ),
+      contactField(
+        () => this.labels().notes,
+        this.notes,
+        (v: Vet) => v.notes ?? '',
+      ),
+    ],
+    (id) => this.api.getVetById(id),
+  );
+  readonly vetLoaded = computed(() => this.review.version() !== undefined);
+  readonly saveDisabled = computed(
+    () => this.loading() || !this.vetLoaded() || this.submitting() || this.review.blocked(),
+  );
   private readonly feedback = new VetFormFeedback(this, 'edit');
   readonly fields = this.feedback.fields;
   readonly error = this.feedback.operationError;
@@ -64,7 +100,7 @@ export class VetEditor {
   }
   loadVet(): void {
     this.error.set(null);
-    this.vetLoaded.set(false);
+    this.review.setInitial(null);
     if (!this.entityId()) {
       this.error.set(this.text().vets.edit.errors.vetIdMissing);
       return;
@@ -82,15 +118,17 @@ export class VetEditor {
     });
   }
   submit(): void {
-    if (this.submitting()) return;
+    if (this.submitting() || this.review.blocked()) return;
     if (!this.entityId()) {
       this.error.set(this.text().vets.edit.errors.vetIdMissing);
       this.feedback.revealFirstError();
       return;
     }
+    const expectedEditVersion = this.review.version();
+    if (expectedEditVersion === undefined || this.loading()) return;
     if (!this.feedback.validateDraft()) return;
 
-    const request = this.feedback.request();
+    const request = { ...this.feedback.request(), expectedEditVersion };
     this.setSubmitting(true);
     this.api.updateVet(this.entityId(), request).subscribe({
       next: (v) => {
@@ -98,7 +136,9 @@ export class VetEditor {
         this.saved.emit(v);
       },
       error: (e) => {
-        this.feedback.saveFailure(e, request, this.text().vets.edit.errors.updateFailed);
+        if (!this.review.handleSaveFailure(e)) {
+          this.feedback.saveFailure(e, request, this.text().vets.edit.errors.updateFailed);
+        }
         this.setSubmitting(false);
       },
     });
@@ -109,11 +149,6 @@ export class VetEditor {
   }
   private setValues(v: Vet): void {
     this.feedback.reset();
-    this.name.set(v.name);
-    this.address.set(v.address ?? '');
-    this.phoneNumber.set(v.phoneNumber ?? '');
-    this.registrationNumber.set(v.registrationNumber ?? '');
-    this.notes.set(v.notes ?? '');
-    this.vetLoaded.set(true);
+    this.review.setInitial(v);
   }
 }

@@ -35,7 +35,6 @@ import {
   EntityLookupTranslations,
 } from './translations/entity-lookup.translations';
 import { OPERATIONS_TASKS_TRANSLATIONS } from './translations/operations-tasks.translations';
-import { PUBLIC_SITE_TRANSLATIONS } from './translations/public-site.translations';
 
 export interface AppTranslations {
   validation: (typeof VALIDATION_TRANSLATIONS)[AppLanguage];
@@ -56,7 +55,6 @@ export interface AppTranslations {
   entityDetail: EntityDetailTranslations;
   entityLookup: EntityLookupTranslations;
   operationsTasks: (typeof OPERATIONS_TASKS_TRANSLATIONS)[AppLanguage];
-  publicSite: (typeof PUBLIC_SITE_TRANSLATIONS)[AppLanguage];
 }
 
 export const APP_TRANSLATIONS = {
@@ -79,7 +77,6 @@ export const APP_TRANSLATIONS = {
     entityDetail: ENTITY_DETAIL_TRANSLATIONS.es,
     entityLookup: ENTITY_LOOKUP_TRANSLATIONS.es,
     operationsTasks: OPERATIONS_TASKS_TRANSLATIONS.es,
-    publicSite: PUBLIC_SITE_TRANSLATIONS.es,
   },
   en: {
     validation: VALIDATION_TRANSLATIONS.en,
@@ -100,6 +97,5 @@ export const APP_TRANSLATIONS = {
     entityDetail: ENTITY_DETAIL_TRANSLATIONS.en,
     entityLookup: ENTITY_LOOKUP_TRANSLATIONS.en,
     operationsTasks: OPERATIONS_TASKS_TRANSLATIONS.en,
-    publicSite: PUBLIC_SITE_TRANSLATIONS.en,
   },
 } satisfies Record<AppLanguage, AppTranslations>;

@@ -118,6 +118,16 @@ history still restricts who can delete the stay. Account references preserve
 creator and audit attribution. [Internal tasks](#internal-operations-tasks)
 survive deletion even when their optional link is cleared.
 
+### Contact edits
+
+Owner and veterinarian responses include an `editVersion`. Updates require the
+version from the editor's last reviewed snapshot as `expectedEditVersion`. Each
+service checks it while holding the contact row lock and flushes before returning
+the saved version. Hibernate advances it on entity changes. Other database writes
+to contact fields must advance it in the same transaction. On `CONTACT_EDIT_STALE`,
+the editor keeps its draft, compares it with the latest saved fields and sends a
+fresh update only after the operator reviews the differences.
+
 ## Stay model
 
 A stay groups one owner's cats under one schedule and cancellation. A cat
@@ -144,6 +154,13 @@ change a booking day or the reporting period.
   stays outside the current page or about to enter the selected statuses.
   Only a reservation can be cancelled. The ordinary editor requires an
   open stay. Payment eligibility has its own policy even after closure.
+- **Editing.** `PUT /api/stays/{id}` requires the `editRevision` from the
+  version the editor loaded, sent as `expectedEditRevision`. The service
+  checks the schedule, notes and transfer revision under the stay write
+  lock. Missing or outdated revisions return `409 STAY_EDIT_STALE`.
+  Reload the record and review the draft before trying again. A vaccine
+  override retry uses the same revision. Independent payments and price
+  changes use their own checks.
 - **Occupancy.** Crossing a scheduled boundary creates no evidence of a
   physical movement. Recorded movements can narrow the effective interval.
   [Availability](../src/main/java/com/allegaeon/catworld/service/StayBookingAvailability.java) checks it under

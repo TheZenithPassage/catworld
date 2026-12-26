@@ -29,11 +29,13 @@ import com.allegaeon.catworld.exception.StayEndBeforeActualArrivalException;
 import com.allegaeon.catworld.exception.ForbiddenException;
 import com.allegaeon.catworld.exception.ResourceNotFoundException;
 import com.allegaeon.catworld.exception.StalePricingConfirmationException;
+import com.allegaeon.catworld.exception.StaleStayEditException;
 import com.allegaeon.catworld.exception.VaccineConflictException;
 import com.allegaeon.catworld.mapper.StayMapper;
 import com.allegaeon.catworld.model.Cat;
 import com.allegaeon.catworld.model.Owner;
 import com.allegaeon.catworld.model.Stay;
+import com.allegaeon.catworld.model.StayEditRevision;
 import com.allegaeon.catworld.model.StayStatus;
 import com.allegaeon.catworld.model.StaySchedule;
 import com.allegaeon.catworld.model.StayAgreedAmountCorrection;
@@ -520,6 +522,9 @@ public class StayService implements IStayService {
 
         validateEndDateIsAfterStartDate(stayUpdateDTO.getStartAt(), stayUpdateDTO.getEndAt());
         Stay stay = getStayEntityForUpdate(stayId);
+        if (!StayEditRevision.of(stay).equals(stayUpdateDTO.getExpectedEditRevision())) {
+            throw new StaleStayEditException();
+        }
         LocalDateTime effectiveStart = validateEditAndGetEffectiveStart(
                 stay, stayUpdateDTO.getStartAt(), stayUpdateDTO.getEndAt());
         boolean scheduleChanged = changesSchedule(stay, stayUpdateDTO.getStartAt(), stayUpdateDTO.getEndAt());
@@ -537,11 +542,14 @@ public class StayService implements IStayService {
         );
         boolean requestedArrival = stayUpdateDTO.getArrivalTransferRequired() == null ? stay.isArrivalTransferRequired() : stayUpdateDTO.getArrivalTransferRequired();
         boolean requestedDeparture = stayUpdateDTO.getDepartureTransferRequired() == null ? stay.isDepartureTransferRequired() : stayUpdateDTO.getDepartureTransferRequired();
-        boolean requestedWaived = stayUpdateDTO.getTransferWaived() == null ? stay.isTransferWaived() : stayUpdateDTO.getTransferWaived();
-        boolean transferChanged = requestedArrival != stay.isArrivalTransferRequired() || requestedDeparture != stay.isDepartureTransferRequired() || requestedWaived != stay.isTransferWaived();
         int existingLegsForDecision = (stay.isArrivalTransferRequired() ? 1 : 0)
                 + (stay.isDepartureTransferRequired() ? 1 : 0);
         int requestedLegsForDecision = (requestedArrival ? 1 : 0) + (requestedDeparture ? 1 : 0);
+        boolean existingWaived = existingLegsForDecision > 0 && stay.isTransferWaived();
+        boolean requestedWaived = requestedLegsForDecision > 0 && (stayUpdateDTO.getTransferWaived() == null
+                ? existingWaived : stayUpdateDTO.getTransferWaived());
+        boolean transferChanged = requestedArrival != stay.isArrivalTransferRequired()
+                || requestedDeparture != stay.isDepartureTransferRequired() || requestedWaived != existingWaived;
         if (stayUpdateDTO.isKeepAgreedPrice() || stay.isQuotePriceCaptured()) {
             rejectPriceChangesOnScheduleEdit(stayUpdateDTO);
             BigDecimal previousTransfer = stayMapper.calculateTransferSuggestedAmount(stay);
@@ -566,7 +574,7 @@ public class StayService implements IStayService {
                     stay.setRetainedTransferContribution(previousTransfer);
                 }
             }
-            return toResponseDTO(stayRepository.save(stayMapper.updateEntity(stay, stayUpdateDTO)));
+            return toResponseDTO(stayRepository.save(applyScheduleEdit(stay, stayUpdateDTO, requestedWaived)));
         }
         BigDecimal requestedTransferRate = stayUpdateDTO.getConfirmation() == null
                 ? null : stayUpdateDTO.getConfirmation().getSelectedTransferRate();
@@ -678,7 +686,7 @@ public class StayService implements IStayService {
         }
 
         validateScheduleEdit(stay, stayUpdateDTO, cats, effectiveStart, scheduleChanged, currentUser);
-        stay = stayMapper.updateEntity(stay, stayUpdateDTO);
+        stay = applyScheduleEdit(stay, stayUpdateDTO, requestedWaived);
         if (pricingAffecting) {
             StayLitterPricing.retain(stay, litter);
             stay.setRetainedNightlyRate(selectedRetainedNightlyRate);
@@ -708,6 +716,12 @@ public class StayService implements IStayService {
 
         return toResponseDTO(savedStay);
 
+    }
+
+    private Stay applyScheduleEdit(Stay stay, StayUpdateDTO request, boolean transferWaived) {
+        Stay updated = stayMapper.updateEntity(stay, request);
+        updated.setTransferWaived(transferWaived);
+        return updated;
     }
 
     private void rejectPriceChangesOnScheduleEdit(StayUpdateDTO request) {

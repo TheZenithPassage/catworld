@@ -18,6 +18,7 @@ import {
 } from '@angular/material/dialog';
 import { catchError, map, merge, Observable, of } from 'rxjs';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { PUBLIC_SITE_TRANSLATIONS } from '../../core/i18n/translations/public-site.translations';
 import { CatApiService } from '../cats/services/cat-api.service';
 import { PublicSiteApiService, PublicSiteManifest } from './public-site-api.service';
 import { GuideTab, guideImages, SiteGuide } from './public-site-guide';
@@ -86,7 +87,7 @@ export class PublicSiteGuidePreview {
   private readonly media: Record<string, string | null> = {};
   private readonly pendingMedia = new Set<string>();
   private frameReady = false;
-  protected readonly text = computed(() => this.i18n.text().publicSite);
+  protected readonly text = computed(() => PUBLIC_SITE_TRANSLATIONS[this.i18n.language()]);
   protected readonly loading = signal(true);
   protected readonly mediaFailed = signal(false);
 

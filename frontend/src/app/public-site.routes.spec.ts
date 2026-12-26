@@ -1,3 +1,4 @@
+import { PUBLIC_SITE_TRANSLATIONS } from './core/i18n/translations/public-site.translations';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
@@ -78,7 +79,12 @@ async function openEditor(language: 'es' | 'en' = 'es', initialGuide: SiteGuide 
     .expectOne({ method: 'GET', url: siteEndpoint })
     .flush({ ...siteContent, guide: initialGuide }, withGuideRevision());
   await settle();
-  return { http, page: harness.routeNativeElement!, settle, copy: i18n.text().publicSite };
+  return {
+    http,
+    page: harness.routeNativeElement!,
+    settle,
+    copy: PUBLIC_SITE_TRANSLATIONS[i18n.language()],
+  };
 }
 
 describe('public website editor', () => {
@@ -122,6 +128,23 @@ describe('public website editor', () => {
       http.verify();
     },
   );
+
+  it('updates the editor and preview when the language changes', async () => {
+    const { http, page, settle } = await openEditor();
+    const i18n = TestBed.inject(I18nService);
+    expect(buttonNamed(page, PUBLIC_SITE_TRANSLATIONS.es.preview)).toBeTruthy();
+    i18n.language.set('en');
+    await settle();
+    buttonNamed(page, PUBLIC_SITE_TRANSLATIONS.en.preview).click();
+    await settle();
+    const preview = document.querySelector('app-public-site-guide-preview')!;
+    expect(preview.textContent).toContain(PUBLIC_SITE_TRANSLATIONS.en.closePreview);
+    i18n.language.set('es');
+    await settle();
+    expect(preview.textContent).toContain(PUBLIC_SITE_TRANSLATIONS.es.closePreview);
+    expect(buttonNamed(page, PUBLIC_SITE_TRANSLATIONS.es.preview)).toBeTruthy();
+    http.verify();
+  });
 
   it('previews the draft while media loads and delivers each image independently', async () => {
     const first = { id: 'slow-photo', format: 'jpg' } as const;
@@ -212,7 +235,9 @@ describe('public website editor', () => {
     harness.detectChanges();
     expect(alt.hasAttribute('maxlength')).toBe(false);
     expect(alt.value).toBe(tooLong);
-    expect(fieldError(alt)).toBe(TestBed.inject(I18nService).text().publicSite.lengthLimit(240));
+    expect(fieldError(alt)).toBe(
+      PUBLIC_SITE_TRANSLATIONS[TestBed.inject(I18nService).language()].lengthLimit(240),
+    );
     expect(buttonNamed(page, 'Guardar foto').disabled).toBe(true);
     expect(buttonNamed(page, 'Publicar cambios').disabled).toBe(false);
     buttonNamed(page, 'Guardar foto').click();
@@ -278,7 +303,7 @@ describe('public website editor', () => {
     expect(page.querySelector<HTMLInputElement>('[name="descriptor"]')!.value).toBe(
       siteContent.descriptor,
     );
-    const copy = TestBed.inject(I18nService).text().publicSite;
+    const copy = PUBLIC_SITE_TRANSLATIONS[TestBed.inject(I18nService).language()];
     expect(page.querySelector('.editor-status')?.textContent).toContain(copy.errors.guideConflict);
     expect(page.querySelector('.editor-status')?.textContent).not.toContain(copy.guideSaved);
     const recover = page.querySelector<HTMLAnchorElement>('.editor-toolbar a')!;
@@ -745,7 +770,7 @@ describe('public website editor', () => {
     await settle();
     const publish = buttonNamed(page, 'Publicar cambios');
     const request = { method: 'PUT', url: siteEndpoint + '/guide' };
-    const copy = TestBed.inject(I18nService).text().publicSite;
+    const copy = PUBLIC_SITE_TRANSLATIONS[TestBed.inject(I18nService).language()];
     for (const [invalid, message] of [
       ['   ', copy.requiredField],
       ['a'.repeat(3001), copy.lengthLimit(3000)],

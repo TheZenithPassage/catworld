@@ -397,12 +397,14 @@ public class StayControllerTest {
             mockMvc.perform(put("/api/stays/{id}", id)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
-                                    {"startAt":"2026-08-01T12:00:00","endAt":"2026-08-03T12:00:00"}
+                                    {"startAt":"2026-08-01T12:00:00","endAt":"2026-08-03T12:00:00",
+                                     "expectedEditRevision":"edit-1"}
                                     """))
                     .andExpect(status().isOk());
 
             verify(stayService).updateStay(eq(id),
-                    argThat(request -> !request.isKeepAgreedPrice() && !request.isOverrideVaccineConflicts()));
+                    argThat(request -> "edit-1".equals(request.getExpectedEditRevision())
+                            && !request.isKeepAgreedPrice() && !request.isOverrideVaccineConflicts()));
         }
 
         @Test
@@ -411,6 +413,7 @@ public class StayControllerTest {
             UUID stayId = UUID.randomUUID();
 
             StayUpdateDTO request = StayUpdateDTO.builder()
+                    .expectedEditRevision("edit-1")
                     .startAt(LocalDateTime.now().plusDays(1))
                     .endAt(LocalDateTime.now().plusDays(2))
                     .notes("Test stay")
@@ -442,6 +445,7 @@ public class StayControllerTest {
         void shouldReturnForbidden_whenServiceDeniesStaffNightCountChange() throws Exception {
             UUID stayId = UUID.randomUUID();
             StayUpdateDTO request = StayUpdateDTO.builder()
+                    .expectedEditRevision("edit-1")
                     .startAt(LocalDateTime.of(2026, 8, 1, 12, 0))
                     .endAt(LocalDateTime.of(2026, 8, 4, 12, 0))
                     .pricingDecision(PricingDecisionRequestDTO.builder()
@@ -486,6 +490,7 @@ public class StayControllerTest {
             UUID stayId = UUID.randomUUID();
 
             StayUpdateDTO request = StayUpdateDTO.builder()
+                    .expectedEditRevision("edit-1")
                     .startAt(LocalDateTime.now().plusDays(1))
                     .endAt(LocalDateTime.now().plusDays(2))
                     .notes("Test stay")

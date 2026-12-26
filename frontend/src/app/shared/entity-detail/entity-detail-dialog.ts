@@ -622,7 +622,13 @@ export class EntityDetailDialog {
     const returnUrl = this.returnUrl;
     const origin = returnUrl ?? this.router.url;
     const currentUrl = this.location.path();
-    if (returnUrl && currentUrl !== returnUrl && currentUrl.split(/[?#]/, 1)[0] === '/calendar') {
+    const currentPath = currentUrl.split(/[?#]/, 1)[0];
+    if (
+      returnUrl &&
+      currentUrl !== returnUrl &&
+      (currentPath === '/calendar' || currentPath === '/stays') &&
+      returnUrl.split(/[?#]/, 1)[0] === currentPath
+    ) {
       this.location.replaceState(returnUrl, '', this.location.getState());
     }
     this.dialogRef.close();

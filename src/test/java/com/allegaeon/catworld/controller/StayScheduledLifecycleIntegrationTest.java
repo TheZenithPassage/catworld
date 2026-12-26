@@ -11,6 +11,7 @@ import com.allegaeon.catworld.model.StayMovementType;
 import com.allegaeon.catworld.model.StayStatus;
 import com.allegaeon.catworld.model.UserAccount;
 import com.allegaeon.catworld.model.UserRole;
+import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -158,6 +159,65 @@ class StayScheduledLifecycleIntegrationTest {
     }
 
     @Test
+    void rejectsAnOutdatedScheduleIncludingAVaccineOverrideRetry() throws Exception {
+        entityManager.find(Cat.class, cat.getId()).setLastRabiesDate(null);
+        Stay pending = entityManager.find(Stay.class, stayId);
+        pending.setAgreedAmount(null);
+        pending.setPricePending(true);
+        flushAndClear();
+        String oldRevision = editRevision(stayId);
+        String originalDraft = """
+                {"startAt":"2030-06-01T20:00","endAt":"2030-06-01T23:00",
+                 "notes":"Draft note","keepAgreedPrice":true,"expectedEditRevision":"%s",
+                 "overrideVaccineConflicts":%s}
+                """;
+        edit(stayId, originalDraft.formatted(oldRevision, false)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VACCINE_VALIDITY_CONFLICT"));
+
+        edit(stayId, "2030-06-01T20:00", "2030-06-01T22:30").andExpect(status().isOk());
+        flushAndClear();
+        edit(stayId, originalDraft.formatted(oldRevision, true)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STAY_EDIT_STALE"));
+        edit(stayId, """
+                {"startAt":"2030-06-01T20:00","endAt":"2030-06-01T22:45","notes":"Notes only",
+                 "keepAgreedPrice":true,"expectedEditRevision":"%s"}
+                """.formatted(oldRevision)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STAY_EDIT_STALE"));
+        edit(stayId, """
+                {"startAt":"2030-06-01T20:00","endAt":"2030-06-01T22:45","notes":"Old editor"}
+                """).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STAY_EDIT_STALE"));
+
+        mvc.perform(get("/api/stays/{id}", stayId).with(user(staff.getUsername()).roles("STAFF")))
+                .andExpect(jsonPath("$.endAt").value("2030-06-01T22:30:00"))
+                .andExpect(jsonPath("$.notes").value("Carrier by the door"));
+        edit(stayId, originalDraft.formatted(editRevision(stayId), false)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VACCINE_VALIDITY_CONFLICT"));
+    }
+
+    @Test
+    void disablingTheLastTransferClearsTheWaiverAndInvalidatesAnOlderDraft() throws Exception {
+        Stay stay = entityManager.find(Stay.class, stayId);
+        stay.setDepartureTransferRequired(true);
+        stay.setTransferWaived(true);
+        flushAndClear();
+        String oldRevision = editRevision(stayId);
+        String transferDraft = """
+                {"startAt":"2030-06-01T20:00","endAt":"2030-06-01T22:45",
+                 "keepAgreedPrice":true,"expectedEditRevision":"%s","departureTransferRequired":%s}
+                """;
+        edit(stayId, transferDraft.formatted(oldRevision, false)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.departureTransferRequired").value(false))
+                .andExpect(jsonPath("$.transferWaived").value(false));
+        flushAndClear();
+        edit(stayId, transferDraft.formatted(oldRevision, true)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STAY_EDIT_STALE"));
+        edit(stayId, transferDraft.formatted(editRevision(stayId), true)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.departureTransferRequired").value(true))
+                .andExpect(jsonPath("$.transferWaived").value(false))
+                .andExpect(jsonPath("$.agreedAmount").value("500"));
+    }
+
+    @Test
     void repeatedBusinessHourDoesNotRestoreEditOrStaffPaymentPermissions() throws Exception {
         Stay stay = entityManager.find(Stay.class, stayId);
         stay.setStartAt(LocalDateTime.parse("2026-10-24T11:00"));
@@ -250,11 +310,21 @@ class StayScheduledLifecycleIntegrationTest {
     }
 
     private ResultActions edit(UUID id, String startAt, String endAt) throws Exception {
+        return edit(id, """
+                {"startAt":"%s","endAt":"%s","notes":"Carrier by the door",
+                 "expectedEditRevision":"%s","overrideVaccineConflicts":false,"keepAgreedPrice":false}
+                """.formatted(startAt, endAt, editRevision(id)));
+    }
+
+    private ResultActions edit(UUID id, String body) throws Exception {
         return mvc.perform(put("/api/stays/{id}", id).with(user(admin.getUsername()).roles("ADMIN"))
-                .contentType(MediaType.APPLICATION_JSON).content("""
-                        {"startAt":"%s","endAt":"%s","notes":"Carrier by the door",
-                         "overrideVaccineConflicts":false,"keepAgreedPrice":false}
-                        """.formatted(startAt, endAt)));
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private String editRevision(UUID id) throws Exception {
+        var result = mvc.perform(get("/api/stays/{id}", id).with(user(staff.getUsername()).roles("STAFF")))
+                .andExpect(status().isOk()).andReturn();
+        return JsonPath.read(result.getResponse().getContentAsString(), "$.editRevision");
     }
 
     private ResultActions book(String startAt, String endAt) throws Exception {

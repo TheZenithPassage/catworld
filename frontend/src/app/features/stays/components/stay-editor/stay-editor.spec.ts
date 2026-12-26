@@ -18,6 +18,7 @@ describe('StayEditor', () => {
 
   const stay: Stay = {
     stayId: 'stay-1',
+    editRevision: 'original-edit',
     status: 'RESERVED',
     startAt: '2099-01-02T10:00:00',
     endAt: '2099-01-09T10:00:00',
@@ -43,6 +44,7 @@ describe('StayEditor', () => {
   };
 
   const stayApiService = {
+    getStayById: vi.fn(),
     updateStay: vi.fn(),
     previewQuote: vi.fn(),
   };
@@ -305,6 +307,7 @@ describe('StayEditor', () => {
     options[0].click();
     component.submit();
     expect(stayApiService.updateStay).toHaveBeenCalledExactlyOnceWith('stay-1', {
+      expectedEditRevision: 'original-edit',
       startAt: '2099-01-02T10:00',
       endAt: '2099-01-09T10:00',
       notes: 'needs quiet room',
@@ -355,6 +358,7 @@ describe('StayEditor', () => {
     component.submit();
 
     expect(stayApiService.updateStay).toHaveBeenCalledWith('stay-1', {
+      expectedEditRevision: 'original-edit',
       startAt: '2099-01-02T10:00',
       endAt: '2099-01-09T10:00',
       notes: null,
@@ -451,6 +455,7 @@ describe('StayEditor', () => {
     component.submit();
 
     expect(stayApiService.updateStay).toHaveBeenNthCalledWith(2, 'stay-1', {
+      expectedEditRevision: 'original-edit',
       startAt: '2099-02-02T10:00',
       endAt: '2099-02-09T10:00',
       notes: 'updated notes',
@@ -481,6 +486,7 @@ describe('StayEditor', () => {
     dialogClosed.next(true);
 
     expect(stayApiService.updateStay).toHaveBeenNthCalledWith(2, 'stay-1', {
+      expectedEditRevision: 'original-edit',
       startAt: '2099-02-02T10:00',
       endAt: '2099-02-09T10:00',
       notes: 'updated notes',
@@ -522,6 +528,412 @@ describe('StayEditor', () => {
 
     expect(stayApiService.updateStay).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps the draft after a failed conflict read and applies the saved schedule before a new save', async () => {
+    const latest = { ...stay, editRevision: 'new-edit', endAt: '2099-01-09T16:00:00' };
+    stayApiService.updateStay.mockReturnValueOnce(staleUpdate()).mockReturnValueOnce(of(latest));
+    stayApiService.getStayById
+      .mockReturnValueOnce(throwError(() => new Error('Offline')))
+      .mockReturnValueOnce(of(latest));
+    createComponent();
+    component.updateNotes('My separate draft');
+    component.submit();
+    await fixture.whenStable();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const review = page.querySelector('app-edit-conflict-review')!;
+    expect(review.contains(document.activeElement)).toBe(true);
+    expect(component.saveDisabled()).toBe(true);
+    expect(component.notes()).toBe('My separate draft');
+    component.submit();
+    expect(stayApiService.updateStay).toHaveBeenCalledTimes(1);
+
+    review.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(review.textContent).toContain('16:00');
+    expect(review.textContent).toContain('10:00');
+    expect(review.querySelectorAll('mat-radio-button')).toHaveLength(0);
+    review.querySelector('button')!.click();
+    fixture.detectChanges();
+    expect(component.endAt()).toBe('2099-01-09T16:00');
+    expect(component.notes()).toBe('My separate draft');
+    expect(stayApiService.updateStay).toHaveBeenCalledTimes(1);
+
+    component.submit();
+    expect(stayApiService.updateStay).toHaveBeenNthCalledWith(
+      2,
+      'stay-1',
+      expect.objectContaining({
+        expectedEditRevision: 'new-edit',
+        endAt: '2099-01-09T16:00',
+        notes: 'My separate draft',
+        overrideVaccineConflicts: false,
+      }),
+    );
+  });
+
+  it('keeps matching edits to notes and both times until the operator gives up a value', () => {
+    const matching = {
+      ...stay,
+      editRevision: 'matching-edit',
+      startAt: '2099-01-02T11:00',
+      endAt: '2099-01-09T11:00',
+      notes: 'My notes',
+    };
+    const changed = {
+      ...matching,
+      editRevision: 'changed-edit',
+      startAt: '2099-01-02T12:00',
+      endAt: '2099-01-09T12:00',
+      notes: 'Someone else’s notes',
+    };
+    const latest = { ...changed, editRevision: 'latest-edit', endAt: '2099-01-09T13:00' };
+    stayApiService.updateStay
+      .mockReturnValueOnce(staleUpdate())
+      .mockReturnValueOnce(staleUpdate())
+      .mockReturnValueOnce(staleUpdate())
+      .mockReturnValueOnce(of(latest));
+    stayApiService.getStayById
+      .mockReturnValueOnce(of(matching))
+      .mockReturnValueOnce(of(changed))
+      .mockReturnValueOnce(of(latest));
+    createComponent();
+    component.onStartAtChange(matching.startAt);
+    component.onEndAtChange(matching.endAt);
+    component.updateNotes(matching.notes);
+
+    const page = fixture.nativeElement as HTMLElement;
+    const review = () => page.querySelector('app-edit-conflict-review')!;
+    component.submit();
+    fixture.detectChanges();
+    expect(review().querySelectorAll('mat-radio-group')).toHaveLength(0);
+    review().querySelector('button')!.click();
+    fixture.detectChanges();
+
+    component.submit();
+    fixture.detectChanges();
+    const groups = review().querySelectorAll('mat-radio-group');
+    expect(review().textContent).toContain(matching.notes);
+    expect(groups).toHaveLength(3);
+    expect(review().querySelector('button')?.disabled).toBe(true);
+    groups[0].querySelector<HTMLInputElement>('input[value=draft]')!.click();
+    groups[1].querySelector<HTMLInputElement>('input[value=saved]')!.click();
+    groups[2].querySelector<HTMLInputElement>('input[value=draft]')!.click();
+    fixture.detectChanges();
+    review().querySelector('button')!.click();
+    fixture.detectChanges();
+
+    component.submit();
+    fixture.detectChanges();
+    expect(review().querySelectorAll('mat-radio-group')).toHaveLength(0);
+    review().querySelector('button')!.click();
+    fixture.detectChanges();
+    component.submit();
+    expect(stayApiService.updateStay).toHaveBeenNthCalledWith(
+      4,
+      'stay-1',
+      expect.objectContaining({
+        expectedEditRevision: latest.editRevision,
+        startAt: matching.startAt,
+        endAt: latest.endAt,
+        notes: matching.notes,
+      }),
+    );
+  });
+
+  it.each(['untouched', 'remove assistance', 'remove the last leg'] as const)(
+    'distinguishes an untouched paid transfer from a new selection after %s',
+    (action) => {
+      const initial = { ...stay, arrivalTransferRequired: true, transferWaived: false };
+      const latest = {
+        ...initial,
+        editRevision: 'waived-edit',
+        endAt: '2099-01-09T15:00',
+        transferWaived: true,
+      };
+      stayApiService.updateStay.mockReturnValueOnce(staleUpdate()).mockReturnValueOnce(of(latest));
+      stayApiService.getStayById.mockReturnValue(of(latest));
+      createComponent(initial);
+      if (action === 'remove assistance') {
+        component.onTransferAssistanceChange(false);
+        component.onTransferAssistanceChange(true);
+      } else if (action === 'remove the last leg') {
+        component.onTransferChange('arrival', false);
+      }
+      const choseTransferAgain = action !== 'untouched';
+      if (choseTransferAgain) component.onTransferChange('arrival', true);
+      component.onEndAtChange('2099-01-09T11:00');
+      component.onEndAtChange('2099-01-09T10:00');
+      component.updateNotes('My separate draft');
+      component.submit();
+      fixture.detectChanges();
+
+      const page = fixture.nativeElement as HTMLElement;
+      const review = page.querySelector('app-edit-conflict-review')!;
+      const apply = review.querySelector('button')!;
+      expect(review.querySelectorAll('mat-radio-group')).toHaveLength(choseTransferAgain ? 1 : 0);
+      expect(apply.disabled).toBe(choseTransferAgain);
+      if (choseTransferAgain) {
+        review.querySelector<HTMLInputElement>('input[value=draft]')!.click();
+        fixture.detectChanges();
+      }
+      apply.click();
+      fixture.detectChanges();
+      component.submit();
+
+      expect(stayApiService.updateStay).toHaveBeenNthCalledWith(
+        2,
+        'stay-1',
+        expect.objectContaining({
+          expectedEditRevision: latest.editRevision,
+          endAt: latest.endAt,
+          notes: 'My separate draft',
+          arrivalTransferRequired: true,
+          transferWaived: !choseTransferAgain,
+        }),
+      );
+    },
+  );
+
+  it.each([true, false])(
+    'keeps reselected transfer across reviews (initial waiver %s)',
+    (initialWaiver) => {
+      const matching = {
+        ...stay,
+        arrivalTransferRequired: true,
+        transferWaived: false,
+        editRevision: 'paid-edit',
+      };
+      const waivedAgain = { ...matching, transferWaived: true, editRevision: 'waived-edit' };
+      stayApiService.updateStay
+        .mockReturnValueOnce(staleUpdate())
+        .mockReturnValueOnce(staleUpdate())
+        .mockReturnValueOnce(of(waivedAgain));
+      stayApiService.getStayById
+        .mockReturnValueOnce(of(matching))
+        .mockReturnValueOnce(of(waivedAgain));
+      createComponent({ ...stay, arrivalTransferRequired: true, transferWaived: initialWaiver });
+      component.onTransferAssistanceChange(false);
+      component.onTransferAssistanceChange(true);
+      component.onTransferChange('arrival', true);
+
+      const page = fixture.nativeElement as HTMLElement;
+      const review = () => page.querySelector('app-edit-conflict-review')!;
+      component.submit();
+      fixture.detectChanges();
+      expect(review().querySelectorAll('mat-radio-group')).toHaveLength(0);
+      review().querySelector('button')!.click();
+      fixture.detectChanges();
+
+      component.submit();
+      fixture.detectChanges();
+      expect(review().querySelectorAll('mat-radio-group')).toHaveLength(1);
+      expect(review().querySelector('button')?.disabled).toBe(true);
+      expect(component.transferWaived()).toBe(false);
+      review().querySelector<HTMLInputElement>('input[value=draft]')!.click();
+      fixture.detectChanges();
+      review().querySelector('button')!.click();
+      fixture.detectChanges();
+
+      component.submit();
+      expect(stayApiService.updateStay).toHaveBeenNthCalledWith(
+        3,
+        'stay-1',
+        expect.objectContaining({
+          expectedEditRevision: waivedAgain.editRevision,
+          arrivalTransferRequired: true,
+          transferWaived: false,
+        }),
+      );
+    },
+  );
+
+  it('follows later transfer updates after choosing the saved transfer', () => {
+    const initial = { ...stay, arrivalTransferRequired: true, transferWaived: false };
+    const waived = { ...initial, transferWaived: true, editRevision: 'waived-edit' };
+    const latest = { ...waived, departureTransferRequired: true, editRevision: 'round-trip-edit' };
+    stayApiService.updateStay.mockReturnValue(staleUpdate());
+    stayApiService.getStayById.mockReturnValueOnce(of(waived)).mockReturnValueOnce(of(latest));
+    createComponent(initial);
+    component.onTransferAssistanceChange(false);
+    component.onTransferAssistanceChange(true);
+    component.onTransferChange('arrival', true);
+    component.submit();
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const review = () => page.querySelector('app-edit-conflict-review')!;
+    review().querySelector<HTMLInputElement>('input[value=saved]')!.click();
+    fixture.detectChanges();
+    review().querySelector('button')!.click();
+    fixture.detectChanges();
+
+    component.submit();
+    fixture.detectChanges();
+    expect(review().querySelectorAll('mat-radio-group')).toHaveLength(0);
+    review().querySelector('button')!.click();
+    expect(component.departureTransferRequired()).toBe(true);
+    expect(component.transferWaived()).toBe(true);
+  });
+
+  it('resolves transfer choices together after a vaccine retry conflicts', () => {
+    const latest = { ...stay, editRevision: 'new-edit' };
+    stayApiService.updateStay
+      .mockReturnValueOnce(
+        throwError(() => new HttpErrorResponse({ status: 409, error: vaccineConflict })),
+      )
+      .mockReturnValueOnce(staleUpdate())
+      .mockReturnValueOnce(of(latest));
+    stayApiService.getStayById.mockReturnValue(of(latest));
+    createComponent({ ...stay, arrivalTransferRequired: true, transferWaived: true });
+    component.onEndAtChange('2099-01-10T10:00');
+    component.onTransferChange('departure', true);
+    component.submit();
+    dialogClosed.next(true);
+    fixture.detectChanges();
+
+    expect(stayApiService.updateStay).toHaveBeenNthCalledWith(
+      2,
+      'stay-1',
+      expect.objectContaining({
+        expectedEditRevision: 'original-edit',
+        overrideVaccineConflicts: true,
+      }),
+    );
+    const page = fixture.nativeElement as HTMLElement;
+    const review = page.querySelector('app-edit-conflict-review')!;
+    const [saved, draft] = review.querySelectorAll<HTMLInputElement>('input[type=radio]');
+    expect(saved).toBeDefined();
+    expect(draft).toBeDefined();
+    expect(review.querySelectorAll('mat-radio-group')).toHaveLength(1);
+    expect(review.querySelector('button')?.disabled).toBe(true);
+    saved.click();
+    fixture.detectChanges();
+    review.querySelector('button')!.click();
+    fixture.detectChanges();
+
+    expect(component.endAt()).toBe('2099-01-10T10:00');
+    expect(component.transferAssistanceActive()).toBe(false);
+    component.onTransferAssistanceChange(true);
+    expect(component.arrivalTransferRequired()).toBe(false);
+    expect(component.departureTransferRequired()).toBe(false);
+    expect(component.transferWaived()).toBe(false);
+    component.onTransferChange('arrival', true);
+    component.submit();
+    expect(stayApiService.updateStay).toHaveBeenNthCalledWith(
+      3,
+      'stay-1',
+      expect.objectContaining({
+        expectedEditRevision: 'new-edit',
+        overrideVaccineConflicts: false,
+        arrivalTransferRequired: true,
+      }),
+    );
+  });
+
+  it('keeps the form visible when the conflict read returns a cancelled stay', async () => {
+    const savedStay = new Subject<Stay>();
+    stayApiService.updateStay.mockReturnValue(staleUpdate());
+    stayApiService.getStayById.mockReturnValue(savedStay);
+    createComponent();
+    component.onEndAtChange('2099-01-11T12:00');
+    component.updateNotes('My draft notes');
+    component.submit();
+    await fixture.whenStable();
+
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('app-edit-conflict-review')).not.toBeNull();
+    savedStay.next({ ...stay, status: 'CANCELLED', editRevision: 'cancelled-edit' });
+    await fixture.whenStable();
+
+    const notice = page.querySelector('.read-only-stay');
+    expect(notice?.textContent).toContain(component.text().stays.edit.closedReview);
+    expect(document.activeElement).toBe(notice);
+    expect(page.querySelector('app-edit-conflict-review, #update-stay-submit')).toBeNull();
+    expect(page.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe('My draft notes');
+    expect(component.endAt()).toBe('2099-01-11T12:00');
+    expect(page.querySelector<HTMLButtonElement>('.cancel-edit')?.disabled).toBe(false);
+    component.submit();
+    expect(stayApiService.updateStay).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves the unmerged draft when scheduled status closes editing during comparison', () => {
+    stayApiService.updateStay.mockReturnValue(staleUpdate());
+    stayApiService.getStayById.mockReturnValue(
+      of({ ...stay, endAt: '2099-01-09T16:00', editRevision: 'new-edit' }),
+    );
+    createComponent();
+    component.updateNotes('My draft notes');
+    component.submit();
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const apply = page.querySelector<HTMLButtonElement>('app-edit-conflict-review button')!;
+    expect(apply.disabled).toBe(false);
+    fixture.componentRef.setInput('editAllowed', false);
+    apply.click();
+    fixture.detectChanges();
+
+    expect(page.querySelector('app-edit-conflict-review, #update-stay-submit')).toBeNull();
+    expect(page.querySelector('.read-only-stay')?.textContent).toContain(
+      component.text().stays.edit.closedReview,
+    );
+    expect(component.endAt()).toBe('2099-01-09T10:00');
+    expect(component.notes()).toBe('My draft notes');
+    expect(stayApiService.updateStay).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires a new choice when the date or transfer draft changes after a choice was recorded', () => {
+    stayApiService.updateStay.mockReturnValue(staleUpdate());
+    stayApiService.getStayById.mockReturnValue(
+      of({
+        ...stay,
+        endAt: '2099-01-09T16:00',
+        departureTransferRequired: true,
+        editRevision: 'new-edit',
+      }),
+    );
+    createComponent();
+    component.onEndAtChange('2099-01-09T18:00');
+    component.onTransferAssistanceChange(true);
+    component.onTransferChange('arrival', true);
+    component.submit();
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const review = page.querySelector('app-edit-conflict-review')!;
+    const [savedDate, draftDate, savedTransfer, draftTransfer] =
+      review.querySelectorAll<HTMLInputElement>('input[type=radio]');
+    savedDate.click();
+    savedTransfer.click();
+    fixture.detectChanges();
+    const apply = review.querySelector('button')!;
+    expect(apply.disabled).toBe(false);
+
+    component.onEndAtChange('2099-01-09T10:00');
+    draftDate.click();
+    apply.click();
+    component.onTransferChange('waived', true);
+    fixture.detectChanges();
+    expect(apply.disabled).toBe(true);
+    expect(savedDate.checked).toBe(false);
+    expect(savedTransfer.checked).toBe(false);
+    draftDate.click();
+    draftTransfer.click();
+    fixture.detectChanges();
+    apply.click();
+
+    expect(component.endAt()).toBe('2099-01-09T10:00');
+    expect(component.arrivalTransferRequired()).toBe(true);
+    expect(component.departureTransferRequired()).toBe(false);
+    expect(component.transferWaived()).toBe(true);
+  });
+
+  function staleUpdate() {
+    return throwError(
+      () => new HttpErrorResponse({ status: 409, error: { code: 'STAY_EDIT_STALE' } }),
+    );
+  }
 
   it('requires fresh vaccine approval when the date draft changes after an administrator sees a conflict', () => {
     stayApiService.updateStay.mockReturnValue(
@@ -671,6 +1083,7 @@ describe('StayEditor', () => {
     expect(pricingPanel.textContent).toContain(component.bookingText().agreementKept);
     component.submit();
     expect(stayApiService.updateStay).toHaveBeenCalledWith('stay-1', {
+      expectedEditRevision: 'original-edit',
       startAt: '2099-01-02T10:00',
       endAt: '2099-01-15T10:00',
       notes: 'needs quiet room',

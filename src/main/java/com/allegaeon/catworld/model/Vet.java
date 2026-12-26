@@ -19,6 +19,10 @@ public class Vet extends AuditableEntity {
     @GeneratedValue(strategy= GenerationType.UUID)
     private UUID id;
 
+    @Version
+    @Column(nullable = false)
+    private long editVersion;
+
     @Column(nullable = false)
     private String name;
 

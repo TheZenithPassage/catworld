@@ -19,6 +19,7 @@ import java.util.UUID;
 public class StayResponseDTO {
 
     private UUID stayId;
+    private String editRevision;
     private LocalDateTime startAt;
     private LocalDateTime endAt;
     private LocalDateTime effectiveStartAt;

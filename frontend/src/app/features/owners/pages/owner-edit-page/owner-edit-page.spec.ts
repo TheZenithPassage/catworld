@@ -18,6 +18,7 @@ describe('OwnerEditor', () => {
 
   const owner: Owner = {
     id: 'owner-1',
+    editVersion: 0,
     fullName: 'Ada Lovelace',
     address: 'Main Street 1',
     primaryPhone: '555-1111',
@@ -181,6 +182,7 @@ describe('OwnerEditor', () => {
     component.submit();
 
     expect(ownerApiService.updateOwner).toHaveBeenCalledWith('owner-1', {
+      expectedEditVersion: 0,
       deceased: true,
       fullName: 'Ada Lovelace',
       address: null,
@@ -194,6 +196,82 @@ describe('OwnerEditor', () => {
     expect(saved).toHaveBeenCalledWith(owner);
     expect(router.navigate).not.toHaveBeenCalled();
     expect(component.submitting()).toBe(false);
+  });
+
+  it('reviews a newer phone as an informational change and applies it before saving the notes', async () => {
+    const updated = { ...owner, editVersion: 1, primaryPhone: '555-2222' };
+    const stale = new HttpErrorResponse({ status: 409, error: { code: 'CONTACT_EDIT_STALE' } });
+    ownerApiService.getOwnerById.mockReturnValueOnce(of(owner)).mockReturnValueOnce(of(updated));
+    ownerApiService.updateOwner
+      .mockReturnValueOnce(throwError(() => stale))
+      .mockReturnValueOnce(of({ ...updated, notes: 'Call after lunch', editVersion: 2 }));
+    createComponent();
+    component.notes.set('Call after lunch');
+
+    await submitRenderedForm();
+
+    const review = fixture.nativeElement.querySelector('app-edit-conflict-review') as HTMLElement;
+    expect(review.textContent).toContain('555-1111');
+    expect(review.textContent).toContain('555-2222');
+    expect(review.querySelector('mat-radio-group')).toBeNull();
+    expect(review.querySelector('button')?.disabled).toBe(false);
+    expect(document.activeElement).toBe(review.querySelector('h3'));
+    expect(component.primaryPhone()).toBe('555-1111');
+    expect(component.notes()).toBe('Call after lunch');
+    expect(component.saveDisabled()).toBe(true);
+    component.submit();
+    expect(ownerApiService.updateOwner).toHaveBeenCalledTimes(1);
+
+    review.querySelector('button')!.click();
+    fixture.detectChanges();
+
+    expect(ownerApiService.updateOwner).toHaveBeenCalledTimes(1);
+    expect(component.primaryPhone()).toBe('555-2222');
+    expect(component.notes()).toBe('Call after lunch');
+    expect(component.saveDisabled()).toBe(false);
+    await submitRenderedForm();
+    expect(ownerApiService.updateOwner).toHaveBeenLastCalledWith(
+      owner.id,
+      expect.objectContaining({
+        expectedEditVersion: 1,
+        primaryPhone: '555-2222',
+        notes: 'Call after lunch',
+      }),
+    );
+  });
+
+  it('keeps a deliberate phone edit after an intervening save happens to match it', async () => {
+    const samePhone = { ...owner, editVersion: 1, primaryPhone: '555-2222' };
+    const differentPhone = { ...owner, editVersion: 2, primaryPhone: '555-3333' };
+    const stale = new HttpErrorResponse({ status: 409, error: { code: 'CONTACT_EDIT_STALE' } });
+    ownerApiService.getOwnerById
+      .mockReturnValueOnce(of(owner))
+      .mockReturnValueOnce(of(samePhone))
+      .mockReturnValueOnce(of(differentPhone));
+    ownerApiService.updateOwner
+      .mockReturnValueOnce(throwError(() => stale))
+      .mockReturnValueOnce(throwError(() => stale))
+      .mockReturnValueOnce(of({ ...samePhone, editVersion: 3 }));
+    createComponent();
+    component.primaryPhone.set('555-2222');
+
+    await submitRenderedForm();
+    expect(component.primaryPhone()).toBe('555-2222');
+    expect(component.saveDisabled()).toBe(false);
+    await submitRenderedForm();
+
+    const review = fixture.nativeElement.querySelector('app-edit-conflict-review') as HTMLElement;
+    expect(review.textContent).toContain('555-3333');
+    expect(review.querySelector('button')?.disabled).toBe(true);
+    review.querySelector<HTMLInputElement>('input[value="draft"]')!.click();
+    fixture.detectChanges();
+    review.querySelector('button')!.click();
+    await submitRenderedForm();
+
+    expect(ownerApiService.updateOwner).toHaveBeenLastCalledWith(
+      owner.id,
+      expect.objectContaining({ expectedEditVersion: 2, primaryPhone: '555-2222' }),
+    );
   });
 
   it('shows a localized Material error and does not update for overlong notes', async () => {

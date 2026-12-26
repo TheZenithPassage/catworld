@@ -18,6 +18,7 @@ public class VetMapper {
 
         return VetResponseDTO.builder()
                 .id(vet.getId())
+                .editVersion(vet.getEditVersion())
                 .name(vet.getName())
                 .address(vet.getAddress())
                 .phoneNumber(vet.getPhoneNumber())

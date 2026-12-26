@@ -1,7 +1,11 @@
-.stay-create-page {
+.stay-create-page,
+.stay-edit-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+}
+
+.stay-create-page {
   container: stay-create / inline-size;
 }
 
@@ -28,11 +32,14 @@
   background: transparent;
 }
 
+.stay-edit-page > .read-only-stay {
+  margin: 0;
+}
+
 .stay-summary {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 1.5rem;
-  margin-bottom: 1.25rem;
 
   p {
     margin: 0;

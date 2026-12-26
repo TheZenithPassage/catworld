@@ -341,6 +341,7 @@ class StayPricingMySqlIntegrationTest {
         updateConfirmation.setRetainedNightlyRate(new BigDecimal("20"));
         updateConfirmation.setSuggestedAmount(new BigDecimal("60"));
         StayUpdateDTO request = StayUpdateDTO.builder()
+                .expectedEditRevision(stay.getEditRevision())
                 .startAt(startAt).endAt(startAt.plusDays(3))
                 .pricingDecision(PricingDecisionRequestDTO.builder()
                         .agreedAmount(new BigDecimal("60")).build())
@@ -400,7 +401,8 @@ class StayPricingMySqlIntegrationTest {
         jdbcTemplate.update("update transfer_rates set transfer_rate = null where id = 1"); when(currentUserAccountService.getCurrentUserAccount()).thenReturn(actor);
         Set<UUID> cats = Set.of(cat.getId());
         var created = stayService.createStay(StayRequestDTO.builder().startAt(start).endAt(start.plusDays(2)).catIds(cats).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("20")).build()).confirmation(stayService.previewCreationPricing(StayCreationPricingPreviewRequestDTO.builder().startAt(start).endAt(start.plusDays(2)).catIds(cats).build()).getConfirmation()).build());
-        StayUpdateDTO request = StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(2)).arrivalTransferRequired(true).build();
+        StayUpdateDTO request = StayUpdateDTO.builder().expectedEditRevision(created.getEditRevision())
+                .startAt(start).endAt(start.plusDays(2)).arrivalTransferRequired(true).build();
         CountDownLatch locked = new CountDownLatch(1), release = new CountDownLatch(1); TransactionTemplate transaction = new TransactionTemplate(transactionManager); ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
             Future<?> mutation = executor.submit(() -> transaction.execute(status -> { jdbcTemplate.queryForObject("select transfer_rate from transfer_rates where id = 1 for update", BigDecimal.class); jdbcTemplate.update("update transfer_rates set transfer_rate = 10 where id = 1"); locked.countDown(); try { assertTrue(release.await(10, TimeUnit.SECONDS)); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException(e); } return null; }));
@@ -422,7 +424,10 @@ class StayPricingMySqlIntegrationTest {
         var existing = stayService.createStay(StayRequestDTO.builder().startAt(start).endAt(start.plusDays(2)).catIds(firstId).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("20")).build()).confirmation(stayService.previewCreationPricing(StayCreationPricingPreviewRequestDTO.builder().startAt(start).endAt(start.plusDays(2)).catIds(firstId).build()).getConfirmation()).build());
         nightly.setNightlyRate(new BigDecimal("15")); nightlyReferenceRateRepository.saveAndFlush(nightly); jdbcTemplate.update("update transfer_rates set transfer_rate = 12 where id = 1");
         TransactionTemplate previewTransaction = new TransactionTemplate(transactionManager); var updatePreview = previewTransaction.execute(status -> stayService.previewDateChangePricing(existing.getStayId(), StayDatePricingPreviewRequestDTO.builder().startAt(start).endAt(start.plusDays(3)).arrivalTransferRequired(true).selectedNightlyRate(new BigDecimal("15")).selectedTransferRate(new BigDecimal("12")).build()));
-        StayUpdateDTO update = StayUpdateDTO.builder().startAt(start).endAt(start.plusDays(3)).arrivalTransferRequired(true).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("57")).build()).confirmation(updatePreview.getConfirmation()).build();
+        StayUpdateDTO update = StayUpdateDTO.builder().expectedEditRevision(existing.getEditRevision())
+                .startAt(start).endAt(start.plusDays(3)).arrivalTransferRequired(true)
+                .pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("57")).build())
+                .confirmation(updatePreview.getConfirmation()).build();
         Set<UUID> secondId = Set.of(second.getId()); var createPreview = stayService.previewCreationPricing(StayCreationPricingPreviewRequestDTO.builder().startAt(start).endAt(start.plusDays(2)).catIds(secondId).arrivalTransferRequired(true).build());
         StayRequestDTO create = StayRequestDTO.builder().startAt(start).endAt(start.plusDays(2)).catIds(secondId).arrivalTransferRequired(true).pricingDecision(PricingDecisionRequestDTO.builder().agreedAmount(new BigDecimal("42")).build()).confirmation(createPreview.getConfirmation()).build();
         ExecutorService executor = Executors.newFixedThreadPool(2); try { Future<?> one = executor.submit(() -> stayService.updateStay(existing.getStayId(), update)); Future<?> two = executor.submit(() -> stayService.createStay(create)); one.get(10, TimeUnit.SECONDS); two.get(10, TimeUnit.SECONDS); } finally { executor.shutdownNow(); }
