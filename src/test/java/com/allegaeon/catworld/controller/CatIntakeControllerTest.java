@@ -1565,6 +1565,76 @@ class CatIntakeControllerTest {
     }
 
     @Test
+    void identifiesTheRejectedPhotoBySubmissionPositionWithoutStagingAnyPartOfTheBatch() throws Exception {
+        Owner owner = owner();
+        Cat first = cat(owner, "Mora");
+        Cat second = cat(owner, "Luna");
+        var invite = issue(owner, false, List.of(
+                Map.of("catId", first.getId(), "fields", List.of("careInstructions")),
+                Map.of("catId", second.getId(), "fields", List.of("profilePhoto", "lastRabiesDate"))));
+        var entries = List.of(
+                Map.of("catId", first.getId(), "fields", Map.of("careInstructions", "Use wet food")),
+                Map.of("catId", second.getId(), "fields", Map.of(), "portraitKey", "arbitrary-portrait",
+                        "portraitFrame", Map.of("frameX", 50, "frameY", 50, "frameZoom", 100),
+                        "photoKeys", List.of("arbitrary-first-proof", "arbitrary-second-proof")));
+        var validPortrait = proof("arbitrary-portrait");
+        var validFirstProof = proof("arbitrary-first-proof");
+        var validSecondProof = proof("arbitrary-second-proof");
+        when(normalizer.normalize(any())).thenAnswer(call -> {
+            org.springframework.web.multipart.MultipartFile part = call.getArgument(0);
+            if ("private-name.jpg".equals(part.getOriginalFilename())) {
+                throw new CatPhotoException(CatPhotoErrorCode.CAT_PHOTO_UNSUPPORTED_FORMAT);
+            }
+            return new NormalizedCatPhoto(JPEG, 10, 10, "a".repeat(64));
+        });
+
+        var badProof = new MockMultipartFile("arbitrary-second-proof", "private-name.jpg", "image/jpeg",
+                new byte[] {1});
+        var proofFailure = mvc.perform(submission(invite, entries, validPortrait, validFirstProof, badProof))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(proofFailure)).isEqualTo(json.readTree("""
+                {"code":"CAT_PHOTO_UNSUPPORTED_FORMAT","photo":{"catIndex":1,"evidenceIndex":1}}
+                """));
+
+        var badPortrait = new MockMultipartFile("arbitrary-portrait", "private-name.jpg", "image/jpeg",
+                new byte[] {1});
+        var portraitFailure = mvc.perform(submission(invite, entries, validFirstProof, validSecondProof, badPortrait))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(portraitFailure)).isEqualTo(json.readTree("""
+                {"code":"CAT_PHOTO_UNSUPPORTED_FORMAT","photo":{"catIndex":1}}
+                """));
+
+        var emptyProof = new MockMultipartFile("arbitrary-second-proof", "empty.jpg", "image/jpeg",
+                new byte[0]);
+        var emptyProofFailure = mvc.perform(submission(invite, entries, validPortrait, validFirstProof, emptyProof))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(emptyProofFailure)).isEqualTo(json.readTree("""
+                {"code":"CAT_PHOTO_UNDECODABLE","photo":{"catIndex":1,"evidenceIndex":1}}
+                """));
+        var emptyPortrait = new MockMultipartFile("arbitrary-portrait", "empty.jpg", "image/jpeg",
+                new byte[0]);
+        var emptyPortraitFailure = mvc.perform(submission(invite, entries, validFirstProof, validSecondProof, emptyPortrait))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(emptyPortraitFailure)).isEqualTo(json.readTree("""
+                {"code":"CAT_PHOTO_UNDECODABLE","photo":{"catIndex":1}}
+                """));
+        assertThat(recipientForm(invite).get("cats").valueStream())
+                .allSatisfy(cat -> {
+                    assertThat(cat.get("revision").asInt()).isZero();
+                    assertThat(cat.get("photos").size()).isZero();
+                });
+
+        mvc.perform(submission(invite, entries, validFirstProof, validPortrait, validSecondProof))
+                .andExpect(status().isNoContent());
+        var received = recipientForm(invite).get("cats");
+        assertThat(received.valueStream().filter(cat -> cat.get("catId").asString().equals(first.getId().toString()))
+                .findFirst().orElseThrow().get("proposedFields").get("careInstructions").asString())
+                .isEqualTo("Use wet food");
+        assertThat(received.valueStream().filter(cat -> cat.get("catId").asString().equals(second.getId().toString()))
+                .findFirst().orElseThrow().get("photos").size()).isEqualTo(3);
+    }
+
+    @Test
     void scopesRecipientAndStagesTwoCatsBeforeApprovingThemIndividually() throws Exception {
         Owner owner = owner();
         Cat existing = cat(owner, "Existing");

@@ -2,6 +2,7 @@ package com.allegaeon.catworld.service;
 
 import com.allegaeon.catworld.dto.CatIntakeDtos.*;
 import com.allegaeon.catworld.exception.BadRequestException;
+import com.allegaeon.catworld.exception.CatIntakePhotoException;
 import com.allegaeon.catworld.exception.CatIntakeVaccineDateException;
 import com.allegaeon.catworld.exception.CatPhotoErrorCode;
 import com.allegaeon.catworld.exception.CatPhotoException;
@@ -280,7 +281,7 @@ public class CatIntakeService {
     public void submit(String authorization, Submission submission, Map<String, List<MultipartFile>> parts) {
         String hash = requireDigest(authorization);
         openScope(hash);
-        var normalized = normalizePhotos(parts, submissionPhotoKeys(submission));
+        var normalized = normalizePhotos(parts, submissionPhotoParts(submission));
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             var locked = invitations.findByTokenHashForUpdate(hash).orElseThrow(CatIntakeService::unavailable);
@@ -472,32 +473,38 @@ public class CatIntakeService {
         return cat;
     }
 
-    private Set<String> submissionPhotoKeys(Submission submission) {
+    private Map<String, SubmittedPhotoPart> submissionPhotoParts(Submission submission) {
         if (submission == null || submission.cats() == null || submission.cats().isEmpty() || submission.cats().size() > MAX_CATS) {
             throw new BadRequestException("Include between 1 and 20 cats");
         }
-        Set<String> expectedPhotos = new HashSet<>();
-        for (var submitted : submission.cats()) {
+        Map<String, SubmittedPhotoPart> expectedPhotos = new LinkedHashMap<>();
+        for (int catIndex = 0; catIndex < submission.cats().size(); catIndex++) {
+            var submitted = submission.cats().get(catIndex);
             if (submitted == null) throw new BadRequestException("Cat details are required");
             var photoKeys = photoKeys(submitted);
             validatePhotoCount(photoKeys.size());
-            var allKeys = new ArrayList<>(photoKeys);
+            for (int evidenceIndex = 0; evidenceIndex < photoKeys.size(); evidenceIndex++) {
+                registerPhotoPart(expectedPhotos, photoKeys.get(evidenceIndex),
+                        new SubmittedPhotoPart(catIndex, evidenceIndex));
+            }
             if (submitted.portraitKey() != null) {
                 if (submitted.removesPortrait()) throw new BadRequestException("Select one operation for the profile photo");
-                allKeys.add(submitted.portraitKey());
                 if (submitted.portraitFrame() == null) throw new BadRequestException("Profile photo framing is required");
                 submitted.portraitFrame().checked();
+                registerPhotoPart(expectedPhotos, submitted.portraitKey(), new SubmittedPhotoPart(catIndex, null));
             } else if (submitted.portraitFrame() != null) {
                 throw new BadRequestException("Profile photo is required to set framing");
             }
-            for (String key : allKeys) {
-                if (key == null || "submission".equals(key) || !PHOTO_KEY_PATTERN.matcher(key).matches()
-                        || !expectedPhotos.add(key)) {
-                    throw new BadRequestException("Invalid intake photo reference");
-                }
-            }
         }
         return expectedPhotos;
+    }
+
+    private static void registerPhotoPart(Map<String, SubmittedPhotoPart> expectedPhotos, String key,
+                                          SubmittedPhotoPart photo) {
+        if (key == null || "submission".equals(key) || !PHOTO_KEY_PATTERN.matcher(key).matches()
+                || expectedPhotos.putIfAbsent(key, photo) != null) {
+            throw new BadRequestException("Invalid intake photo reference");
+        }
     }
 
     private List<Draft> prepareDrafts(Submission submission, CatIntakeInvitation invite,
@@ -692,24 +699,38 @@ public class CatIntakeService {
     }
 
     private Map<String, NormalizedCatPhoto> normalizePhotos(Map<String, List<MultipartFile>> parts,
-                                                            Set<String> expectedPhotos) {
+                                                            Map<String, SubmittedPhotoPart> expectedPhotos) {
         Map<String, MultipartFile> uploads = new LinkedHashMap<>();
         parts.forEach((key, files) -> {
             if ("submission".equals(key)) return;
-            if (!expectedPhotos.contains(key) || files.size() != 1 || files.getFirst().isEmpty()) {
+            var photo = expectedPhotos.get(key);
+            if (photo == null || files.size() != 1) {
                 throw new BadRequestException("Unexpected or empty intake photo");
             }
             var file = files.getFirst();
-            validatePhotoSize(file);
+            if (file.isEmpty()) {
+                throw new CatIntakePhotoException(CatPhotoErrorCode.CAT_PHOTO_UNDECODABLE, photo);
+            }
+            try {
+                validatePhotoSize(file);
+            } catch (CatPhotoException rejection) {
+                throw new CatIntakePhotoException(rejection, photo);
+            }
             uploads.put(key, file);
         });
-        if (!uploads.keySet().equals(expectedPhotos)) throw new BadRequestException("Missing intake photo");
+        if (!uploads.keySet().equals(expectedPhotos.keySet())) throw new BadRequestException("Missing intake photo");
         if (uploads.values().stream().mapToLong(MultipartFile::getSize).sum() > MAX_TOTAL_PHOTO_BYTES) {
             throw new CatPhotoException(CatPhotoErrorCode.CAT_PHOTO_FILE_TOO_LARGE);
         }
         demoActivity.ifPresent(activity -> activity.reservePhotoUpload(null, List.copyOf(uploads.values())));
         Map<String, NormalizedCatPhoto> result = new LinkedHashMap<>();
-        uploads.forEach((key, upload) -> result.put(key, normalizer.normalize(upload)));
+        uploads.forEach((key, upload) -> {
+            try {
+                result.put(key, normalizer.normalize(upload));
+            } catch (CatPhotoException rejection) {
+                throw new CatIntakePhotoException(rejection, expectedPhotos.get(key));
+            }
+        });
         return result;
     }
 

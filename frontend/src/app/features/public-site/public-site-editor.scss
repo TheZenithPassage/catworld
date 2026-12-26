@@ -24,9 +24,6 @@ mat-dialog-actions {
 }
 
 .editor-toolbar {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -42,12 +39,96 @@ mat-dialog-actions {
   color: var(--color-text-muted);
 }
 
+.guide-editor {
+  container: guide-editor / inline-size;
+}
+
+.tab-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+}
+
+button[mat-tab-link] {
+  min-width: 0;
+  min-height: 48px;
+  height: auto;
+  padding: 0.4rem 0.35rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+@container guide-editor (max-width: 16rem) {
+  .tab-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  button[mat-tab-link]:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container guide-editor (max-width: 11rem) {
+  .tab-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .opening-panel {
+    margin-inline: -0.2rem;
+  }
+
+  .guide-section .presentation-form {
+    width: auto;
+    margin-inline: -0.45rem;
+  }
+
+  .opening-header {
+    height: auto;
+    min-height: var(--mat-expansion-header-collapsed-state-height, 48px);
+    padding-inline: 0.2rem 0.25rem;
+    column-gap: 0.125rem;
+
+    &.mat-expanded {
+      min-height: var(--mat-expansion-header-expanded-state-height, 64px);
+    }
+
+    mat-panel-title {
+      display: block;
+      min-width: 0;
+      margin-inline-end: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+}
+
+.field-stack {
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+
+  label {
+    min-width: 0;
+    font-size: 0.9rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+
+    span {
+      font-size: 0.75em;
+    }
+  }
+}
+
 .tab-editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.7rem;
   padding: 0.85rem 0.2rem 1.5rem;
   min-width: 0;
+
+  &[hidden] {
+    display: none;
+  }
 }
 
 .sections-heading {
@@ -275,14 +356,34 @@ mat-dialog-actions {
   }
 
   .add-section mat-form-field,
-  .illustration mat-form-field {
+  .illustration mat-form-field,
+  .illustration-choice {
     width: 100%;
   }
 }
 
-// At high zoom a stacked toolbar can cover the question being corrected.
-@media (max-width: 18rem) {
+// Let the field and inline error use the available height on short or very narrow screens.
+@media (width > 18rem) and (height > 34rem) {
   .editor-toolbar {
-    position: static;
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+  }
+
+  .text-form :is(mat-form-field, [data-feedback-group]):has(mat-error) {
+    scroll-margin-block-start: calc(var(--editor-toolbar-height, 0px) + 0.3rem);
+  }
+}
+
+// A phone keyboard can shrink the visible area without changing the layout viewport.
+@media (max-width: 767px) and (pointer: coarse) {
+  .public-site:has(:is(input:not([type='file']), textarea):focus) {
+    .editor-toolbar {
+      position: static;
+    }
+
+    .text-form :is(mat-form-field, [data-feedback-group]):has(mat-error) {
+      scroll-margin-block-start: 0;
+    }
   }
 }

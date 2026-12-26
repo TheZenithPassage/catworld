@@ -1155,23 +1155,246 @@ for (const kind of ['evidence', 'portrait']) {
   });
 }
 
-test('a temporary preview failure does not block sending a photo', async (t) => {
+for (const kind of ['evidence', 'portrait']) {
+  test(`marks the ${kind} rejected on submission and preserves both cats for retry`, async (t) => {
+    const portrait = kind === 'portrait';
+    const firstProof = new File(['first'], 'first.jpg', { type: 'image/jpeg' });
+    const secondProof = new File(['second'], 'second.jpg', { type: 'image/jpeg' });
+    const bad = new File(['GIF89a'], 'bad.jpg', { type: 'image/jpeg' });
+    const replacement = new File(['replacement'], 'new.jpg', { type: 'image/jpeg' });
+    let attempts = 0;
+    const portal = await openForm(
+      t,
+      {
+        cats: [
+          { ...existing, requestedFields: ['careInstructions', 'vaccineEvidence'] },
+          {
+            catId: 'second-cat',
+            fields: { name: 'Luna' },
+            requestedFields: portrait ? ['profilePhoto', 'vaccineEvidence'] : ['vaccineEvidence'],
+          },
+        ],
+      },
+      {
+        submit: () =>
+          ++attempts === 1
+            ? Response.json(
+                {
+                  code: 'CAT_PHOTO_UNSUPPORTED_FORMAT',
+                  photo: portrait ? { catIndex: 1 } : { catIndex: 1, evidenceIndex: 1 },
+                },
+                { status: 400 },
+              )
+            : new Response(null, { status: 204 }),
+      },
+    );
+    const { window } = portal;
+    const [first, second] = portal.entries();
+    const instructions = enter(window, first, 'careInstructions', 'Mezclar con agua');
+    const firstInput = first.querySelector('input[type="file"]');
+    const secondEvidence = second.querySelector('input[type="file"]:not([name="profilePhoto"])');
+    const rejectedInput = portrait ? second.querySelector('[name="profilePhoto"]') : secondEvidence;
+    chooseFiles(window, firstInput, [firstProof]);
+    chooseFiles(window, secondEvidence, portrait ? [secondProof] : [secondProof, bad]);
+    if (portrait) chooseFiles(window, rejectedInput, [bad]);
+    assert.ok(await portal.submit());
+    assert.equal(window.document.activeElement, rejectedInput);
+    assert.match(fieldProblem(rejectedInput), /bad\.jpg.*JPEG/);
+    assert.doesNotMatch(fieldProblem(rejectedInput), /second\.jpg/);
+    if (!portrait) {
+      const [retainedPhoto, rejectedPhoto] = second.querySelectorAll('.selected-photos li');
+      assert.doesNotMatch(retainedPhoto.textContent, /formato JPEG/);
+      assert.match(rejectedPhoto.textContent, /bad\.jpg.*formato JPEG/);
+    }
+    assert.equal(firstInput.hasAttribute('aria-invalid'), false);
+    assert.equal(instructions.value, 'Mezclar con agua');
+    assert.equal(await portal.submit(), undefined, 'avoid resending the rejected photo');
+
+    if (portrait) {
+      chooseFiles(window, rejectedInput, [replacement]);
+    } else {
+      second.querySelector('[aria-label="Quitar foto bad.jpg"]').click();
+    }
+    assert.equal(rejectedInput.hasAttribute('aria-invalid'), false);
+    const post = await portal.submit();
+    const { cats } = JSON.parse(await post.body.get('submission').text());
+    assert.deepEqual(
+      cats.map(({ catId }) => catId),
+      ['registered-cat', 'second-cat'],
+    );
+    assert.equal(cats[0].fields.careInstructions, 'Mezclar con agua');
+    assert.equal(post.body.get(cats[0].photoKeys[0]).name, firstProof.name);
+    assert.deepEqual(
+      cats[1].photoKeys.map((key) => post.body.get(key).name),
+      [secondProof.name],
+    );
+    if (portrait) assert.equal(post.body.get(cats[1].portraitKey).name, replacement.name);
+    assert.equal(attempts, 2);
+  });
+}
+
+test('a late photo rejection does not mark a replacement or a later global error', async (t) => {
+  let release;
+  const pending = new Promise((resolve) => (release = resolve));
+  let attempts = 0;
   const portal = await openForm(
     t,
-    { cats: [{ ...existing, requestedFields: ['vaccineEvidence'] }] },
-    { response: () => new Response(null, { status: 503 }) },
+    { cats: [{ ...existing, requestedFields: ['profilePhoto'] }] },
+    {
+      submit: () =>
+        ++attempts === 1
+          ? pending
+          : Response.json({ code: 'CAT_PHOTO_FILE_TOO_LARGE' }, { status: 400 }),
+    },
   );
+  const { window } = portal;
   const [cat] = portal.entries();
-  const input = cat.querySelector('input[type="file"]');
-  const file = new File(['photo'], 'proof.HEIC', { type: 'image/heic' });
-  chooseFiles(portal.window, input, [file]);
-  cat.querySelector('.selected-photos img').dispatchEvent(new portal.window.Event('error'));
+  const portrait = cat.querySelector('[name="profilePhoto"]');
+  chooseFiles(window, portrait, [new File(['first'], 'bad.jpg', { type: 'image/jpeg' })]);
+  assert.ok(await portal.submit());
+  chooseFiles(window, portrait, [new File(['second'], 'new.jpg', { type: 'image/jpeg' })]);
+  release(
+    Response.json(
+      { code: 'CAT_PHOTO_UNSUPPORTED_FORMAT', photo: { catIndex: 0 } },
+      { status: 400 },
+    ),
+  );
   await tick();
-  assert.match(cat.querySelector('.selected-photos').textContent, /Vista previa no disponible/);
+  assert.equal(portrait.hasAttribute('aria-invalid'), false);
+  const retry = await portal.submit();
+  const { cats } = JSON.parse(await retry.body.get('submission').text());
+  assert.equal(retry.body.get(cats[0].portraitKey).name, 'new.jpg');
+  assert.equal(portrait.hasAttribute('aria-invalid'), false);
+  assert.match(window.document.querySelector('#error').textContent, /32 MiB/);
+});
+
+for (const kind of ['evidence', 'portrait']) {
+  for (const previewStatus of [400, 503]) {
+    test(`keeps the submitted ${kind} rejection after a late ${previewStatus} preview`, async (t) => {
+      const portrait = kind === 'portrait';
+      let finishPreview;
+      const pendingPreview = new Promise((resolve) => (finishPreview = resolve));
+      let submissions = 0;
+      const portal = await openForm(
+        t,
+        {
+          cats: [{ ...existing, requestedFields: [portrait ? 'profilePhoto' : 'vaccineEvidence'] }],
+        },
+        {
+          response: () => pendingPreview,
+          submit: () =>
+            ++submissions === 1
+              ? Response.json(
+                  {
+                    code: 'CAT_PHOTO_UNSUPPORTED_FORMAT',
+                    photo: portrait ? { catIndex: 0 } : { catIndex: 0, evidenceIndex: 0 },
+                  },
+                  { status: 400 },
+                )
+              : new Response(null, { status: 204 }),
+        },
+      );
+      const { window } = portal;
+      const [cat] = portal.entries();
+      const input = cat.querySelector('input[type="file"]');
+      chooseFiles(window, input, [new File(['bad'], 'bad.jpg', { type: 'image/jpeg' })]);
+      cat.querySelector('img').dispatchEvent(new window.Event('error'));
+      assert.equal(
+        portal.requests.filter(({ path }) => path === '/api/intake/photo-preview').length,
+        1,
+      );
+      assert.ok(await portal.submit());
+      assert.match(fieldProblem(input), /bad\.jpg.*formato JPEG/);
+
+      finishPreview(
+        previewStatus === 503
+          ? new Response(null, { status: previewStatus })
+          : Response.json({ code: 'CAT_PHOTO_UNDECODABLE' }, { status: previewStatus }),
+      );
+      await tick();
+      const photoArea = cat.querySelector(
+        portrait ? '.profile-photo > p.hint' : '.selected-photos',
+      );
+      assert.match(photoArea.textContent, /bad\.jpg.*formato JPEG/);
+      assert.equal(await portal.submit(), undefined, 'the same rejected photo must stay blocked');
+      assert.match(fieldProblem(input), /bad\.jpg.*formato JPEG/);
+
+      cat.querySelector('.photo-remove').click();
+      const replacement = new File(['replacement'], 'new.jpg', { type: 'image/jpeg' });
+      chooseFiles(window, input, [replacement]);
+      assert.equal(input.hasAttribute('aria-invalid'), false);
+      const post = await portal.submit();
+      const { cats } = JSON.parse(await post.body.get('submission').text());
+      assert.equal(
+        post.body.get(cats[0].portraitKey ?? cats[0].photoKeys[0]).name,
+        replacement.name,
+      );
+      assert.equal(submissions, 2);
+    });
+  }
+}
+
+test('rejects empty proof and portrait files without replacing existing selections', async (t) => {
+  const portal = await openForm(t, {
+    cats: [
+      { ...existing, requestedFields: ['careInstructions', 'vaccineEvidence'] },
+      { catId: 'second-cat', fields: { name: 'Luna' }, requestedFields: ['profilePhoto'] },
+    ],
+  });
+  const { window } = portal;
+  const [first, second] = portal.entries();
+  enter(window, first, 'careInstructions', 'Mezclar con agua');
+  const evidenceInput = first.querySelector('input[type="file"]');
+  const portraitInput = second.querySelector('input[type="file"]');
+  const proof = new File(['proof'], 'proof.jpg', { type: 'image/jpeg' });
+  const portrait = new File(['portrait'], 'portrait.jpg', { type: 'image/jpeg' });
+  const empty = new File([], 'empty.jpg', { type: 'image/jpeg' });
+  chooseFiles(window, evidenceInput, [proof]);
+  chooseFiles(window, portraitInput, [portrait]);
+  chooseFiles(window, evidenceInput, [empty]);
+  assert.match(fieldProblem(evidenceInput), /empty\.jpg.*vacía/);
+  assert.equal(first.querySelector('.selected-photos .hint').textContent, proof.name);
+  chooseFiles(window, portraitInput, [empty]);
+  assert.match(fieldProblem(portraitInput), /empty\.jpg.*vacía/);
+  assert.match(second.querySelector('.file-picker-status').textContent, /portrait\.jpg/);
+  assert.equal(
+    portal.requests.filter(({ path }) => path === '/api/intake/photo-preview').length,
+    0,
+  );
+
   const post = await portal.submit();
   const { cats } = JSON.parse(await post.body.get('submission').text());
-  assert.equal(post.body.get(cats[0].photoKeys[0]).name, file.name);
+  assert.equal(cats[0].fields.careInstructions, 'Mezclar con agua');
+  assert.deepEqual(
+    cats[0].photoKeys.map((key) => post.body.get(key).name),
+    [proof.name],
+  );
+  assert.equal(post.body.get(cats[1].portraitKey).name, portrait.name);
 });
+
+for (const kind of ['evidence', 'portrait']) {
+  test(`a temporary preview failure does not block sending the ${kind} photo`, async (t) => {
+    const portrait = kind === 'portrait';
+    const portal = await openForm(
+      t,
+      { cats: [{ ...existing, requestedFields: [portrait ? 'profilePhoto' : 'vaccineEvidence'] }] },
+      { response: () => new Response(null, { status: 503 }) },
+    );
+    const [cat] = portal.entries();
+    const input = cat.querySelector('input[type="file"]');
+    const file = new File(['photo'], 'proof.HEIC', { type: 'image/heic' });
+    chooseFiles(portal.window, input, [file]);
+    if (!portrait) {
+      cat.querySelector('.selected-photos img').dispatchEvent(new portal.window.Event('error'));
+    }
+    await tick();
+    const photoArea = cat.querySelector(portrait ? '.profile-photo > p.hint' : '.selected-photos');
+    assert.match(photoArea.textContent, /Vista previa no disponible/);
+    const post = await portal.submit();
+    const { cats } = JSON.parse(await post.body.get('submission').text());
+    assert.equal(post.body.get(cats[0].portraitKey ?? cats[0].photoKeys[0]).name, file.name);
+  });
+}
 
 test('adds photos across chooser sessions and rejects a sixth without losing earlier photos', async (t) => {
   const portal = await openForm(t, {

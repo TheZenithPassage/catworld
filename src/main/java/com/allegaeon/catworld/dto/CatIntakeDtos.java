@@ -44,6 +44,10 @@ public final class CatIntakeDtos {
         }
     }
     public record Submission(List<SubmittedCat> cats) {}
+    // Positions refer to this submission's cats and photoKeys. A missing evidence index identifies the portrait.
+    public record SubmittedPhotoPart(int catIndex,
+                                     @JsonInclude(JsonInclude.Include.NON_NULL) Integer evidenceIndex) {}
+    public record SubmittedPhotoError(String code, SubmittedPhotoPart photo) {}
 
     public record ReviewRow(UUID id, UUID ownerId, String ownerName, UUID catId, String catName, Instant submittedAt) {}
     public record ReviewPhoto(UUID id, @JsonInclude(JsonInclude.Include.NON_NULL) CatPhotoFrame frame) {

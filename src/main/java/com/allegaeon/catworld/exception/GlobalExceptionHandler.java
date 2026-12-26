@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import com.allegaeon.catworld.dto.CatPhotoErrorResponse;
+import com.allegaeon.catworld.dto.CatIntakeDtos.SubmittedPhotoError;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -28,6 +29,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(CatPhotoException.class)
     public ResponseEntity<CatPhotoErrorResponse> handleCatPhoto(CatPhotoException exception) {
         return ResponseEntity.badRequest().body(new CatPhotoErrorResponse(exception.getCode().name()));
+    }
+
+    @ExceptionHandler(CatIntakePhotoException.class)
+    public ResponseEntity<SubmittedPhotoError> handleIntakePhoto(CatIntakePhotoException exception) {
+        return ResponseEntity.badRequest().body(new SubmittedPhotoError(exception.getCode().name(), exception.getPhoto()));
     }
 
     @ExceptionHandler(DemoPhotoUploadLimitException.class)

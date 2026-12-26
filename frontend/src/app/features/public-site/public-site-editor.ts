@@ -5,6 +5,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   Injector,
@@ -69,6 +70,8 @@ const TEXT_FIELDS = [
 const ALT_MAX_LENGTH = 240;
 const MAX_GIF_BYTES = 2 * 1024 * 1024;
 const GUIDE_SECTION_KINDS = ['feature', 'faq', 'things', 'gallery'] as const;
+const SITE_LABEL_MIN_WIDTH_REM = 21;
+const SECTION_LABEL_MIN_WIDTH_REM = 12;
 
 interface PhotoDraft {
   id?: string;
@@ -138,6 +141,9 @@ export class PublicSiteEditor {
   private readonly feedback = new FormFeedback();
   private correctionOrigin: Element | null = null;
   private readonly savedGuide = signal('');
+  private readonly toolbar = viewChild<ElementRef<HTMLElement>>('toolbar');
+  private readonly guideEditor = viewChild<ElementRef<HTMLElement>>('guideEditor');
+  private readonly guideWidthInRem = signal(Infinity);
   private readonly removalDialog =
     viewChild.required<TemplateRef<{ $implicit: string }>>('removal');
   private readonly uploads = new Map<string, File>();
@@ -145,6 +151,12 @@ export class PublicSiteEditor {
 
   protected readonly text = computed(() => this.i18n.text().publicSite);
   protected readonly title = computed(() => this.i18n.text().app.nav.publicSite);
+  protected readonly compactSiteFields = computed(
+    () => this.guideWidthInRem() < SITE_LABEL_MIN_WIDTH_REM,
+  );
+  protected readonly compactGuideFields = computed(
+    () => this.guideWidthInRem() < SECTION_LABEL_MIN_WIDTH_REM,
+  );
   protected readonly fields = TEXT_FIELDS.map((field) => ({
     ...field,
     matcher: this.textMatcher(field.max),
@@ -161,6 +173,7 @@ export class PublicSiteEditor {
   protected readonly galleryFields = this.fields.slice(2);
   protected readonly draft = signal<PublicSiteGuideDraft | null>(null);
   protected readonly currentTab = signal<GuideTab>('home');
+  protected readonly openedTabs = new Set<GuideTab>(['home']);
   protected readonly nextSectionKind = signal<GuideSection['kind']>('feature');
   protected readonly expanded = new WeakSet<GuideSubject>();
   protected readonly closedOpenings = new Set<GuideTab>();
@@ -187,6 +200,20 @@ export class PublicSiteEditor {
   protected readonly canEdit = computed(() => !this.writing() && !this.confirmingRemoval());
 
   constructor() {
+    effect((onCleanup) => {
+      const editor = this.guideEditor()?.nativeElement;
+      if (!editor || typeof ResizeObserver === 'undefined') return;
+
+      const observer = new ResizeObserver(([entry]) => {
+        const root = editor.ownerDocument.documentElement;
+        const pixelsPerRem = Number.parseFloat(getComputedStyle(root).fontSize);
+        if (pixelsPerRem > 0 && entry.contentRect.width > 0) {
+          this.guideWidthInRem.set(entry.contentRect.width / pixelsPerRem);
+        }
+      });
+      observer.observe(editor);
+      onCleanup(() => observer.disconnect());
+    });
     this.load();
   }
 
@@ -271,9 +298,11 @@ export class PublicSiteEditor {
     preview.afterClosed().subscribe(unregister);
   }
 
-  protected selectTab(index: number): void {
-    if (this.tabs[index] !== this.invalidTab()) this.correctionOrigin = null;
-    this.currentTab.set(this.tabs[index]);
+  protected selectTab(tab: GuideTab): void {
+    if (this.currentTab() === tab) return;
+    if (tab !== this.invalidTab()) this.correctionOrigin = null;
+    this.openedTabs.add(tab);
+    this.currentTab.set(tab);
     this.nextSectionKind.set('feature');
   }
 
@@ -620,7 +649,7 @@ export class PublicSiteEditor {
 
   private showCorrection(tab: GuideTab, draft: PublicSiteGuideDraft): void {
     this.correctionOrigin = this.host.ownerDocument.activeElement;
-    this.selectTab(this.tabs.indexOf(tab));
+    this.selectTab(tab);
     const openingInvalid =
       tab === 'home'
         ? this.welcomeFields.some(({ key, max }) => !this.validText(draft[key], max))
@@ -642,11 +671,18 @@ export class PublicSiteEditor {
     this.focusCorrection();
   }
 
-  // A tab or panel may finish opening after the first render. Never take focus back from a user.
+  // A panel may finish opening after the first render. Never take focus back from a user.
   protected focusCorrection(): void {
     const tab = this.invalidTab();
     if (!tab || !this.correctionOrigin || this.currentTab() !== tab) return;
     const selector = `[data-guide-tab="${tab}"] .text-form mat-form-field:has(mat-error) :is(input,textarea)`;
+    afterNextRender(
+      {
+        earlyRead: () => this.toolbar()?.nativeElement.offsetHeight ?? 0,
+        write: (height) => this.host.style.setProperty('--editor-toolbar-height', `${height}px`),
+      },
+      { injector: this.injector },
+    );
     this.feedback.report(selector, () => {
       const active = this.host.ownerDocument.activeElement;
       return (

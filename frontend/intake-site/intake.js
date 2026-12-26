@@ -704,7 +704,11 @@ async function requestPhotoPreview(file, signal) {
   return {};
 }
 
-function selectedPhotoPreview(file, signal, reportRejection) {
+function selectedPhotoPreview(photo) {
+  const {
+    file,
+    request: { signal },
+  } = photo;
   const item = element('li', 'photo-preview');
   const caption = element('p', 'hint', file.name);
   item.append(caption);
@@ -722,10 +726,14 @@ function selectedPhotoPreview(file, signal, reportRejection) {
     url = URL.createObjectURL(blob);
     image.src = url;
   }
-  function unavailablePreview(message) {
+  function reject(error) {
+    photo.error = error;
+    caption.textContent = error;
+  }
+  function unavailablePreview() {
     releaseUrl();
     thumbnail.remove();
-    caption.textContent = message || copy.unavailablePhotoPreview(file.name);
+    caption.textContent = photo.error || copy.unavailablePhotoPreview(file.name);
   }
   signal.addEventListener('abort', releaseUrl, { once: true });
   image.addEventListener(
@@ -745,19 +753,19 @@ function selectedPhotoPreview(file, signal, reportRejection) {
       const { blob, error } = await requestPhotoPreview(file, signal);
       if (signal.aborted) return;
       if (blob) {
-        image.addEventListener('error', () => unavailablePreview(), { once: true });
+        image.addEventListener('error', unavailablePreview, { once: true });
         thumbnail.hidden = false;
         setSource(blob);
       } else {
-        if (error) reportRejection(error);
-        unavailablePreview(error);
+        if (error && !photo.error) reject(error);
+        unavailablePreview();
       }
     },
     { once: true },
   );
   setSource(file);
   item.prepend(thumbnail);
-  return item;
+  return { item, reject };
 }
 
 function photoLimitError(files, retainedCount) {
@@ -767,7 +775,8 @@ function photoLimitError(files, retainedCount) {
   if (files.some((file) => file.size > MAX_PHOTO_BYTES)) {
     return copy.photoSizeLimit;
   }
-  return '';
+  const empty = files.find((file) => file.size === 0);
+  return empty ? copy.rejectedPhoto(empty.name, copy.emptyPhoto) : '';
 }
 
 function photoRemovalButton(label) {
@@ -908,9 +917,8 @@ function createAttachments(photos, required, canUpload, proofRequested) {
 
     for (const file of files) {
       const photo = { file, request: new AbortController() };
-      const item = selectedPhotoPreview(file, photo.request.signal, (error) => {
-        photo.error = error;
-      });
+      const { item, reject } = selectedPhotoPreview(photo);
+      photo.reject = reject;
       const remove = photoRemovalButton(copy.removePhoto(file.name));
       remove.addEventListener('click', () => {
         photo.request.abort();
@@ -932,6 +940,12 @@ function createAttachments(photos, required, canUpload, proofRequested) {
     fileInput: canUpload ? fileInput : undefined,
     newFiles: () => newPhotos.map(({ file }) => file),
     rejectedFiles: () => newPhotos.flatMap(({ error }) => (error ? [error] : [])),
+    rejectFile(file, error) {
+      const photo = newPhotos.find((photo) => photo.file === file);
+      if (!photo) return false;
+      photo.reject(error);
+      return true;
+    },
     releasePhotos() {
       for (const photo of [...photos, ...newPhotos]) photo.request.abort();
     },
@@ -1043,7 +1057,7 @@ function createPortrait(saved, required, canUpload, showCapacity) {
         image.addEventListener('error', unavailablePreview, onImageError);
         showImage(blob);
       } else {
-        fileError = error;
+        fileError ??= error;
         unavailablePreview();
       }
     }
@@ -1114,6 +1128,12 @@ function createPortrait(saved, required, canUpload, showCapacity) {
     input: canUpload ? input : undefined,
     file: () => file,
     error: () => fileError,
+    rejectFile(submitted, error) {
+      if (file !== submitted) return false;
+      fileError = error;
+      feedback.textContent = error;
+      return true;
+    },
     frame,
     release,
     get saved() {
@@ -1339,6 +1359,7 @@ function addCard(
     fileInput: evidence?.fileInput,
     newFiles: evidence?.newFiles ?? (() => []),
     rejectedFiles: evidence?.rejectedFiles ?? (() => []),
+    rejectEvidence: evidence?.rejectFile,
     portrait,
     releasePhotos: () => {
       evidence?.releasePhotos();
@@ -1532,6 +1553,7 @@ function submissionCard(card) {
     }
   }
   const files = card.newFiles();
+  const portrait = card.portrait?.file();
   const removePortrait = card.portrait?.removed();
   const retainedPhotoIds = card.photos.filter((photo) => photo.keep).map((photo) => photo.id);
   return {
@@ -1539,11 +1561,12 @@ function submissionCard(card) {
     fields,
     optionIds,
     files,
+    portrait,
     retainedPhotoIds,
     removePortrait,
     changed:
       changed ||
-      !!card.portrait?.file() ||
+      !!portrait ||
       removePortrait ||
       files.length > 0 ||
       retainedPhotoIds.length !== card.photos.length,
@@ -1715,13 +1738,12 @@ function missingFor({ card, fields, files, retainedPhotoIds }) {
 function multipart(entries) {
   const body = new FormData();
   const updates = entries.map(
-    ({ card, fields, optionIds, files, retainedPhotoIds, removePortrait }, index) => {
+    ({ card, fields, optionIds, files, portrait, retainedPhotoIds, removePortrait }, index) => {
       const photoKeys = files.map((photo, position) => {
         const key = 'photo-' + index + '-' + position;
         body.append(key, photo);
         return key;
       });
-      const portrait = card.portrait?.file();
       const portraitKey = portrait && 'portrait-' + index;
       if (portrait) body.append(portraitKey, portrait);
       return {
@@ -1742,6 +1764,22 @@ function multipart(entries) {
     new Blob([JSON.stringify({ cats: updates })], { type: 'application/json' }),
   );
   return body;
+}
+
+function markSubmittedPhoto(entries, photo, reason) {
+  const { catIndex, evidenceIndex } = photo;
+  if (!Number.isInteger(catIndex) || catIndex < 0) return false;
+  const draft = entries[catIndex];
+  if (!draft || !cards.includes(draft.card)) return false;
+  if (evidenceIndex == null) {
+    const { card, portrait } = draft;
+    return Boolean(
+      portrait && card.portrait.rejectFile(portrait, copy.rejectedPhoto(portrait.name, reason)),
+    );
+  }
+  if (!Number.isInteger(evidenceIndex) || evidenceIndex < 0) return false;
+  const file = draft.files[evidenceIndex];
+  return Boolean(file && draft.card.rejectEvidence(file, copy.rejectedPhoto(file.name, reason)));
 }
 
 async function refreshCatalogConflict(response, entries) {
@@ -1909,9 +1947,7 @@ async function submitDraft(body, entries, { hasProposals, recheckVaccineDates = 
     } else if (response.status === 400 || response.status === 415 || response.status === 422) {
       const problem = await response.json().catch(() => null);
       const photoProblem = photoRejection(problem?.code);
-      if (problem?.code === 'CAT_PHOTO_FILE_TOO_LARGE') {
-        showError(copy.payloadTooLarge(MAX_TOTAL_MIB));
-      } else if (problem?.code === 'CAT_INTAKE_VACCINE_DATE_OUT_OF_RANGE') {
+      if (problem?.code === 'CAT_INTAKE_VACCINE_DATE_OUT_OF_RANGE') {
         setVaccineDateRange(problem.vaccineDateRange);
         editable.disabled = false;
         const issues = validationIssues(entries);
@@ -1920,10 +1956,18 @@ async function submitDraft(body, entries, { hasProposals, recheckVaccineDates = 
         if (issues.size) updateValidationErrors(issues, true);
         else showError(vaccineDateError());
       } else if (photoProblem) {
-        editable.disabled = false;
-        const issues = validationIssues(entries);
-        if (issues.size) updateValidationErrors(issues, true);
-        else showError(photoProblem);
+        if (problem.photo == null) {
+          showError(
+            problem.code === 'CAT_PHOTO_FILE_TOO_LARGE'
+              ? copy.payloadTooLarge(MAX_TOTAL_MIB)
+              : photoProblem,
+          );
+        } else if (markSubmittedPhoto(entries, problem.photo, photoProblem)) {
+          editable.disabled = false;
+          updateValidationErrors(validationIssues(cards.map(submissionCard)), true);
+        } else {
+          showError(copy.submissionError);
+        }
       } else {
         showError(copy.invalidSubmission);
       }
