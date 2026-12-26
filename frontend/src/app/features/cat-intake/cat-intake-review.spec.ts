@@ -1444,15 +1444,14 @@ describe('CatIntakeReview', () => {
   });
 
   it.each([false, true])(
-    'confirms catalog wording as text without the rejected ID (retired family selection: %s)',
-    async (retiredFamilySelection) => {
+    'confirms the rejected replacement wording as text (active homonym: %s)',
+    async (homonym) => {
       const breed = 'Persian';
       api.getReview.mockReturnValue(
         of({
           ...conflicting,
-          proposed: { breed },
+          proposed: { breed: 'Family breed' },
           conflictFields: [],
-          retiredCatalogFields: retiredFamilySelection ? ['breed'] : [],
         }),
       );
       catalog.set({ ...initialCatalog, breed: [{ name: breed, id: 'old-breed' }] });
@@ -1475,19 +1474,22 @@ describe('CatIntakeReview', () => {
       approve.click();
       catalog.set({
         ...initialCatalog,
-        breed: retiredFamilySelection ? [{ name: breed, id: 'homonym' }] : [],
+        breed: homonym ? [{ name: breed, id: 'homonym' }] : [],
       });
       fixture.detectChanges();
-      expect(root.querySelector('[data-catalog-issue]')?.textContent).toContain('el texto');
-
-      root.querySelector<HTMLButtonElement>('[data-cancel-adjustments]')!.click();
-      fixture.detectChanges();
-      expect(root.querySelector('[name="breed"]')).toBeNull();
-      expect(root.querySelector('[data-catalog-issue]')).not.toBeNull();
+      expect(approve.disabled).toBe(true);
+      const keepText = await TestbedHarnessEnvironment.loader(fixture).getHarness(
+        MatButtonHarness.with({ text: 'Conservar el texto original' }),
+      );
+      await keepText.click();
+      expect(approve.disabled).toBe(false);
       approve.click();
       await fixture.whenStable();
       expect(api.approve).toHaveBeenCalledTimes(2);
-      expect(api.approve.mock.lastCall?.[1]).not.toHaveProperty('catalogOptionIds');
+      expect(api.approve.mock.lastCall?.[1]).toMatchObject({
+        catalogOptionIds: { breed: 'old-breed' },
+        unavailableCatalogFields: ['breed'],
+      });
       expect(document.querySelector('mat-dialog-content')?.textContent).toContain(breed);
       await chooseDiscardAction('Guardar como texto');
       expect(api.approve).toHaveBeenLastCalledWith(
@@ -1495,12 +1497,102 @@ describe('CatIntakeReview', () => {
         expect.objectContaining({
           fields: { breed },
           confirmedCatalogText: { breed },
+          catalogOptionIds: { breed: 'old-breed' },
+          unavailableCatalogFields: ['breed'],
           photoIds: ['photo-1'],
         }),
       );
-      expect(api.approve.mock.lastCall?.[1]).not.toHaveProperty('catalogOptionIds');
     },
   );
+
+  it('keeps the selected variety scope for text and asks for a new choice if the ID is restored', async () => {
+    api.getReview.mockReturnValue(
+      of({
+        ...conflicting,
+        current: { foodBrand: 'Current Food' },
+        currentFoodBrandId: 'brand-2',
+        proposed: { foodBrand: 'Proposed Food', foodDetail: 'Chicken' },
+        proposedFoodDetailBrand: 'Proposed Food',
+        conflictFields: [],
+      }),
+    );
+    varieties.set([
+      ...initialVarieties,
+      { id: 'old-variety', name: 'Chicken', brandId: 'brand-2' },
+    ]);
+    api.approve
+      .mockReturnValueOnce(rejectCatalog('foodDetail'))
+      .mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: {
+                code: 'CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED',
+                fields: { foodDetail: 'Chicken' },
+              },
+            }),
+        ),
+      )
+      .mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: {
+                code: 'CAT_CATALOG_SELECTION_CHANGED',
+                field: 'foodDetail',
+                reason: 'selectAgain',
+              },
+            }),
+        ),
+      )
+      .mockReturnValueOnce(of(undefined));
+
+    const root = openReview();
+    adjust();
+    changeControl('decision-foodBrand', 'keep');
+    changeControl('decision-foodDetail', 'apply');
+    await chooseCatalog('foodDetail', 'Chicken');
+    const approve = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    approve.click();
+    varieties.set([...initialVarieties, { id: 'homonym', name: 'Chicken', brandId: 'brand-2' }]);
+    fixture.detectChanges();
+    expect(approve.disabled).toBe(true);
+
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    await (
+      await loader.getHarness(MatButtonHarness.with({ text: 'Conservar el texto original' }))
+    ).click();
+    approve.click();
+    await fixture.whenStable();
+    expect(api.approve.mock.lastCall?.[1]).toMatchObject({
+      fields: { foodDetail: 'Chicken' },
+      foodVarietyId: 'old-variety',
+      foodVarietyBrandId: 'brand-2',
+      unavailableCatalogFields: ['foodDetail'],
+    });
+
+    varieties.set([
+      ...initialVarieties,
+      { id: 'old-variety', name: 'Restored Chicken', brandId: 'brand-2' },
+    ]);
+    await chooseDiscardAction('Guardar como texto');
+    expect(approve.disabled).toBe(true);
+    expect(
+      await loader.getAllHarnesses(MatButtonHarness.with({ text: 'Conservar el texto original' })),
+    ).toEqual([]);
+    expect(api.getReview).toHaveBeenCalledTimes(1);
+    await chooseCatalog('foodDetail', 'Restored Chicken');
+    approve.click();
+    expect(api.approve.mock.lastCall?.[1]).toMatchObject({
+      fields: { foodDetail: 'Restored Chicken' },
+      foodVarietyId: 'old-variety',
+      foodVarietyBrandId: 'brand-2',
+    });
+    expect(api.approve.mock.lastCall?.[1]).not.toHaveProperty('unavailableCatalogFields');
+    expect(api.approve.mock.lastCall?.[1]).not.toHaveProperty('confirmedCatalogText');
+  });
 
   function openReview(): HTMLElement {
     const root = fixture.nativeElement as HTMLElement;

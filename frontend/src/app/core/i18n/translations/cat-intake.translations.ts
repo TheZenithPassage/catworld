@@ -44,6 +44,9 @@ export const CAT_INTAKE_TRANSLATIONS = {
       catalogChangedFields: (fields: string) =>
         `Revisá los valores del catálogo que cambiaron. ${fields}.`,
       catalogChooseAgain: 'Volvé a elegir la opción del catálogo o cambiá qué guardar.',
+      catalogKeepText: 'Conservar el texto original',
+      catalogKeepingText: 'Se guardará como texto en esta ficha.',
+      catalogChooseOption: 'Volver a elegir en el catálogo',
       catalogReloading: 'Cargando opciones actualizadas…',
       catalogReloadFailed: 'No se pudo actualizar el catálogo.',
       catalogRetry: 'Volver a cargar catálogo',
@@ -164,6 +167,9 @@ export const CAT_INTAKE_TRANSLATIONS = {
       catalogChangedFields: (fields: string) =>
         `Review the catalog values that changed. ${fields}.`,
       catalogChooseAgain: 'Select the catalog option again or change what to save.',
+      catalogKeepText: 'Keep the original wording',
+      catalogKeepingText: 'This will be saved as text on this profile.',
+      catalogChooseOption: 'Choose from the catalog again',
       catalogReloading: 'Loading updated options…',
       catalogReloadFailed: 'The catalog could not be refreshed.',
       catalogRetry: 'Reload catalog',

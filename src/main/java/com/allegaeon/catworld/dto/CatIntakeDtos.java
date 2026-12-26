@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public final class CatIntakeDtos {
@@ -62,6 +63,14 @@ public final class CatIntakeDtos {
                                List<String> retiredCatalogFields, UUID currentFoodBrandId) {}
     public record Approval(Map<String, String> fields, List<UUID> photoIds, Instant expectedCatUpdatedAt,
                            Long expectedReviewRevision, UUID foodVarietyId, Map<String, UUID> catalogOptionIds,
-                           Map<String, String> confirmedCatalogText) {}
+                           Map<String, String> confirmedCatalogText, UUID foodVarietyBrandId,
+                           Set<String> unavailableCatalogFields) {
+        public Approval(Map<String, String> fields, List<UUID> photoIds, Instant expectedCatUpdatedAt,
+                        Long expectedReviewRevision, UUID foodVarietyId, Map<String, UUID> catalogOptionIds,
+                        Map<String, String> confirmedCatalogText) {
+            this(fields, photoIds, expectedCatUpdatedAt, expectedReviewRevision, foodVarietyId, catalogOptionIds,
+                    confirmedCatalogText, null, null);
+        }
+    }
     public record Dismissal(Instant expectedCatUpdatedAt, @NotNull Long expectedReviewRevision) {}
 }

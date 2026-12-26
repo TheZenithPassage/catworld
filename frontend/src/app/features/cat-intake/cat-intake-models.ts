@@ -104,5 +104,7 @@ export interface CatIntakeApproval extends CatIntakeReviewVersion {
   photoIds: string[];
   confirmedCatalogText?: CatCatalogText;
   foodVarietyId?: string;
+  foodVarietyBrandId?: string;
   catalogOptionIds?: CatCatalogSelection;
+  unavailableCatalogFields?: CatCatalogSelectionField[];
 }

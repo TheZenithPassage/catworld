@@ -52,7 +52,6 @@ import {
   OWN_LITTER,
   CatCatalogSelection,
   CatCatalogSelectionField,
-  CatCatalogText,
 } from '../cats/models/cat.model';
 import {
   catLitterChoice,
@@ -93,6 +92,14 @@ interface ReviewField {
   decision: Decision;
 }
 
+interface CatalogRejection {
+  value: string;
+  id?: string;
+  varietyBrandId?: string;
+}
+
+type CatalogRejections = Partial<Record<CatCatalogSelectionField, CatalogRejection>>;
+
 type ReviewPhotoState =
   | { state: 'loading' | 'failed' | 'excluded' }
   | { state: 'loaded'; url: string; selected: boolean };
@@ -105,6 +112,8 @@ interface AdjustmentSnapshot {
   birthKey: 'birthDate' | 'birthYear';
   litterDetail: string | undefined;
   catalogSelection: CatCatalogSelection;
+  catalogTextChoices: CatCatalogSelectionField[];
+  varietyBrandId?: string;
   confirmingDismiss: boolean;
   photoRetries: Subscription;
 }
@@ -167,7 +176,9 @@ export class CatIntakeReview {
   readonly litterChoice = catLitterChoice;
   readonly litterDetail = signal<string | undefined>(undefined);
   readonly catalogSelection = signal<CatCatalogSelection>({});
-  private readonly rejectedCatalogText = signal<CatCatalogText>({});
+  private readonly catalogRejections = signal<CatalogRejections>({});
+  private readonly catalogTextChoices = signal<CatCatalogSelectionField[]>([]);
+  private readonly varietyBrandId = signal<string | undefined>(undefined);
   private readonly profileRefresh = signal<CatalogRefresh | null>(null);
   private readonly varietiesRefresh = signal<CatalogRefresh | null>(null);
   readonly coatLengths = CAT_COAT_LENGTHS;
@@ -242,7 +253,12 @@ export class CatIntakeReview {
       return brands.find((brand) => brand.id === id)?.id;
     }
     const explicitId = this.catalogSelection().foodBrand;
-    if (explicitId || this.retiredOption('foodBrand') || this.catalogIssue('foodBrand')) {
+    if (
+      explicitId ||
+      this.retiredOption('foodBrand') ||
+      this.catalogIssue('foodBrand') ||
+      this.catalogTextChoice('foodBrand')
+    ) {
       return explicitId;
     }
     return matchingFoodBrandId(brands, selectedBrand);
@@ -254,6 +270,7 @@ export class CatIntakeReview {
       !detail?.proposedFoodDetailBrand ||
       !selected.foodDetail ||
       this.catalogSelection().foodDetail ||
+      this.catalogTextChoice('foodDetail') ||
       this.retiredOption('foodDetail')
     )
       return false;
@@ -265,7 +282,7 @@ export class CatIntakeReview {
     );
   });
   readonly catalogIssues = computed(() =>
-    (Object.keys(this.rejectedCatalogText()) as CatCatalogSelectionField[]).filter((field) =>
+    (Object.keys(this.catalogRejections()) as CatCatalogSelectionField[]).filter((field) =>
       this.catalogIssue(field),
     ),
   );
@@ -439,6 +456,7 @@ export class CatIntakeReview {
   }
 
   setValue(key: CatIntakeFieldKey, value: string): void {
+    this.reconsiderCatalogText(key);
     this.updateField(key, { value });
   }
 
@@ -450,6 +468,8 @@ export class CatIntakeReview {
       birthKey: this.birthKey(),
       litterDetail: this.litterDetail(),
       catalogSelection: this.catalogSelection(),
+      catalogTextChoices: this.catalogTextChoices(),
+      varietyBrandId: this.varietyBrandId(),
       confirmingDismiss: this.confirmingDismiss(),
       photoRetries: new Subscription(),
     };
@@ -485,6 +505,8 @@ export class CatIntakeReview {
     const selection = this.catalogSelection();
     return (
       snapshot.birthKey !== this.birthKey() ||
+      snapshot.catalogTextChoices.length !== this.catalogTextChoices().length ||
+      snapshot.catalogTextChoices.some((field) => !this.catalogTextChoices().includes(field)) ||
       this.dateEditors().some((date) => date.badInput) ||
       (snapshot.litterDetail?.trim() ?? '') !== (this.litterDetail()?.trim() ?? '') ||
       Object.keys({ ...snapshot.catalogSelection, ...selection }).some((key) => {
@@ -520,6 +542,8 @@ export class CatIntakeReview {
     this.birthKey.set(snapshot.birthKey);
     this.litterDetail.set(snapshot.litterDetail);
     this.catalogSelection.set(snapshot.catalogSelection);
+    this.catalogTextChoices.set(snapshot.catalogTextChoices);
+    this.varietyBrandId.set(snapshot.varietyBrandId);
     this.confirmingDismiss.set(snapshot.confirmingDismiss);
     this.adjustment = undefined;
     this.adjusting.set(false);
@@ -560,6 +584,9 @@ export class CatIntakeReview {
   setOptionId(field: CatCatalogSelectionField, id?: string): void {
     if (id && !this.catalogAvailable(field)) return;
     const previousBrandId = field === 'foodBrand' ? this.foodBrandIdForApproval() : undefined;
+    this.reconsiderCatalogText(field);
+    if (field === 'foodDetail')
+      this.varietyBrandId.set(id ? this.foodBrandIdForApproval() : undefined);
     this.catalogSelection.update((selection) => ({ ...selection, [field]: id }));
     if (previousBrandId && previousBrandId !== this.foodBrandIdForApproval()) {
       this.omitDependentVariety();
@@ -568,8 +595,8 @@ export class CatIntakeReview {
 
   catalogIssue(key: CatIntakeFieldKey | 'litterDetail'): boolean {
     const field = catalogSelectionField(key);
-    if (!field || this.catalogSelection()[field]) return false;
-    const rejected = this.rejectedCatalogText()[field];
+    if (!field || this.catalogSelection()[field] || this.catalogTextChoice(field)) return false;
+    const rejected = this.catalogRejections()[field]?.value;
     const chosen = this.selectedFields()[field];
     const proposed = this.detail()?.proposed[field];
     // Returning to a different value supplied by the family restores its original review path.
@@ -588,9 +615,7 @@ export class CatIntakeReview {
 
   catalogAvailable(key: CatIntakeFieldKey | 'litterDetail'): boolean {
     const field = catalogSelectionField(key);
-    return (
-      !field || !this.rejectedCatalogText()[field] || this.catalogRefreshState(key) === 'ready'
-    );
+    return !field || !this.catalogRejections()[field] || this.catalogRefreshState(key) === 'ready';
   }
 
   requiresCatalogSelection(key: CatIntakeFieldKey | 'litterDetail'): boolean {
@@ -603,15 +628,69 @@ export class CatIntakeReview {
       // The service can keep the wording of a retired selection on the original proposal.
       return false;
     }
-    const options =
-      field === 'foodDetail'
-        ? this.profileOptions
-            .varieties()
-            ?.filter(({ brandId }) => brandId === this.foodBrandIdForApproval())
-        : this.profileOptions.catalog()?.[field];
+    if (this.rejectedTextForSelectedValue(field)) return true;
+    const options = this.catalogOptions(field);
     // A replacement with the same name must be selected by ID. An unmatched value uses the
     // regular save-as-text confirmation. Wait for the catalog before offering that path.
     return !options || options.some(({ name }) => value === catalogOptionKey(name));
+  }
+
+  private catalogOptions(field: CatCatalogSelectionField) {
+    return field === 'foodDetail'
+      ? this.profileOptions
+          .varieties()
+          ?.filter(({ brandId }) => brandId === this.foodBrandIdForApproval())
+      : this.profileOptions.catalog()?.[field];
+  }
+
+  private rejectedTextForSelectedValue(
+    field: CatCatalogSelectionField,
+  ): CatalogRejection | undefined {
+    const rejection = this.catalogRejections()[field];
+    const value = this.selectedFields()[field];
+    if (!rejection?.id || !value || catalogOptionKey(rejection.value) !== catalogOptionKey(value))
+      return;
+    if (
+      field === 'foodDetail' &&
+      (!rejection.varietyBrandId || rejection.varietyBrandId !== this.foodBrandIdForApproval())
+    )
+      return;
+    return rejection;
+  }
+
+  private catalogTextChoice(field: CatCatalogSelectionField): CatalogRejection | undefined {
+    return this.catalogTextChoices().includes(field)
+      ? this.rejectedTextForSelectedValue(field)
+      : undefined;
+  }
+
+  keepsCatalogText(key: CatIntakeFieldKey): boolean {
+    const field = catalogSelectionField(key);
+    return !!field && !!this.catalogTextChoice(field);
+  }
+
+  canKeepCatalogText(key: CatIntakeFieldKey): boolean {
+    const field = catalogSelectionField(key);
+    if (!field || !this.catalogAvailable(key)) return false;
+    const rejected = this.rejectedTextForSelectedValue(field);
+    return !!rejected && !this.catalogOptions(field)?.some(({ id }) => id === rejected.id);
+  }
+
+  keepCatalogText(key: CatIntakeFieldKey): void {
+    const field = catalogSelectionField(key);
+    if (!field || !this.canKeepCatalogText(key)) return;
+    const rejected = this.rejectedTextForSelectedValue(field);
+    if (!rejected) return;
+    if (field === 'litterDetail') this.setLitterDescription(rejected.value);
+    else this.setValue(field, rejected.value);
+    this.catalogTextChoices.update((choices) => [...choices, field]);
+  }
+
+  reconsiderCatalogText(key: CatIntakeFieldKey | 'litterDetail'): void {
+    const field = catalogSelectionField(key);
+    if (field && this.catalogTextChoices().includes(field)) {
+      this.catalogTextChoices.update((choices) => choices.filter((choice) => choice !== field));
+    }
   }
 
   retiredOption(key: CatIntakeFieldKey | 'litterDetail'): boolean {
@@ -629,6 +708,7 @@ export class CatIntakeReview {
 
   setDecision(key: CatIntakeFieldKey, value: string): void {
     const decision = value === 'keep' || value === 'apply' ? value : 'unresolved';
+    if (decision !== 'apply') this.reconsiderCatalogText(key);
     this.updateField(key, { decision });
   }
 
@@ -796,8 +876,18 @@ export class CatIntakeReview {
     const detail = this.detail();
     if (!detail || !this.canApprove()) return;
     const fields = this.selectedFields();
-    const { foodDetail: varietyId, ...selection } = this.catalogSelection();
+    const selectedIds = { ...this.catalogSelection() };
+    const unavailableCatalogFields: CatCatalogSelectionField[] = [];
+    for (const field of this.catalogTextChoices()) {
+      const choice = this.catalogTextChoice(field);
+      if (!choice?.id) continue;
+      selectedIds[field] = choice.id;
+      unavailableCatalogFields.push(field);
+    }
+    const { foodDetail: varietyId, ...selection } = selectedIds;
     const foodVarietyId = fields.foodDetail ? varietyId : undefined;
+    const foodVarietyBrandId =
+      this.catalogTextChoice('foodDetail')?.varietyBrandId ?? this.varietyBrandId();
     const catalogOptionIds = Object.fromEntries(
       Object.entries(selection).filter(
         ([field, id]) => id && fields[field as keyof CatIntakeFields],
@@ -807,7 +897,9 @@ export class CatIntakeReview {
       fields,
       photoIds: this.selectedPhotoIds(),
       ...(foodVarietyId ? { foodVarietyId } : {}),
+      ...(foodVarietyId && foodVarietyBrandId ? { foodVarietyBrandId } : {}),
       ...(Object.keys(catalogOptionIds).length ? { catalogOptionIds } : {}),
+      ...(unavailableCatalogFields.length ? { unavailableCatalogFields } : {}),
       ...this.version(detail),
     };
     this.save(
@@ -846,17 +938,32 @@ export class CatIntakeReview {
     const fields = this.selectedFields();
     const value = fields[field];
     if (!value) return false;
-    const invalidated: CatCatalogText = { [field]: value };
+    const previous = this.rejectedTextForSelectedValue(field);
+    const invalidated: CatalogRejections = {
+      [field]: {
+        value,
+        id: this.catalogSelection()[field] ?? previous?.id,
+        ...(field === 'foodDetail'
+          ? { varietyBrandId: this.varietyBrandId() ?? previous?.varietyBrandId }
+          : {}),
+      },
+    };
     if (field === 'foodBrand' && fields.foodDetail) {
-      invalidated.foodDetail = fields.foodDetail;
+      invalidated.foodDetail = { value: fields.foodDetail };
     }
-    this.rejectedCatalogText.update((rejected) => ({ ...rejected, ...invalidated }));
+    this.catalogRejections.update((rejected) => ({ ...rejected, ...invalidated }));
+    this.reconsiderCatalogText(field);
     const cleared: CatCatalogSelection = { [field]: undefined };
     if (invalidated.foodDetail) cleared.foodDetail = undefined;
     this.catalogSelection.update((selection) => ({ ...selection, ...cleared }));
+    if (invalidated.foodDetail) this.varietyBrandId.set(undefined);
     if (field === 'foodBrand' && invalidated.foodDetail) this.omitDependentVariety();
     if (this.adjustment) {
       this.adjustment.catalogSelection = { ...this.adjustment.catalogSelection, ...cleared };
+      this.adjustment.catalogTextChoices = this.adjustment.catalogTextChoices.filter(
+        (choice) => !invalidated[choice],
+      );
+      if (invalidated.foodDetail) this.adjustment.varietyBrandId = undefined;
     }
     return true;
   }
@@ -932,14 +1039,17 @@ export class CatIntakeReview {
           this.saving.set(null);
           if (error instanceof HttpErrorResponse && error.status === 409) {
             const code = error.error?.code;
-            if (code === 'CAT_INTAKE_CATALOG_CHANGED') {
+            if (
+              code === 'CAT_INTAKE_CATALOG_CHANGED' ||
+              (code === 'CAT_CATALOG_SELECTION_CHANGED' && error.error?.reason === 'selectAgain')
+            ) {
               const field = catalogSelectionField(error.error?.field);
               if (!field || !this.invalidateCatalogChoice(field)) {
                 this.actionError.set('catalogChanged');
                 this.revealFeedback('approve', 'approve');
               } else {
                 this.refreshCatalog(field);
-                if (field === 'foodBrand' && this.rejectedCatalogText().foodDetail) {
+                if (field === 'foodBrand' && this.catalogRejections().foodDetail) {
                   this.refreshCatalog('foodDetail');
                 }
                 this.revealFeedback('approve', 'catalog');
@@ -974,7 +1084,9 @@ export class CatIntakeReview {
 
   private clearDetail(): void {
     this.actionError.set(null);
-    this.rejectedCatalogText.set({});
+    this.catalogRejections.set({});
+    this.catalogTextChoices.set([]);
+    this.varietyBrandId.set(undefined);
     this.profileRefresh.set(null);
     this.varietiesRefresh.set(null);
     this.detailRequests.unsubscribe();

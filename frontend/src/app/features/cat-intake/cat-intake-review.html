@@ -422,24 +422,44 @@
                       {{ text().validation.maxLength(fieldLabel(row.field.key), exceededLimit) }}
                     </p>
                   }
-                  @if (catalogIssue(row.field.key)) {
-                    <p class="conflict-note" data-catalog-issue>
-                      @switch (catalogRefreshState(row.field.key)) {
-                        @case ('loading') {
-                          {{ copy().catalogReloading }}
+                  @if (catalogIssue(row.field.key) || keepsCatalogText(row.field.key)) {
+                    <div data-catalog-issue>
+                      @if (keepsCatalogText(row.field.key)) {
+                        <p class="field-decision">{{ copy().catalogKeepingText }}</p>
+                        @if (adjusting()) {
+                          <button
+                            mat-button
+                            type="button"
+                            (click)="reconsiderCatalogText(row.field.key)"
+                          >
+                            {{ copy().catalogChooseOption }}
+                          </button>
                         }
-                        @case ('failed') {
-                          {{ copy().catalogReloadFailed }}
-                        }
-                        @default {
-                          {{
-                            requiresCatalogSelection(row.field.key)
-                              ? copy().catalogChooseAgain
-                              : copy().catalogReviewText
-                          }}
+                      } @else {
+                        <p class="conflict-note">
+                          @switch (catalogRefreshState(row.field.key)) {
+                            @case ('loading') {
+                              {{ copy().catalogReloading }}
+                            }
+                            @case ('failed') {
+                              {{ copy().catalogReloadFailed }}
+                            }
+                            @default {
+                              {{
+                                requiresCatalogSelection(row.field.key)
+                                  ? copy().catalogChooseAgain
+                                  : copy().catalogReviewText
+                              }}
+                            }
+                          }
+                        </p>
+                        @if (adjusting() && canKeepCatalogText(row.field.key)) {
+                          <button mat-button type="button" (click)="keepCatalogText(row.field.key)">
+                            {{ copy().catalogKeepText }}
+                          </button>
                         }
                       }
-                    </p>
+                    </div>
                   }
                 </div>
               }

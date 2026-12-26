@@ -295,6 +295,65 @@ class CatIntakeControllerTest {
     }
 
     @Test
+    void adjustedApprovalKeepsTheChosenWordingDespiteAReusedCatalogName() throws Exception {
+        String originalWording = "Breed chosen for review";
+        UUID selected = publishCatalog("breed", originalWording, null);
+        Owner owner = owner();
+        Cat cat = cat(owner, "Review with an unavailable replacement");
+        var proposed = Map.of("breed", "Household breed");
+        mvc.perform(submission(issue(owner, false), List.of(Map.of("catId", cat.getId(), "fields", proposed))))
+                .andExpect(status().isNoContent());
+        var review = detail(rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString());
+        String endpoint = REVIEW + "/" + review.get("id").asString() + "/approve";
+        var body = new HashMap<String, Object>(Map.of(
+                "fields", Map.of("breed", originalWording),
+                "catalogOptionIds", Map.of("breed", selected),
+                "expectedCatUpdatedAt", review.get("catUpdatedAt").asString(),
+                "expectedReviewRevision", review.get("revision").asLong()));
+
+        mvc.perform(patch(catalogPath("breed", selected)).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":false}"))
+                .andExpect(status().isOk());
+        renameCatalog("breed", selected, "Hidden breed name");
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_INTAKE_CATALOG_CHANGED"))
+                .andExpect(jsonPath("$.field").value("breed"));
+
+        body.put("unavailableCatalogFields", List.of("breed"));
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED"))
+                .andExpect(jsonPath("$.fields.breed").value(originalWording));
+
+        UUID homonym = publishCatalog("breed", originalWording, null);
+        assertThat(homonym).isNotEqualTo(selected);
+        body.put("confirmedCatalogText", Map.of("breed", originalWording));
+        mvc.perform(patch(catalogPath("breed", selected)).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":true}"))
+                .andExpect(status().isOk());
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_SELECTION_CHANGED"))
+                .andExpect(jsonPath("$.field").value("breed"))
+                .andExpect(jsonPath("$.reason").value("selectAgain"));
+        assertThat(cats.findById(cat.getId()).orElseThrow().getBreedOptionId()).isNull();
+
+        mvc.perform(patch(catalogPath("breed", selected)).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"active\":false}"))
+                .andExpect(status().isOk());
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isNoContent());
+        Cat approved = cats.findById(cat.getId()).orElseThrow();
+        assertThat(approved.getBreed()).isEqualTo(originalWording);
+        assertThat(approved.getBreedOptionId()).isNull();
+    }
+
+    @Test
     void deletionGuardsSavedDietsAndRemovesOnlyUnusedOptions() throws Exception {
         UUID brand = publishCatalog("foodBrand", "Original food", null);
         UUID used = publishCatalog("foodDetail", "Original single variety", brand);
@@ -1439,6 +1498,118 @@ class CatIntakeControllerTest {
         Cat approved = cats.findById(cat.getId()).orElseThrow();
         assertThat(approved.getFoodBrand()).isEqualTo("Retainable Diet Brand");
         assertThat(approved.getFoodVarietyId()).isEqualTo(retainedVarietyId);
+    }
+
+    @Test
+    void deletedReplacementVarietyCanBeKeptAsTextOnlyForItsSelectedBrand() throws Exception {
+        UUID brand = publishCatalog("foodBrand", "Current review brand", null);
+        UUID otherBrand = publishCatalog("foodBrand", "Another review brand", null);
+        UUID selected = publishCatalog("foodDetail", "Original selected variety", brand);
+        Owner owner = owner();
+        Cat cat = cat(owner, "Review with a deleted variety");
+        cat.setFoodBrand("Current review brand");
+        cat.setFoodBrandId(brand);
+        cat = cats.saveAndFlush(cat);
+        var proposed = Map.of("foodDetail", "Household variety");
+        mvc.perform(submission(issue(owner, false), List.of(Map.of("catId", cat.getId(), "fields", proposed))))
+                .andExpect(status().isNoContent());
+        var review = detail(rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString());
+        String endpoint = REVIEW + "/" + review.get("id").asString() + "/approve";
+        var body = new HashMap<String, Object>(Map.of(
+                "fields", Map.of("foodDetail", "Original selected variety"),
+                "foodVarietyId", selected,
+                "expectedCatUpdatedAt", review.get("catUpdatedAt").asString(),
+                "expectedReviewRevision", review.get("revision").asLong()));
+
+        mvc.perform(delete(catalogPath("foodDetail", selected)).with(admin())).andExpect(status().isNoContent());
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_INTAKE_CATALOG_CHANGED"))
+                .andExpect(jsonPath("$.field").value("foodDetail"));
+
+        body.put("unavailableCatalogFields", List.of("foodDetail"));
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isBadRequest());
+        body.put("foodVarietyBrandId", otherBrand);
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isBadRequest());
+
+        body.put("foodVarietyBrandId", brand);
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED"))
+                .andExpect(jsonPath("$.fields.foodDetail").value("Original selected variety"));
+        UUID homonym = publishCatalog("foodDetail", "Original selected variety", brand);
+        assertThat(homonym).isNotEqualTo(selected);
+        body.put("confirmedCatalogText", Map.of("foodDetail", "Original selected variety"));
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isNoContent());
+        Cat approved = cats.findById(cat.getId()).orElseThrow();
+        assertThat(approved.getFoodBrandId()).isEqualTo(brand);
+        assertThat(approved.getFoodDetail()).isEqualTo("Original selected variety");
+        assertThat(approved.getFoodVarietyId()).isNull();
+    }
+
+    @Test
+    void adjustedTextsWithoutIdsRequireReselectionWhenMatchesAppearAfterTheWarning() throws Exception {
+        UUID brand = publishCatalog("foodBrand", "Brand for local review text", null);
+        Owner owner = owner();
+        Cat cat = cat(owner, "Review with unmatched text");
+        cat.setFoodBrand("Brand for local review text");
+        cat.setFoodBrandId(brand);
+        cat = cats.saveAndFlush(cat);
+        var proposed = Map.of("breed", "Household breed", "foodDetail", "Household variety");
+        mvc.perform(submission(issue(owner, false), List.of(Map.of("catId", cat.getId(), "fields", proposed))))
+                .andExpect(status().isNoContent());
+        var review = detail(rowFor(reviewList(), owner.getId(), cat.getName()).get("id").asString());
+        String endpoint = REVIEW + "/" + review.get("id").asString() + "/approve";
+        var text = Map.of("breed", "Adjusted local breed", "foodDetail", "Adjusted local variety");
+        var body = new HashMap<String, Object>(Map.of(
+                "fields", text,
+                "expectedCatUpdatedAt", review.get("catUpdatedAt").asString(),
+                "expectedReviewRevision", review.get("revision").asLong()));
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED"))
+                .andExpect(jsonPath("$.fields.breed").value(text.get("breed")))
+                .andExpect(jsonPath("$.fields.foodDetail").value(text.get("foodDetail")));
+
+        UUID breed = publishCatalog("breed", text.get("breed"), null);
+        body.put("confirmedCatalogText", text);
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_SELECTION_CHANGED"))
+                .andExpect(jsonPath("$.field").value("breed"))
+                .andExpect(jsonPath("$.reason").value("selectAgain"));
+        assertThat(cats.findById(cat.getId()).orElseThrow().getBreedOptionId()).isNull();
+
+        UUID variety = publishCatalog("foodDetail", text.get("foodDetail"), brand);
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_SELECTION_CHANGED"))
+                .andExpect(jsonPath("$.field").value("foodDetail"))
+                .andExpect(jsonPath("$.reason").value("selectAgain"));
+        assertThat(cats.findById(cat.getId()).orElseThrow().getFoodVarietyId()).isNull();
+
+        body.remove("confirmedCatalogText");
+        body.put("catalogOptionIds", Map.of("breed", breed));
+        body.put("foodVarietyId", variety);
+        body.put("foodVarietyBrandId", brand);
+        mvc.perform(post(endpoint).with(admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isNoContent());
+        Cat approved = cats.findById(cat.getId()).orElseThrow();
+        assertThat(approved.getBreedOptionId()).isEqualTo(breed);
+        assertThat(approved.getFoodVarietyId()).isEqualTo(variety);
+        assertThat(approved.getFoodBrandId()).isEqualTo(brand);
     }
 
     @Test

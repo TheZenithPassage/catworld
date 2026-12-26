@@ -359,9 +359,11 @@ public class CatIntakeService {
         var catalog = catalog();
         var retiredFields = new HashSet<>(catalog.retiredFields(proposal));
         var replacements = approvalSelections(approval);
+        var unavailable = approval.unavailableCatalogFields() == null
+                ? Set.<String>of() : approval.unavailableCatalogFields();
         var reviewedOptions = catalog.revalidateApproval(accepted, cat == null ? null : cat.getDisplayedFoodBrand(),
                 cat == null ? null : cat.getFoodBrandId(), cat == null ? null : cat.getCoat(),
-                proposal, replacements, retiredFields);
+                proposal, replacements, retiredFields, unavailable, approval.foodVarietyBrandId());
         if (accepted.keySet().stream().anyMatch(key -> !fields.canReview(key, proposal.fields()))) {
             throw new BadRequestException("Select fields proposed in this review");
         }
@@ -384,6 +386,9 @@ public class CatIntakeService {
         retiredFields.retainAll(accepted.keySet());
         retiredFields.removeAll(replacements.keySet());
         request.setUnlinkedIntakeOptions(retiredFields);
+        request.setIntakeReplacedCatalogFields(Set.copyOf(replacements.keySet()));
+        request.setUnavailableCatalogFields(unavailable);
+        request.setFoodVarietyBrandId(approval.foodVarietyBrandId());
         request.setReviewedIntake(true);
         request.setConfirmedCatalogText(approval.confirmedCatalogText());
         if (accepted.containsKey(FOOD_BRAND)) {

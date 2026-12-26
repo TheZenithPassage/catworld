@@ -20,14 +20,10 @@ final class CatCatalogTextResolution {
 
     boolean isResolvingSelectionAsText(String field) {
         if (!canResolveUnavailableSelection(field)) return false;
-        return isMarkedUnavailable(field) || hasTextConfirmation(field);
+        return isMarkedUnavailable(field) || isConfirmingText(field);
     }
 
     boolean isConfirmingText(String field) {
-        return !request.isReviewedIntake() && hasTextConfirmation(field);
-    }
-
-    private boolean hasTextConfirmation(String field) {
         var confirmed = request.getConfirmedCatalogText();
         return confirmed != null && confirmed.containsKey(field);
     }
