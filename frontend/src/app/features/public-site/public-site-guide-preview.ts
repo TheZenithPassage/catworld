@@ -16,7 +16,7 @@ import {
   MatDialogContent,
   MatDialogTitle,
 } from '@angular/material/dialog';
-import { catchError, forkJoin, map, of } from 'rxjs';
+import { catchError, map, merge, Observable, of } from 'rxjs';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { CatApiService } from '../cats/services/cat-api.service';
 import { PublicSiteApiService, PublicSiteManifest } from './public-site-api.service';
@@ -36,7 +36,8 @@ export interface PublicSiteGuidePreviewData {
     <mat-dialog-content>
       @if (loading()) {
         <p role="status">{{ text().previewLoading }}</p>
-      } @else if (mediaFailed()) {
+      }
+      @if (mediaFailed()) {
         <p role="status">{{ text().previewMediaFailed }}</p>
       }
       <iframe
@@ -82,7 +83,8 @@ export class PublicSiteGuidePreview {
   private readonly destroyRef = inject(DestroyRef);
   private readonly i18n = inject(I18nService);
   private readonly frame = viewChild.required<ElementRef<HTMLIFrameElement>>('preview');
-  private readonly media: Record<string, string> = {};
+  private readonly media: Record<string, string | null> = {};
+  private readonly pendingMedia = new Set<string>();
   private frameReady = false;
   protected readonly text = computed(() => this.i18n.text().publicSite);
   protected readonly loading = signal(true);
@@ -109,40 +111,46 @@ export class PublicSiteGuidePreview {
       }
     }
     this.destroyRef.onDestroy(() => {
-      Object.values(this.media).forEach((url) => URL.revokeObjectURL(url));
+      Object.values(this.media).forEach((url) => {
+        if (url) URL.revokeObjectURL(url);
+      });
     });
-    (requests.length ? forkJoin(requests) : of([]))
+    merge(...requests)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
-        this.loading.set(false);
-        this.sendPreview();
+      .subscribe({
+        next: ({ id, url }) => {
+          this.pendingMedia.delete(id);
+          this.media[id] = url;
+          this.postPreview({ type: 'catworld-preview-media', id, url });
+        },
+        complete: () => this.loading.set(false),
       });
   }
 
   protected frameLoaded(): void {
     this.frameReady = true;
-    this.sendPreview();
-  }
-
-  private sendPreview(): void {
-    if (!this.frameReady || this.loading()) return;
     const { content, tab } = this.data;
-    this.frame().nativeElement.contentWindow?.postMessage(
-      { type: 'catworld-preview', content, tab, media: this.media },
-      location.origin,
-    );
+    this.postPreview({
+      type: 'catworld-preview',
+      content,
+      tab,
+      media: this.media,
+      pending: [...this.pendingMedia],
+    });
   }
 
-  private loadBlob(
-    id: string,
-    request: ReturnType<PublicSiteApiService['getPhoto']>,
-    optional = false,
-  ) {
+  private postPreview(message: object): void {
+    if (!this.frameReady) return;
+    this.frame().nativeElement.contentWindow?.postMessage(message, location.origin);
+  }
+
+  private loadBlob(id: string, request: Observable<Blob>, optional = false) {
+    this.pendingMedia.add(id);
     return request.pipe(
-      map((blob) => (this.media[id] = URL.createObjectURL(blob))),
+      map((blob) => ({ id, url: URL.createObjectURL(blob) })),
       catchError(() => {
         if (!optional) this.mediaFailed.set(true);
-        return of(null);
+        return of({ id, url: null });
       }),
     );
   }

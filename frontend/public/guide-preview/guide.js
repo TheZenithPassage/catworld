@@ -90,38 +90,56 @@ function drawing(key, description) {
   return svg;
 }
 
+// Public media has a URL immediately. Private preview media comes through the editor.
+function withMedia(source, use) {
+  if (source instanceof Promise) source.then(use);
+  else use(source);
+}
+
 function illustration(item, mediaUrl) {
   if (!item.image) return item.art && drawing(item.art);
-  const url = mediaUrl(item.image, false, false);
-  if (!url) return;
+  const source = mediaUrl(item.image, false, false);
+  if (!source) return;
   const image = new Image();
   image.alt = '';
   image.loading = 'lazy';
   if (item.image.format !== 'gif') {
-    image.src = url;
+    withMedia(source, (url) => {
+      if (url) image.src = url;
+      else image.remove();
+    });
     return image;
   }
 
-  const still = mediaUrl(item.image, false, true);
   const picture = element('picture');
   const animated = element('source');
   animated.media = '(prefers-reduced-motion: no-preference)';
-  animated.srcset = url;
-  if (still) {
-    image.src = still;
-  } else {
-    // A freshly selected GIF in the editor has no published still yet.
-    const frame = new Image();
-    frame.onload = () => {
-      const canvas = element('canvas');
-      canvas.width = frame.naturalWidth;
-      canvas.height = frame.naturalHeight;
-      canvas.getContext('2d').drawImage(frame, 0, 0);
-      image.src = canvas.toDataURL();
-    };
-    frame.src = url;
-  }
   picture.append(animated, image);
+  withMedia(source, (url) => {
+    if (!url) {
+      picture.remove();
+      return;
+    }
+
+    animated.srcset = url;
+    withMedia(mediaUrl(item.image, false, true), (still) => {
+      if (still) {
+        image.src = still;
+        return;
+      }
+
+      // A freshly selected GIF in the editor has no published still yet.
+      const frame = new Image();
+      frame.onload = () => {
+        const canvas = element('canvas');
+        canvas.width = frame.naturalWidth;
+        canvas.height = frame.naturalHeight;
+        canvas.getContext('2d').drawImage(frame, 0, 0);
+        image.src = canvas.toDataURL();
+      };
+      frame.src = url;
+    });
+  });
   return picture;
 }
 
@@ -191,7 +209,11 @@ function openAlbum(photos, start) {
       feedback.textContent = 'No pudimos cargar esta foto.';
     };
     picture.prepend(image);
-    image.src = photo.url;
+    withMedia(photo.source, (url) => {
+      if (activeImage !== image || !dialog.open) return;
+      if (url) image.src = url;
+      else feedback.textContent = 'No pudimos cargar esta foto.';
+    });
   }
 
   if (photos.length > 1) {
@@ -231,26 +253,28 @@ function openAlbum(photos, start) {
     if (event.target === dialog) dialog.close();
   };
   dialog.onclose = () => dialog.remove();
-  show(index);
   document.body.append(dialog);
   dialog.showModal();
+  show(index);
 }
 
 function gallery(content, mediaUrl) {
   const section = element('section', 'gallery');
   section.id = 'lugar';
   const photos = content.photos
-    .map((photo) => ({ alt: photo.alt ?? '', url: mediaUrl(photo, true, false) }))
-    .filter((photo) => photo.url);
+    .map((photo) => ({ alt: photo.alt ?? '', source: mediaUrl(photo, true, false) }))
+    .filter((photo) => photo.source);
 
   if (photos.length) {
     const spread = element('div', 'album');
-    photos.slice(0, 2).forEach(({ url, alt }, index) => {
+    photos.slice(0, 2).forEach(({ source, alt }, index) => {
       const label = alt || 'Foto ' + (index + 1);
       const item = button('Ampliar · ' + label, '', () => openAlbum(photos, index));
       const image = new Image();
-      image.src = url;
       image.alt = alt;
+      withMedia(source, (url) => {
+        if (url) image.src = url;
+      });
       const more = index === 1 && photos.length > 2;
       const badge = element('span', more ? 'more' : 'zoom', more ? '+' + (photos.length - 2) : '');
       if (more) item.setAttribute('aria-label', 'Ver las ' + photos.length + ' fotos · ' + label);

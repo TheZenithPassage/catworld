@@ -117,6 +117,59 @@ describe('public website editor', () => {
     },
   );
 
+  it('previews the draft while media loads and delivers each image independently', async () => {
+    const first = { id: 'slow-photo', format: 'jpg' } as const;
+    const second = { id: 'ready-photo', format: 'jpg' } as const;
+    const { http, page, settle, copy } = await openEditor('es', {
+      ...guide,
+      home: [
+        { kind: 'feature', title: 'Patio', text: 'Una ventana', image: first },
+        { kind: 'feature', title: 'Habitación', text: 'Un sillón', image: second },
+      ],
+    });
+    const introduction = page.querySelector<HTMLTextAreaElement>('[name="introduction"]')!;
+    enterText(introduction, 'Una presentación sin publicar.');
+    await settle();
+    buttonNamed(page, copy.preview).click();
+    await settle();
+    const slow = http.expectOne(siteEndpoint + '/illustrations/' + first.id);
+    const ready = http.expectOne(siteEndpoint + '/illustrations/' + second.id);
+    const preview = document.querySelector('app-public-site-guide-preview')!;
+    const frame = preview.querySelector('iframe')!;
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {});
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:ready-photo');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    frame.dispatchEvent(new Event('load'));
+
+    expect(post).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'catworld-preview',
+        content: expect.objectContaining({ introduction: introduction.value }),
+        pending: [first.id, second.id],
+      }),
+      location.origin,
+    );
+    ready.flush(new Blob([], { type: 'image/jpeg' }));
+    expect(post).toHaveBeenLastCalledWith(
+      { type: 'catworld-preview-media', id: second.id, url: 'blob:ready-photo' },
+      location.origin,
+    );
+    slow.error(new ProgressEvent('error'));
+    await settle();
+
+    expect(post).toHaveBeenLastCalledWith(
+      { type: 'catworld-preview-media', id: first.id, url: null },
+      location.origin,
+    );
+    expect(preview.textContent).toContain(copy.previewMediaFailed);
+    buttonNamed(preview, copy.closePreview).click();
+    await settle();
+    expect(introduction.value).toBe('Una presentación sin publicar.');
+    expect(revoke).toHaveBeenCalledWith('blob:ready-photo');
+    http.verify();
+  });
+
   it('keeps unsaved text during photo uploads and prevents overlapping writes', async () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)],

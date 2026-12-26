@@ -334,6 +334,9 @@ h1:not(:has(+ p)) {
   display: block;
   object-fit: cover;
 }
+.album img:not([src]) {
+  visibility: hidden;
+}
 .album span {
   position: absolute;
   right: 0.6rem;
