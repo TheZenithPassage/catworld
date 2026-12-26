@@ -11,6 +11,7 @@ interface ArrivalsTranslations {
   openStay: string;
   shareProfile: string;
   reviewProposal: string;
+  reviewedArrivalRemoved: string;
   loading: string;
   empty: string;
   error: string;
@@ -30,6 +31,7 @@ export const OPERATIONS_ARRIVALS_TRANSLATIONS = {
     openStay: 'Ver estadía',
     shareProfile: 'Compartir ficha',
     reviewProposal: 'Revisar ficha recibida',
+    reviewedArrivalRemoved: 'La estadía revisada ya no figura entre los ingresos para preparar.',
     loading: 'Cargando ingresos para preparar…',
     empty: 'No hay llegadas que necesiten preparación en estas fechas.',
     error: 'No se pudieron cargar los ingresos para preparar.',
@@ -47,6 +49,7 @@ export const OPERATIONS_ARRIVALS_TRANSLATIONS = {
     openStay: 'View stay',
     shareProfile: 'Share cat form',
     reviewProposal: 'Review submitted form',
+    reviewedArrivalRemoved: 'The reviewed stay is no longer listed among arrivals to prepare.',
     loading: 'Loading arrivals to prepare…',
     empty: 'No arrivals need preparation on these dates.',
     error: 'Arrivals to prepare could not be loaded.',

@@ -25,6 +25,14 @@
       }
     </mat-form-field>
   }
+  @if (block(); as confirmation) {
+    <app-ui-state
+      [kind]="confirmation.kind"
+      [message]="confirmation.message"
+      [actionLabel]="confirmation.actionLabel ?? null"
+      (actionTriggered)="confirmation.retry?.()"
+    />
+  }
 </mat-dialog-content>
 
 <mat-dialog-actions align="end">

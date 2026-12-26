@@ -233,8 +233,10 @@ describe('ArrivalsPage', () => {
     const link = page.querySelector<HTMLAnchorElement>('article a')!;
     expect(link.pathname).toBe('/cat-intake');
     expect(new URLSearchParams(link.search).get('reviewId')).toBe('proposal-1');
+    expect(new URLSearchParams(link.search).get('preparationStayId')).toBe(stay.id);
     expect(new URLSearchParams(link.search).get('returnUrl')).toBe(returnUrl);
     expect(link.textContent).toContain('Revisar ficha recibida');
+    expect(link.getAttribute('aria-label')).toContain('Revisar ficha recibida · Milo');
   });
 
   it('opens the authorized household invitation with the stay whose vaccines need attention', () => {

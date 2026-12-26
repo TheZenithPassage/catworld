@@ -99,6 +99,13 @@ export interface CatIntakeReviewVersion {
   expectedReviewRevision: number;
 }
 
+export interface CatIntakePreparationReturn {
+  stayId: string;
+  reviewId: string | null;
+  catName?: string;
+  notice?: 'approved' | 'dismissed' | 'unavailable';
+}
+
 export interface CatIntakeApproval extends CatIntakeReviewVersion {
   fields: CatIntakeFields;
   photoIds: string[];

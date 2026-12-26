@@ -41,6 +41,30 @@ export function hasTwoDigitCompletion(part: Part, digit: string) {
   return tens <= max && tens + 9 >= min;
 }
 
+export function compactParts(
+  keys: Part[],
+  digits: string,
+  shortFirst = false,
+): Partial<Parts> | undefined {
+  const parsed: Partial<Parts> = {};
+  let offset = 0;
+  for (const [index, part] of keys.entries()) {
+    const first = digits[offset];
+    const short =
+      first &&
+      width(part) === 2 &&
+      index < keys.length - 1 &&
+      partValueInRange(part, first) &&
+      !hasTwoDigitCompletion(part, first);
+    const size = short || (index === 0 && shortFirst) ? 1 : width(part);
+    const value = digits.slice(offset, offset + size);
+    if (value.length !== size || !partValueInRange(part, value)) return;
+    parsed[part] = pad(part, value);
+    offset += size;
+  }
+  return offset === digits.length ? parsed : undefined;
+}
+
 export function partsFromValue(type: TemporalType, value: string): Parts {
   const [date, time] = type === 'time' ? ['', value] : value.split('T');
   const [year = '', month = '', day = ''] = date.split('-');

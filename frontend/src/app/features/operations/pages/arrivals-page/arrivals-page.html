@@ -5,7 +5,9 @@
 >
   <header class="page-header page-header--split">
     <div class="heading-with-help">
-      <h2 id="arrivals-title" data-practice="family-preparations-heading">{{ copy().title }}</h2>
+      <h2 #title id="arrivals-title" tabindex="-1" data-practice="family-preparations-heading">
+        {{ copy().title }}
+      </h2>
       <app-section-help [questions]="[{ topic: 'prepareArrival' }]" section="arrivals" />
     </div>
     <div class="page-actions">
@@ -24,6 +26,16 @@
       }}</a>
     </div>
   </header>
+
+  @let reviewMessage = reviewNotice();
+  @if (reviewMessage && !reviewedStayVisible()) {
+    <p class="review-notice" role="status">
+      {{ reviewMessage }}
+      @if (reviewedArrivalRemoved()) {
+        {{ copy().reviewedArrivalRemoved }}
+      }
+    </p>
+  }
 
   <details class="arrival-settings">
     <summary cwHelp="arrivalRange">{{ copy().settings }}</summary>
@@ -60,7 +72,12 @@
   } @else {
     <div class="arrival-list" data-practice="family-preparations-list">
       @for (stay of stays(); track stay.id) {
-        <article class="arrival" [attr.data-practice]="'family-arrival:' + stay.id">
+        <article
+          #arrivalCard
+          class="arrival"
+          [attr.data-stay-id]="stay.id"
+          [attr.data-practice]="'family-arrival:' + stay.id"
+        >
           <div class="stay-heading">
             <div [attr.data-practice]="'family-arrival-identity:' + stay.id">
               <h3>
@@ -119,6 +136,10 @@
             </div>
           </div>
 
+          @if (reviewMessage && stay.id === reviewedStayId) {
+            <p class="review-notice" role="status">{{ reviewMessage }}</p>
+          }
+
           <ul class="cats">
             @for (cat of stay.cats; track cat.id) {
               <li
@@ -152,15 +173,18 @@
                   </ul>
                 }
                 @for (review of cat.pendingReviews ?? []; track review.id) {
+                  @let submittedAt = formatInstant(review.submittedAt);
                   <a
                     class="review-link cw-inline-link"
                     routerLink="/cat-intake"
-                    [queryParams]="{ reviewId: review.id, returnUrl }"
+                    [queryParams]="{ reviewId: review.id, returnUrl, preparationStayId: stay.id }"
+                    [attr.data-review-id]="review.id"
+                    [attr.aria-label]="
+                      copy().reviewProposal + ' · ' + cat.name + ' · ' + submittedAt
+                    "
                   >
                     {{ copy().reviewProposal }} ·
-                    <time [attr.datetime]="review.submittedAt">{{
-                      formatInstant(review.submittedAt)
-                    }}</time>
+                    <time [attr.datetime]="review.submittedAt">{{ submittedAt }}</time>
                   </a>
                 }
               </li>

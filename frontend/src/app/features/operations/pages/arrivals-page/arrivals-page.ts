@@ -1,7 +1,18 @@
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { DOCUMENT } from '@angular/common';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  computed,
+  inject,
+  signal,
+  viewChild,
+  viewChildren,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatSuffix, MatFormField, MatLabel } from '@angular/material/form-field';
@@ -11,6 +22,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { filter, fromEvent, Subscription } from 'rxjs';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { CAT_INTAKE_TRANSLATIONS } from '../../../../core/i18n/translations/cat-intake.translations';
 import { OPERATIONS_ARRIVALS_TRANSLATIONS } from '../../../../core/i18n/translations/operations-arrivals.translations';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
@@ -20,6 +32,7 @@ import {
   CatIntakeInvitationDialog,
   CatIntakeInvitationDialogData,
 } from '../../../cat-intake/cat-intake-invitation-dialog';
+import type { CatIntakePreparationReturn } from '../../../cat-intake/cat-intake-models';
 import { vaccineConflictLabels } from '../../../stays/models/vaccine-conflict-label';
 import { calendarReturnUrl } from '../../../stays/utils/stay-return-url';
 import {
@@ -59,12 +72,35 @@ export class ArrivalsPage {
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly injector = inject(Injector);
+  private readonly title = viewChild<ElementRef<HTMLElement>>('title');
+  private readonly cards = viewChildren<ElementRef<HTMLElement>>('arrivalCard');
+  private readonly preparationReview = (
+    this.router.currentNavigation()?.extras.info as
+      | { preparationReview?: CatIntakePreparationReturn }
+      | undefined
+  )?.preparationReview;
+  readonly reviewedStayId = this.preparationReview?.stayId;
+  private pendingFocusId = this.reviewedStayId;
   private request?: Subscription;
   private refreshTimer?: ReturnType<typeof setTimeout>;
 
   readonly copy = computed(() => OPERATIONS_ARRIVALS_TRANSLATIONS[this.i18n.language()]);
+  readonly reviewNotice = computed(() => {
+    const review = this.preparationReview;
+    if (!review?.notice) return null;
+    const notice = CAT_INTAKE_TRANSLATIONS[this.i18n.language()].review[review.notice];
+    return review.catName ? `${review.catName} · ${notice}` : notice;
+  });
   readonly stays = signal<UpcomingStay[]>([]);
   readonly state = signal<'loading' | 'error' | 'ready'>('loading');
+  readonly reviewedStayVisible = computed(
+    () => this.state() === 'ready' && this.stays().some((stay) => stay.id === this.reviewedStayId),
+  );
+  readonly reviewedArrivalRemoved = computed(() => {
+    const review = this.preparationReview;
+    return review?.notice === 'approved' && this.state() === 'ready' && !this.reviewedStayVisible();
+  });
   readonly daysAhead = signal(this.preparation.readDaysAhead());
   readonly invalidDaysAhead = computed(() => !isPreparationHorizon(this.daysAhead()));
   readonly returnUrl =
@@ -92,8 +128,10 @@ export class ArrivalsPage {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (response) => {
-          this.stays.set(response.body ?? []);
+          const stays = response.body ?? [];
+          this.stays.set(stays);
           this.state.set('ready');
+          this.resumeReview();
           const delay = preparationRefreshDelay(response);
           if (delay !== undefined) {
             this.refreshTimer = setTimeout(() => this.loadPreparation(false, true), delay);
@@ -101,6 +139,31 @@ export class ArrivalsPage {
         },
         error: () => this.state.set('error'),
       });
+  }
+
+  private resumeReview(): void {
+    const stayId = this.pendingFocusId;
+    if (!stayId) return;
+    this.pendingFocusId = undefined;
+    afterNextRender(
+      () => {
+        if (this.document.activeElement !== this.document.body) return;
+        const card = this.cards().find(
+          ({ nativeElement }) => nativeElement.dataset['stayId'] === stayId,
+        )?.nativeElement;
+        const reviews = Array.from(
+          card?.querySelectorAll<HTMLAnchorElement>('[data-review-id]') ?? [],
+        );
+        const reviewId = this.preparationReview?.reviewId;
+        const original = this.preparationReview?.notice
+          ? undefined
+          : reviews.find((link) => link.dataset['reviewId'] === reviewId);
+        const pending = reviews.find((link) => link.dataset['reviewId'] !== reviewId);
+        const health = card?.querySelector<HTMLElement>('.cat-with-pending .detail-link');
+        (original ?? pending ?? health ?? this.title()?.nativeElement)?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   refreshManually(): void {

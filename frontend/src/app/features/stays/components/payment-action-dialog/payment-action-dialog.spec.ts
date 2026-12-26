@@ -26,7 +26,9 @@ describe('PaymentActionDialog', () => {
     totalPaid: '50000',
     remainingAmount: '350000',
   } as Stay;
-  const payment = { paymentId: 'p1', amount: '10' } as PaymentActionDialogData['payment'];
+  const payment = { paymentId: 'p1', amount: '10', state: 'ACTIVE' } as NonNullable<
+    PaymentActionDialogData['payment']
+  >;
   const api = { registerPayment: vi.fn(), editPayment: vi.fn(), annulPayment: vi.fn() };
   const ref = { close: vi.fn(), disableClose: false };
   async function createFixture(data: PaymentActionDialogData) {
@@ -63,7 +65,7 @@ describe('PaymentActionDialog', () => {
   it('shapes exact register strings and closes only with the authoritative Stay', async () => {
     api.registerPayment.mockReturnValue(of(stay));
     const component = await create({ stay, mode: 'register' });
-    component.amount.set('9999999999999999999');
+    component.setAmount('9999999999999999999');
     component.paymentDate.set('2026-08-23');
     component.note.set('  cash  ');
     component.submit();
@@ -84,7 +86,7 @@ describe('PaymentActionDialog', () => {
       retryAvailability,
     });
     const component = fixture.componentInstance;
-    component.amount.set('15000');
+    component.setAmount('15000');
     component.paymentDate.set('2026-08-23');
     component.note.set('Initial deposit');
     fixture.detectChanges();
@@ -120,6 +122,103 @@ describe('PaymentActionDialog', () => {
       ),
     ).toEqual(['Ada', 'Luna, Mora', '$\u00a0400.000', '$\u00a050.000', '$\u00a0350.000']);
   });
+
+  it('keeps the payment draft and requires review of each new balance before submitting', async () => {
+    api.registerPayment.mockReturnValue(of(stay));
+    const opening = { ...stay, payments: [] };
+    const currentStay = signal<Stay>(opening);
+    const fixture = await createFixture({ stay: opening, mode: 'register', currentStay });
+    const component = fixture.componentInstance;
+    component.setAmount('15000');
+    component.paymentDate.set('2026-08-23');
+    component.note.set('Initial deposit');
+
+    currentStay.set({ ...opening, totalPaid: '65000', remainingAmount: '335000' });
+    fixture.detectChanges();
+    component.submit();
+    expect(api.registerPayment).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('$\u00a0335.000');
+    fixture.nativeElement.querySelector('app-ui-state [role=alert] button').click();
+    expect(api.registerPayment).not.toHaveBeenCalled();
+    expect(component.submitDisabled()).toBe(false);
+
+    const previousContext = component.currentContext();
+    currentStay.set({ ...opening, totalPaid: '75000', remainingAmount: '325000' });
+    component.reviewCurrentAmounts(previousContext);
+    component.submit();
+    expect(api.registerPayment).not.toHaveBeenCalled();
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('app-ui-state [role=alert] button').click();
+    component.submit();
+    component.submit();
+    expect(api.registerPayment).toHaveBeenCalledExactlyOnceWith('s1', {
+      amount: '15000',
+      paymentDate: '2026-08-23',
+      note: 'Initial deposit',
+    });
+  });
+
+  it('keeps an edit open without submitting once its payment is voided', async () => {
+    const opening = { ...stay, payments: [payment] };
+    const currentStay = signal<Stay>(opening);
+    const component = await create({ stay: opening, mode: 'edit', payment, currentStay });
+    component.setAmount('11');
+    component.reason.set('Keep my edit');
+    currentStay.set({ ...opening, payments: [{ ...payment, state: 'ANNULLED' }] });
+    component.reviewCurrentAmounts(component.currentContext());
+    component.submit();
+    expect(component.paymentUnavailable()).toBe(true);
+    expect(component.reason()).toBe('Keep my edit');
+    expect(component.amount()).toBe('11');
+    expect(api.editPayment).not.toHaveBeenCalled();
+    expect(ref.close).not.toHaveBeenCalled();
+  });
+
+  it('updates the untouched payment amount without submitting the older prefill', async () => {
+    api.editPayment.mockReturnValue(of(stay));
+    const deposit = { ...payment, amount: '30000' };
+    const opening = { ...stay, payments: [deposit], totalPaid: '30000', remainingAmount: '370000' };
+    const currentStay = signal<Stay>(opening);
+    const fixture = await createFixture({
+      stay: opening,
+      mode: 'edit',
+      payment: deposit,
+      currentStay,
+    });
+    const component = fixture.componentInstance;
+    component.reason.set('Keep the reason for my correction');
+    currentStay.set({ ...stay, payments: [{ ...deposit, amount: '50000' }] });
+    component.reviewCurrentAmounts(component.currentContext());
+    component.submit();
+
+    expect(api.editPayment).not.toHaveBeenCalled();
+    expect(component.amount()).toBe('50000');
+    expect(component.reason()).toBe('Keep the reason for my correction');
+    expect(ref.close).not.toHaveBeenCalled();
+
+    component.setAmount('55000');
+    currentStay.set({
+      ...currentStay(),
+      payments: [{ ...deposit, amount: '55000' }],
+      totalPaid: '55000',
+      remainingAmount: '345000',
+    });
+    component.reviewCurrentAmounts(component.currentContext());
+    currentStay.set(opening);
+    expect(component.amount()).toBe('55000');
+    component.submit();
+    expect(api.editPayment).not.toHaveBeenCalled();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.payment-context')?.textContent).toContain(
+      component.text().stays.payments.currentAmount,
+    );
+    fixture.nativeElement.querySelector('app-ui-state [role=alert] button').click();
+    component.submit();
+    expect(api.editPayment).toHaveBeenCalledExactlyOnceWith('s1', 'p1', {
+      amount: '55000',
+      reason: 'Keep the reason for my correction',
+    });
+  });
   it('shows a deposit received when the agreement and balance have yet to be set', async () => {
     const fixture = await createFixture({
       stay: { ...stay, pricePending: true, agreedAmount: null, remainingAmount: null },
@@ -139,7 +238,7 @@ describe('PaymentActionDialog', () => {
       .mockReturnValueOnce(pending)
       .mockReturnValueOnce(throwError(() => new Error('offline')));
     const component = await create({ stay, mode: 'edit', payment });
-    component.amount.set('11');
+    component.setAmount('11');
     component.reason.set(' correction ');
     component.submit();
     component.submit();
@@ -161,7 +260,7 @@ describe('PaymentActionDialog', () => {
       api.annulPayment.mockReturnValue(pending);
       const fixture = await createFixture({ stay, mode, payment });
       const component = fixture.componentInstance;
-      component.amount.set('11');
+      component.setAmount('11');
       component.paymentDate.set('2026-08-23');
       component.note.set('cash');
       component.reason.set('correction');
@@ -186,7 +285,7 @@ describe('PaymentActionDialog', () => {
   it('shapes exact edit and annul requests', async () => {
     api.editPayment.mockReturnValue(of(stay));
     let component = await create({ stay, mode: 'edit', payment });
-    component.amount.set('00011');
+    component.setAmount('00011');
     component.reason.set('  signed edit  ');
     component.submit();
     expect(api.editPayment).toHaveBeenCalledWith('s1', 'p1', {
@@ -206,12 +305,12 @@ describe('PaymentActionDialog', () => {
     async (amount) => {
       api.editPayment.mockReturnValue(of(stay));
       const component = await create({ stay, mode: 'edit', payment });
-      component.amount.set(amount);
+      component.setAmount(amount);
       component.reason.set('Reason');
       component.submit();
       expect(component.amountUnchanged()).toBe(true);
       expect(api.editPayment).not.toHaveBeenCalled();
-      component.amount.set('011');
+      component.setAmount('011');
       component.submit();
       expect(api.editPayment).toHaveBeenCalledWith('s1', 'p1', { amount: '011', reason: 'Reason' });
     },
@@ -221,7 +320,7 @@ describe('PaymentActionDialog', () => {
     async (amount) => {
       const fixture = await createFixture({ stay, mode: 'edit', payment });
       const component = fixture.componentInstance;
-      component.amount.set(amount);
+      component.setAmount(amount);
       component.reason.set('Reason');
       component.submit();
       fixture.detectChanges();
@@ -245,7 +344,7 @@ describe('PaymentActionDialog', () => {
       throwError(() => new HttpErrorResponse({ status, error: body })),
     );
     const component = await create({ stay, mode: 'register' });
-    component.amount.set('1');
+    component.setAmount('1');
     component.paymentDate.set('2026-08-23');
     component.submit();
     expect(component.error()).toBe(
@@ -265,7 +364,7 @@ describe('PaymentActionDialog', () => {
       ),
     );
     const component = await create({ stay, mode: 'edit', payment });
-    component.amount.set('500000');
+    component.setAmount('500000');
     component.reason.set('Corrección');
     component.submit();
 

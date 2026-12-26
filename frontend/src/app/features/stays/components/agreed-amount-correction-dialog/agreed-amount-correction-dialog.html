@@ -8,7 +8,28 @@
 <form (ngSubmit)="submit()">
   @let copy = text().stays.pricing;
   @let quote = previewState();
+  @let visibleAmounts = currentAmounts();
   <mat-dialog-content class="dialog-fields">
+    @if (amountsChanged() || needsReview()) {
+      <dl class="price-breakdown">
+        @if (currentStay().agreedAmount !== null) {
+          <div>
+            <dt>{{ copy.agreement }}</dt>
+            <dd>{{ formatAmount(currentStay().agreedAmount) }}</dd>
+          </div>
+        }
+        <div>
+          <dt>{{ copy.totalPaid }}</dt>
+          <dd>{{ formatAmount(currentStay().totalPaid) }}</dd>
+        </div>
+        @if (currentStay().remainingAmount !== null) {
+          <div>
+            <dt>{{ copy.remaining }}</dt>
+            <dd>{{ formatAmount(currentStay().remainingAmount) }}</dd>
+          </div>
+        }
+      </dl>
+    }
     @if (firstPrice) {
       @if (stay.arrivalTransferRequired || stay.departureTransferRequired) {
         <mat-checkbox
@@ -33,7 +54,7 @@
         [decision]="price.decision()"
         (decisionChange)="price.choose($event)"
         [suggestion]="price.suggestion()"
-        [minimumAmount]="stay.totalPaid"
+        [minimumAmount]="currentStay().totalPaid"
         [disabled]="submitting() || !price.quote()"
       />
     } @else {
@@ -136,7 +157,7 @@
                 class="use-suggestion"
                 type="button"
                 [disabled]="submitting() || previewRefreshing()"
-                (click)="amount.set(suggestedAmount)"
+                (click)="setAmount(suggestedAmount)"
               >
                 {{
                   price.quotePricing
@@ -160,8 +181,11 @@
             [errorStateMatcher]="matcher"
             [disabled]="submitting()"
             [ngModel]="amount()"
-            (ngModelChange)="amount.set($event)"
+            (ngModelChange)="setAmount($event)"
           />
+          @if (updatedAmountNeedsEntry() && !confirmationBlocked()) {
+            <mat-hint>{{ text().stays.payments.errors.amountUnchanged }}</mat-hint>
+          }
           @if (attempted() && !amountValid()) {
             <mat-error>{{ text().stays.pricing.errors.invalidAmount }}</mat-error>
           }
@@ -174,7 +198,7 @@
             class="use-suggestion"
             type="button"
             [disabled]="submitting()"
-            (click)="amount.set(suggestion)"
+            (click)="setAmount(suggestion)"
           >
             {{ copy.useSuggestedAmount(formattedSuggestion) }}
           </button>
@@ -211,6 +235,31 @@
         <app-ui-state kind="error" [message]="message" />
       </div>
     }
+    @switch (confirmation()) {
+      @case ('loading') {
+        <app-ui-state kind="loading" [message]="text().stays.pricingPage.refreshing" />
+      }
+      @case ('failed') {
+        <app-ui-state
+          kind="error"
+          [message]="text().stays.pricingPage.refreshFailed"
+          [actionLabel]="text().entityDetail.retry"
+          (actionTriggered)="stay.retryConfirmation?.()"
+        />
+      }
+      @default {
+        @if (contextUnavailable()) {
+          <app-ui-state kind="error" [message]="text().stays.pricingPage.agreementContextChanged" />
+        } @else if (needsReview()) {
+          <app-ui-state
+            kind="error"
+            [message]="text().stays.pricingPage.amountsChanged"
+            [actionLabel]="text().stays.pricingPage.reviewAmounts"
+            (actionTriggered)="reviewCurrentAmounts(visibleAmounts)"
+          />
+        }
+      }
+    }
   </mat-dialog-content>
   <mat-dialog-actions align="end">
     <button
@@ -235,6 +284,8 @@
       [attr.data-practice]="firstPrice ? 'submit-first-price' : null"
       [disabled]="
         submitting() ||
+        confirmationBlocked() ||
+        updatedAmountNeedsEntry() ||
         (firstPrice
           ? firstPriceUnavailable()
           : previewRefreshing() || (stay.pricePending && quote.status !== 'loaded'))

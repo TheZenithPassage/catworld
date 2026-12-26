@@ -2,7 +2,7 @@ import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
 import { MatButtonHarness } from '@angular/material/button/testing';
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter, Router } from '@angular/router';
@@ -20,6 +20,9 @@ import { EntityDetailDialogService } from '../../shared/entity-detail/entity-det
 import { CatIntakeApi } from './cat-intake-api';
 import { CatIntakeReviewDetail } from './cat-intake-models';
 import { CatIntakeReview } from './cat-intake-review';
+
+@Component({ template: '' })
+class PreparationPage {}
 
 describe('CatIntakeReview', () => {
   const item = {
@@ -98,6 +101,7 @@ describe('CatIntakeReview', () => {
         provideRouter([
           { path: 'cat-intake', component: CatIntakeReview },
           { path: 'calendar', component: CatIntakeReview },
+          { path: 'operations/arrivals', component: PreparationPage },
         ]),
         { provide: CatIntakeApi, useValue: api },
         {
@@ -143,6 +147,48 @@ describe('CatIntakeReview', () => {
     expect(page.selectedId()).toBeNull();
   });
 
+  it('returns keyboard focus to the same cat or the next proposal for its family', async () => {
+    const root = fixture.nativeElement as HTMLElement;
+    const sibling = { ...item, id: 'proposal-2', catId: 'cat-2', catName: 'Nube' };
+    const otherFamily = { ...item, id: 'proposal-3', ownerId: 'owner-2', catId: 'cat-3' };
+    const list = [otherFamily, item, sibling];
+    api.listReview.mockReturnValue(of(list));
+    api.getReview.mockReturnValue(
+      of({ ...conflicting, proposed: { color: 'Gray' }, conflictFields: [], photos: [] }),
+    );
+    fixture.componentInstance.loadPending();
+    fixture.detectChanges();
+
+    const proposal = (id: string) =>
+      root.querySelector<HTMLButtonElement>(`[data-review-item="${id}"]`)!;
+    const open = async () => {
+      proposal(item.id).focus();
+      proposal(item.id).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+
+    await open();
+    expect(document.activeElement?.textContent?.trim()).toBe(item.catName);
+    root.querySelector<HTMLButtonElement>('.review-page > button')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(proposal(item.id));
+
+    await open();
+    const remaining = new Subject<typeof list>();
+    api.listReview.mockReturnValue(remaining);
+    api.approve.mockReturnValue(of(undefined));
+    root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    fixture.detectChanges();
+    remaining.next([otherFamily, sibling]);
+    remaining.complete();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.activeElement).toBe(proposal(sibling.id));
+  });
+
   it('returns to the same calendar selection after approving the linked cat', async () => {
     api.getReview.mockReturnValue(of({ ...conflicting, conflictFields: [] }));
     api.approve.mockReturnValue(of(undefined));
@@ -158,6 +204,41 @@ describe('CatIntakeReview', () => {
 
     expect(api.approve).toHaveBeenCalledWith(item.id, expect.any(Object));
     expect(TestBed.inject(Router).url).toBe(calendarUrl);
+  });
+
+  it('returns an approval from preparation to the same arrivals list and its calendar origin', async () => {
+    api.getReview.mockReturnValue(of({ ...conflicting, conflictFields: [] }));
+    api.approve.mockReturnValue(of(undefined));
+    const calendarUrl = '/calendar?month=2026-12&day=2026-12-10&status=CONFIRMED';
+    const params = new URLSearchParams({
+      reviewId: item.id,
+      preparationStayId: 'stay-1',
+      returnUrl: calendarUrl,
+    });
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate');
+    const harness = await RouterTestingHarness.create();
+    const review = await harness.navigateByUrl('/cat-intake?' + params, CatIntakeReview);
+
+    expect(review.backLabel()).toBe(review.copy().backPreparation);
+    harness.routeNativeElement?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    await harness.fixture.whenStable();
+
+    expect(navigate).toHaveBeenCalledWith(['/operations/arrivals'], {
+      queryParams: { returnUrl: calendarUrl },
+      info: {
+        preparationReview: {
+          stayId: 'stay-1',
+          reviewId: item.id,
+          catName: item.catName,
+          notice: 'approved',
+        },
+      },
+      replaceUrl: true,
+    });
+    const destination = new URL(router.url, location.origin);
+    expect(destination.pathname).toBe('/operations/arrivals');
+    expect(destination.searchParams.get('returnUrl')).toBe(calendarUrl);
   });
 
   it('approves a plain comparison without opening the adjustment controls', () => {
@@ -810,8 +891,9 @@ describe('CatIntakeReview', () => {
           .querySelector('[name="decision-' + key + '"]')!
           .closest('.review-field')
           ?.querySelector('.field-decision');
-      expect(result('foodBrand')?.querySelector('dt')?.textContent).toBe(
-        fixture.componentInstance.copy().reviewed,
+      const { reviewed, actual } = fixture.componentInstance.copy();
+      expect(result('foodBrand')?.querySelector('dt')?.textContent?.trim()).toBe(
+        `${reviewed} · ${actual}`,
       );
       expect(result('foodBrand')?.querySelector('dd')?.textContent).toBe('Purina Pro Plan');
       expect(result('birthDate')?.querySelector('dd')?.textContent).toMatch(/13.*10.*2022/);
@@ -1313,6 +1395,32 @@ describe('CatIntakeReview', () => {
     expect(details.open).toHaveBeenCalledWith({ entityType: 'cat', entityId: item.catId });
     expect(input.value).toBe('Corrected Food');
     expect(photo.checked).toBe(false);
+  });
+
+  it('shows long care instructions only once when keeping the recorded value', () => {
+    const currentCare = 'Servir su comida habitual en el plato de siempre.\nRevisar el agua.';
+    api.getReview.mockReturnValue(
+      of({
+        ...conflicting,
+        current: { careInstructions: currentCare },
+        proposed: { careInstructions: 'Dejar el plato en el rincón.' },
+        conflictFields: ['careInstructions'],
+        photos: [],
+      }),
+    );
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('[data-review-item]')!.click();
+    fixture.detectChanges();
+    const choice = root.querySelector<HTMLSelectElement>('[name="decision-careInstructions"]')!;
+    choice.value = 'keep';
+    choice.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const row = root.querySelector('[data-practice="family-review-field:careInstructions"]')!;
+    expect([...row.querySelectorAll('dd')].map((value) => value.textContent)).toEqual([
+      'Dejar el plato en el rincón.',
+      currentCare,
+    ]);
   });
 
   it('distinguishes an unfamiliar spelling from a complete catalog match', () => {

@@ -17,20 +17,20 @@
   }
 
   @if (selectedId(); as id) {
-    <button mat-button type="button" [disabled]="!!saving()" (click)="leave()">
-      {{ returnUrl() ? copy().backCalendar : copy().back }}
+    <button #backButton mat-button type="button" [disabled]="!!saving()" (click)="leave()">
+      {{ backLabel() }}
     </button>
     @if (loadingDetail()) {
       <p role="status">{{ copy().loading }}</p>
     } @else if (detailFailed()) {
       <p role="alert">{{ copy().detailFailed }}</p>
-      <button mat-button type="button" (click)="open(id)">{{ copy().retry }}</button>
+      <button mat-button type="button" (click)="open(id, 'queue')">{{ copy().retry }}</button>
     } @else if (detail(); as detail) {
       <section class="review-detail">
         <div cwHelp="proposal" class="detail-heading" [attr.data-practice]="'family-review:' + id">
           <div>
             <div class="heading-with-help heading-with-help--start">
-              <h3>{{ detail.catName }}</h3>
+              <h3 #reviewHeading tabindex="-1">{{ detail.catName }}</h3>
               <app-context-help topic="approveProposal" />
             </div>
             <p>{{ detail.ownerName }} · {{ detail.catId ? copy().update : copy().create }}</p>
@@ -183,7 +183,7 @@
                   <h4>{{ fieldLabel(row.field.key) }}</h4>
                   @if (detail.catId) {
                     <dl class="comparison">
-                      @if (row.field.kind !== 'date' || row.decision !== 'keep') {
+                      @if (row.decision !== 'keep') {
                         <div>
                           <dt>{{ copy().actual }}</dt>
                           <dd>{{ displayField(row.field.key, detail.current) }}</dd>
@@ -239,7 +239,13 @@
                   }
                   @if (row.decision === 'keep') {
                     <dl class="field-decision">
-                      <dt>{{ copy().reviewed }}</dt>
+                      <dt>
+                        {{
+                          hasCurrentValue(row.field.key, detail.current)
+                            ? copy().reviewed + ' · ' + copy().actual
+                            : copy().reviewed
+                        }}
+                      </dt>
                       <dd>{{ retainedValue(row.field.key, detail.current) }}</dd>
                     </dl>
                   } @else if (!adjusting() && hasResult && !sameResult) {
@@ -565,11 +571,11 @@
       </section>
     }
   } @else {
-    @if (returnUrl()) {
-      <button mat-button type="button" (click)="leave()">{{ copy().backCalendar }}</button>
+    @if (returnUrl() || preparationStayId()) {
+      <button mat-button type="button" (click)="leave()">{{ backLabel() }}</button>
     }
     <div class="heading-with-help heading-with-help--start">
-      <h3 cwHelp="proposal">{{ copy().pending }}</h3>
+      <h3 #queueHeading cwHelp="proposal" tabindex="-1">{{ copy().pending }}</h3>
       <app-context-help topic="proposal" practiceTask="task:review-cats" />
     </div>
     @if (loading()) {
@@ -582,18 +588,23 @@
     } @else {
       @for (group of groups(); track group.ownerId) {
         <section class="owner-group">
-          <h4 [attr.data-practice]="'family-proposal-owner:' + group.ownerId">
+          <h4
+            [id]="'review-owner-' + group.ownerId"
+            [attr.data-practice]="'family-proposal-owner:' + group.ownerId"
+          >
             {{ group.ownerName }}
           </h4>
           <ul>
             @for (item of group.items; track item.id) {
               <li>
                 <button
+                  #queueItem
                   mat-stroked-button
                   type="button"
-                  data-review-item
+                  [attr.data-review-item]="item.id"
+                  [attr.aria-describedby]="'review-owner-' + group.ownerId"
                   [attr.data-practice]="'family-proposal:' + item.id"
-                  (click)="open(item.id)"
+                  (click)="open(item.id, 'queue')"
                 >
                   <span class="item-name">{{ item.catName }}</span>
                   <small>

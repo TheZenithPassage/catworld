@@ -129,6 +129,93 @@ describe('StayPricingPage', () => {
     expect(fixture.componentInstance.stay()?.agreedAmount).toBe('20');
   });
 
+  it('updates the administrator’s price, history and balance on return', () => {
+    role = 'ADMIN';
+    const deposit = {
+      paymentId: 'deposit',
+      amount: '30000',
+      paymentDate: '2026-12-26',
+      state: 'ACTIVE' as const,
+      note: null,
+      registeredByUsername: 'admin',
+      registeredAt: '2026-12-26T14:00:00Z',
+      annulledByUsername: null,
+      annulledAt: null,
+    };
+    const pending = {
+      ...stay,
+      status: 'RESERVED' as const,
+      pricePending: true,
+      firstPricePending: true,
+      totalPaid: '30000',
+      payments: [deposit],
+    };
+    const agreed = {
+      ...pending,
+      pricePending: false,
+      firstPricePending: false,
+      agreedAmount: '159000',
+      remainingAmount: '129000',
+    };
+    const afterPayment = {
+      ...agreed,
+      totalPaid: '50000',
+      remainingAmount: '109000',
+      payments: [{ ...deposit, paymentId: 'second-payment', amount: '20000' }, deposit],
+    };
+    api.getStayById
+      .mockReturnValueOnce(of(pending))
+      .mockReturnValueOnce(of(agreed))
+      .mockReturnValueOnce(of(afterPayment));
+    const fixture = TestBed.createComponent(StayPricingPage);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const action = () => host.querySelector('[data-pricing-action="correct-agreement"]');
+    const pricing = fixture.componentInstance.text().stays.pricing;
+    expect(action()?.textContent?.trim()).toBe(pricing.confirmPendingPrice);
+
+    window.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    expect(action()?.textContent?.trim()).toBe(pricing.correctAgreement);
+    const summary = host.querySelector('[data-practice="stay-payment-summary"]');
+    expect(summary?.getAttribute('data-practice-balance')).toBe('129000');
+
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    expect(summary?.getAttribute('data-practice-balance')).toBe('109000');
+    expect(host.querySelectorAll('[data-payment-row-id]')).toHaveLength(2);
+  });
+
+  it('keeps the return check pending until a local payment result has settled', () => {
+    role = 'ADMIN';
+    const current = { ...stay, agreedAmount: '20', totalPaid: '5', remainingAmount: '15' };
+    const afterWrite = { ...current, totalPaid: '7', remainingAmount: '13' };
+    const currentServer = { ...current, totalPaid: '10', remainingAmount: '10' };
+    const read = new Subject<Stay>();
+    api.getStayById.mockReturnValueOnce(of(current)).mockReturnValueOnce(read);
+    const fixture = TestBed.createComponent(StayPricingPage);
+    fixture.detectChanges();
+    const payments = fixture.debugElement.query(By.directive(StayPayments))
+      .componentInstance as StayPayments;
+    payments.startRegister();
+    const data = dialog.open.mock.lastCall?.[1].data as PaymentActionDialogData;
+    data.writeStateChange?.(true);
+
+    window.dispatchEvent(new Event('focus'));
+    expect(data.availability?.()).toBe('loading');
+    expect(api.getStayById).toHaveBeenCalledTimes(1);
+    dialogResult.next(afterWrite);
+    expect(api.getStayById).toHaveBeenCalledTimes(2);
+    expect(fixture.componentInstance.stay()).toBe(afterWrite);
+    expect(data.availability?.()).toBe('loading');
+
+    read.next(currentServer);
+    read.complete();
+    expect(fixture.componentInstance.stay()).toBe(currentServer);
+    expect(data.availability?.()).toBeNull();
+  });
+
   it('updates staff payment actions after a held refresh without dismissing the payment in progress', () => {
     vi.useFakeTimers();
     try {
@@ -211,7 +298,7 @@ describe('StayPricingPage', () => {
       expect(payments.actionDialogOpen()).toBe(true);
       expect(fixture.componentInstance.stay()).toMatchObject({
         stayId: 'stay-1',
-        agreedAmount: '20',
+        agreedAmount: '13',
         status: 'CHECKED_OUT',
       });
       fixture.destroy();

@@ -1,11 +1,12 @@
 <h2 mat-dialog-title>{{ text().stays.payments.dialogTitles[data.mode] }}</h2>
 <form (ngSubmit)="submit()">
+  @let visibleContext = currentContext();
   <mat-dialog-content class="dialog-fields">
     @if (data.mode === 'annul') {
       <p>{{ text().stays.payments.annulConsequence }}</p>
     }
-    @if (data.mode === 'register') {
-      @let stay = data.stay;
+    @if (data.mode === 'register' || contextChanged() || needsReview()) {
+      @let stay = currentStay();
       @let copy = text().stays;
       <div class="payment-context" data-practice="payment-context">
         <dl class="payment-family" data-practice="payment-family">
@@ -19,6 +20,12 @@
           </div>
         </dl>
         <dl class="payment-balances" data-practice="payment-balances">
+          @if (currentPayment(); as payment) {
+            <div>
+              <dt>{{ copy.payments.currentAmount }}</dt>
+              <dd>{{ formatAmount(payment.amount) }}</dd>
+            </div>
+          }
           <div>
             <dt>{{ copy.pricing.agreement }}</dt>
             <dd>
@@ -51,7 +58,11 @@
           subscriptSizing="dynamic"
           data-practice="payment-amount"
         >
-          <mat-label>{{ text().stays.payments.amount }}</mat-label>
+          <mat-label>
+            {{
+              data.mode === 'edit' ? text().stays.payments.newAmount : text().stays.payments.amount
+            }}
+          </mat-label>
           <input
             matInput
             name="paymentAmount"
@@ -61,7 +72,7 @@
             [errorStateMatcher]="amountMatcher"
             [disabled]="submitting()"
             [ngModel]="amount()"
-            (ngModelChange)="amount.set($event)"
+            (ngModelChange)="setAmount($event)"
           />
           <mat-hint>{{ text().stays.payments.amountHint }}</mat-hint>
           @if (attempted() && !amount()) {
@@ -145,6 +156,20 @@
       }
       @case ('forbidden') {
         <app-ui-state kind="error" [message]="text().stays.payments.errors.permission" />
+      }
+      @default {
+        @if (paymentUnavailable()) {
+          <app-ui-state kind="error" [message]="text().stays.payments.targetChanged" />
+        } @else if (stayChanged()) {
+          <app-ui-state kind="error" [message]="text().stays.pricingPage.agreementContextChanged" />
+        } @else if (needsReview()) {
+          <app-ui-state
+            kind="error"
+            [message]="text().stays.pricingPage.amountsChanged"
+            [actionLabel]="text().stays.pricingPage.reviewAmounts"
+            (actionTriggered)="reviewCurrentAmounts(visibleContext)"
+          />
+        }
       }
     }
     @if (error(); as message) {

@@ -97,6 +97,9 @@ export interface StaysTranslations {
     loadFailed: string;
     refreshing: string;
     refreshFailed: string;
+    amountsChanged: string;
+    reviewAmounts: string;
+    agreementContextChanged: string;
     noEconomics: string;
   };
   payments: {
@@ -104,6 +107,8 @@ export interface StaysTranslations {
     annulConsequence: string;
     empty: string;
     amount: string;
+    currentAmount: string;
+    newAmount: string;
     amountHint: string;
     date: string;
     note: string;
@@ -125,6 +130,7 @@ export interface StaysTranslations {
     removalReason: string;
     removingSubject: string;
     readOnlyStay: string;
+    targetChanged: string;
     dismissError: string;
     retryRemoval: string;
     submitting: string;
@@ -424,6 +430,10 @@ export const STAYS_TRANSLATIONS = {
         'Actualizando el precio y los pagos. Seguís viendo los datos de la última consulta.',
       refreshFailed:
         'No pudimos actualizar el precio y los pagos. Los importes y el estado son de la última consulta. Reintentá para recuperar las acciones disponibles.',
+      amountsChanged: 'Los importes cambiaron. Revisá los valores actualizados antes de guardar.',
+      reviewAmounts: 'Revisé los importes',
+      agreementContextChanged:
+        'La estadía o su precio cambió. Cerrá este formulario y abrí la acción que corresponda.',
       noEconomics: 'No hay un precio acordado registrado para esta estadía.',
     },
     payments: {
@@ -432,6 +442,8 @@ export const STAYS_TRANSLATIONS = {
         'El pago seguirá en el historial como anulado y dejará de descontarse del saldo.',
       empty: 'No hay pagos registrados.',
       amount: 'Monto',
+      currentAmount: 'Monto registrado',
+      newAmount: 'Nuevo monto',
       amountHint: 'Ingresá el monto en pesos enteros usando solo dígitos.',
       date: 'Fecha de pago',
       note: 'Nota',
@@ -453,6 +465,7 @@ export const STAYS_TRANSLATIONS = {
       removalReason: 'Motivo de la eliminación',
       removingSubject: 'pago',
       readOnlyStay: 'Las fechas y notas de esta estadía son de solo lectura.',
+      targetChanged: 'Este pago cambió o ya no está disponible. Revisá el historial.',
       dismissError: 'Cerrar error',
       retryRemoval: 'Reintentar eliminación',
       submitting: 'Guardando...',
@@ -774,6 +787,10 @@ export const STAYS_TRANSLATIONS = {
       refreshing: 'Updating the price and payments. The last available details are still shown.',
       refreshFailed:
         'We couldn’t update the price and payments. The amounts and status are from the last successful check. Try again to see which actions are available.',
+      amountsChanged: 'The amounts have changed. Review the updated figures before saving.',
+      reviewAmounts: 'I reviewed the amounts',
+      agreementContextChanged:
+        'The stay or its price has changed. Close this form and open the action that now applies.',
       noEconomics: 'This stay has no recorded agreed price.',
     },
     payments: {
@@ -782,6 +799,8 @@ export const STAYS_TRANSLATIONS = {
         'The payment will stay in the history as voided and no longer reduce the balance.',
       empty: 'No payments have been recorded yet.',
       amount: 'Amount',
+      currentAmount: 'Recorded amount',
+      newAmount: 'New amount',
       amountHint: 'Enter a whole amount in pesos using digits only.',
       date: 'Payment date',
       note: 'Note',
@@ -803,6 +822,7 @@ export const STAYS_TRANSLATIONS = {
       removalReason: 'Removal reason',
       removingSubject: 'payment',
       readOnlyStay: "This stay's dates and notes are read-only.",
+      targetChanged: 'This payment has changed or is no longer available. Review the history.',
       dismissError: 'Dismiss error',
       retryRemoval: 'Retry removal',
       submitting: 'Saving...',

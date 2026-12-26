@@ -51,18 +51,17 @@ export class StayPricingPage {
   private readonly stayId = this.route.snapshot.paramMap.get('id');
   private readonly origin = this.captureOrigin();
   private parked = false;
+  private writing = false;
   private readonly statusReads = new StayStatusReads();
   private statusRefreshTimer?: ReturnType<typeof setTimeout>;
   readonly guidance = inject(Guidance);
   readonly text = this.i18n.text;
   readonly dateLocale = this.i18n.dateLocale;
   readonly stay = signal<Stay | null>(null);
+  readonly paymentStay = computed(() => this.stay()!);
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
-  private readonly recheck = signal<{ phase: 'loading' | 'failed'; fromPractice: boolean } | null>(
-    null,
-  );
-  readonly refreshPhase = computed(() => this.recheck()?.phase ?? null);
+  readonly refreshPhase = signal<'loading' | 'failed' | null>(null);
   readonly correctionOpen = signal(false);
   readonly paymentMutationLocked = signal(false);
   readonly isAdmin = computed(() => this.authSession.hasRole('ADMIN'));
@@ -81,13 +80,11 @@ export class StayPricingPage {
           this.statusReads.cancel();
           clearTimeout(this.statusRefreshTimer);
         } else if (this.loading()) this.load();
-        else if (this.stay()) this.refreshStatus('practice');
+        else if (this.stay()) this.refreshStay();
       });
-    if (this.authSession.hasRole('STAFF')) {
-      stayForegroundReturns(this.document)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe(() => this.refreshStatus('foreground'));
-    }
+    stayForegroundReturns(this.document)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.refreshStay());
     this.load();
   }
 
@@ -104,9 +101,9 @@ export class StayPricingPage {
     this.statusReads.replace(this.api.getStayById(this.stayId), {
       next: (stay) => {
         this.stay.set(stay);
-        this.recheck.set(null);
+        this.refreshPhase.set(this.statusReads.refreshQueued ? 'loading' : null);
         this.loading.set(false);
-        this.scheduleStatusRefresh(stay.statusRefreshDelay);
+        if (!this.statusReads.refreshQueued) this.scheduleStatusRefresh(stay.statusRefreshDelay);
       },
       error: () => {
         this.loadFailed.set(true);
@@ -124,58 +121,55 @@ export class StayPricingPage {
   private scheduleStatusRefresh(delay?: number): void {
     clearTimeout(this.statusRefreshTimer);
     if (!this.parked && delay !== undefined && this.authSession.hasRole('STAFF')) {
-      this.statusRefreshTimer = setTimeout(() => this.refreshStatus('timer'), delay);
+      this.statusRefreshTimer = setTimeout(() => this.refreshStay(true), delay);
     }
   }
 
   retryRefresh(): void {
-    if (this.refreshPhase() === 'failed') this.refreshStatus();
+    if (this.refreshPhase() === 'failed') this.refreshStay();
   }
 
-  private refreshStatus(trigger?: 'foreground' | 'practice' | 'timer'): void {
-    this.statusReads.afterCurrent((queued) => {
-      const currentCheck = this.recheck();
-      const fromPractice = trigger === 'practice' || currentCheck?.fromPractice === true;
-      const confirmingData = fromPractice || queued || currentCheck !== null;
-      if (this.parked || !this.stayId || this.loading()) return;
-      if (queued && this.loadFailed()) {
+  onWriteStateChanged(writing: boolean): void {
+    const finished = this.writing && !writing;
+    this.writing = writing;
+    if (finished && this.refreshPhase() === 'loading') this.refreshStay();
+  }
+
+  private refreshStay(statusOnly = false): void {
+    const id = this.stayId;
+    if (this.parked || !id || (statusOnly && this.refreshPhase() !== null)) return;
+    if (!statusOnly && this.stay()) {
+      clearTimeout(this.statusRefreshTimer);
+      this.refreshPhase.set('loading');
+    }
+    if (!statusOnly && this.writing) return;
+
+    this.statusReads.afterCurrent(() => {
+      if (this.loadFailed() && !statusOnly) {
         this.load();
         return;
       }
-      const status = this.stay()?.status;
-      const staffHasOpenStay =
-        this.authSession.hasRole('STAFF') && (status === 'RESERVED' || status === 'CHECKED_IN');
-      if (!confirmingData && !staffHasOpenStay) return;
-
-      if (confirmingData) {
-        clearTimeout(this.statusRefreshTimer);
-        this.recheck.set({ phase: 'loading', fromPractice });
-      }
-      this.statusReads.replace(this.api.getStayById(this.stayId, trigger === 'timer'), {
+      const current = this.stay();
+      if (!current || (statusOnly && this.refreshPhase() !== null)) return;
+      this.statusReads.replace(this.api.getStayById(id, statusOnly), {
         next: (refreshed) => {
-          if (fromPractice) {
-            this.onStayChanged(refreshed);
+          if (this.statusReads.refreshQueued || (statusOnly && this.refreshPhase() !== null))
+            return;
+          if (statusOnly) {
+            const latest = this.stay();
+            if (latest && refreshed.status)
+              this.onStayChanged({ ...latest, status: refreshed.status });
           } else {
-            const current = this.stay();
-            if (current && refreshed.status)
-              this.onStayChanged({ ...current, status: refreshed.status });
+            this.stay.set(refreshed);
+            this.refreshPhase.set(null);
           }
-          if (confirmingData && !this.statusReads.refreshQueued) this.recheck.set(null);
           this.scheduleStatusRefresh(refreshed.statusRefreshDelay);
         },
         error: () => {
-          if (confirmingData && !this.statusReads.refreshQueued)
-            this.recheck.set({ phase: 'failed', fromPractice });
+          if (!statusOnly && !this.statusReads.refreshQueued) this.refreshPhase.set('failed');
         },
       });
     });
-    if (trigger === 'foreground' && this.statusReads.refreshQueued && this.stay() && !this.parked) {
-      clearTimeout(this.statusRefreshTimer);
-      this.recheck.update((current) => ({
-        phase: 'loading',
-        fromPractice: current?.fromPractice ?? false,
-      }));
-    }
   }
 
   correctAgreement(trigger?: EventTarget | null): void {
@@ -192,7 +186,13 @@ export class StayPricingPage {
     this.correctionOpen.set(true);
     this.dialog
       .open(AgreedAmountCorrectionDialog, {
-        data: stay,
+        data: {
+          ...stay,
+          currentStay: this.stay.asReadonly(),
+          confirmation: this.refreshPhase.asReadonly(),
+          retryConfirmation: () => this.retryRefresh(),
+          writeStateChange: (writing: boolean) => this.onWriteStateChanged(writing),
+        },
         panelClass: 'cw-full-dialog',
         width: '36rem',
         maxWidth: 'calc(100vw - 2rem)',
@@ -202,8 +202,9 @@ export class StayPricingPage {
       .afterClosed()
       .subscribe((updated: Stay | 'reload' | undefined) => {
         this.correctionOpen.set(false);
-        if (updated === 'reload') this.load();
+        if (updated === 'reload') this.refreshStay();
         else if (updated) this.onStayChanged(updated);
+        this.onWriteStateChanged(false);
         setTimeout(() => {
           const currentTrigger = document.querySelector<HTMLElement>(
             '[data-pricing-action="correct-agreement"]',

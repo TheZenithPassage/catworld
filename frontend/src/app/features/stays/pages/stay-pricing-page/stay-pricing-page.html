@@ -63,7 +63,8 @@
         <dd>{{ formatDate(currentStay.endAt) }}</dd>
       </div>
     </dl>
-    @if (currentStay.agreedAmount !== null || currentStay.pricePending) {
+    @let hasEconomics = currentStay.agreedAmount !== null || currentStay.pricePending;
+    @if (hasEconomics) {
       @if (currentStay.quotePricing; as captured) {
         <app-captured-quote-breakdown
           [captured]="captured"
@@ -117,12 +118,15 @@
           <app-context-help [topic]="currentStay.pricePending ? 'agreement' : 'adjustAgreement'" />
         </div>
       }
+    }
+    @if (hasEconomics || paymentMutationLocked()) {
       <app-stay-payments
-        [stay]="currentStay"
+        [stayRecord]="paymentStay"
         [externalMutationLocked]="correctionOpen()"
-        [confirmation]="refreshPhase()"
+        [refresh]="refreshPhase"
         (retryConfirmation)="retryRefresh()"
         (mutationLockChange)="paymentMutationLocked.set($event)"
+        (writeStateChange)="onWriteStateChanged($event)"
         (stayChange)="onStayChanged($event)"
       />
     } @else {

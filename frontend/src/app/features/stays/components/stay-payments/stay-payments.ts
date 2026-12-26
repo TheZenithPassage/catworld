@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal, type Signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 
@@ -12,6 +12,8 @@ import { BusinessTimeService } from '../../../../core/time/business-time.service
 import {
   isPermanentDeletionConfirmed,
   PermanentDeletionConfirmationDialog,
+  type DeletionConfirmationBlock,
+  type PermanentDeletionConfirmationDialogData,
   PermanentDeletionConfirmationResult,
 } from '../../../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
@@ -38,12 +40,15 @@ export class StayPayments {
   private readonly i18n = inject(I18nService);
   private readonly businessTime = inject(BusinessTimeService);
 
-  readonly stay = input.required<Stay>();
+  readonly stayRecord = input.required<Signal<Stay>>();
+  readonly stay = computed(() => this.stayRecord()());
   readonly externalMutationLocked = input(false);
-  readonly confirmation = input<'loading' | 'failed' | null>(null);
+  readonly refresh = input<Signal<'loading' | 'failed' | null>>();
+  readonly confirmation = computed(() => this.refresh()?.() ?? null);
   readonly retryConfirmation = output<void>();
   readonly stayChange = output<Stay>();
   readonly mutationLockChange = output<boolean>();
+  readonly writeStateChange = output<boolean>();
   readonly text = this.i18n.text;
   readonly dateLocale = this.i18n.dateLocale;
 
@@ -62,6 +67,7 @@ export class StayPayments {
     () => this.stay().payments.find((payment) => payment.state === 'ACTIVE')?.paymentId,
   );
   readonly canMutate = computed(() => {
+    if (this.stay().agreedAmount === null && !this.stay().pricePending) return false;
     if (this.isAdmin()) return true;
     const status = this.stay().status;
     return this.authSession.hasRole('STAFF') && (status === 'RESERVED' || status === 'CHECKED_IN');
@@ -103,15 +109,11 @@ export class StayPayments {
     this.mutationLockChange.emit(true);
 
     const copy = this.text().stays.payments;
+    const confirmationBlock = () => this.removalConfirmationBlock(payment);
     this.dialog
       .open<
         PermanentDeletionConfirmationDialog,
-        {
-          subject: string;
-          reasonLabel: string;
-          reasonRequiredMessage: string;
-          initialReason: string;
-        },
+        PermanentDeletionConfirmationDialogData,
         boolean | PermanentDeletionConfirmationResult
       >(PermanentDeletionConfirmationDialog, {
         data: {
@@ -119,6 +121,7 @@ export class StayPayments {
           reasonLabel: copy.removalReason,
           reasonRequiredMessage: copy.errors.reasonRequired,
           initialReason: this.removalReason(),
+          confirmationBlock,
         },
         width: '36rem',
         maxWidth: 'calc(100vw - 2rem)',
@@ -132,8 +135,15 @@ export class StayPayments {
           return;
         }
         this.removalReason.set(result.reason);
+        const block = confirmationBlock();
+        if (block) {
+          this.error.set(block.message);
+          this.mutationLockChange.emit(false);
+          return;
+        }
         this.error.set(null);
         this.submitting.set(true);
+        this.writeStateChange.emit(true);
         this.api
           .removePayment(this.stay().stayId, payment.paymentId, { reason: result.reason })
           .subscribe({
@@ -149,8 +159,14 @@ export class StayPayments {
 
   retryRemoval(): void {
     if (this.mutationLocked()) return;
-    const payment = this.removalPayment();
-    if (payment) this.remove(payment);
+    const previous = this.removalPayment();
+    if (!previous) return;
+    const current = this.stay().payments.find(({ paymentId }) => paymentId === previous.paymentId);
+    if (current) this.remove(current);
+    else {
+      this.clearRemovalAttempt(true);
+      this.error.set(this.text().stays.payments.targetChanged);
+    }
   }
 
   abandonRemoval(): void {
@@ -180,6 +196,7 @@ export class StayPayments {
   private completeRemoval(stay: Stay): void {
     this.submitting.set(false);
     this.stayChange.emit(stay);
+    this.writeStateChange.emit(false);
     this.restoreRemovalFocus();
     this.mutationLockChange.emit(false);
   }
@@ -187,6 +204,7 @@ export class StayPayments {
   private failRemoval(error: unknown): void {
     this.submitting.set(false);
     this.error.set(this.errorMessage(error));
+    this.writeStateChange.emit(false);
     this.mutationLockChange.emit(false);
   }
 
@@ -220,8 +238,10 @@ export class StayPayments {
           stay: this.stay(),
           mode,
           payment,
+          currentStay: this.stay,
           availability: this.availability,
           retryAvailability: () => this.retryConfirmation.emit(),
+          writeStateChange: (writing: boolean) => this.writeStateChange.emit(writing),
         },
         panelClass: mode === 'annul' ? [] : 'cw-full-dialog',
         width: '36rem',
@@ -233,9 +253,27 @@ export class StayPayments {
       .subscribe((stay: Stay | undefined) => {
         this.actionDialogOpen.set(false);
         if (stay) this.stayChange.emit(stay);
+        this.writeStateChange.emit(false);
         this.mutationLockChange.emit(false);
         this.restoreActionFocus(selector, payment?.paymentId);
       });
+  }
+
+  private removalConfirmationBlock(payment: StayPayment): DeletionConfirmationBlock | null {
+    const copy = this.text();
+    if (this.confirmation() === 'loading')
+      return { kind: 'loading', message: copy.stays.pricingPage.refreshing };
+    if (this.confirmation() === 'failed')
+      return {
+        kind: 'error',
+        message: copy.stays.pricingPage.refreshFailed,
+        actionLabel: copy.entityDetail.retry,
+        retry: () => this.retryConfirmation.emit(),
+      };
+    const current = this.stay().payments.find(({ paymentId }) => paymentId === payment.paymentId);
+    return JSON.stringify(current) !== JSON.stringify(payment)
+      ? { kind: 'error', message: copy.stays.payments.targetChanged }
+      : null;
   }
 
   private restoreActionFocus(selector: string, paymentId?: string): void {

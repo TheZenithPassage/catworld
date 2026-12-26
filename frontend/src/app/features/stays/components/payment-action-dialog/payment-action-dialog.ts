@@ -28,8 +28,10 @@ export interface PaymentActionDialogData {
   stay: Stay;
   mode: PaymentActionDialogMode;
   payment?: StayPayment;
+  currentStay?: Signal<Stay>;
   availability?: Signal<PaymentAvailability>;
   retryAvailability?: () => void;
+  writeStateChange?: (writing: boolean) => void;
 }
 
 @Component({
@@ -58,25 +60,62 @@ export class PaymentActionDialog {
   readonly data = inject<PaymentActionDialogData>(MAT_DIALOG_DATA);
   private readonly i18n = inject(I18nService);
   readonly text = this.i18n.text;
-  readonly catNames = computed(
-    () => this.data.stay.cats.map(({ name }) => name).join(', ') || this.text().stays.emptyValue,
+  readonly currentStay = computed(() => this.data.currentStay?.() ?? this.data.stay);
+  readonly currentPayment = computed(() =>
+    this.data.currentStay
+      ? this.currentStay().payments.find(
+          ({ paymentId }) => paymentId === this.data.payment?.paymentId,
+        )
+      : this.data.payment,
   );
-  readonly amount = signal(this.data.mode === 'edit' ? (this.data.payment?.amount ?? '') : '');
+  readonly catNames = computed(
+    () =>
+      this.currentStay()
+        .cats.map(({ name }) => name)
+        .join(', ') || this.text().stays.emptyValue,
+  );
+  private readonly enteredAmount = signal<string | null>(null);
+  readonly amount = computed(
+    () =>
+      this.enteredAmount() ??
+      (this.data.mode === 'edit' ? (this.currentPayment()?.amount ?? '') : ''),
+  );
   readonly paymentDate = signal('');
   readonly note = signal('');
   readonly reason = signal('');
   readonly submitting = signal(false);
   readonly availability = computed(() => this.data.availability?.() ?? null);
-  readonly submitDisabled = computed(() => this.submitting() || this.availability() !== null);
+  readonly paymentUnavailable = computed(
+    () => this.data.mode !== 'register' && this.currentPayment()?.state !== 'ACTIVE',
+  );
+  private readonly originalStayDetails = this.stayDetails(this.data.stay);
+  readonly stayChanged = computed(
+    () => this.stayDetails(this.currentStay()) !== this.originalStayDetails,
+  );
+  private readonly originalContext = this.contextKey(this.data.stay, this.data.payment);
+  private readonly reviewedContext = signal(this.originalContext);
+  readonly currentContext = computed(() =>
+    this.contextKey(this.currentStay(), this.currentPayment()),
+  );
+  readonly contextChanged = computed(() => this.currentContext() !== this.originalContext);
+  readonly needsReview = computed(() => this.currentContext() !== this.reviewedContext());
+  readonly submitDisabled = computed(
+    () =>
+      this.submitting() ||
+      this.availability() !== null ||
+      this.paymentUnavailable() ||
+      this.stayChanged() ||
+      this.needsReview(),
+  );
   readonly attempted = signal(false);
   readonly error = createLanguageResetError(this.i18n.language);
   readonly amountValid = computed(() => /^(?!0+$)\d{1,19}$/.test(this.amount()));
   readonly amountUnchanged = computed(
     () =>
       this.data.mode === 'edit' &&
-      Boolean(this.data.payment) &&
+      Boolean(this.currentPayment()) &&
       this.amountValid() &&
-      sameWholeMoney(this.amount(), this.data.payment!.amount),
+      sameWholeMoney(this.amount(), this.currentPayment()!.amount),
   );
   readonly attemptedMatcher: ErrorStateMatcher = {
     isErrorState: (control) => this.attempted() && Boolean(control?.invalid),
@@ -90,6 +129,35 @@ export class PaymentActionDialog {
     return formatPesos(value, this.i18n.formattingLocale());
   }
 
+  setAmount(amount: string): void {
+    this.enteredAmount.set(amount);
+  }
+
+  reviewCurrentAmounts(visibleContext: string): void {
+    if (
+      this.availability() !== null ||
+      this.paymentUnavailable() ||
+      this.stayChanged() ||
+      visibleContext !== this.currentContext()
+    )
+      return;
+    this.reviewedContext.set(visibleContext);
+  }
+
+  private stayDetails(stay: Stay): string {
+    return JSON.stringify([stay.ownerId, stay.catIds, stay.startAt, stay.endAt]);
+  }
+
+  private contextKey(stay: Stay, payment?: StayPayment): string {
+    return JSON.stringify([
+      stay.pricePending === true,
+      stay.agreedAmount,
+      stay.totalPaid,
+      stay.remainingAmount,
+      payment,
+    ]);
+  }
+
   submit(): void {
     if (this.submitDisabled()) return;
     this.attempted.set(true);
@@ -97,7 +165,7 @@ export class PaymentActionDialog {
     if (!this.valid()) return;
     this.submitting.set(true);
     this.dialogRef.disableClose = true;
-    const payment = this.data.payment;
+    const payment = this.currentPayment();
     const request =
       this.data.mode === 'register'
         ? this.api.registerPayment(this.data.stay.stayId, {
@@ -119,12 +187,14 @@ export class PaymentActionDialog {
       this.submitting.set(false);
       return;
     }
+    this.data.writeStateChange?.(true);
     request.subscribe({
       next: (stay) => this.dialogRef.close(stay),
       error: (error) => {
         this.submitting.set(false);
         this.dialogRef.disableClose = false;
         this.error.set(this.errorMessage(error));
+        this.data.writeStateChange?.(false);
       },
     });
   }
@@ -132,7 +202,7 @@ export class PaymentActionDialog {
   private valid(): boolean {
     if (this.data.mode !== 'annul' && !this.amountValid()) return false;
     if (this.data.mode === 'register') return Boolean(this.paymentDate());
-    if (!this.data.payment || !this.reason().trim()) return false;
+    if (!this.currentPayment() || !this.reason().trim()) return false;
     return this.data.mode === 'annul' || !this.amountUnchanged();
   }
   private errorMessage(error: unknown): string {

@@ -66,6 +66,7 @@ import {
   CatIntakeApproval,
   CatIntakeField,
   CatIntakeFieldKey,
+  CatIntakePreparationReturn,
   CatIntakeFields,
   CatIntakeReviewDetail,
   CatIntakeReviewField,
@@ -161,6 +162,14 @@ export class CatIntakeReview {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly reviewForm = viewChild<ElementRef<HTMLFieldSetElement>>('reviewForm');
+  private readonly reviewHeading = viewChild<ElementRef<HTMLElement>>('reviewHeading');
+  private readonly backButton = viewChild<unknown, ElementRef<HTMLButtonElement>>('backButton', {
+    read: ElementRef,
+  });
+  private readonly queueHeading = viewChild<ElementRef<HTMLElement>>('queueHeading');
+  private readonly queueItems = viewChildren<unknown, ElementRef<HTMLButtonElement>>('queueItem', {
+    read: ElementRef,
+  });
   private readonly dateEditors = viewChildren(TemporalPicker);
   private readonly queryParams = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
@@ -185,6 +194,11 @@ export class CatIntakeReview {
   readonly returnUrl = computed(() =>
     calendarReturnUrl(this.router, this.queryParams().get('returnUrl')),
   );
+  readonly preparationStayId = computed(() => this.queryParams().get('preparationStayId'));
+  readonly backLabel = computed(() => {
+    if (this.preparationStayId()) return this.copy().backPreparation;
+    return this.returnUrl() ? this.copy().backCalendar : this.copy().back;
+  });
   readonly pending = signal<CatIntakeReviewItem[]>([]);
   readonly groups = computed(() => {
     const ownerId = this.queryParams().get('ownerId');
@@ -343,13 +357,13 @@ export class CatIntakeReview {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((id) => {
-        if (id) this.open(id);
+        if (id) this.open(id, this.preparationStayId() ? 'queue' : undefined);
         else if (this.selectedId()) this.back();
       });
     if (!this.route.snapshot.queryParamMap.get('reviewId')) this.loadPending();
   }
 
-  loadPending(): void {
+  loadPending(previous?: { id: string; ownerId?: string }): void {
     this.loading.set(true);
     this.listFailed.set(false);
     this.api
@@ -359,19 +373,21 @@ export class CatIntakeReview {
         next: (items) => {
           this.pending.set(items);
           this.loading.set(false);
+          if (previous) this.focusQueue(previous);
         },
         error: () => {
           this.listFailed.set(true);
           this.loading.set(false);
+          if (previous) this.focusAfterRender(() => this.queueHeading()?.nativeElement);
         },
       });
   }
 
-  open(id: string, stale = false): void {
+  open(id: string, reason?: 'queue' | 'stale'): void {
     if (this.saving()) return;
     this.clearDetail();
     this.selectedId.set(id);
-    this.notice.set(stale ? 'stale' : null);
+    this.notice.set(reason === 'stale' ? 'stale' : null);
     this.loadingDetail.set(true);
     this.detailFailed.set(false);
     this.detailRequests.add(
@@ -399,6 +415,7 @@ export class CatIntakeReview {
           this.portrait.set(detail.photos.find(({ frame }) => frame));
           this.photos.set(detail.photos.map(({ id }) => ({ id, state: 'loading' })));
           this.loadingDetail.set(false);
+          if (reason === 'queue') this.focusAfterRender(() => this.reviewHeading()?.nativeElement);
           for (const photo of detail.photos) this.loadPhoto(detail.id, photo.id);
         },
         error: (error: unknown) => {
@@ -411,6 +428,7 @@ export class CatIntakeReview {
           }
           this.detailFailed.set(true);
           this.loadingDetail.set(false);
+          if (reason === 'queue') this.focusAfterRender(() => this.backButton()?.nativeElement);
         },
       }),
     );
@@ -418,10 +436,13 @@ export class CatIntakeReview {
 
   back(): void {
     if (this.saving()) return;
+    const id = this.selectedId();
+    const ownerId =
+      this.detail()?.ownerId ?? this.pending().find((item) => item.id === id)?.ownerId;
     this.clearDetail();
     this.selectedId.set(null);
     this.notice.set(null);
-    this.loadPending();
+    this.loadPending(id ? { id, ownerId } : undefined);
     if (this.route.snapshot.queryParamMap.has('reviewId')) {
       void this.router.navigate([], {
         relativeTo: this.route,
@@ -430,6 +451,29 @@ export class CatIntakeReview {
         replaceUrl: true,
       });
     }
+  }
+
+  private focusQueue(previous: { id: string; ownerId?: string }): void {
+    this.focusAfterRender(() => {
+      const family = this.groups().find((group) => group.ownerId === previous.ownerId);
+      const buttons = this.queueItems().map((item) => item.nativeElement);
+      const original = buttons.find((button) => button.dataset['reviewItem'] === previous.id);
+      const anotherId = family?.items[0]?.id;
+      const another = buttons.find((button) => button.dataset['reviewItem'] === anotherId);
+      return original ?? another ?? this.queueHeading()?.nativeElement;
+    });
+  }
+
+  private focusAfterRender(target: () => HTMLElement | undefined): void {
+    afterNextRender(
+      () => {
+        const element = target();
+        if (element && element.ownerDocument.activeElement === element.ownerDocument.body) {
+          element.focus();
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   leave(): void {
@@ -450,9 +494,25 @@ export class CatIntakeReview {
       });
   }
 
-  private returnToOrigin(): void {
+  private returnToOrigin(notice?: CatIntakePreparationReturn['notice']): void {
     const url = this.returnUrl();
-    if (url) {
+    const stayId = this.preparationStayId();
+    if (stayId) {
+      const catName = this.detail()?.catName;
+      const reviewId = this.selectedId();
+      void this.router.navigate(['/operations/arrivals'], {
+        queryParams: { returnUrl: url },
+        info: {
+          preparationReview: {
+            stayId,
+            reviewId,
+            catName,
+            notice,
+          } satisfies CatIntakePreparationReturn,
+        },
+        replaceUrl: true,
+      });
+    } else if (url) {
       void this.router.navigateByUrl(url, { replaceUrl: true });
     } else {
       this.back();
@@ -852,7 +912,7 @@ export class CatIntakeReview {
     return catIntakeFieldLabel(key, this.catCopy(), this.copy());
   }
 
-  private hasCurrentValue(key: CatIntakeField['key'], current: CatIntakeFields | null): boolean {
+  protected hasCurrentValue(key: CatIntakeField['key'], current: CatIntakeFields | null): boolean {
     return !!(
       current?.[key]?.trim() ||
       (key === 'birthDate' && current?.birthYear?.trim()) ||
@@ -1057,8 +1117,9 @@ export class CatIntakeReview {
       .subscribe({
         next: () => {
           this.saving.set(null);
-          this.returnToOrigin();
-          this.notice.set(action === 'approve' ? 'approved' : 'dismissed');
+          const notice = action === 'approve' ? 'approved' : 'dismissed';
+          this.returnToOrigin(notice);
+          this.notice.set(notice);
         },
         error: (error: unknown) => {
           this.saving.set(null);
@@ -1082,7 +1143,7 @@ export class CatIntakeReview {
               return;
             }
             if (code !== 'CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED') {
-              this.open(id, true);
+              this.open(id, 'stale');
               return;
             }
           }
@@ -1103,6 +1164,10 @@ export class CatIntakeReview {
   }
 
   private closeUnavailable(): void {
+    if (this.preparationStayId()) {
+      this.returnToOrigin('unavailable');
+      return;
+    }
     this.back();
     this.notice.set('unavailable');
   }

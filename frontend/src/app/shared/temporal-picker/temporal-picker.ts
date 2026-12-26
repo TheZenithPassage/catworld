@@ -35,6 +35,7 @@ import { TEMPORAL_TRANSLATIONS } from '../../core/i18n/translations/temporal.tra
 import { I18nService } from '../../core/i18n/i18n.service';
 import {
   candidate,
+  compactParts,
   groups,
   hasTwoDigitCompletion,
   IncompleteTemporalDraft,
@@ -42,6 +43,7 @@ import {
   minimum,
   pad,
   Part,
+  Parts,
   partsFromValue,
   partValueInRange,
   pastedParts,
@@ -50,6 +52,13 @@ import {
 } from './temporal-segments';
 
 let nextId = 0;
+
+interface CompactEdit {
+  part: Part;
+  digits: string;
+  keys: Part[];
+  shortFirst?: boolean;
+}
 
 // The segmented editor and the visual picker share a single local ISO value.
 // The native control owns browser validity and serialization, including bounds.
@@ -124,7 +133,12 @@ export class TemporalPicker
   protected readonly parts = signal(partsFromValue('date', ''));
   private iso = '';
   private edited = false;
-  private autoAdvance?: { to: Part; split?: { from: Part; prefix: string; into: Part } };
+  private autoAdvance?: {
+    to: Part;
+    split?: { from: Part; prefix: string; into: Part };
+  };
+  private compactEdit?: CompactEdit;
+  private continuousPart?: 'month' | 'year';
   private rejectedTextPart?: Part;
   protected readonly rejectedCompletions = new Set<Part>();
 
@@ -217,6 +231,8 @@ export class TemporalPicker
     this.rejectedCompletions.clear();
     draft?.rejectedCompletions.forEach((part) => this.rejectedCompletions.add(part));
     this.autoAdvance = undefined;
+    this.compactEdit = undefined;
+    this.continuousPart = undefined;
     this.rejectedTextPart = undefined;
     if (this.native) {
       this.field.value = this.iso;
@@ -239,6 +255,8 @@ export class TemporalPicker
     if (this.host.contains(event.relatedTarget as Node | null)) return;
     this.focused = false;
     this.autoAdvance = undefined;
+    this.compactEdit = undefined;
+    this.continuousPart = undefined;
 
     this.touch();
     if (!this.dialogId()) this.commit();
@@ -254,6 +272,8 @@ export class TemporalPicker
   protected nativeEdit(commit: boolean) {
     this.rejectedCompletions.clear();
     this.autoAdvance = undefined;
+    this.compactEdit = undefined;
+    this.continuousPart = undefined;
     this.rejectedTextPart = undefined;
     this.parts.set(partsFromValue(this.type, this.field.value));
     this.publish(this.field.value);
@@ -284,6 +304,8 @@ export class TemporalPicker
   }
   protected selectPart(field: HTMLInputElement) {
     this.autoAdvance = undefined;
+    this.compactEdit = undefined;
+    this.continuousPart = undefined;
     this.rejectedTextPart = undefined;
     // A previous selection can survive blur. Reset it before selecting so
     // a click replaces the part instead of leaving a caret in the middle.
@@ -294,7 +316,9 @@ export class TemporalPicker
   protected typePart(part: Part, field: HTMLInputElement, event: Event) {
     const input = event as InputEvent;
     if (input.isComposing) return;
+    const pending = this.compactEdit;
     this.autoAdvance = undefined;
+    this.compactEdit = undefined;
     const digits = field.value;
     const previous = this.parts()[part];
     // Autofill and mobile keyboards can insert the entire value in one edit.
@@ -320,35 +344,43 @@ export class TemporalPicker
 
     const inserted = input.inputType === 'insertText' || event.type === 'compositionend';
     const digit = inserted && /^\d$/.test(input.data ?? '') ? input.data : null;
+    const appended = digit && digits === previous + digit && field.selectionStart === digits.length;
+    if (pending?.part === part) {
+      if (digit && (appended || digits === pending.digits + digit)) {
+        this.continueCompact(field, { ...pending, digits: pending.digits + digit });
+        return;
+      }
+      if (input.inputType === 'deleteContentBackward') {
+        this.undoCompact(field, pending);
+        return;
+      }
+    }
     // A following digit must not bridge over a rejected character.
     if (this.rejectedTextPart === part && digit && digits === previous + digit) {
       field.value = previous;
       return;
     }
 
-    // Tab always advances by one part. Only carry a digit forward when
-    // someone actually continues typing without a separator.
+    // Only carry an appended digit forward during uninterrupted typing.
     if (digits.length > size) {
-      // Only carry into an unanswered part. Crossing a group boundary also
-      // requires that the entire next group is still unanswered.
       const layout = groups[this.type];
       const index = layout.findIndex((group) => group.includes(part));
       const group = layout[index];
-      const following = group[group.indexOf(part) + 1];
+      if (previous.length !== size || !appended) {
+        this.update(part, digits);
+        return;
+      }
+      const remaining = group.slice(group.indexOf(part));
+      const following = remaining[1];
+      const nextGroup = layout[index + 1];
       const unanswered = following
         ? !this.parts()[following]
-        : layout[index + 1]?.every((key) => !this.parts()[key]);
-      const appended =
-        digit && digits === previous + digit && field.selectionStart === digits.length;
-      if (!unanswered || previous.length !== size || !appended) {
-        // A whole date or clock can still be replaced continuously. Until
-        // all its digits arrive no intermediate value may change another part.
-        if (
-          appended &&
-          group[0] === part &&
-          digits.length === group.reduce((n, key) => n + width(key), 0)
-        ) {
-          this.insertValue(digits, part, true);
+        : nextGroup?.every((key) => !this.parts()[key]);
+      if (!unanswered) {
+        if (following) {
+          this.continueCompact(field, { part, digits, keys: remaining });
+        } else if (nextGroup && part === 'year' && this.continuousPart === part) {
+          this.continueCompact(field, { part, digits, keys: nextGroup });
         } else {
           this.update(part, digits);
         }
@@ -357,6 +389,7 @@ export class TemporalPicker
       field.value = previous;
       const next = this.move(part, 1);
       if (next && digit) {
+        if (next.part === 'year' && this.type === 'datetime-local') this.continuousPart = 'year';
         next.segment.value = digit;
         next.segment.setSelectionRange(1, 1);
         this.enterPart(next.part, next.segment, digit, true);
@@ -364,19 +397,24 @@ export class TemporalPicker
       return;
     }
 
-    // Carry only a fresh, unambiguous continuation within this group. A
-    // replacement, paste or an existing answer must stay in its own part.
+    // Reassess a short prefix when the next digit only fits the following part.
     if (
-      digit &&
+      appended &&
       previous.length === 1 &&
-      digits === previous + digit &&
       !this.rejectedCompletions.has(part) &&
       partValueInRange(part, previous) &&
       !partValueInRange(part, digits)
     ) {
       const group = groups[this.type].find((parts) => parts.includes(part))!;
-      const next = group[group.indexOf(part) + 1];
-      if (next && !this.parts()[next] && this.canAutoAdvance(next, digit)) {
+      const remaining = group.slice(group.indexOf(part));
+      const next = remaining[1];
+      if (next && this.canAutoAdvance(next, digit)) {
+        if (this.parts()[next]) {
+          // A complete date can confirm this split. Until then, keep the
+          // existing neighbor and leave the attempted edit on this part.
+          this.continueCompact(field, { part, digits, keys: remaining, shortFirst: true });
+          return;
+        }
         this.update(part, pad(part, previous));
         field.value = this.parts()[part];
         const target = this.move(part, 1);
@@ -388,6 +426,7 @@ export class TemporalPicker
     }
 
     if (this.rejectsCompletion(part, digits)) {
+      if (appended) this.rejectedTextPart = part;
       field.value = previous;
       if (digits === input.data) field.select();
       this.rejectEdit(part);
@@ -395,6 +434,59 @@ export class TemporalPicker
     }
 
     this.enterPart(part, field, digits, Boolean(digit));
+  }
+
+  private continueCompact(field: HTMLInputElement, edit: CompactEdit) {
+    const { part, keys, digits, shortFirst } = edit;
+    // A clock following a complete date stays pending on the year. The
+    // existing clock remains available until the entire replacement arrives.
+    const text = part === keys[0] ? digits : digits.slice(width(part));
+    const replacement = compactParts(keys, text, shortFirst);
+    if (replacement) {
+      this.applyCompact(field, edit, replacement);
+      return;
+    }
+
+    // Keep an existing answer visible while the continuous edit is unresolved.
+    this.compactEdit = edit;
+    field.value = this.parts()[part];
+    this.rejectEdit(part);
+  }
+
+  private undoCompact(field: HTMLInputElement, edit: CompactEdit) {
+    const digits = edit.digits.slice(0, -1);
+    const previous = this.parts()[edit.part];
+    if (!digits || digits === previous) {
+      this.compactEdit = undefined;
+      field.value = previous;
+      if (!digits) field.select();
+      this.update(edit.part, previous);
+      return;
+    }
+    this.continueCompact(field, { ...edit, digits });
+  }
+
+  private applyCompact(field: HTMLInputElement, edit: CompactEdit, replacement: Partial<Parts>) {
+    const { part, keys } = edit;
+    this.rejectedTextPart = undefined;
+    this.rejectedCompletions.delete(part);
+    keys.forEach((key) => this.rejectedCompletions.delete(key));
+    this.parts.update((parts) => ({ ...parts, ...replacement }));
+    field.value = this.parts()[part];
+    this.publish();
+
+    const last = keys.at(-1)!;
+    const layout = groups[this.type].flat();
+    const offset = layout.indexOf(last) - layout.indexOf(part);
+    if (offset > 0) {
+      const next = this.move(part, offset);
+      if (next) {
+        const value = this.parts()[next.part];
+        next.segment.value = value;
+        next.segment.setSelectionRange(value.length, value.length);
+      }
+    }
+    if (last === 'year' && this.type === 'datetime-local') this.continuousPart = 'year';
   }
 
   private rejectsCompletion(part: Part, digits: string) {
@@ -422,9 +514,16 @@ export class TemporalPicker
     const value = complete ? pad(part, digits) : digits;
     if (field.value !== value) field.value = value;
     this.update(part, value);
-    if (complete) {
+    const completedMonth =
+      enteredDigit &&
+      part === 'month' &&
+      this.continuousPart === part &&
+      digits.length === width(part);
+    if (complete || completedMonth) {
       const to = this.move(part, 1)?.part;
       if (to) this.autoAdvance = { to, split: split && { ...split, into: part } };
+      if (to === 'month' && this.parts().month) this.continuousPart = to;
+      if (to === 'year' && this.type === 'datetime-local') this.continuousPart = to;
     }
   }
   protected finish(part: Part) {
@@ -442,6 +541,8 @@ export class TemporalPicker
   protected paste(event: ClipboardEvent, part: Part) {
     if (this.disabled || this.readOnly) return;
     this.autoAdvance = undefined;
+    this.compactEdit = undefined;
+    this.continuousPart = undefined;
     this.rejectedTextPart = undefined;
     const text = event.clipboardData?.getData('text')?.trim() ?? '';
     if (/^\d+$/.test(text) && text.length <= width(part)) {
@@ -491,7 +592,17 @@ export class TemporalPicker
     const current = this.parts()[part];
     const advance = this.autoAdvance;
     const justAdvanced = advance?.to === part;
+    if (/^\d$/.test(key)) return;
     this.autoAdvance = undefined;
+    const pending = this.compactEdit;
+    this.compactEdit = undefined;
+
+    if (!this.readOnly && key === 'Backspace' && pending?.part === part) {
+      event.preventDefault();
+      this.undoCompact(event.target as HTMLInputElement, pending);
+      return;
+    }
+    this.continuousPart = undefined;
 
     // One explicit forward step can complete the part we already crossed.
     if (key === 'Tab' && !event.shiftKey && justAdvanced) {

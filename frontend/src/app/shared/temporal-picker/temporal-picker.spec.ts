@@ -59,13 +59,28 @@ describe('TemporalPicker', () => {
       segment(part).dispatchEvent(event);
       return event.defaultPrevented;
     };
+    const typeDigits = (digits: string, start?: Part) => {
+      if (start) {
+        segment(start).focus();
+        segment(start).click();
+      }
+      for (const digit of digits) {
+        const input = document.activeElement as HTMLInputElement;
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: digit, cancelable: true }));
+        input.setRangeText(digit, input.selectionStart!, input.selectionEnd!, 'end');
+        input.dispatchEvent(
+          new InputEvent('input', { bubbles: true, inputType: 'insertText', data: digit }),
+        );
+        fixture.detectChanges();
+      }
+    };
     const open = async () => {
       root.querySelector('button')!.click();
       await vi.waitFor(() => expect(document.querySelector('app-temporal-dialog')).not.toBeNull());
       await fixture.whenStable();
       return document.querySelector<HTMLElement>('app-temporal-dialog')!;
     };
-    return { host, fixture, segment, edit, paste, press, open };
+    return { host, fixture, segment, edit, paste, press, typeDigits, open };
   }
 
   it.each([
@@ -202,6 +217,105 @@ describe('TemporalPicker', () => {
     expect(host.value).toBe('2027-04-12T10:10');
     for (const digits of ['1', '18', '183', '1830']) edit('hour', digits);
     expect(host.value).toBe('2027-04-12T18:30');
+  });
+
+  it.each([
+    ['40120271100', '2027-01-04T11:00'],
+    ['732029705', '2029-03-07T07:05'],
+    ['3220270805', '2027-02-03T08:05'],
+    ['290220281630', '2028-02-29T16:30'],
+  ])('replaces a populated date and time when typing %s continuously', async (digits, expected) => {
+    const { host, segment, typeDigits } = await setup('2026-06-10T10:10');
+    typeDigits(digits, 'day');
+    expect(host.value).toBe(expected);
+    expect(segment('month').value).toBe(expected.slice(5, 7));
+    expect(segment('year').value).toBe(expected.slice(0, 4));
+    expect(segment('minute').value).toBe(expected.slice(-2));
+    expect(host.picker().field.validity.valid).toBe(true);
+  });
+
+  it('edits the month as soon as the day advances focus', async () => {
+    const { host, segment, typeDigits, press } = await setup('2026-06-10T10:10');
+    typeDigits('4', 'day');
+    expect(segment('day').value).toBe('04');
+    expect(document.activeElement).toBe(segment('month'));
+    expect(host.value).toBe('2026-06-04T10:10');
+
+    typeDigits('3');
+    expect(segment('month').value).toBe('03');
+    expect(document.activeElement).toBe(segment('year'));
+    expect(host.value).toBe('2026-03-04T10:10');
+    typeDigits('2027');
+    expect(document.activeElement).toBe(segment('year'));
+    expect(press('year', 'Tab')).toBe(false);
+    expect(host.value).toBe('2027-03-04T10:10');
+  });
+
+  it('keeps the existing month through an isolated failed day edit', async () => {
+    const { host, segment, typeDigits } = await setup('2026-06-10T10:10');
+    typeDigits('32', 'day');
+    expect(document.activeElement).toBe(segment('day'));
+    expect(segment('month').value).toBe('06');
+    segment('day').blur();
+    expect(host.picker().field.validity.valid).toBe(false);
+    expect(segment('day').getAttribute('aria-invalid')).toBe('true');
+    typeDigits('12', 'day');
+    expect(host.value).toBe('2026-06-12T10:10');
+  });
+
+  it('shows an ambiguous month prefix and accepts correction to that month after blur', async () => {
+    const { host, segment, typeDigits } = await setup('2026-06-10T10:10');
+    typeDigits('40', 'day');
+    expect(document.activeElement).toBe(segment('month'));
+    expect(segment('month').value).toBe('0');
+    segment('month').blur();
+    expect(host.picker().field.validity.valid).toBe(false);
+    typeDigits('41', 'day');
+    expect(document.activeElement).toBe(segment('month'));
+    expect(segment('month').value).toBe('1');
+    typeDigits('3');
+    segment('month').blur();
+    expect(segment('month').getAttribute('aria-invalid')).toBe('true');
+    expect(host.picker().field.validity.valid).toBe(false);
+    typeDigits('8', 'month');
+    expect(host.value).toBe('2026-08-04T10:10');
+  });
+
+  it.each([
+    ['date', '2026-06-10', 'day', '5072031', '2031-07-05'],
+    ['month', '2026-06', 'month', '32031', '2031-03'],
+    ['time', '13:47', 'hour', '745', '07:45'],
+  ] as const)(
+    'supports continuous replacement in a populated %s control',
+    async (type, initial, part, digits, expected) => {
+      const { host, typeDigits } = await setup(initial, 'target', type);
+      typeDigits(digits, part);
+      expect(host.value).toBe(expected);
+      expect(host.picker().field.validity.valid).toBe(true);
+    },
+  );
+
+  it('keeps a populated time intact after an extra year digit in a combined edit', async () => {
+    const { host, segment, typeDigits } = await setup('2026-06-10T10:10');
+    typeDigits('40120279', 'day');
+    expect(document.activeElement).toBe(segment('year'));
+    expect(segment('year').value).toBe('2027');
+    expect(segment('hour').value).toBe('10');
+    expect(segment('minute').value).toBe('10');
+    expect(host.picker().field.validity.valid).toBe(false);
+    segment('year').blur();
+    typeDigits('2028', 'year');
+    expect(host.value).toBe('2028-01-04T10:10');
+  });
+
+  it('does not drop the invalid digits from a continuously typed clock', async () => {
+    const { host, segment, typeDigits } = await setup('13:47', 'target', 'time');
+    typeDigits('2460', 'hour');
+    expect(segment('minute').value).toBe('47');
+    expect(host.picker().field.validity.valid).toBe(false);
+    expect(host.value).toBe('');
+    typeDigits('1842', 'hour');
+    expect(host.value).toBe('18:42');
   });
 
   it('allows continuous date and time entry into an unanswered time', async () => {
