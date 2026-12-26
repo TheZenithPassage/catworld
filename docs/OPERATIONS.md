@@ -260,9 +260,10 @@ against the other. Before editing either, get the expected count with
 `GET /api/stays` response from each. A date filter or an overview page
 can hide the boundary you need to check.
 
-For example, from a private shell on the rehearsal host, use the actual
-loopback administration ports and a fresh restricted directory outside
-the repository. Let curl prompt for the password. Keep the responses
+From a private shell on the rehearsal host, use a fresh restricted directory
+outside the repository and let curl prompt for the password. Set `operator`
+to the rehearsal account name, `old_port` and `new_port` to the two loopback
+administration ports and `count` to the original row count. Keep the responses
 private like the backup. They contain customer data.
 
 ```sh
@@ -273,26 +274,33 @@ curl -q --noproxy '*' -fsS --user "$operator" "http://127.0.0.1:$new_port/api/st
 python3 scripts/compare_stays.py "$checks/before.json" "$checks/after.json" --expected "$count"
 ```
 
-Set `operator` to the rehearsal account name, `old_port` and `new_port` to
-the two local ports and `count` to the original row count. The comparison
-is offline. Exit 2 means the input could not be used. Exit 1 means a count,
-booking or field differs. Repeat the Python command with `--details` in
-private for stay IDs, current status, changed fields and old and new times.
+The comparison is offline. Exit 2 means the input could not be used.
+Exit 1 means a count, booking or field differs. In a private terminal, repeat
+the Python command with `--details` for stay IDs, candidate status, changed
+fields and old and new times.
 Remove the temporary responses when the comparison is complete.
 
 Exit 0 covers the compared fields only. Check both the missing and unexpected
-counts before interpreting the financial count, which covers matched stays.
-The comparison uses cat, owner, stay and payment IDs, considers payment date,
-amount and state, and checks transfers, pricing and balances separately from
-the schedule. It does not validate names, notes, photos or the accuracy of
-the original bookings. Keep the [restore checks](#restore-and-verify).
+counts before interpreting the financial and history counts for matched stays.
+The comparison uses cat, owner, stay and payment IDs. It checks transfers,
+pricing, balances, payment date, amount and state. A separate count covers
+registration and annulment times and operators. The 1.2 response has no
+equivalent of the 1.3 lifecycle status. Verify current status and permitted
+actions in Administration at the business time, especially around a change
+of day. Also check names, notes, photos and the original bookings separately.
+Keep the [restore checks](#restore-and-verify).
 
 Correct confirmed differences individually. An open stay can be edited in
 Administration subject to its normal restrictions. An arrival already in
 progress can be restricted to the same day. If an affected stay would be
 closed or uneditable after migration, resolve the discrepancy with the
 operator before relying on the upgraded schedule. Never apply a blanket time
-offset or reopen a completed stay.
+offset or reopen a completed stay. After each confirmed correction on the
+rehearsal copy, compare a fresh candidate response with the original 1.2
+response. Check that the intended discrepancy cleared without changing
+another booking or its financial history. Review each remaining historical
+difference with the operator and document its disposition, even if the
+comparison still returns 1.
 
 Check the agreed amount, payments, balance and price breakdown separately.
 [V40](../src/main/resources/db/migration/V40__retain_documented_pricing_nights.sql)

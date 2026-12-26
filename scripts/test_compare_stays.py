@@ -25,7 +25,9 @@ def stay(n):
         suggestedAmount="95000", agreedAmount="94000", totalPaid="25000",
         remainingAmount="69000", paymentCondition="PARTIAL_PAYMENT",
         payments=[dict(paymentId=key(100 + n), amount="25000", paymentDate="2027-01-02",
-                       state="ACTIVE", note="private receipt")],
+                       state="ACTIVE", note="private receipt",
+                       registeredByUsername="private operator", registeredAt="2027-01-02T09:30:00Z",
+                       annulledByUsername=None, annulledAt=None)],
     )
 
 
@@ -67,10 +69,21 @@ class UpgradeTest(unittest.TestCase):
 
     def test_equal_totals_do_not_hide_payment_or_agreement_changes(self):
         new = dict(candidate(1), pricingNumberOfNights=10)
-        new["payments"][0]["state"] = "ANNULLED"
+        new["payments"][0].update(state="ANNULLED", annulledByUsername="private staff",
+                                   annulledAt="2027-01-02T10:00:00Z")
         output = self.compare([stay(1)], [new], 1, details=True)
         for label in ("pricingNumberOfNights", "payments", "Financial differences: 1"):
             self.assertIn(label, output)
+
+    def test_receipt_history_changes_are_reported_without_identifying_the_operator(self):
+        for field in ("registeredByUsername", "registeredAt", "annulledByUsername", "annulledAt"):
+            old, new = stay(1), candidate(1)
+            for record in (old, new):
+                record["payments"][0].update(state="ANNULLED", annulledByUsername="private staff",
+                                              annulledAt="2027-01-02T10:00:00Z")
+            new["payments"][0][field] = "2027-01-02T09:55:00Z" if field.endswith("At") else "private user"
+            with self.subTest(field=field):
+                self.assertIn("paymentHistory", self.compare([old], [new], 1, details=True))
 
     def test_count_collisions_do_not_hide_a_replaced_or_missing_stay(self):
         output = self.compare([stay(1)], [candidate(2)], 1)

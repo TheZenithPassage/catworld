@@ -57,13 +57,16 @@ def booking(row, upgraded):
     require(row["paymentCondition"] in ("FULL_PAYMENT", "PARTIAL_PAYMENT", "NO_PAYMENT"))
     fields["paymentCondition"] = row["paymentCondition"]
     require(isinstance(row["payments"], list))
-    payments = {}
+    payments, history = {}, {}
     for payment in row["payments"]:
         key = UUID(payment["paymentId"])
         require(key not in payments and payment["state"] in ("ACTIVE", "ANNULLED"))
         payments[key] = (amount(payment["amount"]), date.fromisoformat(payment["paymentDate"]),
                          payment["state"])
+        history[key] = (payment["registeredByUsername"], payment["registeredAt"],
+                        payment["annulledByUsername"], payment["annulledAt"])
     fields["payments"] = payments
+    fields["paymentHistory"] = history
     return fields
 
 
@@ -90,7 +93,7 @@ def compare(before, after, expected, details):
         for key in sorted(missing | added):
             print(key, "missing" if key in missing else "unexpected")
 
-    changed = financial = 0
+    changed = financial = history = 0
     for key in sorted(before.keys() & after.keys()):
         old, _ = before[key]
         new, status = after[key]
@@ -99,12 +102,14 @@ def compare(before, after, expected, details):
             continue
         changed += 1
         financial += bool(FINANCIAL.intersection(differences))
+        history += "paymentHistory" in differences
         if details:
             print(key, status, ", ".join(differences))
             for field in TIMES:
                 if field in differences:
                     print(f"  {field}  {old[field]} -> {new[field]}")
-    print(f"Matched: {len(before) - len(missing)} | Changed stays: {changed} | Financial differences: {financial}")
+    print(f"Matched: {len(before) - len(missing)} | Changed stays: {changed}")
+    print(f"Financial differences: {financial} | Payment history differences: {history}")
     if missing or added or changed or len(before) != expected:
         print("Review the differences against the booking records before switching.")
         return 1
