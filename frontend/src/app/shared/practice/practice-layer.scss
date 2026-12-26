@@ -1,0 +1,82 @@
+.practice-stage-raised .driver-overlay {
+  visibility: hidden;
+}
+
+// Driver can still receive a scroll or resize notification for a closed dialog.
+// Retire the obsolete cutout, keeping a continuous backdrop while the new
+// dialog settles. Only the active layer paints it, including in the top layer.
+.practice-stage-between {
+  :is(.driver-overlay, .practice-stage-layer) {
+    background: var(--practice-backdrop);
+  }
+  :is(.driver-overlay > *, .practice-stage-layer > *) {
+    visibility: hidden;
+  }
+
+  .practice-stage-card {
+    // A new dialog can take several frames to obtain its real position.
+    // Keep exit in reach while it settles. A quick switch should not flash a
+    // fragment of the old card over the new surface.
+    // Keep the full card measurable. Driver computes clearance before it
+    // tells us that the new target can be revealed.
+    inset: var(--practice-hold-top, 8px) auto auto var(--practice-hold-left, 12px) !important;
+    visibility: hidden;
+    .driver-popover-close-btn {
+      visibility: visible;
+      background: var(--color-nav);
+      border-radius: var(--radius-sm);
+      box-shadow: 0 0 0 0.5rem var(--color-nav);
+      @media (prefers-reduced-motion: no-preference) {
+        &:not(:focus-visible, :hover) {
+          animation: practice-waiting-exit 180ms ease-out 320ms backwards;
+        }
+      }
+    }
+  }
+}
+
+@keyframes practice-waiting-exit {
+  from {
+    opacity: 0;
+  }
+}
+
+.practice-stage-linked-exit {
+  margin-inline-end: auto;
+  padding: 0.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-heading);
+  font: 500 0.8rem / 1.35 var(--font-body);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.practice-stage-layer {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: transparent;
+  pointer-events: none;
+
+  &::backdrop {
+    display: none;
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    fill-rule: evenodd;
+    clip-rule: evenodd;
+    stroke-linejoin: round;
+  }
+}

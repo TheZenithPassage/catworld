@@ -25,6 +25,7 @@ import { I18nService } from './core/i18n/i18n.service';
 import { ThemeService } from './core/theme/theme.service';
 import { ReadingPreferencesService } from './core/reading-preferences/reading-preferences.service';
 import { UiStateComponent } from './shared/ui-state/ui-state';
+import { keepFocusedFieldVisible } from './shared/forms/field-visibility';
 import { SessionLockComponent } from './shared/session-lock/session-lock';
 
 const SIDEBAR_PREFERENCE = 'catworld.navigation.collapsed';
@@ -282,6 +283,8 @@ export class App {
     const document = inject(DOCUMENT);
     const browserWindow = document.defaultView;
     if (browserWindow) {
+      keepFocusedFieldVisible(browserWindow);
+
       // Typing in a draft may be the only activity for a long time. Passive
       // refreshes, focus changes and synthetic events never extend a session.
       merge(

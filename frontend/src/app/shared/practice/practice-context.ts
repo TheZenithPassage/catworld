@@ -108,5 +108,14 @@ export function avoidContext(
     consider(box.left - card.width - gap, card.y);
     consider(box.right + gap, card.y);
   }
+  // A move below a field can still land on a button at the end of its row.
+  // Try the free part of that row at the new height before accepting overlap.
+  const row = best.y;
+  if (best.cost && row !== card.y) {
+    for (const box of regions) {
+      consider(box.left - card.width - gap, row);
+      consider(box.right + gap, row);
+    }
+  }
   return best;
 }

@@ -112,9 +112,21 @@ test('Navigation, booking fields and payment dialog reflow', { timeout: 60_000 }
     await checkContents(page.locator('.stay-form'), width);
   }
 
+  await page.addInitScript(() => {
+    localStorage.setItem('catworld.reading-preferences', '{"size":"larger","font":"default"}');
+  });
+  await page.setViewportSize({ width: 320, height: 680 });
   await page.goto('/stays/sample-stay/pricing');
   await page.locator('[data-practice="register-payment"]').click();
   const dialog = page.getByRole('dialog');
+  const month = dialog.locator('input[data-part="month"]');
+  await month.click();
+  await page.setViewportSize({ width: 680, height: 320 });
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  assert.ok(await month.evaluate((input) => document.activeElement === input));
+  await checkPointerTarget(month, 'Active payment month after rotation');
   await dialog.locator('[name="paymentNote"]').fill('Transferencia de la familia');
   for (const width of [195, 390, 1366]) {
     await page.setViewportSize({ width, height: 844 });
@@ -424,7 +436,7 @@ async function checkReviewSpacing(editor, width) {
   await checkContents(editor.locator('form'), width);
 }
 
-test('Retrying practice after a full pool opens the first lesson', async (t) => {
+test('Retrying practice opens a readable first lesson on a short phone', async (t) => {
   const browser = await launchLayoutBrowser(t);
   const context = await browser.newContext({
     baseURL: origin,
@@ -454,6 +466,9 @@ test('Retrying practice after a full pool opens the first lesson', async (t) => 
     } else await route.fulfill({ status: 201, json: { handle: 'layout-practice' } });
   });
   await context.route('**/api/practice/runs/current', (route) => route.fulfill({ status: 204 }));
+  await page.addInitScript(() => {
+    localStorage.setItem('catworld.reading-preferences', '{"size":"larger","font":"default"}');
+  });
   await page.goto('/login');
   await signIn(page);
   await page.getByRole('dialog').getByRole('button', { name: 'Iniciar tutorial' }).click();
@@ -466,6 +481,30 @@ test('Retrying practice after a full pool opens the first lesson', async (t) => 
   await page.getByRole('heading', { name: 'El calendario de tu guardería' }).waitFor();
   await page.getByRole('button', { name: 'Continuar', exact: true }).click();
   await page.getByRole('heading', { name: /^Hoy es / }).waitFor();
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click();
+  await page.getByRole('button', { name: 'Crear estadía', exact: true }).click();
+  const field = page.locator('input[name="fullName"]');
+  await page.getByText('Nombre completo', { exact: true }).tap();
+  assert.ok(await field.evaluate((input) => document.activeElement === input));
+  await page.setViewportSize({ width: 390, height: 345 });
+  const card = page.locator('.practice-stage-card');
+  await card.locator('.driver-popover-description').waitFor();
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  await checkPointerTarget(field, 'Active name in the first lesson');
+  await checkPointerTarget(page.getByRole('button', { name: 'Crear dueño' }), 'Create owner');
+  const readable = await card.evaluate((element) => {
+    const text = document.createRange();
+    text.selectNodeContents(element.querySelector('.driver-popover-description'));
+    const bar = element.querySelector('.practice-stage-bar');
+    const first = text.getClientRects()[0];
+    return (
+      first.top >= bar.getBoundingClientRect().bottom &&
+      first.bottom <= element.getBoundingClientRect().bottom
+    );
+  });
+  assert.ok(readable, 'The practice exit must leave room to read the first instruction');
   await page.getByRole('button', { name: 'Salir de la práctica' }).click();
   const released = page.waitForResponse(
     (response) =>

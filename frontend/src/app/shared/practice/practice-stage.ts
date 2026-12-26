@@ -53,7 +53,12 @@ const cutoutId = 'practice-stage-cutout';
 @Component({
   selector: 'app-practice-stage',
   template: '',
-  styleUrls: ['./driver.scss', './practice-stage.scss', './practice-gesture.scss'],
+  styleUrls: [
+    './driver.scss',
+    './practice-layer.scss',
+    './practice-stage.scss',
+    './practice-gesture.scss',
+  ],
   // Driver creates the overlay and popover outside the component host.
   encapsulation: ViewEncapsulation.None,
 })
@@ -732,10 +737,33 @@ export class PracticeStage {
       !panel &&
       !(pinned && dock)
     ) {
+      // When the whole form cannot fit beside the guide, protect the active
+      // field first and prefer covering empty space over the submit action.
+      let priority = target;
+      if (
+        dock &&
+        this.target instanceof HTMLFormElement &&
+        bounds.height + 20 > Math.max(above, below)
+      ) {
+        const active = this.target.querySelector<HTMLElement>(':focus');
+        if (active) {
+          const field = active.closest<HTMLElement>('mat-form-field') ?? active;
+          const [box] = visibleContext([field], viewport);
+          priority =
+            box &&
+            Math.max(box.top - viewport.top, viewport.bottom - box.bottom) >= bounds.height + 8
+              ? box
+              : (visibleContext([active], viewport)[0] ?? target);
+        }
+        const controls = this.target.querySelectorAll<HTMLElement>(
+          'mat-form-field, button[type=submit]',
+        );
+        for (const control of controls) regions.push(...visibleContext([control], viewport));
+      }
       ({ x, y } = avoidContext(
         new DOMRect(x, y, bounds.width, bounds.height),
         viewport,
-        target,
+        priority,
         regions,
       ));
     }
@@ -847,9 +875,15 @@ export class PracticeStage {
       !!target &&
       (hasPanel ||
         (!beside && (inDialog || this.step?.interactive || (this.readingResult && room >= 72))));
-    // Let the card scroll on a short phone viewport, leaving room for the control
-    // or the visible part of a group in a scrollable summary.
-    const limit = dock ? Math.max(72, room) : viewport.height;
+    // The pinned exit can wrap. Leave at least one full line to read below
+    // it, including with larger text and the on-screen keyboard open.
+    const unit = parseFloat(this.window.getComputedStyle(this.document.documentElement).fontSize);
+    const compact = dock && room < 7 * unit;
+    wrapper.classList.toggle('practice-stage-compact', compact);
+    const bar = compact
+      ? wrapper.querySelector<HTMLElement>('.practice-stage-bar')?.offsetHeight
+      : 0;
+    const limit = dock ? Math.max((bar ?? 0) + 2.5 * unit, room) : viewport.height;
     wrapper.style.setProperty(
       '--practice-viewport-height',
       Math.min(viewport.height - 16, limit) + 'px',
@@ -1003,6 +1037,13 @@ export class PracticeStage {
   };
 
   private readonly guardFocus = (event: FocusEvent) => {
+    if (
+      this.target instanceof HTMLFormElement &&
+      event.target instanceof Element &&
+      this.target.contains(event.target)
+    ) {
+      this.refresh();
+    }
     // Material can autofocus after its enter animation, including on nested dialogs.
     if (
       (!this.dialogLayer &&
