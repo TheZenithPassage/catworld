@@ -547,18 +547,22 @@ html .cw-navigation-menu {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 767px) {
-  :is(a, button):is([mat-button], [mat-stroked-button], [mat-flat-button]) {
-    height: auto;
-    min-height: 2.5rem;
-    min-width: min(64px, 100%);
-    max-width: 100%;
-    padding-block: 0.45rem;
-    padding-inline: clamp(0.35rem, 3vw, 1rem);
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
+// A narrow column or larger type can wrap a text action on any screen.
+:is(a, button):is([mat-button], [mat-stroked-button], [mat-flat-button]) {
+  height: auto;
+  min-height: 2.5rem;
+  min-width: min(64px, 100%);
+  max-width: 100%;
+  padding-block: 0.45rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
 
+  @media (max-width: 767px) {
+    padding-inline: clamp(0.35rem, 3vw, 1rem);
+  }
+}
+
+@media (max-width: 767px) {
   // A full-size working surface replaces the inline desktop dimensions of MatDialog.
   html .cw-full-dialog {
     mat-dialog-content {

@@ -14,7 +14,7 @@ const user = { accountId: 'layout-test', username: 'layout-operator', role: 'ADM
 const calendarPath = '/calendar';
 const bookingPath = '/stays/new';
 
-test('Navigation, booking fields and payment dialog reflow', { timeout: 60_000 }, async (t) => {
+test('Navigation, stays and catalog actions reflow', { timeout: 60_000 }, async (t) => {
   const browser = await launchLayoutBrowser(t);
   const context = await browser.newContext({
     baseURL: origin,
@@ -140,6 +140,27 @@ test('Navigation, booking fields and payment dialog reflow', { timeout: 60_000 }
   for (const width of [195, 390, 1366]) {
     await page.setViewportSize({ width, height: 844 });
     await checkContents(dialog.locator('mat-dialog-content'), width);
+  }
+  await page.route('/api/cat-profile-options', (route) =>
+    route.fulfill({ json: { breed: [], foodBrand: [], litterDetail: [] } }),
+  );
+  await page.goto('/cats/new');
+  const label = 'Alimento para gatos adultos con sensibilidad digestiva';
+  await page.locator('input[name="foodBrand"]').fill(label);
+  const publish = page.getByRole('button', { name: label });
+  await publish.waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  for (const width of [1024, 768, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await publish.scrollIntoViewIfNeeded();
+    const inset = await publish.evaluate((button) => {
+      const area = button.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(button.querySelector('.mdc-button__label'));
+      const text = range.getBoundingClientRect();
+      return Math.min(text.top - area.top, area.bottom - text.bottom);
+    });
+    assert.ok(inset > 1, `Catalog label meets its border at ${width}px, inset ${inset}`);
   }
   assert.deepEqual([...unexpectedApi], [], 'Unexpected API requests in the layout fixture');
 });
