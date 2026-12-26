@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import {
@@ -18,6 +19,7 @@ import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, Subscription } from 'rxjs';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
@@ -27,6 +29,7 @@ import { StayStatusFilters } from '../../components/stay-status-filters/stay-sta
 import { StaySearchFiltersComponent } from '../../components/stay-search-filters/stay-search-filters';
 import { Stay, StayOverviewItem, StayOverviewStatus } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
+import { stayForegroundReturns } from '../../services/stay-status-reads';
 import { StayStatusVisibilityPreferencesService } from '../../services/stay-status-visibility-preferences.service';
 import {
   getDefaultStaySearchFilters,
@@ -81,6 +84,7 @@ export class StaysOverviewPage {
   private scrollTimer?: ReturnType<typeof setTimeout>;
   private statusRefreshTimer?: ReturnType<typeof setTimeout>;
   private requestId = 0;
+  private requestedPage = 0;
   private destroyed = false;
   readonly text = this.i18n.text;
   readonly dateLocale = this.i18n.dateLocale;
@@ -100,6 +104,7 @@ export class StaysOverviewPage {
   readonly totalElements = signal(0);
   readonly pageSize = 10;
   constructor() {
+    const practice = inject(PracticeAccess, { optional: true });
     const info = this.router.currentNavigation()?.extras.info as
       | { fromStayCreation?: boolean; createdStayId?: string }
       | undefined;
@@ -145,18 +150,25 @@ export class StaysOverviewPage {
           : 'OVERLAPS',
       });
       this.draftSearchFilters.set(this.searchFilters());
-      this.loadStays();
+      this.loadStays(this.page());
     });
+    stayForegroundReturns(inject(DOCUMENT))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if ((practice?.current ?? 'ordinary') === 'ordinary')
+          this.loadStays(this.requestedPage, true);
+      });
   }
-  loadStays(page = this.page()): void {
+  loadStays(page = this.requestedPage, background = false): void {
     if (this.destroyed) return;
+    this.requestedPage = page;
     clearTimeout(this.statusRefreshTimer);
-    this.selectedStay.set(null);
+    if (!background) this.selectedStay.set(null);
     this.selectedRequest?.unsubscribe();
     const id = ++this.requestId;
     this.request?.unsubscribe();
     this.emptyStateRequest?.unsubscribe();
-    this.loading.set(true);
+    if (!background) this.loading.set(true);
     this.error.set(null);
     const statuses = Object.entries(this.statusVisibility())
       .filter(([, v]) => v)
@@ -165,8 +177,9 @@ export class StaysOverviewPage {
     if (statuses.length === 0) {
       this.stays.set([]);
       this.page.set(0);
+      this.requestedPage = 0;
       this.totalElements.set(0);
-      this.resolveGlobalEmptyState(id);
+      this.resolveGlobalEmptyState(id, background);
       return;
     }
     this.request = this.api.getStayOverview(page, { statuses, ...search }).subscribe({
@@ -174,7 +187,7 @@ export class StaysOverviewPage {
         if (this.destroyed || id !== this.requestId) return;
         const lastValidPage = Math.max(0, Math.ceil(r.totalElements / this.pageSize) - 1);
         if (page > lastValidPage) {
-          this.loadStays(lastValidPage);
+          this.loadStays(lastValidPage, background);
           return;
         }
         this.stays.set(r.items);
@@ -184,14 +197,14 @@ export class StaysOverviewPage {
           this.statusRefreshTimer = setTimeout(() => this.loadStays(), r.statusRefreshDelay);
         }
         if (r.totalElements === 0) {
-          this.resolveGlobalEmptyState(id);
+          this.resolveGlobalEmptyState(id, background);
           return;
         }
         this.globallyEmpty.set(false);
         this.loading.set(false);
         // A late list response must not supersede a navigation the user started.
         if (!this.router.currentNavigation()) this.syncPage();
-        this.resolveSelectedStay(r.items);
+        this.resolveSelectedStay(r.items, background);
       },
       error: () => {
         if (!this.destroyed && id === this.requestId) {
@@ -201,7 +214,7 @@ export class StaysOverviewPage {
       },
     });
   }
-  private resolveGlobalEmptyState(id: number): void {
+  private resolveGlobalEmptyState(id: number, background: boolean): void {
     if (this.destroyed || id !== this.requestId) return;
     this.emptyStateRequest = this.api
       .getStayOverview(0, {
@@ -215,7 +228,7 @@ export class StaysOverviewPage {
           this.globallyEmpty.set(r.totalElements === 0);
           this.loading.set(false);
           if (!this.router.currentNavigation()) this.syncPage();
-          this.resolveSelectedStay([]);
+          this.resolveSelectedStay([], background);
         },
         error: () => {
           if (!this.destroyed && id === this.requestId) {
@@ -344,16 +357,16 @@ export class StaysOverviewPage {
       });
     }
   }
-  private resolveSelectedStay(items: StayOverviewItem[]): void {
+  private resolveSelectedStay(items: StayOverviewItem[], background: boolean): void {
     if (this.destroyed) return;
     const selectedId = this.selectedStayId();
     this.selectedRequest?.unsubscribe();
     if (!selectedId || items.some((stay) => stay.id === selectedId)) {
       this.selectedStay.set(null);
-      this.scrollSelected();
+      if (!background) this.scrollSelected();
       return;
     }
-    this.selectedStay.set(null);
+    if (!background) this.selectedStay.set(null);
     this.selectedRequest = forkJoin({
       detail: this.api.getStayDetail(selectedId),
       stay: this.api.getStayById(selectedId),
@@ -365,7 +378,7 @@ export class StaysOverviewPage {
           return;
         }
         this.selectedStay.set(this.selectedOverview(detail, stay));
-        this.scrollSelected();
+        if (!background) this.scrollSelected();
       },
       error: () => {
         if (!this.destroyed) this.selectedStay.set(null);

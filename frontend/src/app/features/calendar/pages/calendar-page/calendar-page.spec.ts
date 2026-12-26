@@ -1509,6 +1509,42 @@ describe('CalendarPage', () => {
     }
   });
 
+  it('uses the current month response after one foreground return without resetting its filter', () => {
+    const visibilityState = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const old = new Subject<HttpResponse<Stay[]>>();
+    try {
+      localStorage.setItem(
+        'catworld.calendar.preferences',
+        JSON.stringify({ visibleMonth: '2099-01-01' }),
+      );
+      const completed = { ...stay, status: 'CHECKED_OUT' as const };
+      stayApiService.getStays
+        .mockReturnValueOnce(old)
+        .mockReturnValueOnce(of(stayResponse([completed])));
+      createComponent();
+      const filter = {
+        reserved: false,
+        'checked-in': true,
+        'checked-out': false,
+        cancelled: false,
+      };
+      component.statusVisibility.set(filter);
+      expect(old.observed).toBe(true);
+
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(stayApiService.getStays).toHaveBeenCalledTimes(2);
+      expect(stayApiService.getStays.mock.calls[0]).toEqual(stayApiService.getStays.mock.calls[1]);
+      expect(old.observed).toBe(false);
+      expect(component.stays()).toEqual([completed]);
+      expect(component.filteredStays()).toEqual([]);
+      expect(component.statusVisibility()).toEqual(filter);
+      expect(component.visibleMonth()).toBe('2099-01-01');
+    } finally {
+      visibilityState.mockRestore();
+    }
+  });
+
   it('hides incomplete adjacent dates in every mode and loads their complete population on navigation', async () => {
     const crossing = { ...stay, startAt: '2030-01-31T10:00:00', endAt: '2030-02-02T10:00:00' };
     const adjacent = {

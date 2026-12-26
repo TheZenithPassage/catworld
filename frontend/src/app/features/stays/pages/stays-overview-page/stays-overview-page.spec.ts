@@ -5,6 +5,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, EMPTY, of, Subject } from 'rxjs';
 import { vi } from 'vitest';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { StayApiService } from '../../services/stay-api.service';
 import { StayStatusVisibilityPreferencesService } from '../../services/stay-status-visibility-preferences.service';
@@ -17,6 +18,15 @@ import { StaySearchFiltersComponent } from '../../components/stay-search-filters
 import { StaysOverviewPage } from './stays-overview-page';
 describe('StaysOverviewPage server paging', () => {
   const api = { getStayOverview: vi.fn(), getStayDetail: vi.fn(), getStayById: vi.fn() };
+  const practice = {
+    current: 'ordinary',
+    active: () => false,
+    enabled: () => false,
+    tasks: () => [],
+    section: () => null,
+    canPractice: () => false,
+    hasProgress: () => false,
+  };
   const visibility = {
     read: () => ({ reserved: true, 'checked-in': true, 'checked-out': false, cancelled: false }),
     store: vi.fn(),
@@ -24,6 +34,7 @@ describe('StaysOverviewPage server paging', () => {
   const queryParams = new BehaviorSubject(convertToParamMap({ selectedStayId: 's', page: '2' }));
   beforeEach(async () => {
     vi.clearAllMocks();
+    practice.current = 'ordinary';
     queryParams.next(convertToParamMap({ selectedStayId: 's', page: '2' }));
     api.getStayOverview.mockReturnValue(of({ items: [], page: 0, pageSize: 10, totalElements: 0 }));
     api.getStayDetail.mockReturnValue(
@@ -58,6 +69,7 @@ describe('StaysOverviewPage server paging', () => {
         provideNoopAnimations(),
         provideRouter([]),
         { provide: StayApiService, useValue: api },
+        { provide: PracticeAccess, useValue: practice },
         { provide: StayStatusVisibilityPreferencesService, useValue: visibility },
         { provide: EntityDetailDialogService, useValue: { open: () => EMPTY } },
         {
@@ -69,6 +81,76 @@ describe('StaysOverviewPage server paging', () => {
         },
       ],
     }).compileComponents();
+  });
+
+  it('discards a held list read on foreground return and keeps the requested page and selection', () => {
+    const visibilityState = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const item = {
+      id: 's',
+      status: 'CHECKED_IN',
+      startAt: '2099-01-01T10:00:00',
+      endAt: '2099-01-02T10:00:00',
+      ownerId: 'o',
+      ownerName: 'Ada',
+      cats: [{ id: 'c', name: 'Milo' }],
+    };
+    const old = new Subject();
+    try {
+      queryParams.next(
+        convertToParamMap({
+          selectedStayId: 's',
+          statusFilter: 'CHECKED_IN',
+          ownerId: 'o',
+        }),
+      );
+      api.getStayOverview
+        .mockReturnValueOnce(of({ items: [item], page: 0, totalElements: 31 }))
+        .mockReturnValueOnce(old)
+        .mockReturnValueOnce(of({ items: [item], page: 2, totalElements: 31 }));
+      const fixture = TestBed.createComponent(StaysOverviewPage);
+      const component = fixture.componentInstance;
+      fixture.detectChanges();
+      component.changePage({ pageIndex: 2, pageSize: 10, length: 31 });
+      expect(old.observed).toBe(true);
+
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+      expect(api.getStayOverview).toHaveBeenCalledTimes(3);
+      expect(api.getStayOverview).toHaveBeenLastCalledWith(
+        2,
+        expect.objectContaining({ statuses: ['CHECKED_IN'], ownerId: 'o' }),
+      );
+      expect(old.observed).toBe(false);
+      expect(component.page()).toBe(2);
+      expect(component.stays()).toEqual([item]);
+      expect(component.selectedStayId()).toBe('s');
+
+      practice.current = 'waiting';
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      expect(api.getStayOverview).toHaveBeenCalledTimes(3);
+    } finally {
+      visibilityState.mockRestore();
+    }
+  });
+
+  it('updates a previously empty status filter on foreground return', () => {
+    queryParams.next(convertToParamMap({ statusFilter: 'CHECKED_OUT' }));
+    const empty = { items: [], page: 0, totalElements: 0 };
+    const completed = { id: 's', status: 'CHECKED_OUT' };
+    api.getStayOverview
+      .mockReturnValueOnce(of(empty))
+      .mockReturnValueOnce(of({ ...empty, totalElements: 1 }))
+      .mockReturnValueOnce(of({ ...empty, items: [completed], totalElements: 1 }));
+    const fixture = TestBed.createComponent(StaysOverviewPage);
+    expect(fixture.componentInstance.stays()).toEqual([]);
+    window.dispatchEvent(new Event('focus'));
+    expect(api.getStayOverview).toHaveBeenCalledTimes(3);
+    expect(api.getStayOverview).toHaveBeenLastCalledWith(
+      0,
+      expect.objectContaining({ statuses: ['CHECKED_OUT'] }),
+    );
+    expect(fixture.componentInstance.stays()).toEqual([completed]);
   });
   it('encodes defaults, preserves the selected identifier and clamps the page', () => {
     api.getStayOverview

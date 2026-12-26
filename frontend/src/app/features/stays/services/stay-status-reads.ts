@@ -1,4 +1,28 @@
-import { finalize, Subscription, type Observable, type Observer } from 'rxjs';
+import {
+  distinctUntilChanged,
+  EMPTY,
+  filter,
+  finalize,
+  fromEvent,
+  map,
+  merge,
+  Subscription,
+  type Observable,
+  type Observer,
+} from 'rxjs';
+
+export function stayForegroundReturns(document: Document): Observable<true> {
+  const window = document.defaultView;
+  if (!window) return EMPTY;
+  return merge(
+    fromEvent(window, 'blur').pipe(map(() => false)),
+    fromEvent(window, 'focus').pipe(map(() => true)),
+    fromEvent(document, 'visibilitychange').pipe(map(() => document.visibilityState === 'visible')),
+  ).pipe(
+    distinctUntilChanged(),
+    filter((foreground): foreground is true => foreground),
+  );
+}
 
 export class StayStatusReads {
   private active?: Subscription;

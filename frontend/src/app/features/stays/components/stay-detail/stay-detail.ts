@@ -23,7 +23,7 @@ import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { ScheduledStayDetail, StayApiService } from '../../services/stay-api.service';
-import { StayStatusReads } from '../../services/stay-status-reads';
+import { stayForegroundReturns, StayStatusReads } from '../../services/stay-status-reads';
 import { Stay } from '../../models/stay.model';
 import type { StayMovementType } from '../../models/stay-movement.model';
 import { StayEditor } from '../stay-editor/stay-editor';
@@ -36,7 +36,7 @@ import {
   MatDialogClose,
   MatDialogRef,
 } from '@angular/material/dialog';
-import { filter, fromEvent, merge } from 'rxjs';
+import { filter } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import {
@@ -147,17 +147,9 @@ export class StayDetail {
       this.invalidateOperational();
       this.deletionGeneration++;
     });
-    const window = this.document.defaultView;
-    if (window) {
-      merge(
-        fromEvent(window, 'focus'),
-        fromEvent(this.document, 'visibilitychange').pipe(
-          filter(() => this.document.visibilityState === 'visible'),
-        ),
-      )
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe(() => this.refreshStatus());
-    }
+    stayForegroundReturns(this.document)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.refreshStatus());
     effect(() => {
       const id = this.entityId();
       this.invalidateOperational();
@@ -199,9 +191,13 @@ export class StayDetail {
     });
   }
   private refreshStatus(): void {
-    this.statusReads.afterCurrent(() => {
+    this.statusReads.afterCurrent((queued) => {
       const id = this.entityId();
-      if (this.loading() || this.loadedEntityId !== id) return;
+      if (this.loading()) return;
+      if (this.loadedEntityId !== id) {
+        if (queued) this.load(id);
+        return;
+      }
 
       this.statusReads.replace(this.api.getStayDetail(id), {
         next: (detail) => {

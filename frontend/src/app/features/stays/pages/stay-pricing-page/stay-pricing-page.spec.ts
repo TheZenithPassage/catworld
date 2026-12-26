@@ -189,6 +189,7 @@ describe('StayPricingPage', () => {
       const dialogData = dialog.open.mock.lastCall?.[1].data as PaymentActionDialogData;
 
       window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('blur'));
       window.dispatchEvent(new Event('focus'));
       oldRead.next({ ...current, statusRefreshDelay: 40 } as Stay);
       oldRead.complete();
@@ -248,6 +249,7 @@ describe('StayPricingPage', () => {
       fixture.detectChanges();
       window.dispatchEvent(new Event('focus'));
       expect(inFlight.observed).toBe(true);
+      window.dispatchEvent(new Event('blur'));
       document.dispatchEvent(new Event('visibilitychange'));
 
       const practiceReturn = TestBed.inject(PracticeReturn);

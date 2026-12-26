@@ -149,6 +149,7 @@ describe('StayDetail scheduled dates and recorded movements', () => {
     expect(editor.saveDisabled()).toBe(false);
 
     window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('blur'));
     window.dispatchEvent(new Event('focus'));
     respondWithStay('CHECKED_IN', movements, undefined, false);
     const detail = respondWithStay('CHECKED_OUT', movements, undefined, false);

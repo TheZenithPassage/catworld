@@ -4,7 +4,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
-import { filter, fromEvent, merge } from 'rxjs';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { PracticeReturn } from '../../../../core/practice/practice-return';
@@ -18,7 +17,7 @@ import { CapturedQuoteBreakdown } from '../../components/captured-quote-breakdow
 import { AgreedAmountCorrectionDialog } from '../../components/agreed-amount-correction-dialog/agreed-amount-correction-dialog';
 import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { StayStatusReads } from '../../services/stay-status-reads';
+import { stayForegroundReturns, StayStatusReads } from '../../services/stay-status-reads';
 import { formatPesos } from '../../utils/stay-money.util';
 import { calendarReturnUrl } from '../../utils/stay-return-url';
 import { getStayStatus } from '../../utils/stay-status.util';
@@ -84,14 +83,8 @@ export class StayPricingPage {
         } else if (this.loading()) this.load();
         else if (this.stay()) this.refreshStatus(true);
       });
-    const window = this.document.defaultView;
-    if (window && this.authSession.hasRole('STAFF')) {
-      merge(
-        fromEvent(window, 'focus'),
-        fromEvent(this.document, 'visibilitychange').pipe(
-          filter(() => this.document.visibilityState === 'visible'),
-        ),
-      )
+    if (this.authSession.hasRole('STAFF')) {
+      stayForegroundReturns(this.document)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe(() => this.refreshStatus());
     }
@@ -144,11 +137,15 @@ export class StayPricingPage {
       const currentCheck = this.recheck();
       const fromPractice = returningFromPractice || currentCheck?.fromPractice === true;
       const confirmingData = fromPractice || queued || currentCheck !== null;
+      if (this.parked || !this.stayId || this.loading()) return;
+      if (queued && this.loadFailed()) {
+        this.load();
+        return;
+      }
       const status = this.stay()?.status;
       const staffHasOpenStay =
         this.authSession.hasRole('STAFF') && (status === 'RESERVED' || status === 'CHECKED_IN');
-      if (this.parked || !this.stayId || this.loading() || (!confirmingData && !staffHasOpenStay))
-        return;
+      if (!confirmingData && !staffHasOpenStay) return;
 
       if (confirmingData) {
         clearTimeout(this.statusRefreshTimer);

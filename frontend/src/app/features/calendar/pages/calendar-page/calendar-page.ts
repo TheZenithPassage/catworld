@@ -2,7 +2,7 @@ import { Guidance, HelpTarget } from '../../../../shared/guidance/guidance';
 import { ContextHelp } from '../../../../shared/guidance/context-help';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { StayGuide } from '../../../../core/creation-flow/stay-guide';
-import { Location } from '@angular/common';
+import { DOCUMENT, Location } from '@angular/common';
 import {
   afterEveryRender,
   afterNextRender,
@@ -36,6 +36,7 @@ import enGbLocale from '@fullcalendar/core/locales/en-gb';
 
 import { Stay } from '../../../stays/models/stay.model';
 import { StayApiService } from '../../../stays/services/stay-api.service';
+import { stayForegroundReturns } from '../../../stays/services/stay-status-reads';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import {
   preparationRefreshDelay,
@@ -709,6 +710,11 @@ export class CalendarPage implements OnDestroy {
       this.schedulePracticeReady();
     });
     if (this.practice) return;
+    stayForegroundReturns(inject(DOCUMENT))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if ((this.practiceAccess?.current ?? 'ordinary') === 'ordinary') this.loadStays();
+      });
     afterNextRender(() => this.loadPreparationCount());
     effect(() => {
       if (
