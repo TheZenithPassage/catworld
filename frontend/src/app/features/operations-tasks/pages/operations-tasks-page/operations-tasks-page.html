@@ -93,7 +93,10 @@
                 }
                 <div class="task-meta">
                   @if (task.dueDate; as dueDate) {
-                    <time [attr.datetime]="dueDate">{{ displayDueDate(dueDate) }}</time>
+                    <span>
+                      {{ copy().dueDateLabel }} ·
+                      <time [attr.datetime]="dueDate">{{ displayDueDate(dueDate) }}</time>
+                    </span>
                   }
                   <span>{{ attribution(task) }}</span>
                 </div>

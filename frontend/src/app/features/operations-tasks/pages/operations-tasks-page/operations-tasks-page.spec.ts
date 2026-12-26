@@ -118,6 +118,17 @@ describe('OperationsTasksPage', () => {
     http.expectNone({ method: 'GET', url });
   });
 
+  it('labels the task deadline separately from the linked stay dates', () => {
+    const dueDate = '2026-11-18';
+    expectList([{ ...task, dueDate }]);
+    const deadline = host.querySelector<HTMLTimeElement>(`time[datetime="${dueDate}"]`)!;
+    const stayContext = host.querySelector('.task-stay-link');
+
+    expect(deadline.parentElement?.textContent).toContain('Due date');
+    expect(stayContext?.textContent).toContain('Clementine');
+    expect(stayContext?.textContent).not.toContain(deadline.textContent?.trim());
+  });
+
   it('creates a linked task in the modal and opens its existing stay detail', async () => {
     expectList([]);
     const dialog = await openTaskDialog();
