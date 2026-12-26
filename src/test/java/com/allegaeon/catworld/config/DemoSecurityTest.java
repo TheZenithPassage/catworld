@@ -75,6 +75,7 @@ class DemoSecurityTest {
     @BeforeEach
     void clearActivity() {
         when(clock.instant()).thenReturn(Instant.parse("2026-11-25T22:00:00Z"));
+        when(clock.getZone()).thenReturn(ZoneId.of("America/Argentina/Buenos_Aires"));
         jdbc.update("""
                 UPDATE demo_activity
                 SET generation = ?, pending_writes = 0, last_changed_at = NULL, photo_uploads = 0
