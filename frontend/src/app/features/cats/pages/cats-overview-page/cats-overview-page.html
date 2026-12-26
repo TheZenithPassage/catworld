@@ -53,7 +53,7 @@
             cat.name +
             (cat.deceased ? ', ' + text().entityDetail.deceased : '')
           "
-          (click)="openCat(cat)"
+          (click)="openCat(cat, $event.currentTarget)"
           (keydown)="activateCat($event, cat)"
         >
           <div class="cat-photo" [attr.data-cat-photo]="cat.hasPhoto" [attr.data-cat-id]="cat.id">

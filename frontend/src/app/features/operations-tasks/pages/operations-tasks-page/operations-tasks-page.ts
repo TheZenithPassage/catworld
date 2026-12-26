@@ -1,12 +1,16 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  ElementRef,
   inject,
+  Injector,
   signal,
+  viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
@@ -60,6 +64,14 @@ export class OperationsTasksPage {
   private readonly businessTime = inject(BusinessTimeService);
   private readonly i18n = inject(I18nService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly resolutionActions = viewChildren<unknown, ElementRef<HTMLButtonElement>>(
+    'resolutionAction',
+    { read: ElementRef },
+  );
+  private readonly taskTabs = viewChildren<unknown, ElementRef<HTMLButtonElement>>('taskTab', {
+    read: ElementRef,
+  });
   private listRequest?: Subscription;
   private refreshTimer?: ReturnType<typeof setTimeout>;
 
@@ -151,7 +163,7 @@ export class OperationsTasksPage {
       });
   }
 
-  toggleResolution(task: OperationsTask): void {
+  toggleResolution(task: OperationsTask, trigger?: EventTarget | null): void {
     if (this.changingId()) return;
     this.changingId.set(task.id);
     this.resolutionError.set(null);
@@ -159,7 +171,15 @@ export class OperationsTasksPage {
       .changeResolution(task, task.bucket !== 'RESOLVED')
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => {
+        next: (updated) => {
+          if (trigger === this.document.activeElement) {
+            const visible = this.groups().flatMap((group) => group.tasks);
+            const index = visible.findIndex((item) => item.id === task.id);
+            this.restoreResolutionFocus((visible[index + 1] ?? visible[index - 1])?.id);
+          }
+          this.tasks.update((tasks) =>
+            tasks.map((item) => (item.id === updated.id ? updated : item)),
+          );
           this.changingId.set(null);
           this.loadTasks();
         },
@@ -170,6 +190,22 @@ export class OperationsTasksPage {
           if (stale) this.loadTasks();
         },
       });
+  }
+
+  private restoreResolutionFocus(taskId?: string): void {
+    afterNextRender(
+      () => {
+        if (this.document.activeElement !== this.document.body) return;
+        const nextAction = this.resolutionActions().find(
+          (action) => action.nativeElement.dataset['taskId'] === taskId,
+        );
+        const activeTab = this.taskTabs().find(
+          (tab) => tab.nativeElement.dataset['practice'] === 'task-tab-' + this.tab(),
+        );
+        (nextAction ?? activeTab)?.nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   linkFor(task: OperationsTask): TaskLink | null {

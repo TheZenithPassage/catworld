@@ -1357,25 +1357,39 @@ describe('CatCreatePage', () => {
     expect(component.vetId()).toBe('vet-1');
   });
 
-  it('keeps an unfinished rabies date after canceling vet creation', async () => {
+  it('keeps each unfinished cat date and returns to the vet action after canceling vet creation', async () => {
     createComponent();
     await fixture.whenStable();
-    function rabiesDay(): HTMLInputElement {
-      const root = fixture.nativeElement.querySelector('[name="lastRabiesDate"]').parentElement;
+    function dayInput(name: string): HTMLInputElement {
+      const root = fixture.nativeElement.querySelector(`input[name="${name}"]`).parentElement;
       return root.querySelector('[data-part="day"]');
     }
-    const day = rabiesDay();
-    day.value = '23';
-    day.dispatchEvent(new Event('input'));
+    const dates = {
+      birthDate: '11',
+      lastInternalDewormingDate: '12',
+      lastExternalDewormingDate: '13',
+      lastTripleFelineDate: '14',
+      lastRabiesDate: '23',
+    } as const;
+    for (const [name, value] of Object.entries(dates)) {
+      const day = dayInput(name);
+      day.value = value;
+      day.dispatchEvent(new Event('input'));
+    }
     component.createRelated('vet', cancelableClick());
     returnFromCancelledRelated('vet', latestCreatedFlowId());
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(component.lastRabiesDate()).toBe('');
-    expect(rabiesDay().value).toBe('23');
-    expect(rabiesDay().closest('app-temporal-picker')?.querySelector('input')?.validity.valid).toBe(
-      false,
+    for (const name of Object.keys(dates) as (keyof typeof dates)[]) {
+      expect(component[name]()).toBe('');
+      expect(dayInput(name).value).toBe(dates[name]);
+      expect(
+        dayInput(name).closest('app-temporal-picker')?.querySelector('input')?.validity.valid,
+      ).toBe(false);
+    }
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('.related-action[href="/vets/new"]'),
     );
   });
 

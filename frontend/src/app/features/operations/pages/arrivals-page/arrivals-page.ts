@@ -103,6 +103,10 @@ export class ArrivalsPage {
       });
   }
 
+  refreshManually(): void {
+    if (this.state() !== 'loading') this.loadPreparation();
+  }
+
   changeDaysAhead(value: string): void {
     this.daysAhead.set(value);
     if (this.invalidDaysAhead() || value === this.preparation.readDaysAhead()) return;

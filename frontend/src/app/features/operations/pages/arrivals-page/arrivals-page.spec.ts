@@ -125,6 +125,11 @@ describe('ArrivalsPage', () => {
       (button) => button.textContent.trim() === 'Actualizar',
     );
     expect(refresh).toBeDefined();
+    refresh!.focus();
+    refresh!.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(refresh);
+    expect(refresh!.getAttribute('aria-disabled')).toBe('true');
     refresh!.click();
 
     expectPreparation().flush([
@@ -140,9 +145,31 @@ describe('ArrivalsPage', () => {
       },
     ]);
     fixture.detectChanges();
+    expect(document.activeElement).toBe(refresh);
+    expect(refresh!.getAttribute('aria-disabled')).not.toBe('true');
     expect(page.querySelector('article a')?.getAttribute('href')).toContain(
       'reviewId=proposal-new',
     );
+  });
+
+  it('keeps the refresh action focused and offers a retry after the request fails', () => {
+    expectPreparation().flush([]);
+    fixture.detectChanges();
+    const refresh: HTMLButtonElement = fixture.nativeElement.querySelector(
+      'header .page-actions button',
+    );
+    refresh.focus();
+    refresh.click();
+    expectPreparation().flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(refresh);
+    expect(refresh.textContent).toContain('Reintentar');
+    expect(fixture.nativeElement.querySelector('app-ui-state [role="alert"]')).not.toBeNull();
+    refresh.click();
+    expectPreparation().flush([stay]);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(refresh);
+    expect(refresh.textContent).toContain('Actualizar');
   });
 
   it('reloads when the page is visible again after a suspended timer', () => {

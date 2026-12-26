@@ -236,7 +236,8 @@ textarea {
   font: inherit;
 }
 
-:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+:where(a, button, input, select, textarea, [tabindex]):focus-visible,
+button.cw-async-action:focus-visible {
   outline: 2px solid var(--color-primary-hover);
   outline-offset: 3px;
 }

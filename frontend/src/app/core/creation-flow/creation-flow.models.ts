@@ -13,6 +13,15 @@ export type CreationFlowId = string & { readonly __creationFlowId: unique symbol
 export type CreationFlowRoot = 'cat' | 'stay';
 export type CreationFlowFrameKind = CreationFlowRoot;
 
+export const CAT_HEALTH_DATE_FIELDS = [
+  'lastInternalDewormingDate',
+  'lastExternalDewormingDate',
+  'lastTripleFelineDate',
+  'lastRabiesDate',
+] as const;
+export type CatCreationDateField = 'birthDate' | (typeof CAT_HEALTH_DATE_FIELDS)[number];
+export type CatRelatedRecord = 'owner' | 'vet';
+
 export interface CatCreationDraft {
   name: string;
   birthDate: string;
@@ -38,7 +47,8 @@ export interface CatCreationDraft {
   lastExternalDewormingDate: string;
   lastTripleFelineDate: string;
   lastRabiesDate: string;
-  lastRabiesDateDraft?: IncompleteTemporalDraft;
+  dateDrafts?: Partial<Record<CatCreationDateField, IncompleteTemporalDraft>>;
+  relatedRecord?: CatRelatedRecord;
   ownerId: string;
   vetId: string;
   photo: File | null;

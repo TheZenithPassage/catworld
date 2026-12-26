@@ -9,11 +9,16 @@
       <app-section-help [questions]="[{ topic: 'prepareArrival' }]" section="arrivals" />
     </div>
     <div class="page-actions">
-      @if (state() === 'ready') {
-        <button mat-stroked-button type="button" (click)="loadPreparation()">
-          {{ copy().refresh }}
-        </button>
-      }
+      <button
+        mat-stroked-button
+        class="cw-async-action"
+        type="button"
+        [disabled]="state() === 'loading'"
+        [disabledInteractive]="true"
+        (click)="refreshManually()"
+      >
+        {{ state() === 'error' ? copy().retry : copy().refresh }}
+      </button>
       <a mat-stroked-button data-practice="family-return-calendar" [routerLink]="calendarLink">{{
         copy().backToCalendar
       }}</a>
@@ -49,12 +54,7 @@
   @if (state() === 'loading') {
     <app-ui-state kind="loading" [message]="copy().loading" />
   } @else if (state() === 'error') {
-    <app-ui-state
-      kind="error"
-      [message]="copy().error"
-      [actionLabel]="copy().retry"
-      (actionTriggered)="loadPreparation()"
-    />
+    <app-ui-state kind="error" [message]="copy().error" />
   } @else if (stays().length === 0) {
     <app-ui-state kind="empty" [message]="copy().empty" data-practice="family-preparations-empty" />
   } @else {

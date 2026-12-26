@@ -5,6 +5,12 @@
   gap: 0.45rem 0.65rem;
   flex-wrap: wrap;
   min-inline-size: 0;
+
+  > .cw-wrap-page-title {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
 }
 
 .heading-with-help--start {

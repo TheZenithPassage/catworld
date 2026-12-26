@@ -4,6 +4,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { EMPTY, of, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
+import { EntityDetailUpdate } from '../../../../shared/entity-detail/entity-reference';
 import { OwnerApiService } from '../../services/owner-api.service';
 import { OwnersOverviewPage } from './owners-overview-page';
 
@@ -35,6 +36,29 @@ describe('OwnersOverviewPage paging', () => {
         },
       ],
     }).compileComponents();
+  });
+
+  it('keeps the existing directory row available while refreshing a saved owner', () => {
+    const owner = { id: 'o', fullName: 'Ada', cats: [] };
+    const result = { items: [owner], page: 0, pageSize: 10, totalElements: 1 };
+    const refresh = new Subject<typeof result>();
+    api.getOwnerOverview.mockReturnValueOnce(of(result)).mockReturnValueOnce(refresh);
+    const updates = new Subject<EntityDetailUpdate>();
+    vi.spyOn(TestBed.inject(EntityDetailDialogService), 'open').mockReturnValue(updates);
+    const fixture = TestBed.createComponent(OwnersOverviewPage);
+    fixture.detectChanges();
+    const row: HTMLElement = fixture.nativeElement.querySelector('article.overview-card');
+    row.focus();
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    updates.next({ entityType: 'owner', entityId: 'o' });
+    fixture.detectChanges();
+    expect(row.isConnected).toBe(true);
+
+    updates.complete();
+    refresh.next({ ...result, items: [{ ...owner, fullName: 'Ada Ruiz' }] });
+    fixture.detectChanges();
+    expect(row.textContent).toContain('Ada Ruiz');
+    expect(document.activeElement).toBe(row);
   });
   it('debounces one-character search, pages immediately, and ignores superseded responses', () => {
     vi.useFakeTimers();

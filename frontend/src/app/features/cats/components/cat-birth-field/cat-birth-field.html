@@ -16,6 +16,7 @@
     <app-temporal-picker
       type="date"
       name="birthDate"
+      [restoredDraft]="restoredDraft()"
       required
       [disabled]="disabled()"
       [errorStateMatcher]="errorStateMatcher"

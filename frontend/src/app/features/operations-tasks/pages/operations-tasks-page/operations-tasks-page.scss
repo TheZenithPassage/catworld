@@ -8,6 +8,7 @@
 
 .operations-tasks {
   container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 

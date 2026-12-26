@@ -1,14 +1,16 @@
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
-import type { IncompleteTemporalDraft } from '../../../../shared/temporal-picker/temporal-segments';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
 import { formFieldError } from '../../../../shared/forms/form-field-error';
 import { CatFormFeedback } from '../../components/cat-form-feedback';
 import {
   AfterViewInit,
+  afterNextRender,
   Component,
   DestroyRef,
+  ElementRef,
   inject,
+  Injector,
   signal,
   ViewChild,
   viewChildren,
@@ -22,7 +24,13 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { finalize } from 'rxjs';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { CREATION_FLOW_QUERY_PARAM } from '../../../../core/creation-flow/creation-flow.models';
+import {
+  CAT_HEALTH_DATE_FIELDS,
+  type CatCreationDateField,
+  type CatCreationDraft,
+  type CatRelatedRecord,
+  CREATION_FLOW_QUERY_PARAM,
+} from '../../../../core/creation-flow/creation-flow.models';
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { TrimRequiredDirective } from '../../../../shared/forms/trim-required.directive';
@@ -91,10 +99,16 @@ export class CatCreatePage implements AfterViewInit {
   @ViewChild(CatInformationalPhotoGallery) private gallery?: CatInformationalPhotoGallery;
   @ViewChild('ownerSelector') private ownerSelector?: RemoteEntitySelector<OwnerLookup>;
   @ViewChild('vetSelector') private vetSelector?: RemoteEntitySelector<VetLookup>;
+  @ViewChild(CatBirthField) private birthField?: CatBirthField;
+  @ViewChild('ownerCreateAction', { read: ElementRef })
+  private ownerCreateAction?: ElementRef<HTMLAnchorElement>;
+  @ViewChild('vetCreateAction', { read: ElementRef })
+  private vetCreateAction?: ElementRef<HTMLAnchorElement>;
   private readonly catApiService = inject(CatApiService);
   private readonly profileOptions = inject(CatProfileOptionsService);
   private readonly catalogTextConfirmation = inject(CatalogTextConfirmation);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly i18nService = inject(I18nService);
@@ -135,7 +149,7 @@ export class CatCreatePage implements AfterViewInit {
   readonly lastExternalDewormingDate = signal('');
   readonly lastTripleFelineDate = signal('');
   readonly lastRabiesDate = signal('');
-  protected readonly lastRabiesDateDraft = signal<IncompleteTemporalDraft | undefined>(undefined);
+  protected readonly dateDrafts = signal<NonNullable<CatCreationDraft['dateDrafts']>>({});
 
   readonly submitting = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
@@ -174,7 +188,7 @@ export class CatCreatePage implements AfterViewInit {
       this.lastExternalDewormingDate.set(draft.lastExternalDewormingDate);
       this.lastTripleFelineDate.set(draft.lastTripleFelineDate);
       this.lastRabiesDate.set(draft.lastRabiesDate);
-      this.lastRabiesDateDraft.set(draft.lastRabiesDateDraft);
+      this.dateDrafts.set(draft.dateDrafts ?? {});
       const returnedOwnerId = this.route.snapshot.queryParamMap.get('ownerId');
       const returnedVetId = this.route.snapshot.queryParamMap.get('vetId');
       const ownerId = returnedOwnerId || draft.ownerId;
@@ -183,6 +197,11 @@ export class CatCreatePage implements AfterViewInit {
       if (vetId) this.resolveCommittedVetId(vetId);
       if (draft.photo) this.photoInput?.restore(draft.photo);
       for (const file of draft.informationalPhotos ?? []) this.gallery?.stage(file);
+      if (draft.relatedRecord) {
+        const action =
+          draft.relatedRecord === 'owner' ? this.ownerCreateAction : this.vetCreateAction;
+        afterNextRender(() => action?.nativeElement.focus(), { injector: this.injector });
+      }
       return;
     }
     if (!hasFlowMarker) {
@@ -212,6 +231,23 @@ export class CatCreatePage implements AfterViewInit {
   }
 
   private readonly healthDates = viewChildren(TemporalPicker);
+
+  protected updateDate(field: CatCreationDateField, value: string): void {
+    this[field].set(value);
+    this.clearDateDraft(field);
+  }
+
+  protected updateBirthPrecision(yearOnly: boolean): void {
+    this.yearOnly.set(yearOnly);
+    this.clearDateDraft('birthDate');
+  }
+
+  private clearDateDraft(field: CatCreationDateField): void {
+    this.dateDrafts.update((drafts) =>
+      drafts[field] ? { ...drafts, [field]: undefined } : drafts,
+    );
+  }
+
   submit(): void {
     if (this.submitting()) return;
     if (this.catalogDraft.changedField()) {
@@ -355,12 +391,12 @@ export class CatCreatePage implements AfterViewInit {
     return queryParams;
   }
 
-  createRelated(kind: 'owner' | 'vet', event: Event): void {
+  createRelated(kind: CatRelatedRecord, event: Event): void {
     event.preventDefault();
     if (this.submitting()) return;
     const existingId = this.route.snapshot.queryParamMap.get(CREATION_FLOW_QUERY_PARAM);
     const flowId = this.creationFlow.has(existingId) ? existingId : this.creationFlow.start('cat');
-    this.creationFlow.captureCat(flowId, this.captureDraft());
+    this.creationFlow.captureCat(flowId, this.captureDraft(kind));
     const destination = kind === 'owner' ? '/owners/new' : '/vets/new';
     this.creationFlow.expectHop(flowId, '/cats/new', destination);
     const queryParams =
@@ -410,7 +446,15 @@ export class CatCreatePage implements AfterViewInit {
     this.router.navigate(['/cats']);
   }
 
-  private captureDraft() {
+  private captureDraft(relatedRecord: CatRelatedRecord): CatCreationDraft {
+    const dateDrafts: NonNullable<CatCreationDraft['dateDrafts']> = {
+      birthDate: this.birthField?.captureIncompleteDraft(),
+    };
+    for (const name of CAT_HEALTH_DATE_FIELDS) {
+      dateDrafts[name] = this.healthDates()
+        .find((field) => field.name === name)
+        ?.captureIncompleteDraft();
+    }
     return {
       name: this.name(),
       birthDate: this.birthDate(),
@@ -436,9 +480,8 @@ export class CatCreatePage implements AfterViewInit {
       lastExternalDewormingDate: this.lastExternalDewormingDate(),
       lastTripleFelineDate: this.lastTripleFelineDate(),
       lastRabiesDate: this.lastRabiesDate(),
-      lastRabiesDateDraft: this.healthDates()
-        .find((field) => field.name === 'lastRabiesDate')
-        ?.captureIncompleteDraft(),
+      dateDrafts,
+      relatedRecord,
       ownerId: this.currentCommittedOwnerId(),
       vetId: this.currentCommittedVetId(),
       photo: this.photoInput?.mutation().photo ?? null,

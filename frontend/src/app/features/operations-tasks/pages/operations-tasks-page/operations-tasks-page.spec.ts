@@ -308,6 +308,25 @@ describe('OperationsTasksPage', () => {
     expect(host.textContent).toContain('Reopened by staff-example');
   });
 
+  it('keeps keyboard focus while resolving and returns it to the next task in the tab', async () => {
+    const nextTask = { ...task, id: 'next-task', description: 'Check the vaccine record' };
+    expectList([task, nextTask]);
+    selectTab('Today');
+    const current = host.querySelector<HTMLButtonElement>(`[data-task-id="${task.id}"]`)!;
+    current.focus();
+    current.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(current);
+    expect(current.getAttribute('aria-disabled')).toBe('true');
+    current.click();
+    const resolved: OperationsTask = { ...task, bucket: 'RESOLVED', revision: 1 };
+    http.expectOne({ method: 'PUT', url: url + '/' + task.id + '/resolution' }).flush(resolved);
+    expectList([resolved, nextTask]);
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(host.querySelector('[data-task-id="next-task"]'));
+    expect(activeTab()).toBe('Today');
+  });
+
   it('refreshes the task after a stale resolution', () => {
     expectList([task]);
     clickAction('Resolve');

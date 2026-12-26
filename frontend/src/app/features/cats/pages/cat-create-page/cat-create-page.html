@@ -54,9 +54,12 @@
 
     <app-cat-birth-field
       data-practice="cat-create-birth"
-      [(birthDate)]="birthDate"
+      [birthDate]="birthDate()"
+      (birthDateChange)="updateDate('birthDate', $event)"
       [(birthYear)]="birthYear"
-      [(yearOnly)]="yearOnly"
+      [yearOnly]="yearOnly()"
+      (yearOnlyChange)="updateBirthPrecision($event)"
+      [restoredDraft]="dateDrafts().birthDate"
       [error]="feedback.birthDateError()"
       [disabled]="submitting()"
     />
@@ -94,6 +97,7 @@
       />
 
       <a
+        #ownerCreateAction
         mat-stroked-button
         href="/owners/new"
         (click)="createRelated('owner', $event)"
@@ -112,6 +116,7 @@
       />
 
       <a
+        #vetCreateAction
         mat-stroked-button
         href="/vets/new"
         (click)="createRelated('vet', $event)"
@@ -248,8 +253,9 @@
       <app-temporal-picker
         type="date"
         name="lastInternalDewormingDate"
+        [restoredDraft]="dateDrafts().lastInternalDewormingDate"
         [ngModel]="lastInternalDewormingDate()"
-        (ngModelChange)="lastInternalDewormingDate.set($event)"
+        (ngModelChange)="updateDate('lastInternalDewormingDate', $event)"
       />
       <mat-error>{{ text().validation.invalidDate }}</mat-error>
     </mat-form-field>
@@ -274,8 +280,9 @@
       <app-temporal-picker
         type="date"
         name="lastExternalDewormingDate"
+        [restoredDraft]="dateDrafts().lastExternalDewormingDate"
         [ngModel]="lastExternalDewormingDate()"
-        (ngModelChange)="lastExternalDewormingDate.set($event)"
+        (ngModelChange)="updateDate('lastExternalDewormingDate', $event)"
       />
       <mat-error>{{ text().validation.invalidDate }}</mat-error>
     </mat-form-field>
@@ -286,8 +293,9 @@
         type="date"
         name="lastTripleFelineDate"
         data-practice="cat-create-triple-feline"
+        [restoredDraft]="dateDrafts().lastTripleFelineDate"
         [ngModel]="lastTripleFelineDate()"
-        (ngModelChange)="lastTripleFelineDate.set($event)"
+        (ngModelChange)="updateDate('lastTripleFelineDate', $event)"
       />
       <mat-error>{{ text().validation.invalidDate }}</mat-error>
     </mat-form-field>
@@ -297,10 +305,10 @@
       <app-temporal-picker
         type="date"
         name="lastRabiesDate"
-        [restoredDraft]="lastRabiesDateDraft()"
+        [restoredDraft]="dateDrafts().lastRabiesDate"
         data-practice="cat-create-rabies"
         [ngModel]="lastRabiesDate()"
-        (ngModelChange)="lastRabiesDate.set($event); lastRabiesDateDraft.set(undefined)"
+        (ngModelChange)="updateDate('lastRabiesDate', $event)"
       />
       <mat-error>{{ text().validation.invalidDate }}</mat-error>
     </mat-form-field>

@@ -1,4 +1,5 @@
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
+import type { IncompleteTemporalDraft } from '../../../../shared/temporal-picker/temporal-segments';
 import { Component, inject, input, model, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatCheckbox } from '@angular/material/checkbox';
@@ -41,10 +42,15 @@ export class CatBirthField {
   readonly yearOnly = model.required<boolean>();
   readonly error = input<string | null>(null);
   readonly disabled = input(false);
+  readonly restoredDraft = input<IncompleteTemporalDraft>();
   readonly errorStateMatcher = fieldErrorMatcher(this.error);
 
   get badInput(): boolean {
     return this.dateEditor()?.badInput ?? false;
+  }
+
+  captureIncompleteDraft(): IncompleteTemporalDraft | undefined {
+    return this.dateEditor()?.captureIncompleteDraft();
   }
 
   changePrecision(yearOnly: boolean): void {

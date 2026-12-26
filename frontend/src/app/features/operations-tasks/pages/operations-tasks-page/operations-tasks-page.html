@@ -1,7 +1,7 @@
 <section class="operations-tasks cw-page">
   <header class="page-header page-header--split">
     <div class="heading-with-help">
-      <h2>{{ copy().title }}</h2>
+      <h2 class="cw-wrap-page-title">{{ copy().title }}</h2>
       <app-section-help section="tasks" />
     </div>
     <button mat-flat-button type="button" data-practice="task-new" (click)="openCreate()">
@@ -20,6 +20,7 @@
       <div class="tab-grid">
         @for (filter of tabs; track filter) {
           <button
+            #taskTab
             mat-tab-link
             type="button"
             [attr.data-practice]="'task-tab-' + filter"
@@ -86,14 +87,18 @@
                   </button>
                 }
                 <button
+                  #resolutionAction
                   mat-stroked-button
+                  class="cw-async-action"
                   type="button"
                   [attr.data-practice]="
                     (task.bucket === 'RESOLVED' ? 'task-reopen-' : 'task-resolve-') + task.id
                   "
                   [disabled]="changingId() !== null"
+                  [disabledInteractive]="true"
+                  [attr.data-task-id]="task.id"
                   [attr.aria-label]="action + ' · ' + task.description"
-                  (click)="toggleResolution(task)"
+                  (click)="toggleResolution(task, $event.currentTarget)"
                 >
                   {{ action }}
                 </button>
