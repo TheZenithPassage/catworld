@@ -1,7 +1,7 @@
 <section class="monthly-payments cw-page cw-page--wide">
   <header class="page-header">
     <div class="heading-with-help">
-      <h2>{{ text().title }}</h2>
+      <h2 #heading tabindex="-1">{{ text().title }}</h2>
       <app-section-help section="payments" [intro]="['payments', 'paymentMonth']" />
     </div>
     <p>{{ view() === 'received' ? text().receivedDescription : text().outstandingDescription }}</p>
@@ -118,6 +118,7 @@
             </thead>
             <tbody>
               @for (payment of result.data.payments.items; track payment.id) {
+                @let pricingLink = 'received-payment-' + payment.id;
                 <tr [attr.data-practice]="'received-stay-' + payment.stayId">
                   <td class="date">
                     <span class="cell-label" aria-hidden="true">{{ text().paymentDate }}</span>
@@ -147,8 +148,12 @@
                   <td>
                     <a
                       mat-button
+                      [id]="pricingLink"
                       [routerLink]="['/stays', payment.stayId, 'pricing']"
-                      [state]="result.pricingState"
+                      [state]="{
+                        stayPricingOrigin: result.pricingState.stayPricingOrigin,
+                        monthlyPaymentLink: pricingLink,
+                      }"
                     >
                       {{ text().openStay }}
                     </a>
@@ -231,6 +236,7 @@
             <tbody>
               @for (stay of result.data.stays.items; track stay.stayId) {
                 @let scheduled = arrival(stay.arrival);
+                @let pricingLink = 'outstanding-payment-' + stay.stayId;
                 <tr
                   [class.stay-started]="stay.started"
                   [attr.data-practice]="'outstanding-stay-' + stay.stayId"
@@ -275,8 +281,12 @@
                   <td>
                     <a
                       mat-button
+                      [id]="pricingLink"
                       [routerLink]="['/stays', stay.stayId, 'pricing']"
-                      [state]="result.pricingState"
+                      [state]="{
+                        stayPricingOrigin: result.pricingState.stayPricingOrigin,
+                        monthlyPaymentLink: pricingLink,
+                      }"
                     >
                       {{ text().openStay }}
                     </a>

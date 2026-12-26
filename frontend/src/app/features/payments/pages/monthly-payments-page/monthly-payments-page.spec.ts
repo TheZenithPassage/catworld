@@ -432,13 +432,21 @@ describe('MonthlyPaymentsPage', () => {
     );
 
     await openPricing(harness);
-    expect(location.getState()).toMatchObject({ stayPricingOrigin: selectedUrl });
+    expect(location.getState()).toMatchObject({
+      stayPricingOrigin: selectedUrl,
+      monthlyPaymentLink: 'received-payment-payment-1',
+    });
     harness.routeNativeElement!.querySelector<HTMLButtonElement>('.form-back-link')!.click();
     await harness.fixture.whenStable();
 
     expect(router.url).toBe(selectedUrl);
     respondWithOctoberReceipts(1);
     harness.detectChanges();
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(
+        harness.routeNativeElement!.querySelector('#received-payment-payment-1'),
+      );
+    });
     expect(
       harness.routeNativeElement!.querySelector<HTMLInputElement>('input[type="month"]')?.value,
     ).toBe('2020-10');

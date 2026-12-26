@@ -1,13 +1,14 @@
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
-import { NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import {
   afterRenderEffect,
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
   signal,
   untracked,
@@ -153,6 +154,8 @@ export class MonthlyPaymentsPage {
   private readonly config = inject(RuntimeConfigService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
   private readonly retryCount = signal(0);
   private loadedQuery: PaymentQuery | null = null;
@@ -160,6 +163,8 @@ export class MonthlyPaymentsPage {
   readonly catAdapter = inject(CatLookupAdapter);
   private readonly ownerSelector = viewChild<RemoteEntitySelector<OwnerLookup>>('ownerSelector');
   private readonly catSelector = viewChild<RemoteEntitySelector<CatLookup>>('catSelector');
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+  private returnLink = this.captureReturnLink();
 
   readonly text = computed(() => this.i18n.text().monthlyPayments);
   readonly lookupText = computed(() => this.i18n.text().entityLookup);
@@ -290,6 +295,37 @@ export class MonthlyPaymentsPage {
         void this.router.navigateByUrl(stayPricingOrigin, { replaceUrl: true });
       }
     });
+    afterRenderEffect(() => {
+      const result = this.state();
+      if (!this.returnLink || result.status !== 'loaded') return;
+      const linkId = this.returnLink;
+      this.returnLink = null;
+      // Let the router's initial scroll settle after it has rendered the new page.
+      setTimeout(() => {
+        const host = this.element.nativeElement;
+        if (
+          !host.isConnected ||
+          this.state() !== result ||
+          this.document.activeElement !== this.document.body
+        ) {
+          return;
+        }
+        const link = this.document.getElementById(linkId);
+        const target = link && host.contains(link) ? link : this.heading()?.nativeElement;
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView?.({ block: 'center' });
+      });
+    });
+  }
+
+  private captureReturnLink(): string | null {
+    const navigation = this.router.currentNavigation();
+    const state = navigation?.previousNavigation?.extras.state;
+    const link = state?.['monthlyPaymentLink'];
+    return typeof link === 'string' &&
+      state?.['stayPricingOrigin'] === navigation?.initialUrl.toString()
+      ? link
+      : null;
   }
 
   selectMonth(value: string, field: Pick<HTMLInputElement, 'value'>): void {
