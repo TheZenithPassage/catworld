@@ -36,6 +36,16 @@ test('Navigation, booking fields and payment dialog reflow', { timeout: 60_000 }
     const control = page.locator(`[data-calendar-navigation="${direction}"]`);
     await checkPointerTarget(control, `Calendar: ${direction}`);
   }
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 270 });
+  const dismiss = page.getByRole('button', { name: 'Entendido', exact: true });
+  await dismiss.scrollIntoViewIfNeeded();
+  await dismiss.press('Enter');
+  await dismiss.waitFor({ state: 'hidden' });
+  const help = page.getByRole('button', { name: 'Ayuda', exact: true });
+  assert.ok(await help.evaluate((button) => button === document.activeElement));
+  await checkPointerTarget(help, 'Help after dismissing the reminder');
+  await page.setViewportSize(desktop);
   await page.locator('.logout-button').click();
   await page.waitForURL((url) => url.pathname === '/login');
   await page.emulateMedia({ reducedMotion: 'no-preference' });

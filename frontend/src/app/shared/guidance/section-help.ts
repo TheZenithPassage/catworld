@@ -349,7 +349,7 @@ export class SectionHelp {
 
   protected dismissHint(): void {
     this.showHint.set(false);
-    this.origin().nativeElement.focus({ preventScroll: true });
+    this.origin().nativeElement.focus();
   }
   suppress(disabled: boolean): void {
     this.preferences.setDisabled(this.user(), disabled);
