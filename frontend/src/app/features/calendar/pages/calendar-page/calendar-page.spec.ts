@@ -172,6 +172,15 @@ describe('CalendarPage', () => {
     expect(targets.grid.querySelector('.fc-dayGridMonth-view')).not.toBeNull();
     expect(targets.visit?.closest('[data-date]')?.getAttribute('data-date')).toBe('2099-01-02');
     expect(targets.visit?.classList.contains('practice-visit')).toBe(true);
+    const cell = targets.grid.querySelector<HTMLElement>(
+      '.fc-daygrid-day[data-date="2099-01-02"]',
+    )!;
+    const dayNumber = cell.querySelector<HTMLElement>('.fc-daygrid-day-number')!;
+    expect(cell.hasAttribute('data-practice-day')).toBe(false);
+    expect(dayNumber.hasAttribute('tabindex')).toBe(false);
+    dayNumber.click();
+    cell.click();
+    expect(materialDialog.open).not.toHaveBeenCalled();
     expect(targets.create.tagName).toBe('BUTTON');
     targets.create.click();
     expect(create).toHaveBeenCalledOnce();
@@ -216,18 +225,16 @@ describe('CalendarPage', () => {
   });
 
   it('formats the highlighted day in the active language without remounting its cell', () => {
+    localStorage.setItem(
+      'catworld.calendar.preferences',
+      JSON.stringify({ visibleMonth: '2026-12-01' }),
+    );
     createComponent();
-    const cell = document.createElement('div');
-    cell.innerHTML = '<span class="fc-daygrid-day-number">12</span>';
-    fixture.nativeElement.appendChild(cell);
+    const root = fixture.nativeElement as HTMLElement;
+    const cell = root.querySelector<HTMLElement>('.fc-daygrid-day[data-date="2026-12-12"]')!;
     vi.spyOn(cell, 'getClientRects').mockReturnValue([
       new DOMRect(0, 0, 50, 80),
     ] as unknown as DOMRectList);
-    component.calendarOptions().dayCellDidMount!({
-      date: new Date('2026-12-12T00:00:00Z'),
-      el: cell,
-      isOther: false,
-    } as never);
     const target = component.guide.available().find((p) => p.element === cell);
     expect(target?.example).toContain('diciembre');
     TestBed.inject(I18nService).toggleLanguage();
@@ -1299,6 +1306,89 @@ describe('CalendarPage', () => {
           returnUrl: expect.not.stringContaining('day='),
         });
       }
+    },
+  );
+
+  it.each([false, true])(
+    'updates which day cells can open the summary in either direction (practice exploration: %s)',
+    async (exploration) => {
+      localStorage.setItem(
+        'catworld.calendar.preferences',
+        JSON.stringify({ visibleMonth: '2030-01-01' }),
+      );
+      if (exploration) {
+        TestBed.overrideProvider(CALENDAR_PRACTICE, {
+          useValue: {
+            month: '2030-01',
+            exploration: {
+              referenceDate: '2030-02-04',
+              mode: 'daily-labels',
+              cancelled: false,
+              catId: null,
+            },
+            reveal: null,
+            firstVisitId: stay.stayId,
+            returnVisitId: null,
+          },
+        });
+      }
+      createComponent();
+      const registerHelp = vi.spyOn(component.guide, 'register');
+      const removeHelp = vi.spyOn(component.guide, 'remove');
+      const root = fixture.nativeElement as HTMLElement;
+      const cellFor = (day: string) =>
+        root.querySelector<HTMLElement>(`.fc-daygrid-day[data-date="${day}"]`)!;
+      const numberFor = (cell: HTMLElement) =>
+        cell.querySelector<HTMLElement>('.fc-daygrid-day-number')!;
+      const navigate = async (direction: 'next' | 'prev') => {
+        root.querySelector<HTMLButtonElement>(`[data-calendar-navigation="${direction}"]`)!.click();
+        await fixture.whenStable();
+      };
+      const verifyActive = (cell: HTMLElement, date: string) => {
+        const number = numberFor(cell);
+        expect(number.getAttribute('role')).toBe('button');
+        expect(number.tabIndex).toBe(0);
+        expect(cell.getAttribute('data-practice-day')).toBe(exploration ? date : null);
+        if (!exploration)
+          expect(registerHelp).toHaveBeenCalledWith(cell, 'day', expect.any(Function));
+        materialDialog.open.mockClear();
+        number.click();
+        cell.querySelector<HTMLElement>('.fc-daygrid-day-top')!.click();
+        for (const key of ['Enter', ' ']) {
+          const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+          number.dispatchEvent(event);
+          expect(event.defaultPrevented).toBe(true);
+        }
+        expect(materialDialog.open.mock.calls.map((call) => call[1].data.date)).toEqual([
+          date,
+          date,
+          date,
+          date,
+        ]);
+      };
+      const verifyInactive = (cell: HTMLElement) => {
+        expect(cell.hasAttribute('data-date')).toBe(false);
+        expect(cell.hasAttribute('data-practice-day')).toBe(false);
+        expect(numberFor(cell).hasAttribute('role')).toBe(false);
+        expect(numberFor(cell).hasAttribute('tabindex')).toBe(false);
+        if (!exploration) expect(removeHelp).toHaveBeenCalledWith(cell);
+        materialDialog.open.mockClear();
+        cell.querySelector<HTMLElement>('.fc-daygrid-day-frame')!.click();
+        expect(materialDialog.open).not.toHaveBeenCalled();
+      };
+
+      const january31 = cellFor('2030-01-31');
+      const januaryInactive = new Set(root.querySelectorAll('.fc-daygrid-day.fc-day-disabled'));
+      await navigate('next');
+      const february4 = cellFor('2030-02-04');
+      expect(januaryInactive.has(february4)).toBe(true);
+      verifyActive(february4, '2030-02-04');
+      verifyInactive(january31);
+
+      await navigate('prev');
+      expect(cellFor('2030-01-31')).toBe(january31);
+      verifyActive(january31, '2030-01-31');
+      verifyInactive(february4);
     },
   );
 

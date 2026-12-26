@@ -215,6 +215,12 @@
     @if (practice) {
       <span #practiceOverview class="practice-overview" aria-hidden="true"></span>
     }
-    <full-calendar [options]="calendarOptions()" [events]="calendarEvents()"></full-calendar>
+    <full-calendar
+      [options]="calendarOptions()"
+      [events]="calendarEvents()"
+      (click)="activateDayCell($event)"
+      (keydown.enter)="activateDayCell($event)"
+      (keydown.space)="activateDayCell($event)"
+    ></full-calendar>
   </div>
 </section>

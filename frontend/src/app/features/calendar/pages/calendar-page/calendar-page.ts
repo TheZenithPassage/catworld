@@ -125,6 +125,7 @@ interface AppliedEntityNames {
 }
 
 const LAST_PREPARATION_DATE = Date.parse('9999-12-31');
+const ACTIVE_DAY_CELL = '.fc-daygrid-day[data-date]:not(.fc-day-other)';
 
 @Component({
   selector: 'app-calendar-page',
@@ -146,6 +147,7 @@ const LAST_PREPARATION_DATE = Date.parse('9999-12-31');
   styleUrls: ['./calendar-page.scss', './calendar-grid.scss'],
 })
 export class CalendarPage implements OnDestroy {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly monthBoundary = viewChild<ElementRef<HTMLElement>>('monthBoundary');
   private readonly calendar = viewChild(FullCalendarComponent);
   private readonly practiceGrid = viewChild<ElementRef<HTMLElement>>('calendarGrid');
@@ -404,6 +406,7 @@ export class CalendarPage implements OnDestroy {
     headerToolbar: false,
     datesSet: (dateInfo: DatesSetArg) => {
       this.visibleMonth.set(this.toDateValue(dateInfo.view.currentStart));
+      this.syncDayCells();
       this.updateStickyMonthLabel();
       this.setViewInterval(dateInfo);
     },
@@ -419,37 +422,6 @@ export class CalendarPage implements OnDestroy {
       }
     },
     viewWillUnmount: () => this.disconnectStickyMonth(),
-    dayCellDidMount: ({ date, el, isOther }) => {
-      if (isOther || (this.practice && !this.practice.exploration)) return;
-      const day = this.toDateValue(date);
-      const number = el.querySelector<HTMLElement>('.fc-daygrid-day-number');
-      number?.setAttribute('role', 'button');
-      if (number) {
-        number.tabIndex = 0;
-        if (this.practice) el.dataset['practiceDay'] = day;
-        else {
-          this.helpDays.add(el);
-          this.guide.register(el, 'day', () => this.helpDateFormat().format(date));
-        }
-      }
-      el.addEventListener('keydown', (event) => {
-        if (event.target === number && (event.key === 'Enter' || event.key === ' ')) {
-          event.preventDefault();
-          number?.click();
-        }
-      });
-      el.addEventListener('click', (event) => {
-        if (
-          !(event.target instanceof Element) ||
-          event.target.closest('.fc-event, .fc-daygrid-more-link')
-        ) {
-          return;
-        }
-        event.preventDefault();
-        number?.focus({ preventScroll: true });
-        this.openDay(day);
-      });
-    },
     dayCellWillUnmount: ({ el }) => {
       if (this.helpDays.delete(el)) this.guide.remove(el);
     },
@@ -622,6 +594,52 @@ export class CalendarPage implements OnDestroy {
 
   activateDailyCount(aggregate: CalendarDailyAggregate): void {
     this.openDay(aggregate.date);
+  }
+
+  activateDayCell(event: Event): void {
+    const target = event.target;
+    if (
+      (this.practice && !this.practice.exploration) ||
+      !(target instanceof Element) ||
+      target.closest('.fc-event, .fc-daygrid-more-link')
+    )
+      return;
+
+    const cell = target.closest<HTMLElement>(ACTIVE_DAY_CELL);
+    const day = cell?.dataset['date'];
+    const number = cell?.querySelector<HTMLElement>('.fc-daygrid-day-number');
+    if (!day || !number || (event.type === 'keydown' && target !== number)) return;
+
+    event.preventDefault();
+    if (event instanceof KeyboardEvent && event.repeat) return;
+    number.focus({ preventScroll: true });
+    this.openDay(day);
+  }
+
+  private syncDayCells(): void {
+    if (this.practice && !this.practice.exploration) return;
+
+    // FullCalendar can reuse a cell when its date moves into or out of the visible month.
+    for (const cell of this.host.nativeElement.querySelectorAll<HTMLElement>('.fc-daygrid-day')) {
+      const number = cell.querySelector<HTMLElement>('.fc-daygrid-day-number');
+      const day = cell.matches(ACTIVE_DAY_CELL) ? cell.dataset['date'] : undefined;
+      if (!number || !day) {
+        number?.removeAttribute('role');
+        number?.removeAttribute('tabindex');
+        delete cell.dataset['practiceDay'];
+        if (this.helpDays.delete(cell)) this.guide.remove(cell);
+        continue;
+      }
+
+      number.setAttribute('role', 'button');
+      number.tabIndex = 0;
+      if (this.practice) {
+        cell.dataset['practiceDay'] = day;
+      } else if (!this.helpDays.has(cell)) {
+        this.helpDays.add(cell);
+        this.guide.register(cell, 'day', () => this.helpDateFormat().format(new Date(day)));
+      }
+    }
   }
 
   openDay(date: string): void {
