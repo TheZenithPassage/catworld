@@ -192,17 +192,25 @@ function showStatus(message) {
   status.hidden = !message;
 }
 
-function openField(input, options) {
+function openContainingDetails(input) {
   for (let parent = input.parentElement; parent; parent = parent.parentElement) {
     if (parent.tagName === 'DETAILS') parent.open = true;
   }
+}
+
+function openField(input, options) {
+  openContainingDetails(input);
   input.focus(options);
+}
+
+function visibleControl(input) {
+  return input.classList.contains('file-picker-input') ? input.nextElementSibling : input;
 }
 
 function revealFieldError(input, error) {
   openField(input, { preventScroll: true });
 
-  const control = input.classList.contains('file-picker-input') ? input.nextElementSibling : input;
+  const control = visibleControl(input);
   const viewportTop = window.visualViewport?.offsetTop ?? 0;
   const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
   const { top: errorTop, bottom: errorBottom } = error.getBoundingClientRect();
@@ -1340,6 +1348,8 @@ function addCard(
   }
   inputs.get('name')?.input.addEventListener('input', ({ target }) => {
     title.textContent = target.value.trim() || fields.name || fallbackTitle;
+    const pendingContext = content.querySelector('.pending-cat-context');
+    if (pendingContext) pendingContext.textContent = copy.pendingCatContext(title.textContent);
   });
 
   const savedPortrait = savedPhotos.find(({ frame }) => frame);
@@ -1924,7 +1934,7 @@ addCat.addEventListener('click', () => {
   if (allowNewCats && cards.length < MAX_CATS) addCard().inputs.get('name').input.focus();
 });
 
-function showPartialSubmission(missing, body, entries) {
+function showPartialSubmission(missing, body, entries, returnFocus) {
   if (!watchDialogExpiry()) return;
   partialCats.replaceChildren();
   for (const { card, fields } of missing) {
@@ -1938,6 +1948,8 @@ function showPartialSubmission(missing, body, entries) {
   partialSubmission = {
     body,
     entries,
+    returnFocus,
+    catTitle: card.title,
     firstPending:
       card.inputs.get(fields[0][0])?.input ??
       (fields[0][0] === 'vaccineEvidence' ? card.fileInput : card.portrait?.input) ??
@@ -1953,17 +1965,44 @@ function closePartialSubmission() {
   partialDialog.close();
 }
 
-function returnToDraft() {
-  if (!partialSubmission) return;
-  const { firstPending } = partialSubmission;
-  closePartialSubmission();
-  openField(firstPending, { preventScroll: true });
+function revealPendingField(input, catTitle) {
+  openContainingDetails(input);
+  const labelId = input.getAttribute('aria-labelledby')?.split(' ')[0];
+  const label = labelId ? document.getElementById(labelId) : input.labels?.[0];
+  cats.querySelector('.pending-cat-context')?.remove();
+
+  if (label) {
+    const control = visibleControl(input);
+    const viewportTop = window.visualViewport?.offsetTop ?? 0;
+    const viewportBottom = viewportTop + (window.visualViewport?.height ?? window.innerHeight);
+    const scrollToFit = () =>
+      Math.min(
+        label.getBoundingClientRect().top - viewportTop,
+        Math.max(0, control.getBoundingClientRect().bottom - viewportBottom),
+      );
+    if (catTitle.getBoundingClientRect().top < viewportTop + scrollToFit()) {
+      label.prepend(
+        element('span', 'pending-cat-context', copy.pendingCatContext(catTitle.textContent)),
+      );
+    }
+
+    const offset = scrollToFit();
+    if (offset) window.scrollBy({ top: offset, behavior: 'instant' });
+  }
+  input.focus({ preventScroll: true });
 }
 
-document.querySelector('#complete-partial').addEventListener('click', returnToDraft);
+document.querySelector('#complete-partial').addEventListener('click', () => {
+  if (!partialSubmission) return;
+  const { firstPending, catTitle } = partialSubmission;
+  closePartialSubmission();
+  revealPendingField(firstPending, catTitle);
+});
 partialDialog.addEventListener('cancel', (event) => {
   event.preventDefault();
-  returnToDraft();
+  const returnFocus = partialSubmission?.returnFocus;
+  closePartialSubmission();
+  returnFocus?.focus({ preventScroll: true });
 });
 document.querySelector('#send-partial').addEventListener('click', () => {
   if (!partialSubmission) return;
@@ -2008,10 +2047,11 @@ async function checkInvitationBeforeSend(errorMessage) {
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   if (sending || stale || partialDialog.open || photoViewer.open || cards.length === 0) return;
-  void prepareSubmission().finally(clearSubmissionFeedback);
+  const active = document.activeElement;
+  void prepareSubmission(form.contains(active) ? active : send).finally(clearSubmissionFeedback);
 });
 
-async function prepareSubmission() {
+async function prepareSubmission(returnFocus) {
   showError('');
   const drafts = cards.map(submissionCard);
   const entries = drafts.filter(({ changed }) => changed);
@@ -2048,7 +2088,7 @@ async function prepareSubmission() {
     .map((item) => unansweredFor(item, invitation))
     .filter(({ fields }) => fields.length);
   if (hasProposals && unanswered.length) {
-    showPartialSubmission(unanswered, body, entries);
+    showPartialSubmission(unanswered, body, entries, returnFocus);
     return;
   }
   await submitDraft(body, entries, { hasProposals });

@@ -25,6 +25,7 @@ export const copy = {
   partialHint:
     'Podés enviar lo que ya completaste. Vamos a revisarlo. Si queda algo pendiente, volvé a este enlace mientras siga vigente.',
   partialCats: 'Datos pendientes por gato',
+  pendingCatContext: (name) => `${name} · `,
   completePartial: 'Volver y completar',
   sendPartial: 'Enviar igual',
   validationAdvisory: 'Revisá los campos marcados antes de enviar la ficha.',

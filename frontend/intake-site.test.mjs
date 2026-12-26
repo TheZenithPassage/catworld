@@ -561,6 +561,12 @@ test('confirms an incomplete household draft and returns to the first unanswered
 
   const focusOptions = [];
   const firstPending = mora.querySelector('[name="lastRabiesDate"]');
+  const pendingLabel = firstPending.labels[0];
+  const scrolls = [];
+  window.scrollBy = (options) => scrolls.push({ ...options });
+  firstPending.getBoundingClientRect = () => ({ bottom: 56 });
+  pendingLabel.getBoundingClientRect = () => ({ top: -74 });
+  mora.querySelector('summary > span:first-child').getBoundingClientRect = () => ({ top: -300 });
   const nativeFocus = firstPending.focus.bind(firstPending);
   firstPending.focus = (options) => {
     focusOptions.push(options);
@@ -573,12 +579,16 @@ test('confirms an incomplete household draft and returns to the first unanswered
   assert.equal(mora.querySelector('[name="careInstructions"]').value, 'Come por la noche');
   assert.equal(mora.querySelector('img').getAttribute('src'), 'blob:local-evidence');
   assert.equal(focusOptions.at(-1)?.preventScroll, true);
+  assert.match(pendingLabel.textContent, /Mora · .*antirrábica/);
+  assert.deepEqual(scrolls, [{ top: -74, behavior: 'instant' }]);
 
+  const priorFocus = mora.querySelector('[name="careInstructions"]');
+  priorFocus.focus();
   assert.equal(await portal.submit(), undefined);
   dialog.dispatchEvent(new window.Event('cancel', { cancelable: true }));
   assert.equal(dialog.open, false);
-  assert.equal(window.document.activeElement, firstPending);
-  assert.equal(focusOptions.at(-1)?.preventScroll, true);
+  assert.equal(window.document.activeElement, priorFocus);
+  assert.deepEqual(scrolls, [{ top: -74, behavior: 'instant' }]);
 
   enter(window, pipa, 'foodDetail', 'Pollo');
   assert.equal(await portal.submit(), undefined);
