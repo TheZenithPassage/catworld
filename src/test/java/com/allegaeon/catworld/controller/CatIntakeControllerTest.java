@@ -770,6 +770,8 @@ class CatIntakeControllerTest {
         existing.setBirthDate(retained);
         existing.setLastInternalDewormingDate(retained);
         existing.setLastExternalDewormingDate(retained);
+        existing.setLastRabiesDate(retained);
+        existing.setLastTripleFelineDate(retained);
         cats.saveAndFlush(existing);
         var invite = issue(owner, false, List.of(Map.of("catId", existing.getId(), "fields",
                 List.of("birthDate", "lastInternalDewormingDate", "lastExternalDewormingDate", "careInstructions"))));
@@ -788,6 +790,8 @@ class CatIntakeControllerTest {
         assertThat(saved.getBirthDate()).isEqualTo(retained);
         assertThat(saved.getLastInternalDewormingDate()).isEqualTo(retained);
         assertThat(saved.getLastExternalDewormingDate()).isEqualTo(retained);
+        assertThat(saved.getLastRabiesDate()).isEqualTo(retained);
+        assertThat(saved.getLastTripleFelineDate()).isEqualTo(retained);
     }
 
     @Test

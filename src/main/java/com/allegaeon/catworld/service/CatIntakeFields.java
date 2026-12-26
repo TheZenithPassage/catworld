@@ -185,14 +185,14 @@ class CatIntakeFields {
         }
         var violations = current == null ? validator.validate(request, Default.class, CatRequestDTO.Create.class)
                 : validator.validate(request, Default.class);
-        violations.stream().filter(violation -> !isUnchangedProfileDate(violation, current))
+        violations.stream().filter(violation -> !isUnchangedDate(violation, current))
                 .findFirst().ifPresent(violation -> {
                     throw new BadRequestException(violation.getMessage());
                 });
         return request;
     }
 
-    private static boolean isUnchangedProfileDate(ConstraintViolation<CatRequestDTO> violation, Cat current) {
+    private static boolean isUnchangedDate(ConstraintViolation<CatRequestDTO> violation, Cat current) {
         if (current == null || !(violation.getConstraintDescriptor().getAnnotation() instanceof PastOrPresent)) {
             return false;
         }
@@ -204,6 +204,9 @@ class CatIntakeFields {
                     current.getLastInternalDewormingDate());
             case "lastExternalDewormingDate" -> Objects.equals(request.getLastExternalDewormingDate(),
                     current.getLastExternalDewormingDate());
+            case "lastTripleFelineDate" -> Objects.equals(request.getLastTripleFelineDate(),
+                    current.getLastTripleFelineDate());
+            case "lastRabiesDate" -> Objects.equals(request.getLastRabiesDate(), current.getLastRabiesDate());
             default -> false;
         };
     }
