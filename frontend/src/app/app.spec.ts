@@ -3,7 +3,7 @@ import { Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
 import { App } from './app';
 import { AuthApiService } from './core/auth/auth-api.service';
@@ -15,6 +15,9 @@ import { ThemeService } from './core/theme/theme.service';
 @Component({ template: '' })
 class TestRouteComponent {}
 
+@Component({ template: '<section aria-busy="true"></section>' })
+class LoadingTestRouteComponent {}
+
 describe('App', () => {
   beforeEach(async () => {
     localStorage.removeItem('catworld.theme');
@@ -25,7 +28,7 @@ describe('App', () => {
         provideRouter([
           { path: 'login', component: TestRouteComponent },
           { path: 'calendar', component: TestRouteComponent },
-          { path: 'stays', component: TestRouteComponent },
+          { path: 'stays', component: LoadingTestRouteComponent },
         ]),
         provideNoopAnimations(),
         {
@@ -159,6 +162,40 @@ describe('App', () => {
 
     expect(router.url).toBe('/web-publica');
     expect(auth.hasRole('ADMIN')).toBe(true);
+  });
+
+  it('hides the private workspace while sign-out is pending and presents the login route after revocation', async () => {
+    const auth = TestBed.inject(AuthSessionService);
+    const api = TestBed.inject(AuthApiService);
+    const router = TestBed.inject(Router);
+    const revocation = new Subject<void>();
+    let requestRevocation!: () => void;
+    const revocationRequested = new Promise<void>((resolve) => (requestRevocation = resolve));
+    vi.spyOn(api, 'deleteSession').mockImplementation(() => {
+      requestRevocation();
+      return revocation;
+    });
+    auth.login({ accountId: 'staff', username: 'staff', role: 'STAFF' }, 'test-csrf');
+    const fixture = TestBed.createComponent(App);
+    await router.navigateByUrl('/calendar');
+    fixture.detectChanges();
+
+    const shell: HTMLElement = fixture.nativeElement;
+    const logout = fixture.componentInstance.logout();
+    await revocationRequested;
+    fixture.detectChanges();
+    expect(shell.classList.contains('private-hidden')).toBe(true);
+    expect(shell.querySelector('.session-closing-status')?.textContent).toBe('Cerrando sesión…');
+    expect(router.url).toBe('/calendar');
+
+    revocation.next();
+    await logout;
+    fixture.detectChanges();
+    expect(router.url).toBe('/login');
+    expect(shell.classList.contains('public-shell')).toBe(true);
+    expect(shell.classList.contains('private-hidden')).toBe(false);
+    expect(shell.querySelector('.session-closing-status')).toBeNull();
+    expect(shell.querySelector('main.sign-out-entrance')).not.toBeNull();
   });
 
   it('shows account management navigation to ADMIN', async () => {
@@ -299,8 +336,14 @@ describe('App', () => {
 
     expect(fixture.nativeElement.querySelector('.sidebar')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('main.public-main')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.sidebar.sign-in-entrance')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('main.sign-in-entrance')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.sign-in-entrance')).toBeNull();
+
+    fixture.nativeElement.querySelector('[aria-busy="true"]').removeAttribute('aria-busy');
+    expect(fixture.nativeElement.querySelector('.sidebar.sign-in-entrance')).toBeNull();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('main.sign-in-entrance')).not.toBeNull();
+    });
 
     await router.navigateByUrl('/calendar');
     fixture.detectChanges();

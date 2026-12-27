@@ -7,11 +7,13 @@
   (unlock)="authSessionService.unlock($event)"
   (signOut)="authSessionService.discardLockedDraft()"
 />
+@if (closingWorkspace()) {
+  <p class="session-closing-status" role="status">{{ text().auth.login.endingSession }}</p>
+}
 @if (authenticatedShell()) {
   <aside
     class="sidebar"
     [class.compact]="compact()"
-    [class.sign-in-entrance]="signingIn()"
     [attr.inert]="practising() && !access?.journey() ? '' : null"
   >
     @if (!mobile()) {
@@ -161,7 +163,8 @@
 <main
   class="app-main"
   [class.public-main]="!authenticatedShell()"
-  [class.sign-in-entrance]="signingIn() && !practising()"
+  [class.sign-in-entrance]="signingIn()"
+  [class.sign-out-entrance]="signingOut() && loginRoute()"
   [class.auth-redirecting]="authRedirecting()"
   [attr.inert]="authRedirecting() ? '' : null"
 >
@@ -183,7 +186,7 @@
       (actionTriggered)="logout()"
     />
   }
-  <router-outlet />
+  <router-outlet #outlet />
 </main>
 @defer (when practising()) {
   @if (authenticatedShell() && access?.journey(); as start) {

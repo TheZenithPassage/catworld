@@ -136,31 +136,39 @@ svg {
     transition: width 180ms ease-out;
   }
 }
-.sidebar.sign-in-entrance {
-  animation: administration-nav-entrance 280ms cubic-bezier(0.2, 0, 0, 1);
-}
 .app-main.sign-in-entrance {
-  animation: administration-content-entrance 320ms cubic-bezier(0.2, 0, 0, 1);
+  animation: administration-content-entrance 360ms cubic-bezier(0.2, 0, 0, 1);
 }
-@keyframes administration-nav-entrance {
-  from {
-    opacity: 0.3;
-  }
+.app-main.sign-out-entrance {
+  animation: sign-out-entrance 160ms ease-out;
 }
 @keyframes administration-content-entrance {
   from {
-    opacity: 0.25;
-    translate: 0 0.55rem;
+    opacity: 0.55;
+    translate: 0 0.4rem;
+  }
+}
+@keyframes sign-out-entrance {
+  from {
+    opacity: 0.82;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sidebar.sign-in-entrance,
-  .app-main.sign-in-entrance {
+  .app-main.sign-in-entrance,
+  .app-main.sign-out-entrance {
     animation: none;
   }
 }
 .app-main.auth-redirecting {
   visibility: hidden;
+}
+.session-closing-status {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--color-text-muted);
 }
 .session-retry-notice {
   position: fixed;

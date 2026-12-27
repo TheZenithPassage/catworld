@@ -19,10 +19,11 @@
 $body-family: Inter, system-ui, sans-serif;
 $display-family: Fraunces, Georgia, serif;
 
-// Keep unsaved work mounted, including overlays outside the app root.
-// The native session dialog makes the rest of the document inert.
-app-root.private-hidden > :not(app-session-lock),
-body:has(> app-root.private-hidden) > :not(app-root) {
+// Keep unsaved work mounted under the lock and hide private overlays during
+// sign-out, including any Material dialog still completing its exit.
+app-root.private-hidden > :not(app-session-lock, .session-closing-status),
+body:has(> app-root.private-hidden) > :not(app-root),
+body:has(> app-root.public-shell) > .cdk-overlay-container {
   &,
   * {
     visibility: hidden !important;

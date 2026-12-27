@@ -1,9 +1,20 @@
 import { GuideLayer } from './shared/guidance/guide-layer';
+import type { Guidance } from './shared/guidance/guidance';
 import { PracticeJourney } from './shared/practice/practice-journey';
 import { PracticeAccess } from './core/practice/practice-access';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
-import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -40,7 +51,8 @@ interface ShellNavigationItem {
 @Component({
   selector: 'app-root',
   host: {
-    '[class.private-hidden]': "authSessionService.idle.state() === 'locked' || authRedirecting()",
+    '[class.private-hidden]': 'privateHidden()',
+    '[class.public-shell]': '!authenticatedShell()',
   },
   imports: [
     SessionLockComponent,
@@ -62,9 +74,15 @@ interface ShellNavigationItem {
 export class App {
   protected readonly authSessionService = inject(AuthSessionService);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
   private readonly i18nService = inject(I18nService);
   private readonly themeService = inject(ThemeService);
   private readonly runtimeConfig = inject(RuntimeConfigService);
+  private readonly guidance = signal<Guidance | undefined>(undefined);
+  private readonly document = inject(DOCUMENT);
+  private readonly reducedMotion = this.document.defaultView?.matchMedia?.(
+    '(prefers-reduced-motion: reduce)',
+  );
 
   readonly interfaceLocale = this.i18nService.interfaceLocale;
   readonly languageSwitchLabel = computed(() =>
@@ -81,18 +99,38 @@ export class App {
   readonly authenticatedShell = computed(
     () => this.navigationCompleted() && !!this.authenticated() && !this.loginRoute(),
   );
-  protected readonly signingIn = signal(false);
+  private readonly signInEntrance = signal(false);
+  private readonly signInContentReady = signal(false);
+  protected readonly signingIn = computed(() => this.signInEntrance() && this.signInContentReady());
+  protected readonly signingOut = signal(false);
   protected readonly initialNavigationFailed = signal(false);
   protected readonly restoringSession = computed(
     () => !this.navigationCompleted() && this.authSessionService.restoreState() !== 'unchecked',
   );
   protected readonly authRedirecting = computed(
-    () => this.authSessionService.needsSignIn() && !this.loginRoute(),
+    () =>
+      !this.loginRoute() &&
+      (this.authSessionService.needsSignIn() ||
+        (this.navigationCompleted() && !this.authenticated())),
   );
   protected readonly logoutState = this.authSessionService.logoutState;
   protected readonly retryMutation = this.authSessionService.retryMutation;
   private readonly currentPath = signal(this.router.url);
-  readonly practising = computed(() => this.currentPath().split(/[?#]/)[0] === '/practice');
+  private readonly routePath = computed(() => this.currentPath().split(/[?#]/, 1)[0]);
+  protected readonly closingWorkspace = computed(
+    () =>
+      this.authenticatedShell() &&
+      this.logoutState() === 'pending' &&
+      this.routePath() !== '/web-publica' &&
+      this.authSessionService.idle.state() !== 'locked',
+  );
+  protected readonly privateHidden = computed(
+    () =>
+      this.authSessionService.idle.state() === 'locked' ||
+      this.authRedirecting() ||
+      this.closingWorkspace(),
+  );
+  readonly practising = computed(() => this.routePath() === '/practice');
   protected readonly access = inject(PracticeAccess, { optional: true });
   private readonly viewport = toSignal(inject(BreakpointObserver).observe('(max-width: 767px)'), {
     requireSync: true,
@@ -187,6 +225,9 @@ export class App {
   });
 
   private readonly navigation = viewChild<ElementRef<HTMLElement>>('navigation');
+  private readonly outlet = viewChild<RouterOutlet, ElementRef<HTMLElement>>('outlet', {
+    read: ElementRef,
+  });
   private readonly mobileNavigationSizing =
     viewChild<ElementRef<HTMLElement>>('mobileNavigationSizing');
   private readonly availableRows = signal(Infinity);
@@ -207,6 +248,51 @@ export class App {
 
   constructor() {
     inject(ReadingPreferencesService);
+    const document = this.document;
+    const browserWindow = document.defaultView;
+
+    afterRenderEffect({
+      read: (onCleanup) => {
+        if (!this.signInEntrance()) return;
+        const guidance = this.guidance();
+        if (this.privateHidden() || guidance?.presentation()?.automatic) {
+          this.signInEntrance.set(false);
+          return;
+        }
+        if (!guidance || this.signInContentReady()) return;
+        const page = this.outlet()?.nativeElement.nextElementSibling;
+        if (!page) return;
+
+        // The route renders and stays usable while its initial loading state resolves.
+        const present = () => {
+          if (!page.querySelector('[aria-busy="true"], .ui-state--loading')) {
+            this.signInContentReady.set(true);
+          }
+        };
+        const observer = new MutationObserver(present);
+        observer.observe(page, {
+          attributes: true,
+          attributeFilter: ['aria-busy'],
+          childList: true,
+          subtree: true,
+        });
+        onCleanup(() => observer.disconnect());
+        present();
+      },
+    });
+
+    if (this.reducedMotion?.addEventListener) {
+      fromEvent<MediaQueryListEvent>(this.reducedMotion, 'change')
+        .pipe(
+          filter((event) => event.matches),
+          takeUntilDestroyed(),
+        )
+        .subscribe(() => {
+          this.signInEntrance.set(false);
+          this.signingOut.set(false);
+        });
+    }
+
     effect((onCleanup) => {
       const nav = this.navigation()?.nativeElement;
       const sizing = this.mobileNavigationSizing()?.nativeElement;
@@ -265,7 +351,23 @@ export class App {
           return;
         }
         const isLogin = isLoginRoute(event.urlAfterRedirects);
-        this.signingIn.set(this.loginRoute() && !isLogin && !!this.authenticated());
+        const opensPractice = event.urlAfterRedirects.split(/[?#]/, 1)[0] === '/practice';
+        this.signInContentReady.set(false);
+        // Practice already introduces its first surface when the welcome is ready.
+        const canIntroduceWorkspace =
+          this.loginRoute() &&
+          !isLogin &&
+          !opensPractice &&
+          !!this.authenticated() &&
+          !this.reducedMotion?.matches;
+        this.signInEntrance.set(canIntroduceWorkspace);
+        if (canIntroduceWorkspace && !this.guidance()) {
+          // Leave guidance deferred until the first session entrance needs its decision.
+          void import('./shared/guidance/guidance')
+            .then(({ Guidance }) => this.guidance.set(this.injector.get(Guidance)))
+            .catch(() => this.signInEntrance.set(false));
+        }
+        if (!isLogin) this.signingOut.set(false);
         this.loginRoute.set(isLogin);
         this.navigationCompleted.set(true);
         this.currentPath.set(event.urlAfterRedirects);
@@ -280,8 +382,6 @@ export class App {
       }
     });
 
-    const document = inject(DOCUMENT);
-    const browserWindow = document.defaultView;
     if (browserWindow) {
       keepFocusedFieldVisible(browserWindow);
 
@@ -318,8 +418,10 @@ export class App {
       // The guide editor confirms a pending draft before the session is revoked.
       inEditor ? () => this.router.navigate(['/login'], { replaceUrl: true }) : undefined,
     );
+    if (!ended) return;
+    this.signingOut.set(!this.authSessionService.needsSignIn() && !this.reducedMotion?.matches);
     const destination = this.router.currentNavigation()?.finalUrl?.toString() ?? this.router.url;
-    if (ended && !isLoginRoute(destination)) {
+    if (!isLoginRoute(destination)) {
       await this.router.navigate(['/login'], { replaceUrl: true });
     }
   }
