@@ -306,20 +306,13 @@ export class StayMemoriesDialog {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    const video = memoryVideo(file);
-    if (!video) {
-      this.videoError.set('videoRejected');
-      return;
-    }
 
-    this.coverSelection++;
-    this.makingCover.set(false);
-    this.setCover(null);
-    this.coverError.set(null);
-    this.videoError.set(null);
+    this.invalidateCoverSelection();
     this.frameReady.set(false);
     this.previewFailed.set(false);
+    const video = memoryVideo(file);
     this.setVideo(video);
+    this.videoError.set(video ? null : 'videoRejected');
   }
 
   protected async choosePhoto(input: HTMLInputElement): Promise<void> {
@@ -329,6 +322,7 @@ export class StayMemoriesDialog {
   }
 
   protected async useFrame(video: HTMLVideoElement): Promise<void> {
+    if (video.src !== this.videoUrl()) return;
     await this.prepareCover(() => videoFrameCover(video), 'frameFailed');
   }
 
@@ -369,8 +363,8 @@ export class StayMemoriesDialog {
     const caption = this.caption().trim();
     const video = this.video();
     const cover = this.cover();
-    if (!video) this.videoError.set('videoRequired');
-    if (!cover) this.coverError.set('coverRequired');
+    if (!video && !this.videoError()) this.videoError.set('videoRequired');
+    if (!cover && !this.coverError()) this.coverError.set('coverRequired');
     if (
       !video ||
       !cover ||
@@ -539,9 +533,8 @@ export class StayMemoriesDialog {
   }
 
   private async prepareCover(create: () => Promise<Blob | null>, error: CoverError): Promise<void> {
-    const selection = ++this.coverSelection;
+    const selection = this.invalidateCoverSelection();
     this.makingCover.set(true);
-    this.coverError.set(null);
     let cover: Blob | null = null;
     try {
       cover = await create();
@@ -554,18 +547,22 @@ export class StayMemoriesDialog {
     else this.coverError.set(error);
   }
 
-  private clearDraft(): void {
-    this.coverSelection++;
+  private invalidateCoverSelection(): number {
+    this.permissionConfirmed.set(false);
     this.makingCover.set(false);
-    this.setVideo(null);
     this.setCover(null);
+    this.coverError.set(null);
+    return ++this.coverSelection;
+  }
+
+  private clearDraft(): void {
+    this.invalidateCoverSelection();
+    this.setVideo(null);
     this.title.set('');
     this.caption.set('');
-    this.permissionConfirmed.set(false);
     this.onWebsite.set(false);
     this.validationShown.set(false);
     this.videoError.set(null);
-    this.coverError.set(null);
     this.frameReady.set(false);
     this.previewFailed.set(false);
   }

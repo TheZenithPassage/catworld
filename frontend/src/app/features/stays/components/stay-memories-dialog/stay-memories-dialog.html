@@ -108,7 +108,7 @@
       <div class="memory-composer" [attr.inert]="writing() === 'publish' ? '' : null">
         <section aria-labelledby="memory-media">
           <h3 id="memory-media" tabindex="-1">{{ text().media }}</h3>
-          @if (!videoUrl()) {
+          @if (!videoUrl() && videoError() !== 'videoRejected') {
             <p id="memory-video-hint" class="memory-hint">{{ text().videoFormat }}</p>
           }
           <input
@@ -134,34 +134,37 @@
           }
           @if (videoUrl(); as url) {
             <div class="memory-preview">
-              <div class="memory-media">
-                <video
-                  #player
-                  [src]="url"
-                  controls
-                  playsinline
-                  preload="metadata"
-                  [hidden]="previewFailed()"
-                  [attr.aria-label]="text().watch"
-                  (loadeddata)="markFrameReady(player)"
-                  (seeking)="frameReady.set(false)"
-                  (seeked)="markFrameReady(player)"
-                  (error)="markPreviewFailed()"
-                ></video>
-                @if (!previewFailed()) {
-                  <p class="memory-hint">{{ text().frameTip }}</p>
-                  <button
-                    type="button"
-                    mat-stroked-button
-                    [disabled]="!frameReady() || makingCover()"
-                    (click)="useFrame(player)"
-                  >
-                    {{ text().useFrame }}
-                  </button>
-                } @else {
-                  <p class="memory-hint" role="status">{{ text().previewFailed }}</p>
-                }
-              </div>
+              <!-- Keep media events scoped to the player for the selected file. -->
+              @for (videoSrc of [url]; track videoSrc) {
+                <div class="memory-media">
+                  <video
+                    #player
+                    [src]="videoSrc"
+                    controls
+                    playsinline
+                    preload="metadata"
+                    [hidden]="previewFailed()"
+                    [attr.aria-label]="text().watch"
+                    (loadeddata)="markFrameReady(player)"
+                    (seeking)="frameReady.set(false)"
+                    (seeked)="markFrameReady(player)"
+                    (error)="markPreviewFailed()"
+                  ></video>
+                  @if (!previewFailed()) {
+                    <p class="memory-hint">{{ text().frameTip }}</p>
+                    <button
+                      type="button"
+                      mat-stroked-button
+                      [disabled]="!frameReady() || makingCover()"
+                      (click)="useFrame(player)"
+                    >
+                      {{ text().useFrame }}
+                    </button>
+                  } @else {
+                    <p class="memory-hint" role="status">{{ text().previewFailed }}</p>
+                  }
+                </div>
+              }
               <section class="memory-cover" aria-labelledby="memory-cover-heading">
                 <h4 id="memory-cover-heading">{{ text().cover }}</h4>
                 @if (coverUrl(); as cover) {

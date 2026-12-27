@@ -44,6 +44,8 @@ describe(StayMemoriesDialog.name, () => {
     TestBed.inject(MatDialog).closeAll();
     sessionStorage.removeItem(STORAGE_KEY);
     vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     http.verify();
   });
 
@@ -74,6 +76,94 @@ describe(StayMemoriesDialog.name, () => {
     window.dispatchEvent(new Event('focus'));
     return read();
   }
+
+  function chooseFile(input: HTMLInputElement, file: File) {
+    Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+    input.dispatchEvent(new Event('change'));
+    TestBed.tick();
+  }
+
+  it.each(['video', 'photo', 'frame'] as const)(
+    'clears the previous %s selection and permission when its replacement fails',
+    async (replaced) => {
+      let nextUrl = 0;
+      vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:memory-${nextUrl++}`);
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+      vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+        fillRect: vi.fn(),
+        drawImage: vi.fn(),
+      } as unknown as CanvasRenderingContext2D);
+      const jpeg = new Blob(['cover'], { type: 'image/jpeg' });
+      const encode = vi
+        .spyOn(HTMLCanvasElement.prototype, 'toBlob')
+        .mockImplementation((callback) => callback(jpeg));
+      const decode = vi.fn(() => Promise.resolve());
+      vi.stubGlobal('Image', function () {
+        return Object.defineProperties(document.createElement('img'), {
+          decode: { value: decode },
+          naturalWidth: { value: 100 },
+          naturalHeight: { value: 100 },
+        });
+      });
+
+      const root = open();
+      const videoPicker = root.querySelector<HTMLInputElement>('input[type=file]')!;
+      chooseFile(videoPicker, new File(['video'], 'original.mp4'));
+      const photoPicker = root.querySelectorAll<HTMLInputElement>('input[type=file]')[1];
+      chooseFile(photoPicker, new File(['photo'], 'original.png', { type: 'image/png' }));
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(root.querySelector('.memory-cover img')).not.toBeNull();
+      });
+
+      const video = root.querySelector('video')!;
+      const title = root.querySelector<HTMLInputElement>('input[matInput]')!;
+      title.value = 'Un recuerdo';
+      title.dispatchEvent(new Event('input'));
+      const caption = root.querySelector('textarea')!;
+      caption.value = 'Texto listo';
+      caption.dispatchEvent(new Event('input'));
+      const [permission, website] = root.querySelectorAll<HTMLInputElement>('mat-checkbox input');
+      permission.click();
+      website.click();
+      TestBed.tick();
+      expect(permission.checked).toBe(true);
+
+      if (replaced === 'video') {
+        chooseFile(videoPicker, new File(['replacement'], 'unsupported.txt'));
+      } else if (replaced === 'photo') {
+        decode.mockRejectedValueOnce(new Error('Cannot decode selected photo'));
+        chooseFile(photoPicker, new File(['replacement'], 'broken.png', { type: 'image/png' }));
+      } else {
+        Object.defineProperties(video, {
+          readyState: { value: 2 },
+          videoWidth: { value: 100 },
+          videoHeight: { value: 100 },
+        });
+        video.dispatchEvent(new Event('loadeddata'));
+        TestBed.tick();
+        encode.mockImplementation((callback) => callback(null));
+        button(root, 'Usar este fotograma')!.click();
+      }
+
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(root.querySelector('.memory-error')).not.toBeNull();
+        expect(permission.checked).toBe(false);
+      });
+      expect(root.querySelector('video')).toBe(replaced === 'video' ? null : video);
+      expect(root.querySelector('.memory-cover img')).toBeNull();
+      expect(website.checked).toBe(true);
+      expect(title.value).toBe('Un recuerdo');
+      expect(caption.value).toBe('Texto listo');
+      permission.click();
+      TestBed.tick();
+      expect(permission.checked).toBe(true);
+      button(root, 'Publicar en Instagram')!.click();
+      http.expectNone({ method: 'POST', url: LIST });
+    },
+  );
 
   it('explains unavailable configuration without offering an upload', () => {
     const root = open([], false);
