@@ -76,31 +76,36 @@ test('Practice invitation and first step on phone and desktop', async ({ context
   const calendarReferenceIsVisible = () =>
     page.evaluate(() => {
       const card = document.querySelector('.practice-stage-intro').getBoundingClientRect();
+      const { top } = document.querySelector('aside').getBoundingClientRect();
       const weekdays = document.querySelector('.fc-col-header').getBoundingClientRect();
-      const date = document.querySelector('.fc-daygrid-day-number').getBoundingClientRect();
-      const navigation = document.querySelector('aside').getBoundingClientRect();
-      return (
-        weekdays.top >= 0 &&
-        date.top >= weekdays.bottom &&
-        date.bottom <= navigation.top &&
-        (card.bottom <= weekdays.top || card.top >= date.bottom)
+      return [...document.querySelectorAll('.fc-daygrid-body tbody > tr')].some((week) =>
+        [...week.querySelectorAll('.fc-daygrid-day-number')].every((label) => {
+          const date = label.getBoundingClientRect();
+          return date.top >= Math.max(card.bottom, weekdays.bottom) && date.bottom <= top;
+        }),
       );
     });
+  const card = page.locator('.practice-stage-intro');
+  const copy = card.locator('.practice-stage-overview-copy');
+  const leave = card.getByRole('button', { name: 'Salir de la práctica' });
+  const next = card.getByRole('button', { name: 'Continuar' });
   await expect.poll(calendarReferenceIsVisible).toBe(true);
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() => copy.evaluate((element) => element.scrollHeight - element.clientHeight))
+    .toBe(0);
   await inspect(page, 'practice-phone');
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.locator('.sidebar .app-brand').waitFor();
   await inspect(page, 'practice-desktop');
-  await page.setViewportSize({ width: 390, height: 400 });
   await page.addStyleTag({ content: 'html { font-size: 125% !important }' });
+  await page.setViewportSize({ width: 390, height: 400 });
   await expect.poll(calendarReferenceIsVisible).toBe(true);
-  const card = page.locator('.practice-stage-intro');
-  const leave = card.getByRole('button', { name: 'Salir de la práctica' });
-  const next = card.getByRole('button', { name: 'Continuar' });
   await expect(leave).toBeInViewport({ ratio: 1 });
-  await next.focus();
   await expect(next).toBeInViewport({ ratio: 1 });
-  await expect(leave).toBeInViewport({ ratio: 1 });
+  await copy.focus();
+  await copy.press('End');
+  await expect.poll(() => copy.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await next.press('Enter');
   await expect(page.locator('.driver-active-element')).toHaveClass(/fc-day-today/);
   expect([...unexpected]).toEqual([]);

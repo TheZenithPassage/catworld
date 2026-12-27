@@ -239,7 +239,7 @@
 
 .practice-stage-card.practice-stage-passing {
   // Keep the outgoing card intact during the fade. Driver hides it inline.
-  display: block !important;
+  display: var(--practice-card-display, block) !important;
 }
 
 @media (17rem < width <= 30rem) and (height > 36rem) {

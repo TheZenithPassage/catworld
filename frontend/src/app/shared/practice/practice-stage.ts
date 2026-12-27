@@ -57,6 +57,7 @@ const cutoutId = 'practice-stage-cutout';
     './driver.scss',
     './practice-layer.scss',
     './practice-stage.scss',
+    './practice-overview.scss',
     './practice-gesture.scss',
   ],
   // Driver creates the overlay and popover outside the component host.
@@ -553,6 +554,17 @@ export class PracticeStage {
       brand.append(image);
       popover.title.before(brand);
     } else if (!branded) mark?.remove();
+    const overviewCopy = popover.wrapper.querySelector('.practice-stage-overview-copy');
+    if (this.step?.centerOnArea && !overviewCopy) {
+      const copy = this.document.createElement('div');
+      copy.className = 'practice-stage-overview-copy';
+      const brand = popover.wrapper.querySelector('.practice-stage-mark');
+      (brand ?? popover.title).before(copy);
+      if (brand) copy.append(brand);
+      copy.append(popover.title, popover.description);
+    } else if (!this.step?.centerOnArea && overviewCopy) {
+      overviewCopy.replaceWith(...overviewCopy.childNodes);
+    }
     const summary = !!this.step?.keepVisible && !!this.step.action && !this.step.title;
     popover.wrapper.classList.toggle('practice-stage-summary', summary);
     if (summary && popover.description.parentElement === popover.wrapper) {
@@ -662,7 +674,7 @@ export class PracticeStage {
     let y = bounds.top;
     if (target && overviewSpace) {
       x = target.left + (target.width - bounds.width) / 2;
-      y = overviewSpace.bottom - bounds.height;
+      y = overviewSpace.top;
     } else if (!target || (overview && !this.step?.keepVisible)) {
       // A route can finish loading below a centred card. The workspace's
       // height changes with its content, but its available height does not.
@@ -885,10 +897,11 @@ export class PracticeStage {
       !hasPanel && target && this.step?.centerOnArea && this.isNarrowOverview(target, unit)
         ? this.overviewReadingSpace(target, viewport, context, unit)
         : undefined;
+    wrapper.classList.toggle('practice-stage-overview-docked', !!overviewSpace);
+    // Driver sets the wrapper's display inline before positioning it.
+    if (wrapper.style.display !== 'none') wrapper.style.display = overviewSpace ? 'grid' : 'block';
     const width =
-      target && overviewSpace && overviewSpace.top >= target.top
-        ? Math.min(viewport.width, target.width)
-        : viewport.width;
+      overviewSpace && target ? Math.min(viewport.width, target.width + 12) : viewport.width;
     wrapper.style.setProperty('--practice-viewport-width', width + 'px');
     const beside =
       target &&
@@ -898,6 +911,14 @@ export class PracticeStage {
     const room = overviewSpace
       ? overviewSpace.bottom - overviewSpace.top
       : Math.max(above, below) - 20;
+    const shortOverview = !!overviewSpace && room < 13 * unit;
+    wrapper.classList.toggle('practice-stage-overview-actions', shortOverview);
+    const stageBar = wrapper.querySelector<HTMLElement>('.practice-stage-bar');
+    if (this.popover && stageBar) {
+      const { footer, closeButton } = this.popover;
+      if (shortOverview && !footer.contains(closeButton)) footer.prepend(closeButton);
+      else if (!shortOverview && !stageBar.contains(closeButton)) stageBar.append(closeButton);
+    }
     const dock =
       !!target &&
       (hasPanel ||
@@ -906,14 +927,17 @@ export class PracticeStage {
     // it, including with larger text and the on-screen keyboard open.
     const compact = (dock || !!overviewSpace) && room < 7 * unit;
     wrapper.classList.toggle('practice-stage-compact', compact);
-    const bar = compact
-      ? wrapper.querySelector<HTMLElement>('.practice-stage-bar')?.offsetHeight
-      : 0;
+    const bar = compact ? stageBar?.offsetHeight : 0;
     const limit = dock || overviewSpace ? Math.max((bar ?? 0) + 2 * unit, room) : viewport.height;
     wrapper.style.setProperty(
       '--practice-viewport-height',
       Math.min(viewport.height - 16, limit) + 'px',
     );
+    const copy = wrapper.querySelector<HTMLElement>('.practice-stage-overview-copy');
+    if (copy) {
+      if (overviewSpace && copy.scrollHeight > copy.clientHeight) copy.tabIndex = 0;
+      else copy.removeAttribute('tabindex');
+    }
     return { viewport, target, above, below, dock, overviewSpace };
   }
 
@@ -927,7 +951,7 @@ export class PracticeStage {
   }
 
   private overviewReferenceHeight(height: number, unit: number) {
-    return Math.min(5.5 * unit, height * 0.45);
+    return Math.min(9 * unit, height / 3);
   }
 
   private frameOverview(target: HTMLElement) {
@@ -940,10 +964,8 @@ export class PracticeStage {
       top + (visual?.height ?? this.window.innerHeight),
       this.availableBottom,
     );
-    if (bounds.top + this.overviewReferenceHeight(bottom - top, unit) > bottom) {
-      // Bring the start into view, leaving a line for a sticky heading.
-      this.window.scrollBy({ top: bounds.top - top - unit, behavior: 'instant' });
-    }
+    const delta = bounds.top + this.overviewReferenceHeight(bottom - top, unit) - bottom;
+    if (delta > 0) this.window.scrollBy({ top: delta, behavior: 'instant' });
   }
 
   private overviewReadingSpace(
@@ -954,25 +976,12 @@ export class PracticeStage {
   ) {
     const gap = 12;
     const bottom = Math.min(viewport.bottom, this.availableBottom);
-    const start = visibleContext(context, viewport).reduce(
-      (top, box) => (box.bottom <= target.top ? Math.max(top, box.bottom + gap) : top),
+    const top = visibleContext(context, viewport).reduce(
+      (start, box) => (box.top <= target.top ? Math.max(start, box.bottom + gap) : start),
       viewport.top + 8,
     );
-    const before = { top: start, bottom: target.top - gap };
-    const referenceTop = Math.max(viewport.top, target.top - unit);
-    const after = {
-      top:
-        Math.min(
-          target.bottom,
-          referenceTop + this.overviewReferenceHeight(bottom - viewport.top, unit),
-        ) + gap,
-      bottom: bottom - 8,
-    };
-    // Prefer keeping the whole grid visible when the card has room above it.
-    // After scrolling, leave a recognizable portion above the card instead.
-    return before.bottom - before.top >= Math.min(11 * unit, after.bottom - after.top)
-      ? before
-      : after;
+    const reference = this.overviewReferenceHeight(bottom - viewport.top, unit);
+    return { top, bottom: Math.min(target.bottom, bottom) - reference - gap };
   }
 
   private visibleTarget(viewport: DOMRect): DOMRect | undefined {
