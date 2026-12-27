@@ -273,17 +273,24 @@ export const financeLessons: Exercise[] = [
         {
           title: copy.stayStartMonth,
           body: es
-            ? `En «${copy.outstanding}» ves las estadías que empiezan en ${selectedMonth}. El total solo suma saldos de visitas con precio acordado.`
-            : `“${copy.outstanding}” shows stays starting in ${selectedMonth}. Only balances for stays with an agreed price count towards the total.`,
+            ? `En «${copy.outstanding}» ves las estadías que empiezan en ${selectedMonth}.`
+            : `“${copy.outstanding}” shows stays starting in ${selectedMonth}.`,
           target: 'payments-month',
-          context: ['show-outstanding', 'payments-outstanding-total', outstanding],
+          context: ['show-outstanding'],
+        },
+        {
+          body: es
+            ? 'El total solo suma saldos de visitas con precio acordado.'
+            : 'Only balances for stays with an agreed price count towards the total.',
+          target: 'payments-outstanding-total',
+          context: ['payments-month'],
         },
         {
           body: es
             ? `Mirá cuánto queda por cobrar de esta visita de ${selectedMonth}.`
             : `Check the balance for this stay in ${selectedMonth}.`,
           target: outstanding,
-          context: ['show-outstanding', 'payments-month', 'payments-outstanding-total'],
+          context: ['show-outstanding', 'payments-month'],
         },
       ];
     },
