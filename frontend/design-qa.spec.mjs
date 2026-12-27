@@ -340,27 +340,41 @@ test.describe('Practice touch', () => {
       /driver-active-element/,
     );
     await card.getByRole('button', { name: 'Continuar' }).click();
+    await expect(card.getByText(/^Cambiá a «Por cobrar»/)).toBeVisible();
     const outstanding = page.locator(
       '[data-practice=show-outstanding].driver-active-element button',
     );
-    const visibleEdges = () =>
-      outstanding.evaluate((button) => {
+    const controlPoint = () =>
+      outstanding.evaluate(async (button) => {
+        const sidebar = button.closest('main').parentElement.querySelector(':scope > aside');
+        const before = button.getBoundingClientRect();
+        // A button can be inside the viewport while the responsive layout is still moving it.
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const box = button.getBoundingClientRect();
         const month = document
           .querySelector('[data-practice=payments-month]')
           .getBoundingClientRect();
         const x = box.left + box.width / 2;
-        return (
-          box.top >= 7 &&
-          box.bottom <= innerHeight - 7 &&
-          month.top >= 0 &&
-          month.bottom <= innerHeight &&
-          [box.top + 1, box.bottom - 1].every((y) =>
-            button.contains(document.elementFromPoint(x, y)),
+        if (
+          sidebar
+            ?.getAnimations()
+            .some(({ pending, playState }) => pending || playState === 'running') ||
+          before.left !== box.left ||
+          before.top !== box.top ||
+          before.width !== box.width ||
+          before.height !== box.height ||
+          box.top < 7 ||
+          box.bottom > innerHeight - 7 ||
+          month.top < 0 ||
+          month.bottom > innerHeight ||
+          [box.top + 1, box.bottom - 1].some(
+            (y) => !button.contains(document.elementFromPoint(x, y)),
           )
-        );
+        )
+          return null;
+        return { x, y: box.top + 2 };
       });
-    await expect.poll(visibleEdges).toBe(true);
+    await expect.poll(controlPoint).not.toBeNull();
     await outstanding.evaluate(
       (button) =>
         new Promise((resolve) => {
@@ -368,7 +382,7 @@ test.describe('Practice touch', () => {
           window.scrollBy({ top: button.getBoundingClientRect().top - 1, behavior: 'smooth' });
         }),
     );
-    await expect.poll(visibleEdges).toBe(true);
+    await expect.poll(controlPoint).not.toBeNull();
 
     await page.mouse.move(8, 450);
     await page.evaluate(() => {
@@ -389,17 +403,19 @@ test.describe('Practice touch', () => {
       0,
     );
 
+    let point;
     for (const viewport of [
       { width: 360, height: 640 },
       { width: 768, height: 680 },
     ]) {
       await page.setViewportSize(viewport);
-      await expect.poll(visibleEdges).toBe(true);
+      await expect
+        .poll(async () => {
+          point = await controlPoint();
+          return point;
+        })
+        .not.toBeNull();
     }
-    const point = await outstanding.evaluate((button) => {
-      const { left, width, top } = button.getBoundingClientRect();
-      return { x: left + width / 2, y: top + 2 };
-    });
     await page.touchscreen.tap(point.x, point.y);
     await expect(page.locator('[data-practice=payments-month]')).toHaveClass(
       /driver-active-element/,
