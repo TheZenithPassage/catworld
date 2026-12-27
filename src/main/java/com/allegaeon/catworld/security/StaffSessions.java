@@ -148,7 +148,7 @@ public class StaffSessions {
             if (tokenHash != null) {
                 return remembered.isCurrent(tokenHash, accountId);
             }
-            var remaining = remainingIdleTime(session, renewActivity);
+            var remaining = remainingIdleTime(session, renewActivity ? clock.instant() : null);
             return remaining != null && remaining.isPositive();
         } catch (IllegalStateException endedSession) {
             return false;
@@ -157,7 +157,7 @@ public class StaffSessions {
 
     public Long idleRemainingMillis(HttpServletRequest request) {
         var session = request.getSession(false);
-        var remaining = session == null ? null : remainingIdleTime(session, false);
+        var remaining = session == null ? null : remainingIdleTime(session, null);
         return remaining == null ? null : Math.max(0, remaining.toMillis());
     }
 
@@ -165,11 +165,11 @@ public class StaffSessions {
         return inactivityLimit.toMillis();
     }
 
-    void recordActivity(HttpSession session) {
-        remainingIdleTime(session, true);
+    void recordActivity(HttpSession session, Instant receivedAt) {
+        remainingIdleTime(session, receivedAt);
     }
 
-    private Duration remainingIdleTime(HttpSession session, boolean renewActivity) {
+    private Duration remainingIdleTime(HttpSession session, Instant activityAt) {
         try {
             synchronized (WebUtils.getSessionMutex(session)) {
                 var lastActive = (Instant) session.getAttribute(LAST_ACTIVE);
@@ -178,10 +178,10 @@ public class StaffSessions {
                 }
                 var now = clock.instant();
                 var remaining = Duration.between(now, lastActive.plus(inactivityLimit));
-                // A request may have started before the idle deadline and completed after it.
-                if (renewActivity && remaining.isPositive()) {
-                    session.setAttribute(LAST_ACTIVE, now);
-                    return inactivityLimit;
+                // A delayed response cannot revive an expired session or overwrite later activity.
+                if (activityAt != null && activityAt.isAfter(lastActive) && remaining.isPositive()) {
+                    session.setAttribute(LAST_ACTIVE, activityAt);
+                    return Duration.between(now, activityAt.plus(inactivityLimit));
                 }
                 return remaining;
             }

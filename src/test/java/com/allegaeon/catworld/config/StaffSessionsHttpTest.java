@@ -279,7 +279,7 @@ class StaffSessionsHttpTest {
             staffSessions.signIn(admin.getUsername(), PASSWORD, false, request, response);
             clock.advance(Duration.ofMinutes(59));
 
-            var filter = new StaffSessionRequestFilter(staffSessions, accountDetails);
+            var filter = new StaffSessionRequestFilter(staffSessions, accountDetails, clock);
             filter.doFilter(request, response, (incoming, outgoing) -> {
                 assertTrue(staffSessions.isCurrent(request, admin.getId()));
                 clock.advance(Duration.ofMinutes(1));
@@ -287,6 +287,35 @@ class StaffSessionsHttpTest {
 
             assertEquals(200, response.getStatus());
             assertFalse(staffSessions.isCurrent(request, admin.getId()));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void overlappingRequestsRenewFromTheMostRecentActivityStart() throws Exception {
+        var admin = createAccount(UserRole.ADMIN);
+        var first = new MockHttpServletRequest("GET", "/api/owners");
+        first.addHeader(ACCOUNT, admin.getId().toString());
+        var firstResponse = new MockHttpServletResponse();
+        try {
+            staffSessions.signIn(admin.getUsername(), PASSWORD, false, first, firstResponse);
+            var second = new MockHttpServletRequest("GET", "/api/owners");
+            second.addHeader(ACCOUNT, admin.getId().toString());
+            second.setSession(first.getSession(false));
+
+            var filter = new StaffSessionRequestFilter(staffSessions, accountDetails, clock);
+            clock.advance(Duration.ofMinutes(15));
+            filter.doFilter(first, firstResponse, (incoming, outgoing) -> {
+                clock.advance(Duration.ofMinutes(20));
+                filter.doFilter(second, new MockHttpServletResponse(), (later, response) ->
+                        clock.advance(Duration.ofMinutes(5)));
+                clock.advance(Duration.ofMinutes(10));
+            });
+
+            assertEquals(Duration.ofMinutes(45).toMillis(), staffSessions.idleRemainingMillis(first));
+            clock.advance(Duration.ofMinutes(45));
+            assertFalse(staffSessions.isCurrent(first, admin.getId()));
         } finally {
             SecurityContextHolder.clearContext();
         }

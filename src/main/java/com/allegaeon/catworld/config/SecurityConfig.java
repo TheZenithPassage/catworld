@@ -34,6 +34,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.time.Clock;
 import java.util.List;
 
 import static com.allegaeon.catworld.controller.PublicSiteAdminController.GUIDE_REVISION_HEADER;
@@ -51,7 +52,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<DemoActivityService> demoActivity,
                                             ObjectProvider<PracticeRuns> practiceRuns,
                                             StaffSessions staffSessions, DatabaseUserDetailsService accounts,
-                                            AuthenticationManager authenticationManager)
+                                            AuthenticationManager authenticationManager, Clock clock)
             throws Exception {
         DemoActivityService activity = demoActivity.getIfAvailable();
         DemoRequestFilter demoFilter = activity == null ? null : new DemoRequestFilter(activity);
@@ -64,7 +65,7 @@ public class SecurityConfig {
         } else {
             http.sessionManagement(session -> session.requireExplicitAuthenticationStrategy(true));
             http.securityContext(context -> context.securityContextRepository(staffSessions.contexts()));
-            http.addFilterBefore(new StaffSessionRequestFilter(staffSessions, accounts), CsrfFilter.class);
+            http.addFilterBefore(new StaffSessionRequestFilter(staffSessions, accounts, clock), CsrfFilter.class);
             http.csrf(csrf -> csrf.csrfTokenRepository(staffSessions.tokens())
                     .csrfTokenRequestHandler(staffSessions.tokenHandler())
                     .requireCsrfProtectionMatcher(StaffSessionRequestFilter::requiresCsrf));

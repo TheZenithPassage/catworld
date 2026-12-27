@@ -80,10 +80,13 @@ identity remains authoritative. Signing out uses `DELETE /api/auth/session`.
 
 The default session has a one-hour idle limit. The server reports the
 remaining time and configured limit on session responses. Status checks
-and passive refreshes cannot extend the deadline. The browser limits how
-often it reports activity such as editing an unsaved form. The server
-checks the account and CSRF token on `PUT /api/auth/session`. This lets staff
-continue from the five-minute warning. An expired session cannot renew.
+and passive refreshes cannot extend the deadline. When an ordinary request
+counts as activity, the server uses its arrival time to calculate the deadline.
+A delayed response cannot renew an expired session.
+
+The browser limits how often it reports activity such as editing an unsaved
+form. The server checks the account and CSRF token on `PUT /api/auth/session`.
+This lets staff continue from the five-minute warning.
 
 The browser covers the administration screen at its last known deadline
 even without a network connection. The open tab keeps the editor in

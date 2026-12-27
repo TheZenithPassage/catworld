@@ -17,6 +17,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.WebUtils;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.util.Collections;
 import java.util.List;
 
@@ -32,6 +33,7 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
 
     private final StaffSessions sessions;
     private final DatabaseUserDetailsService accounts;
+    private final Clock clock;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -41,6 +43,7 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        var receivedAt = clock.instant();
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         var accountId = DatabaseUserDetailsService.authenticatedAccountId(authentication);
         var expectedAccount = Collections.list(request.getHeaders(StaffSessions.ACCOUNT_HEADER));
@@ -84,7 +87,7 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
         }
         chain.doFilter(request, response);
         if (activeSession != null && response.getStatus() != 401 && response.getStatus() != 403) {
-            sessions.recordActivity(activeSession);
+            sessions.recordActivity(activeSession, receivedAt);
         }
     }
 
