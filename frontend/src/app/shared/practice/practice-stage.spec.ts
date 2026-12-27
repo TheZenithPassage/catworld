@@ -108,6 +108,8 @@ describe(PracticeStage.name, () => {
     show({ body: 'Buscá a Luna.', target: field, interactive: true });
     show({ body: 'Elegí a Luna, de Ana Ruiz.', target: field, interactive: true });
     expect(document.activeElement).toBe(field);
+    expect(field.getAttribute('aria-controls')).toBe(overlay.id);
+    expect(field.getAttribute('aria-expanded')).toBe('true');
     outside.click();
     option.click();
     expect(clickOutside).not.toHaveBeenCalled();
@@ -273,6 +275,9 @@ describe(PracticeStage.name, () => {
     page.append(target);
     const first = show({ title: 'The month', body: 'Watch', target, action: 'Continue' });
     await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(target.hasAttribute('aria-expanded')).toBe(false);
+    expect(target.hasAttribute('aria-haspopup')).toBe(false);
+    expect(target.hasAttribute('aria-controls')).toBe(false);
     const overlay = document.querySelector('.driver-overlay');
     expect(overlay).not.toBeNull();
     const ready = vi.fn();

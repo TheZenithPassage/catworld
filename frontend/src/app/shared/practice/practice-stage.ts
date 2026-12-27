@@ -392,6 +392,13 @@ export class PracticeStage {
         onCloseClick: () => this.zone.run(() => this.leave.emit()),
       },
     });
+    // The lesson opens its own card. The highlighted content does not toggle it.
+    // Leave controls for the application's own menus and lookups alone.
+    if (target?.getAttribute('aria-controls') === 'driver-popover-content') {
+      target.removeAttribute('aria-controls');
+      target.removeAttribute('aria-expanded');
+      target.removeAttribute('aria-haspopup');
+    }
     // Driver freezes an immediately enclosing scroll container, even with allowScroll.
     target?.parentElement?.classList.remove('driver-active-element-parent-no-scroll');
     if (
