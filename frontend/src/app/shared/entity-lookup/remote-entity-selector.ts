@@ -65,6 +65,7 @@ export class RemoteEntitySelector<T> {
   readonly adapter = input.required<EntityLookupAdapter<T>>();
   readonly label = input.required<string>();
   readonly required = input(false);
+  readonly initialHint = input<string>();
   readonly selectionInstruction = input<string>();
   readonly valueChange = output<T | null>();
   readonly selectedIdChange = output<string | null>();

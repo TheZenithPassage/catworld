@@ -201,13 +201,16 @@ export class ContextHelpCard {
         cdkOverlayOrigin
         type="button"
         class="context-question"
+        [class.context-question--named]="showTitle()"
         [attr.aria-expanded]="!!question()"
         [attr.aria-controls]="question() ? card.id : null"
         [attr.aria-label]="label()"
         (click)="open($event)"
         (focusout)="card.closeWhenFocusLeaves($event)"
       >
-        <app-help-symbol [outlined]="true" />
+        @if (!showTitle()) {
+          <app-help-symbol [outlined]="true" />
+        }
         <span>{{ title() }}</span>
       </button>
       <app-context-help-card #card [anchor]="anchor" [(question)]="question" />
@@ -262,6 +265,13 @@ export class ContextHelpCard {
       font-size: 0.825rem;
     }
 
+    .context-question--named span {
+      display: inline;
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
+      color: var(--color-primary);
+    }
+
     :host([matIconSuffix]) .context-question span {
       display: none;
     }
@@ -274,6 +284,7 @@ export class ContextHelpCard {
 })
 export class ContextHelp {
   readonly topic = input<HelpTopic>();
+  readonly showTitle = input(false);
   readonly example = input('');
   readonly practiceTask = input<PracticeScope>();
   private readonly guidance = inject(Guidance);

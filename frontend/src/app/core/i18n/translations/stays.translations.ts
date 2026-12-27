@@ -630,7 +630,7 @@ export const STAYS_TRANSLATIONS = {
       owner: 'Dueño',
       selectOwner: 'Seleccioná un dueño',
       createOwner: 'Crear dueño',
-      selectOwnerForCats: 'Elegí al dueño para ver sus gatos.',
+      selectOwnerForCats: 'Buscá al dueño por nombre y elegilo de la lista para ver sus gatos.',
       catsForOwner: 'Gatos de',
       noCatsForOwner:
         'No hay gatos disponibles para este dueño. Usá «Crear gato» para agregar uno.',
@@ -1001,7 +1001,7 @@ export const STAYS_TRANSLATIONS = {
       owner: 'Owner',
       selectOwner: 'Select an owner',
       createOwner: 'Create owner',
-      selectOwnerForCats: 'Choose the owner to see their cats.',
+      selectOwnerForCats: 'Search by name, then select the owner from the list to see their cats.',
       catsForOwner: 'Cats of',
       noCatsForOwner: 'No cats are available for this owner. Select “Create cat” to add one.',
       createCat: 'Create cat',

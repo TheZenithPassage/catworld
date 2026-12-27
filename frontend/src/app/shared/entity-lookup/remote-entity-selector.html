@@ -59,6 +59,8 @@
         <span aria-live="polite">{{ progressLabel() }}</span>
       }
     </mat-hint>
+  } @else if (initialHint() && !query().trim() && selectedId() === null && !invalidFeedback()) {
+    <mat-hint class="progress">{{ initialHint() }}</mat-hint>
   }
   <mat-error>
     @if (invalidFeedback()) {

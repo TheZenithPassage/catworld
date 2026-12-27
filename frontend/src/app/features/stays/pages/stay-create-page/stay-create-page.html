@@ -66,6 +66,7 @@
           data-practice="stay-owner-lookup"
           [adapter]="practice() ? practiceOwnerLookupAdapter : ownerLookupAdapter"
           [label]="text().stays.create.owner"
+          [initialHint]="practice() ? undefined : text().stays.create.selectOwnerForCats"
           [required]="true"
           [attr.inert]="submitting() || practiceOwnerLocked() ? '' : null"
           (input)="onOwnerLookupInput()"
@@ -112,17 +113,19 @@
               : null
         "
       >
-        <h3
-          id="stay-cat-selection-title"
-          class="cat-group-title"
-          data-practice="stay-cat-selection-family"
-        >
-          {{ text().stays.create.catsForOwner }} {{ selectedOwner()?.fullName
-          }}<app-deceased-marker [deceased]="selectedOwner()?.deceased" />
+        <div class="cat-group-heading">
+          <h3
+            id="stay-cat-selection-title"
+            class="cat-group-title"
+            data-practice="stay-cat-selection-family"
+          >
+            {{ text().stays.create.catsForOwner }} {{ selectedOwner()?.fullName
+            }}<app-deceased-marker [deceased]="selectedOwner()?.deceased" />
+          </h3>
           @if (!practice()) {
-            <app-context-help topic="cats" />
+            <app-context-help topic="cats" [showTitle]="true" />
           }
-        </h3>
+        </div>
 
         @if (attempted() === 'cats' && !quoteCatMismatch() && catsIssue(); as issue) {
           <p id="cats-error" role="alert" class="field-issue">{{ issue }}</p>
@@ -195,8 +198,6 @@
           }
         </div>
       </div>
-    } @else {
-      <p class="select-owner-hint">{{ text().stays.create.selectOwnerForCats }}</p>
     }
 
     <div class="date-transfer-row">

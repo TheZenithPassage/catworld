@@ -280,6 +280,32 @@ describe('RemoteEntitySelector', () => {
     expect(component.items()).toEqual([]);
   });
 
+  it('associates the initial instruction only with the empty lookup and restores it on clear', () => {
+    const { fixture, component } = setup(true);
+    const hint = 'Find an owner to see their cats';
+    fixture.componentRef.setInput('initialHint', hint);
+    fixture.detectChanges();
+
+    const description = () =>
+      (inputFor(fixture).getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(' ');
+    expect(description()).toContain(hint);
+
+    type(fixture, 'Al');
+    expect(description()).not.toContain(hint);
+    component.select({ id: '1', label: 'Alma' });
+    fixture.detectChanges();
+    expect(description()).not.toContain(hint);
+    component.clear();
+    fixture.detectChanges();
+    expect(description()).toContain(hint);
+    component.markSubmitted();
+    fixture.detectChanges();
+    expect(description()).not.toContain(hint);
+  });
+
   it('requires explicit selection, preserves submit-time required/optional rules, invalidates and clears', () => {
     const { fixture, component } = setup(true);
     const values: Array<Item | null> = [];
