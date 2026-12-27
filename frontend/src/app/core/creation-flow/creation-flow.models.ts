@@ -83,6 +83,7 @@ export interface StayCreationDraft {
   pricingQuote?: StayQuoteDraft;
   pricingInputs?: StayQuoteInputs;
   priceFromQuote?: boolean;
+  chosenPriceAdjustment?: string | null;
   invalidPriceEntry?: boolean;
   pricingRequested?: boolean;
   chosenPrice?: boolean;

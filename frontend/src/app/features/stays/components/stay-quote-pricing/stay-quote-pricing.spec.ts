@@ -83,6 +83,11 @@ describe('StayQuotePricing', () => {
       previewRequest().flush(accepted);
       fixture.detectChanges();
       price.choose({ agreedAmount: '160000', reasonCode: 'DISCOUNT' });
+      pricing.refresh();
+      fixture.detectChanges();
+      previewRequest().flush({ ...accepted, accommodationAmount: '174500', subtotal: '185000' });
+      fixture.detectChanges();
+      expect(price.decision().agreedAmount).toBe('160000');
       fixture.componentRef.setInput('basis', { ...basis, catCount: 2 });
       fixture.detectChanges();
       const count = previewRequest();
@@ -112,6 +117,26 @@ describe('StayQuotePricing', () => {
       expect(price.decision()).toEqual({ agreedAmount: '151000', reasonCode: 'DISCOUNT' });
     },
   );
+
+  it('uses the deliberate discount after a tariff refresh and an explicit date change', () => {
+    const price = new FirstPriceEditor();
+    const pricing = fixture.componentInstance;
+    pricing.draftChange.subscribe((draft) => price.update(draft));
+    fixture.componentRef.setInput('firstPrice', true);
+    previewRequest().flush(accepted);
+    fixture.detectChanges();
+    price.choose({ agreedAmount: '160000', reasonCode: 'DISCOUNT' });
+    pricing.refresh();
+    fixture.detectChanges();
+    previewRequest().flush({ ...accepted, accommodationAmount: '174500', subtotal: '185000' });
+    fixture.detectChanges();
+    expect(price.decision().agreedAmount).toBe('160000');
+    fixture.componentRef.setInput('basis', { ...basis, endAt: '2026-12-19T10:00' });
+    fixture.detectChanges();
+    previewRequest().flush({ ...accepted, accommodationAmount: '150000', subtotal: '160500' });
+    fixture.detectChanges();
+    expect(price.decision()).toEqual({ agreedAmount: '151000', reasonCode: 'DISCOUNT' });
+  });
 
   it('does not present a removed quantity while waiting for a fresh estimate', () => {
     const pricing = fixture.componentInstance;
@@ -354,6 +379,14 @@ describe('StayQuotePricing', () => {
         litterMode: available ? 'ESTIMATE_ACCEPTED' : 'AMOUNT',
         total: '169500',
       });
+      fixture.detectChanges();
+      expect(price.request()).toEqual({
+        agreedAmount: available ? '170000' : '170500',
+        reasonCode: 'ROUNDING',
+      });
+      fixture.componentRef.setInput('basis', { ...basis, catCount: 2 });
+      fixture.detectChanges();
+      previewRequest().flush({ ...accepted, subtotal: '169500' });
       fixture.detectChanges();
       expect(price.request()).toEqual({
         agreedAmount: available ? '170000' : '170500',

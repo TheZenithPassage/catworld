@@ -1596,6 +1596,23 @@ describe('StayCreatePage', () => {
     component.price.choose({ agreedAmount: '165000', reasonCode: 'SPECIAL_PRICE' });
     fixture.detectChanges();
     await fixture.whenStable();
+    expect(component.price.suggestion()).toBe('180000');
+    stayApiService.previewQuote.mockReturnValueOnce(
+      of({ ...refreshedQuote, accommodationAmount: '164500', subtotal: '185000', total: '185000' }),
+    );
+    window.dispatchEvent(new Event('focus'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.price.suggestion()).toBe('185000');
+    expect(component.price.decision().agreedAmount).toBe('165000');
+    stayApiService.previewQuote.mockReturnValue(
+      of({ ...refreshedQuote, accommodationAmount: '164500', subtotal: '185000', total: '185000' }),
+    );
+    visitOwnerCreationAndReturn();
+    await fixture.whenStable();
+    expect(component.price.suggestion()).toBe('185000');
+    expect(component.price.decision().agreedAmount).toBe('165000');
+    stayApiService.previewQuote.mockReturnValue(of(refreshedQuote));
 
     expect(component.expectedCatCount()).toBe(2);
     component.submit();

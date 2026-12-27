@@ -966,6 +966,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
         ? (this.quotePricing()?.captureInputs() ?? this.seedInputs())
         : undefined,
       priceFromQuote: this.price.fromQuote,
+      chosenPriceAdjustment: this.price.adjustment,
       invalidPriceEntry: this.price.invalidEntry,
       ...(depositAmount.trim()
         ? {
@@ -1000,6 +1001,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
           ? (draft.quote?.preview.adjustmentAmount ?? null)
           : null,
         draft.invalidPriceEntry,
+        draft.chosenPriceAdjustment,
       );
       this.seedInputs.set(draft.pricingInputs);
     }

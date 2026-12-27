@@ -61,6 +61,11 @@ export class FirstPriceEditor {
   previous?: StayQuoteDraft;
   invalidEntry = false;
   private readonly quotedAdjustment = signal<bigint | null>(null);
+  private readonly chosenAdjustment = signal<bigint | null>(null);
+
+  get adjustment(): string | null {
+    return this.chosenAdjustment()?.toString() ?? null;
+  }
 
   get fromQuote(): boolean {
     return this.quotedAdjustment() !== null;
@@ -84,15 +89,31 @@ export class FirstPriceEditor {
     previous?: StayQuoteDraft,
     quotedAdjustment: string | null = null,
     invalidEntry = false,
+    chosenAdjustment?: string | null,
   ): void {
     this.previous = previous;
     this.chosen = chosen;
     this.quotedAdjustment.set(quotedAdjustment === null ? null : BigInt(quotedAdjustment));
+    const restoredAdjustment = chosenAdjustment === undefined ? quotedAdjustment : chosenAdjustment;
+    this.chosenAdjustment.set(restoredAdjustment === null ? null : BigInt(restoredAdjustment));
     this.invalidEntry = invalidEntry;
     this.decision.set(decision);
   }
 
-  choose(decision: FirstPriceDecision): void {
+  choose(decision: FirstPriceDecision, newReference = false): void {
+    const previousAmount = this.decision().agreedAmount;
+    const reference = this.previous?.preview.subtotal ?? this.suggestion();
+    if (
+      newReference ||
+      previousAmount !== decision.agreedAmount ||
+      this.chosenAdjustment() === null
+    ) {
+      this.chosenAdjustment.set(
+        isValidWholeMoney(decision.agreedAmount) && reference !== null
+          ? BigInt(decision.agreedAmount) - BigInt(reference)
+          : null,
+      );
+    }
     this.quotedAdjustment.set(null);
     this.invalidEntry = !isValidWholeMoney(decision.agreedAmount);
     this.chosen = true;
@@ -102,6 +123,7 @@ export class FirstPriceEditor {
   round(selection: StayQuoteRoundingSelection | null): void {
     if (!selection) {
       this.quotedAdjustment.set(null);
+      this.chosenAdjustment.set(null);
       this.chosen = false;
       this.invalidEntry = false;
       this.decision.set({ agreedAmount: this.suggestion() ?? '' });
@@ -109,7 +131,11 @@ export class FirstPriceEditor {
     }
     // Rounding can be offered before the estimate is ready for commitment.
     this.previous = selection.reference;
-    this.choose({ agreedAmount: selection.total, reasonCode: 'ROUNDING' });
+    this.choose({ agreedAmount: selection.total, reasonCode: 'ROUNDING' }, true);
+    const roundingBase = selection.reference.preview.rounding?.baseAmount;
+    if (roundingBase !== undefined && roundingBase !== null) {
+      this.chosenAdjustment.set(BigInt(selection.total) - BigInt(roundingBase));
+    }
   }
 
   refresh(): void {
@@ -142,16 +168,6 @@ export class FirstPriceEditor {
     const after = draft.request;
     const was = previous.preview;
     const now = draft.preview;
-    const quotedAdjustment = this.quotedAdjustment();
-    if (before.catCount !== after.catCount && quotedAdjustment !== null && now.subtotal !== null) {
-      // A tariff refresh can leave the carried total different from the current reference.
-      // A new count starts from the new reference and the adjustment actually quoted.
-      this.decision.set({
-        ...decision,
-        agreedAmount: (BigInt(now.subtotal) + quotedAdjustment).toString(),
-      });
-      return;
-    }
     // Replacing an expired period only refreshes the reference, even if a tie
     // requires the operator to identify the new period before saving.
     const changedRate =
@@ -166,6 +182,16 @@ export class FirstPriceEditor {
       before.catCount !== after.catCount ||
       before.specialNightlyAmount !== after.specialNightlyAmount ||
       changedRate;
+    const adjustment = this.chosenAdjustment();
+    if (accommodationChanged && adjustment !== null && now.subtotal !== null) {
+      // A tariff refresh can leave the chosen total different from the latest reference.
+      // An explicit accommodation change uses the new reference and deliberate adjustment.
+      this.decision.set({
+        ...decision,
+        agreedAmount: (BigInt(now.subtotal) + adjustment).toString(),
+      });
+      return;
+    }
     const transferChanged =
       !!before.arrivalTransferRequired !== !!after.arrivalTransferRequired ||
       !!before.departureTransferRequired !== !!after.departureTransferRequired ||
