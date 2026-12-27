@@ -1567,7 +1567,9 @@ describe('StayCreatePage', () => {
     action.click();
     fixture.detectChanges();
     expect(component.expectedCatCount()).toBe(1);
-    expect(fixture.nativeElement.textContent).toContain('Cantidad solicitada: 1 gato');
+    expect(fixture.nativeElement.textContent).toContain(
+      'Revisá en Precio la cotización para 1 gato',
+    );
     expect(stayApiService.previewQuote).toHaveBeenLastCalledWith(
       expect.objectContaining({ catCount: 1, litterMode: 'AMOUNT', litterAmount: '10500' }),
     );

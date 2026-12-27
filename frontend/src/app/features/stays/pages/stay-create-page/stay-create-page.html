@@ -105,7 +105,11 @@
         aria-labelledby="stay-cat-selection-title"
         [attr.inert]="practiceCatsLocked() ? '' : null"
         [attr.aria-describedby]="
-          quoteCatMismatch() || (attempted() === 'cats' && catsIssue()) ? 'cats-error' : null
+          quoteCatMismatch()
+            ? 'quoted-count cats-error'
+            : attempted() === 'cats' && catsIssue()
+              ? 'cats-error'
+              : null
         "
       >
         <h3
@@ -120,28 +124,10 @@
           }
         </h3>
 
-        @if (quoteCatMismatch(); as mismatch) {
-          <div class="quote-cat-mismatch">
-            <p
-              id="cats-error"
-              data-practice="quote-carried-cat-count"
-              [attr.role]="attempted() === 'cats' ? 'alert' : 'status'"
-            >
-              {{ bookingText().quoteCatMismatch(mismatch.expected, mismatch.selected) }}
-            </p>
-            <button
-              mat-stroked-button
-              type="button"
-              [disabled]="submitting()"
-              (click)="updateQuoteCatCount()"
-            >
-              {{ bookingText().updateQuoteCatCount(mismatch.selected) }}
-            </button>
-          </div>
-        } @else if (attempted() === 'cats' && catsIssue(); as issue) {
+        @if (attempted() === 'cats' && !quoteCatMismatch() && catsIssue(); as issue) {
           <p id="cats-error" role="alert" class="field-issue">{{ issue }}</p>
         } @else if (expectedCatCount(); as count) {
-          <p class="quoted-cat-count" data-practice="quote-carried-cat-count">
+          <p class="quoted-cat-count" data-practice="quote-carried-cat-count" id="quoted-count">
             {{
               quotedCatCount() && price.quote()?.request?.catCount !== count
                 ? bookingText().quoteCatCountPending(count)
@@ -188,6 +174,25 @@
               </a>
             }
           </div>
+          @if (quoteCatMismatch(); as selected) {
+            <div class="quote-cat-mismatch">
+              <p
+                id="cats-error"
+                [class.field-issue]="attempted() === 'cats'"
+                [attr.role]="attempted() === 'cats' ? 'alert' : 'status'"
+              >
+                {{ catsIssue() }}
+              </p>
+              <button
+                mat-stroked-button
+                type="button"
+                [disabled]="submitting()"
+                (click)="updateQuoteCatCount()"
+              >
+                {{ bookingText().updateQuoteCatCount(selected) }}
+              </button>
+            </div>
+          }
         </div>
       </div>
     } @else {

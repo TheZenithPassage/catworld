@@ -88,6 +88,8 @@
   }
   button {
     max-inline-size: 100%;
+    min-block-size: 2.75rem;
+    block-size: auto;
     white-space: normal;
   }
 }
@@ -211,10 +213,14 @@
 }
 
 .cat-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
-  align-items: center;
+
+  > * {
+    flex: 1 1 10rem;
+    min-inline-size: 0;
+  }
 }
 
 .cat-option {

@@ -203,9 +203,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   readonly quoteCatMismatch = computed(() => {
     const expected = this.expectedCatCount();
     const selected = this.selectedCatIds().length;
-    return expected !== null && selected > 0 && selected !== expected
-      ? { expected, selected }
-      : null;
+    return expected !== null && selected > 0 && selected !== expected ? selected : null;
   });
   readonly quoteBasis = computed<StayQuoteBasis>(() => ({
     startAt: this.startAt(),
@@ -238,17 +236,14 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   readonly catsIssue = computed(() => {
     const selected = this.selectedCatIds().length;
     if (!selected) return this.text().stays.create.errors.selectAtLeastOneCat;
-    const expected = this.expectedCatCount();
-    return expected !== null && selected !== expected
-      ? this.bookingText().quoteCatMismatch(expected, selected)
-      : null;
+    return this.quoteCatMismatch() ? this.bookingText().quoteCatMismatch(selected) : null;
   });
 
   updateQuoteCatCount(): void {
-    const mismatch = this.quoteCatMismatch();
-    if (!mismatch || this.submitting()) return;
-    this.price.preserveForCatCount(mismatch.selected);
-    this.quotedCatCount.set(mismatch.selected);
+    const selected = this.quoteCatMismatch();
+    if (!selected || this.submitting()) return;
+    this.price.preserveForCatCount(selected);
+    this.quotedCatCount.set(selected);
     this.clearVaccineOverrideRecovery();
     this.feedback.report('.cat-group');
   }

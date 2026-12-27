@@ -9,12 +9,12 @@ export const STAY_BOOKING_TRANSLATIONS = {
     depositAbovePrice: 'La seña no puede superar el precio acordado. Revisá el importe.',
     quoteCatCount: (count: number) =>
       `La cotización es para ${count} ${count === 1 ? 'gato' : 'gatos'}.`,
-    quoteCatMismatch: (expected: number, selected: number) =>
-      `La cotización es para ${expected} ${expected === 1 ? 'gato' : 'gatos'} y seleccionaste ${selected}. Podés actualizarla para los gatos seleccionados; el precio final se conserva.`,
+    quoteCatMismatch: (selected: number) =>
+      `Ahora seleccionaste ${selected} ${selected === 1 ? 'gato' : 'gatos'}. Si actualizás la cantidad, se conserva el precio final.`,
     updateQuoteCatCount: (count: number) =>
       `Actualizar cotización para ${count} ${count === 1 ? 'gato' : 'gatos'}`,
     quoteCatCountPending: (count: number) =>
-      `Cantidad solicitada: ${count} ${count === 1 ? 'gato' : 'gatos'}. Revisá la cotización en Precio.`,
+      `Revisá en Precio la cotización para ${count} ${count === 1 ? 'gato' : 'gatos'}.`,
     quoteCarried: 'La reserva usa el precio final de la cotización.',
     ROUNDING: 'Redondeo',
     SPECIAL_PRICE: 'Precio especial',
@@ -40,12 +40,12 @@ export const STAY_BOOKING_TRANSLATIONS = {
     invalidDeposit: 'Enter the date you received the deposit and an amount above zero.',
     depositAbovePrice: 'The deposit can’t exceed the agreed price. Check the amount.',
     quoteCatCount: (count: number) => `The quote is for ${count} ${count === 1 ? 'cat' : 'cats'}.`,
-    quoteCatMismatch: (expected: number, selected: number) =>
-      `The quote is for ${expected} ${expected === 1 ? 'cat' : 'cats'} and you selected ${selected}. You can update it for the selected cats; the final price stays the same.`,
+    quoteCatMismatch: (selected: number) =>
+      `You selected ${selected} ${selected === 1 ? 'cat' : 'cats'}. Updating the count keeps the final price.`,
     updateQuoteCatCount: (count: number) =>
       `Update quote for ${count} ${count === 1 ? 'cat' : 'cats'}`,
     quoteCatCountPending: (count: number) =>
-      `Requested count: ${count} ${count === 1 ? 'cat' : 'cats'}. Check the quote in Price.`,
+      `Check the quote for ${count} ${count === 1 ? 'cat' : 'cats'} under Price.`,
     quoteCarried: 'The booking uses the final price from the quote.',
     ROUNDING: 'Rounding',
     SPECIAL_PRICE: 'Special price',
