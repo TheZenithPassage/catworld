@@ -77,13 +77,13 @@ describe('App', () => {
     const button = fixture.nativeElement.querySelector('.language-toggle') as HTMLButtonElement;
 
     expect(button.textContent?.trim()).toBe('ES-AR');
-    expect(button.getAttribute('aria-label')).toBe('Cambiar a inglés');
+    expect(button.getAttribute('aria-label')).toBe('ES-AR · Cambiar a inglés');
 
     button.click();
     fixture.detectChanges();
 
     expect(button.textContent?.trim()).toBe('EN');
-    expect(button.getAttribute('aria-label')).toBe('Switch to Rioplatense Spanish');
+    expect(button.getAttribute('aria-label')).toBe('EN · Switch to Rioplatense Spanish');
   });
 
   it('provides a labeled theme toggle with current state in Spanish and English', () => {

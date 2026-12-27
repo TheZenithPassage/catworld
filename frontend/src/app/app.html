@@ -205,15 +205,16 @@
 }
 
 <ng-template #languageToggle>
+  @let localeCode = interfaceLocale().toUpperCase();
   <button
     mat-stroked-button
     type="button"
     class="language-toggle"
     (click)="toggleLanguage()"
-    [attr.aria-label]="languageSwitchLabel()"
+    [attr.aria-label]="localeCode + ' · ' + languageSwitchLabel()"
     [title]="languageSwitchLabel()"
   >
-    {{ interfaceLocale().toUpperCase() }}
+    {{ localeCode }}
   </button>
 </ng-template>
 <ng-template #themeToggle>
