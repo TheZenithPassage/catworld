@@ -16,6 +16,31 @@
         {
           "title": "¿Puedo conocer el lugar antes?",
           "text": "Escribime por WhatsApp y coordinamos una visita a la guardería."
+        },
+        {
+          "title": "¿Qué pasa si es su primera vez fuera de casa?",
+          "text": "Contame qué lo tranquiliza. Al llegar, le doy tiempo para salir de la transportadora y explorar la habitación a su ritmo.",
+          "art": "peek"
+        }
+      ]
+    },
+    {
+      "kind": "things",
+      "items": [
+        {
+          "title": "¿Hay lugar?",
+          "text": "Pasame por WhatsApp las fechas y cuántos gatos vienen. Te confirmo disponibilidad y precio.",
+          "art": "together"
+        },
+        {
+          "title": "Su rutina",
+          "text": "Antes de que venga, contame a qué hora come, dónde le gusta dormir y si necesita algún cuidado especial.",
+          "art": "meal"
+        },
+        {
+          "title": "El traslado",
+          "text": "Si necesitás que lo pase a buscar o lo lleve de vuelta, decime por qué zona estás.",
+          "art": "door"
         }
       ]
     }
