@@ -96,7 +96,7 @@ Frontend CI runs the same check in Chrome after the build and unit tests.
 
 ### Design QA for a candidate
 
-Run on demand after the build above. The Playwright Test runner uses Chromium
+Run on demand after the build above. Playwright Test defaults to Chromium
 or the same `CATWORLD_LAYOUT_BROWSER=chrome` setting. It uses fictional data,
 the local build, family intake files and the public guide. No live services,
 accounts or private links are needed.
@@ -110,6 +110,13 @@ Use `npm run test:design -- --grep "Practice"` for a focused rerun. Set
 `CATWORLD_QA_VIDEO=1` for video (`npx playwright install ffmpeg` if needed).
 Use `--trace on` after the npm argument separator to investigate a successful
 interaction. Failures retain traces by default.
+
+For browser-sensitive changes, repeat the affected journey with another
+installed engine. Unset `CATWORLD_LAYOUT_BROWSER` before selecting WebKit or
+Firefox with Playwright Test. For example, check keyboard return under the
+sticky toolbar with `npm run test:design -- --browser=webkit --grep "previous guide field"`.
+The engine flag applies to Design QA. The layout tests use the environment
+variable described above.
 
 The report pairs screenshots with axe findings at sign-in, on the calendar,
 while starting a reservation, entering practice, opening a family request,

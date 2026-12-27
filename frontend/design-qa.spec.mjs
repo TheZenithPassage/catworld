@@ -46,7 +46,12 @@ async function openWhileLogoLoads(page, url, field) {
   );
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await field.focus();
-  await page.evaluate(() => document.fonts.ready);
+  // WebKit can defer fonts.ready until the image held by this check finishes loading.
+  await page.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    const loading = [...document.fonts].filter((face) => face.status === 'loading');
+    await Promise.all(loading.map((face) => face.loaded));
+  });
   const before = await field.boundingBox();
   logo.resolve();
   await page.getByRole('img', { name: /CatWorld/i }).evaluate((image) => image.decode());
