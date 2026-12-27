@@ -344,6 +344,7 @@ class OperationsArrivalsControllerTest {
         milo.setLastRabiesDate(LocalDate.parse("2026-10-01"));
         milo.setLastTripleFelineDate(LocalDate.parse("2025-11-16"));
         milo.setFoodBrand("Example Food");
+        // A legacy description identifies the litter but says nothing about who supplies it.
         milo.setLitterBrand("Example Litter");
         Cat rita = cat("Rita");
         rita.setLitterPreference(LitterPreference.SHARED);
@@ -369,7 +370,7 @@ class OperationsArrivalsControllerTest {
                 .andExpect(jsonPath("$[0].cats[1].vaccineWarnings").isEmpty())
                 .andExpect(jsonPath("$[0].cats[1].foodBrand").value("Example Food"))
                 .andExpect(jsonPath("$[0].cats[1].litterBrand").value("Example Litter"))
-                .andExpect(jsonPath("$[0].cats[1].litterChoice").value("OWN"))
+                .andExpect(jsonPath("$[0].cats[1].litterChoice").doesNotExist())
                 .andExpect(jsonPath("$[0].cats[2].litterChoice").value("SHARED"))
                 .andExpect(jsonPath("$[0].cats[3].litterChoice").value("OWN"));
     }
