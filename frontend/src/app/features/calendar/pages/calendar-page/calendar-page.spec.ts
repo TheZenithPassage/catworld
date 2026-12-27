@@ -619,6 +619,52 @@ describe('CalendarPage', () => {
     },
   );
 
+  it('keeps focus at the calendar controls while recovering a failed Today request', () => {
+    vi.spyOn(TestBed.inject(BusinessTimeService), 'currentLocalDateTime').mockReturnValue(
+      '2099-01-27T23:30:00',
+    );
+    localStorage.setItem(
+      'catworld.calendar.preferences',
+      JSON.stringify({ visibleMonth: '2099-02-01' }),
+    );
+    createComponent();
+    const root = fixture.nativeElement as HTMLElement;
+    const today = root.querySelector<HTMLButtonElement>('.calendar-today')!;
+    const rejected = new Subject<HttpResponse<Stay[]>>();
+    stayApiService.getStays.mockReturnValueOnce(rejected);
+    today.focus();
+    today.click();
+    fixture.detectChanges();
+
+    const cell = root.querySelector<HTMLElement>('[data-date="2099-01-27"]')!;
+    const scrollIntoView = vi.fn();
+    cell.scrollIntoView = scrollIntoView;
+    rejected.error(new Error('load failed'));
+    fixture.detectChanges();
+
+    const retry = root.querySelector<HTMLButtonElement>('app-ui-state button')!;
+    expect(retry.textContent?.trim()).toBe(component.text().calendar.actions.retry);
+    expect(document.activeElement).toBe(today);
+    today.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(today);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    const recovery = new Subject<HttpResponse<Stay[]>>();
+    stayApiService.getStays.mockReturnValueOnce(recovery);
+    retry.click();
+    fixture.detectChanges();
+    const next = root.querySelector<HTMLButtonElement>('[data-calendar-navigation="next"]')!;
+    next.focus();
+    recovery.next(stayResponse([stay]));
+    recovery.complete();
+    fixture.detectChanges();
+
+    expect(root.querySelector('app-ui-state button')).toBeNull();
+    expect(document.activeElement).toBe(next);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['es', 'success'],
     ['es', 'error'],

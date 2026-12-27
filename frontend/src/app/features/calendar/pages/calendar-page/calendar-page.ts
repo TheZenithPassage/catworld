@@ -1026,6 +1026,7 @@ export class CalendarPage implements OnDestroy {
     const pending = this.pendingToday;
     if (!pending || this.loading()) return;
     this.cancelTodayReveal();
+    if (this.error()) return;
 
     // Measure after FullCalendar renders the bookings, which can resize earlier weeks.
     const root = this.host.nativeElement;
