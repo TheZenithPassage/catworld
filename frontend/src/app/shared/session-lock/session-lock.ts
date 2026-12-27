@@ -12,11 +12,12 @@ import {
 import { MatButton } from '@angular/material/button';
 
 import { I18nService } from '../../core/i18n/i18n.service';
+import { PasswordRetryNotice } from '../forms/password-retry-notice';
 import { PasswordVisibility } from '../forms/password-visibility';
 
 @Component({
   selector: 'app-session-lock',
-  imports: [MatButton, PasswordVisibility],
+  imports: [MatButton, PasswordRetryNotice, PasswordVisibility],
   host: { '[attr.data-state]': 'state()' },
   templateUrl: './session-lock.html',
   styleUrl: './session-lock.scss',
@@ -26,6 +27,7 @@ export class SessionLockComponent {
   readonly remainingSeconds = input.required<number>();
   readonly pending = input.required<boolean>();
   readonly problem = input.required<'invalid' | 'unavailable' | null>();
+  readonly passwordRetrySeconds = input(0);
 
   readonly continueWorking = output<void>();
   readonly unlock = output<string>();
@@ -72,7 +74,7 @@ export class SessionLockComponent {
         if (
           this.state() !== 'locked' ||
           this.pending() ||
-          !problem ||
+          (!problem && !this.passwordRetrySeconds()) ||
           this.submittedAction() !== 'unlock'
         ) {
           return;
@@ -92,7 +94,7 @@ export class SessionLockComponent {
   protected submitPassword(event: Event, field: HTMLInputElement): void {
     event.preventDefault();
     event.stopPropagation();
-    if (this.pending()) return;
+    if (this.pending() || this.passwordRetrySeconds()) return;
     const password = field.value;
     if (!password) {
       this.missingPassword.set(true);

@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { inject, Injectable, Injector, signal } from '@angular/core';
+import { computed, inject, Injectable, Injector, signal } from '@angular/core';
 import { defer, firstValueFrom, from, map, Observable, Subject } from 'rxjs';
 
 import { RuntimeConfigService } from '../config/runtime-config.service';
@@ -16,6 +16,7 @@ import {
   UserRole,
 } from './auth.model';
 import { StaffInactivity } from './staff-inactivity';
+import { StaffPasswordPause, StaffPasswordPaused } from './staff-password-pause';
 import { StaffSignOut } from './staff-sign-out';
 
 const EXPECTED_ACCOUNT = 'catworld.auth.expected-account';
@@ -42,6 +43,7 @@ export class AuthSessionService {
   private readonly lost = new Subject<void>();
   private readonly expired = new Subject<void>();
   private readonly resumed = new Subject<void>();
+  private readonly passwordPause = new StaffPasswordPause();
   private expectedTabAccount: string | null | undefined;
   private csrfToken: string | null = null;
   private accountRevision: string | null = null;
@@ -68,6 +70,13 @@ export class AuthSessionService {
   readonly idle = new StaffInactivity(() => this.revalidate());
   readonly idleActionPending = signal(false);
   readonly idleProblem = signal<'invalid' | 'unavailable' | null>(null);
+  readonly unlockRetrySeconds = computed(() =>
+    this.passwordRetrySeconds(this.session()?.username ?? ''),
+  );
+
+  passwordRetrySeconds(username: string): number {
+    return this.passwordPause.seconds(username);
+  }
 
   ensureRestored(): Promise<boolean> {
     if (
@@ -142,7 +151,7 @@ export class AuthSessionService {
     }
 
     try {
-      return await this.readSessionResponse(this.api.createSession(request, response.csrfToken));
+      return await this.createStaffSession(request, response.csrfToken);
     } catch (error) {
       if (
         error instanceof HttpErrorResponse &&
@@ -151,6 +160,24 @@ export class AuthSessionService {
       ) {
         const active = await this.readServerSession().catch(() => null);
         if (active?.user) this.showExistingSession(active.user);
+      }
+      throw error;
+    }
+  }
+
+  private async createStaffSession(
+    request: StaffLoginRequest,
+    csrfToken: string,
+  ): Promise<StaffSessionResponse> {
+    try {
+      return await this.readSessionResponse(this.api.createSession(request, csrfToken));
+    } catch (error) {
+      if (
+        error instanceof HttpErrorResponse &&
+        error.status === 429 &&
+        this.passwordPause.start(request.username, error.headers.get('Retry-After'))
+      ) {
+        throw new StaffPasswordPaused();
       }
       throw error;
     }
@@ -200,7 +227,13 @@ export class AuthSessionService {
 
   async unlock(password: string): Promise<void> {
     const current = this.session();
-    if (!current || !this.idle.locked() || this.idleActionPending()) return;
+    if (
+      !current ||
+      !this.idle.locked() ||
+      this.idleActionPending() ||
+      this.passwordRetrySeconds(current.username)
+    )
+      return;
     this.idleActionPending.set(true);
     this.idleProblem.set(null);
     try {
@@ -215,11 +248,12 @@ export class AuthSessionService {
           return status;
         this.markExpired();
         const credentials = { username: current.username, password, rememberMe: false };
-        return this.readSessionResponse(this.api.createSession(credentials, status.csrfToken));
+        return this.createStaffSession(credentials, status.csrfToken);
       });
       this.verifyCurrent(current, state);
     } catch (error) {
-      if (this.session() !== current || !this.idle.locked()) return;
+      if (this.session() !== current || !this.idle.locked() || error instanceof StaffPasswordPaused)
+        return;
       const invalid = error instanceof HttpErrorResponse && error.status === 401;
       this.idleProblem.set(invalid ? 'invalid' : 'unavailable');
     } finally {

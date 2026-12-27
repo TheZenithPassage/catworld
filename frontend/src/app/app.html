@@ -3,6 +3,7 @@
   [remainingSeconds]="authSessionService.idle.remainingSeconds()"
   [pending]="authSessionService.idleActionPending()"
   [problem]="authSessionService.idleProblem()"
+  [passwordRetrySeconds]="authSessionService.unlockRetrySeconds()"
   (continueWorking)="authSessionService.continueWorking()"
   (unlock)="authSessionService.unlock($event)"
   (signOut)="authSessionService.discardLockedDraft()"

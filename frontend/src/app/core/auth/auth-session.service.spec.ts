@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { RuntimeConfigService } from '../config/runtime-config.service';
 import { STAFF_SESSION_URL } from './auth-api.service';
 import { AuthSessionService } from './auth-session.service';
+import { StaffPasswordPaused } from './staff-password-pause';
 
 describe('Staff sessions', () => {
   const accountKey = 'catworld.auth.expected-account';
@@ -27,6 +28,33 @@ describe('Staff sessions', () => {
     backend.verify();
     sessionStorage.removeItem(accountKey);
     localStorage.removeItem('catworld.auth.last-sign-out');
+  });
+
+  it('uses the staff credential response to pause the attempted username only', async () => {
+    vi.useFakeTimers();
+    try {
+      const result = firstValueFrom(
+        auth.signIn({ username: 'Admin', password: 'fixture-password', rememberMe: false }),
+      ).catch((error: unknown) => error);
+      backend.expectOne({ method: 'GET', url: STAFF_SESSION_URL }).flush({
+        user: null,
+        csrfToken: 'guest',
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      backend
+        .expectOne({ method: 'POST', url: STAFF_SESSION_URL })
+        .flush(
+          {},
+          { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '300' } },
+        );
+      expect(await result).toBeInstanceOf(StaffPasswordPaused);
+      expect(auth.passwordRetrySeconds('  admin ')).toBe(300);
+      expect(auth.passwordRetrySeconds('staff')).toBe(0);
+      vi.setSystemTime(Date.now() + 300_000);
+      expect(auth.passwordRetrySeconds('Admin')).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   describe('idle work in the open tab', () => {
@@ -98,6 +126,38 @@ describe('Staff sessions', () => {
       expect(auth.getCsrfToken()).toBe('after-lock');
       expect(resumed).toHaveBeenCalledTimes(1);
       expect(resumed).toHaveReturnedWith('after-lock');
+    });
+
+    it('keeps the existing locked session while the server asks it to wait before signing in again', async () => {
+      const session = auth.authenticated();
+      const resumed = vi.fn();
+      auth.sessionResumed.subscribe(resumed);
+      vi.setSystemTime(Date.now() + hour);
+      const unlock = auth.unlock('fixture-password');
+      backend.expectOne({ method: 'GET', url: STAFF_SESSION_URL }).flush({
+        user: null,
+        csrfToken: 'guest',
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      backend
+        .expectOne({ method: 'POST', url: STAFF_SESSION_URL })
+        .flush(
+          {},
+          { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '121' } },
+        );
+      await unlock;
+      expect(auth.idle.state()).toBe('locked');
+      expect(auth.idleProblem()).toBeNull();
+      expect(auth.unlockRetrySeconds()).toBe(121);
+      expect(auth.authenticated()).toBe(session);
+      expect(resumed).not.toHaveBeenCalled();
+
+      await auth.unlock('blocked');
+      backend.expectNone(STAFF_SESSION_URL);
+      await vi.advanceTimersByTimeAsync(121_000);
+      expect(auth.unlockRetrySeconds()).toBe(0);
+      expect(auth.idle.state()).toBe('locked');
+      backend.expectNone(STAFF_SESSION_URL);
     });
 
     it.each([

@@ -44,7 +44,7 @@
       }
 
       @if (!demoLoginBlocked() && !accountChanged() && !existingSession()) {
-        @if (error(); as errorMessage) {
+        @if (passwordRetrySeconds() ? null : error(); as errorMessage) {
           <app-ui-state
             #signInError
             class="sign-in-error"
@@ -197,8 +197,15 @@
                 <p id="remember-session-hint">{{ text().auth.login.rememberMeHint }}</p>
               </div>
             }
+            @if (passwordRetrySeconds(); as seconds) {
+              <app-password-retry-notice #signInPause [seconds]="seconds" />
+            }
             <div class="form-actions">
-              <button mat-flat-button type="submit" [disabled]="submitting() || demoLoginBlocked()">
+              <button
+                mat-flat-button
+                type="submit"
+                [disabled]="submitting() || demoLoginBlocked() || passwordRetrySeconds() > 0"
+              >
                 {{ submitting() ? text().auth.login.submitting : text().auth.login.submit }}
               </button>
             </div>

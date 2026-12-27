@@ -1,6 +1,10 @@
 import { AppLanguage } from '../app-language';
 
 export interface AuthTranslations {
+  passwordRetry: {
+    paused: string;
+    tryAgainIn: (seconds: number) => string;
+  };
   passwordVisibility: {
     show: string;
     hide: string;
@@ -80,6 +84,17 @@ export interface AuthTranslations {
 
 export const AUTH_TRANSLATIONS = {
   es: {
+    passwordRetry: {
+      paused: 'Demasiados intentos.',
+      tryAgainIn: (seconds: number) => {
+        const minutes = Math.ceil(seconds / 60);
+        const wait =
+          seconds >= 60
+            ? `${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}`
+            : `${seconds} ${seconds === 1 ? 'segundo' : 'segundos'}`;
+        return `Podés volver a intentar en ${wait}.`;
+      },
+    },
     passwordVisibility: { show: 'Mostrar contraseña', hide: 'Ocultar contraseña' },
     sessionLock: {
       warningTitle: 'Bloqueo por inactividad',
@@ -158,6 +173,17 @@ export const AUTH_TRANSLATIONS = {
     },
   },
   en: {
+    passwordRetry: {
+      paused: 'Too many attempts.',
+      tryAgainIn: (seconds: number) => {
+        const minutes = Math.ceil(seconds / 60);
+        const wait =
+          seconds >= 60
+            ? `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`
+            : `${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
+        return `You can try again in ${wait}.`;
+      },
+    },
     passwordVisibility: { show: 'Show password', hide: 'Hide password' },
     sessionLock: {
       warningTitle: 'Inactivity lock',

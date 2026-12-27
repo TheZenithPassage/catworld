@@ -27,11 +27,13 @@ import {
 } from '../../../../core/auth/auth-redirect-reason';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { DemoApiService, DemoStatus } from '../../../../core/auth/demo-api.service';
+import { StaffPasswordPaused } from '../../../../core/auth/staff-password-pause';
 import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { TrimRequiredDirective } from '../../../../shared/forms/trim-required.directive';
 import { fieldErrorMatcher, FormFeedback } from '../../../../shared/forms/form-field-error';
+import { PasswordRetryNotice } from '../../../../shared/forms/password-retry-notice';
 import { PasswordVisibility } from '../../../../shared/forms/password-visibility';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 
@@ -59,6 +61,7 @@ function isTemporaryDemoError(error: unknown): boolean {
     MatInput,
     MatLabel,
     MatSuffix,
+    PasswordRetryNotice,
     PasswordVisibility,
     TrimRequiredDirective,
     UiStateComponent,
@@ -83,6 +86,10 @@ export class LoginPage implements OnInit {
     {
       read: ElementRef,
     },
+  );
+  private readonly signInPause = viewChild<PasswordRetryNotice, ElementRef<HTMLElement>>(
+    'signInPause',
+    { read: ElementRef },
   );
   private readonly demoConnectionLostAt = signal<number | null>(null);
   private demoStatusRefresh?: Subscription;
@@ -109,6 +116,9 @@ export class LoginPage implements OnInit {
     return text.login.title;
   });
   readonly username = signal('');
+  readonly passwordRetrySeconds = computed(() =>
+    this.demoMode() ? 0 : this.authSessionService.passwordRetrySeconds(this.username()),
+  );
   readonly password = signal('');
   readonly rememberMe = signal(false);
   readonly resuming = signal(false);
@@ -216,6 +226,7 @@ export class LoginPage implements OnInit {
     if (
       this.submitting() ||
       this.demoLoginBlocked() ||
+      this.passwordRetrySeconds() > 0 ||
       (!this.demoMode() &&
         (this.restoreState() !== 'ready' ||
           this.logoutState() !== 'idle' ||
@@ -372,20 +383,22 @@ export class LoginPage implements OnInit {
           this.reconnectToDemo();
         } else if (this.accountChanged() || this.existingSession()) {
           this.password.set('');
+        } else if (error instanceof StaffPasswordPaused) {
+          this.revealSignInFeedback(submittedFrom);
         } else {
           this.error.set(this.getLoginErrorMessage(error, quickLogin));
-          if (!this.demoMode()) this.revealSignInError(submittedFrom);
+          if (!this.demoMode()) this.revealSignInFeedback(submittedFrom);
         }
         this.submitting.set(false);
       },
     });
   }
 
-  private revealSignInError(submittedFrom: Element | null): void {
+  private revealSignInFeedback(submittedFrom: Element | null): void {
     afterNextRender(
       {
         write: () => {
-          const notice = this.signInError()?.nativeElement;
+          const notice = (this.signInPause() ?? this.signInError())?.nativeElement;
           if (!notice) return;
 
           const { activeElement, body } = this.document;
@@ -397,7 +410,9 @@ export class LoginPage implements OnInit {
           }
 
           if (activeElement === body || activeElement?.matches('button[type="submit"]')) {
-            notice.querySelector<HTMLElement>('[role="alert"]')?.focus({ preventScroll: true });
+            notice
+              .querySelector<HTMLElement>('[role="alert"], [role="status"]')
+              ?.focus({ preventScroll: true });
           }
           notice.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
         },

@@ -60,6 +60,7 @@ describe('LoginPage', () => {
     loginDemo: vi.fn(),
     logout: vi.fn(),
     cancelSignIn: vi.fn(),
+    passwordRetrySeconds: () => 0,
   };
 
   const router = {
