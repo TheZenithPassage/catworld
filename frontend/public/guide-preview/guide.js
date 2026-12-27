@@ -433,6 +433,11 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter, reviews
   header.querySelector('nav')?.remove();
   header.querySelector('.contact').before(nav);
 
+  function isInViewport(node) {
+    const { top, bottom } = node.getBoundingClientRect();
+    return bottom > 0 && top < window.innerHeight;
+  }
+
   function visit(tab, reading) {
     document.querySelector('dialog.viewer')?.close();
     for (const link of nav.children) {
@@ -490,14 +495,14 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter, reviews
       const summary = questions[reading.focusedQuestion]?.firstElementChild;
       if (summary) {
         summary.focus({ preventScroll: true });
-        // Check visibility after the browser finishes handling the fragment.
-        requestAnimationFrame(() => {
-          if (document.activeElement !== summary) return;
-          const { top, bottom } = summary.getBoundingClientRect();
-          if (bottom <= 0 || top >= window.innerHeight) {
-            summary.scrollIntoView({ block: 'nearest' });
-          }
-        });
+        if (reading.focusedQuestionWasVisible) {
+          // Check visibility after the browser finishes handling the fragment.
+          requestAnimationFrame(() => {
+            if (document.activeElement === summary && !isInViewport(summary)) {
+              summary.scrollIntoView({ block: 'nearest' });
+            }
+          });
+        }
       }
     } else if (location.hash === '#lugar') {
       document.getElementById('lugar')?.scrollIntoView();
@@ -526,12 +531,14 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter, reviews
     if (entry && entry === currentEntry) return;
     if (currentEntry && !main.hasAttribute('aria-busy')) {
       const questions = [...main.querySelectorAll('.questions details')];
+      const focusedQuestion = questions.findIndex(
+        (question) => question.firstElementChild === document.activeElement,
+      );
       readings.set(currentEntry, {
         y: window.scrollY,
         openQuestions: questions.flatMap((question, index) => (question.open ? [index] : [])),
-        focusedQuestion: questions.findIndex(
-          (question) => question.firstElementChild === document.activeElement,
-        ),
+        focusedQuestion,
+        focusedQuestionWasVisible: focusedQuestion >= 0 && isInViewport(document.activeElement),
       });
     }
     currentEntry = entry ?? documentId + ':' + ++nextEntry;
