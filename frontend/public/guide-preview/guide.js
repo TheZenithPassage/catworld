@@ -489,7 +489,11 @@ export function showGuide(
         : (content.guide?.[tab.key] ?? { title: tab.label, sections: [] });
     const sections = sectionsFor(page.sections, content, mediaUrl, reviewsUrl);
     if (hasReadingContact && tab.key !== 'home' && sections.childElementCount) {
-      const action = element(previewTab ? 'span' : 'a', 'reading-contact', contact.textContent.trim());
+      const action = element(
+        previewTab ? 'span' : 'a',
+        'reading-contact',
+        contact.textContent.trim(),
+      );
       if (!previewTab) action.href = contact.href;
       sections.append(action);
     }
