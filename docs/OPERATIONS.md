@@ -260,6 +260,14 @@ against the other. Before editing either, get the expected count with
 `GET /api/stays` response from each. A date filter or an overview page
 can hide the boundary you need to check.
 
+If the rehearsal includes the public guide, give it a separate
+`CATWORLD_PUBLIC_SITE_DATA` directory. Two Compose projects can bind the same
+host directory even when they use different MySQL volumes. Leave the editor
+disabled when the rehearsal only needs Administration. The SQL dump includes
+private cat portraits and, where present, gallery and intake photos. The
+public guide and its media live in the
+[website directory](#public-boarding-website).
+
 From a private shell on the rehearsal host, use a fresh restricted directory
 outside the repository and let curl prompt for the password. Set `operator`
 to the rehearsal account name, `old_port` and `new_port` to the two loopback
@@ -309,6 +317,28 @@ returned to pending. The unique latest pricing decision must differ from the
 schedule in nights and match the stored nightly rate. A manual agreement can
 have no rate on either record. Existing counts, captured quotes and stays
 awaiting their first agreement stay untouched, as do dates, amounts and payments.
+
+### Return to 1.2 before accepting writes in 1.3
+
+For an authorized cutover, pause writes in 1.2 before capturing the final
+backup and keep them paused through the cutover decision. Keep that V13
+backup, the matching application images and time settings, and an isolated
+place to restore it. Check the candidate through private loopback access
+while regular administration and family access remain closed.
+
+If the check fails before that acceptance, stop the candidate and keep its
+database for diagnosis. Start the matching 1.2 images on the untouched V13
+database or restore the final V13 backup into a separate empty database and
+start 1.2 there. Point 1.2 only at V13. Its image pair cannot undo the
+candidate's Flyway migrations. A separate restore keeps both copies available
+without a volume deletion.
+
+Before reopening access, sign in with a pre-upgrade account and confirm its
+role. Open a representative booking and compare its dates, agreed amount,
+recorded payments and balance with the 1.2 baseline. Fetch a private portrait
+through the authenticated API and compare the bytes as described in
+[Restore and verify](#restore-and-verify). If 1.3 already accepted writes,
+preserve and reconcile them before replacing any active dataset.
 
 ## Enable administration practice
 
@@ -434,10 +464,10 @@ DELETE FROM staff_remembered_sessions;
 SELECT COUNT(*) FROM staff_remembered_sessions;
 ```
 
-If the backup predates the table, V38 creates it empty at startup. Staff must
-sign in again after restoration. This cleanup is for restores, not ordinary
-updates or restarts. Before reopening access, review staff access changes made
-since the backup and reapply any necessary changes.
+When restoring into 1.3, V38 creates an empty table if the backup predates it.
+Staff must sign in again after restoration. Run this cleanup only during
+restoration. Before reopening access, review staff access changes made since
+the backup and reapply any necessary changes.
 
 Repeat the [release command](#prepare-ec2-and-deploy-without-compiling) with the
 compatible release record, tag, source SHA and enabled options, including
