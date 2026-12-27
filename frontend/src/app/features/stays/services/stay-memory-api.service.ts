@@ -22,7 +22,7 @@ export interface StayMemories {
 export interface PublishedStayMemory {
   id: string;
   title: string;
-  permalink: string;
+  permalink?: string | null;
   onWebsite: boolean;
 }
 

@@ -19,6 +19,7 @@ import {
 } from '../stays/services/stay-memory-api.service';
 
 type VisibilityChange = Pick<PublishedStayMemory, 'id' | 'onWebsite'>;
+type LinkCheck = { id: string; state: 'checking' | 'pending' | 'unavailable' };
 
 @Component({
   selector: 'app-public-site-memories-dialog',
@@ -51,7 +52,8 @@ export class PublicSiteMemoriesDialog {
   protected readonly saving = signal(false);
   protected readonly visibilityCheck = signal<VisibilityChange | null>(null);
   protected readonly visibilityUnchanged = signal(false);
-  protected readonly canChangeVisibility = computed(
+  protected readonly linkCheck = signal<LinkCheck | null>(null);
+  protected readonly canAct = computed(
     () => !this.loading() && !this.saving() && !this.loadFailed() && !this.visibilityCheck(),
   );
 
@@ -88,9 +90,14 @@ export class PublicSiteMemoriesDialog {
       });
   }
 
-  protected setVisibility(item: PublishedStayMemory): void {
-    if (!this.hasAccess() || this.auth.idle.locked() || !this.canChangeVisibility()) return;
+  protected act(item: PublishedStayMemory): void {
+    if (!this.hasAccess() || this.auth.idle.locked() || !this.canAct()) return;
 
+    if (item.permalink) this.setVisibility(item);
+    else this.retrievePermalink(item.id);
+  }
+
+  private setVisibility(item: PublishedStayMemory): void {
     const change = { id: item.id, onWebsite: !item.onWebsite };
     let confirmed = false;
     this.saving.set(true);
@@ -119,6 +126,37 @@ export class PublicSiteMemoriesDialog {
             ) ?? null,
         );
         this.visibilityUnchanged.set(updated.onWebsite !== change.onWebsite);
+      });
+  }
+
+  private retrievePermalink(id: string): void {
+    this.saving.set(true);
+    this.ref.disableClose = true;
+    this.visibilityUnchanged.set(false);
+    this.linkCheck.set({ id, state: 'checking' });
+    this.api
+      .retrievePermalink(id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.saving.set(false);
+          this.ref.disableClose = false;
+        }),
+      )
+      .subscribe({
+        next: (updated) => {
+          if (updated.id !== id || updated.status !== 'PUBLISHED' || !updated.permalink) {
+            this.linkCheck.set({ id, state: updated.retrievingLink ? 'pending' : 'unavailable' });
+            return;
+          }
+          const { permalink, onWebsite } = updated;
+          this.items.update(
+            (items) =>
+              items?.map((row) => (row.id === id ? { ...row, permalink, onWebsite } : row)) ?? null,
+          );
+          this.linkCheck.set(null);
+        },
+        error: () => this.linkCheck.set({ id, state: 'unavailable' }),
       });
   }
 }

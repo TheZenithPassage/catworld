@@ -199,6 +199,61 @@ describe('public website editor', () => {
     http.verify();
   });
 
+  it('recovers the Instagram link for a memory without a stay and leaves visibility to the operator', async () => {
+    const { http, page, settle } = await openEditor();
+    buttonNamed(page, 'Recuerdos').click();
+    await settle();
+    const memoriesUrl = `${siteEndpoint}/memories`;
+    const memory = {
+      id: '90b8a505-8637-4346-8160-cbefe65b1be4',
+      title: 'Un rato de sol',
+      permalink: null,
+      onWebsite: false,
+    };
+    http.expectOne({ method: 'GET', url: `${memoriesUrl}/published` }).flush({ items: [memory] });
+    await settle();
+
+    const dialog = document.querySelector('app-public-site-memories-dialog')!;
+    expect(dialog.textContent).toContain(memory.title);
+    expect(dialog.textContent).toContain('Publicado en Instagram');
+    expect(dialog.querySelector('a')).toBeNull();
+    expect(buttonNamed(dialog, 'Mostrar en la web')).toBeUndefined();
+    const lookup = buttonNamed(dialog, 'Consultar enlace');
+    lookup.focus();
+    const lookupUrl = `${memoriesUrl}/${memory.id}/permalink`;
+    lookup.click();
+    const first = http.expectOne({ method: 'POST', url: lookupUrl });
+    expect(first.request.body).toBeNull();
+    await settle();
+    expect(lookup.getAttribute('aria-disabled')).toBe('true');
+    lookup.click();
+    http.expectNone(lookupUrl);
+    first.flush({ ...memory, status: 'PUBLISHED', retrievingLink: true });
+    await settle();
+    expect(dialog.textContent).toContain('La búsqueda del enlace sigue en curso.');
+
+    lookup.click();
+    http.expectOne({ method: 'POST', url: lookupUrl }).error(new ProgressEvent('network error'));
+    await settle();
+    expect(dialog.textContent).toContain('El enlace sigue sin estar disponible.');
+    expect(dialog.querySelector('a')).toBeNull();
+    expect(buttonNamed(dialog, 'Mostrar en la web')).toBeUndefined();
+
+    lookup.click();
+    const permalink = 'https://www.instagram.com/reel/synthetic/';
+    http
+      .expectOne({ method: 'POST', url: lookupUrl })
+      .flush({ ...memory, status: 'PUBLISHED', permalink });
+    await settle();
+    expect(dialog.querySelector('a')?.href).toBe(permalink);
+    expect(dialog.textContent).toContain('Oculto en la web');
+    expect(buttonNamed(dialog, 'Mostrar en la web')).toBe(lookup);
+    expect(document.activeElement).toBe(lookup);
+    http.expectNone({ method: 'PUT', url: `${memoriesUrl}/${memory.id}/visibility` });
+    http.expectNone({ method: 'POST', url: memoriesUrl });
+    http.verify();
+  });
+
   it('previews the draft while media loads and delivers each image independently', async () => {
     const first = { id: 'slow-photo', format: 'jpg' } as const;
     const second = { id: 'ready-photo', format: 'jpg' } as const;

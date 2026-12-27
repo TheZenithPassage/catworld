@@ -4,7 +4,7 @@
     <div class="status" aria-live="polite">
       @if (visibilityCheck()) {
         <p>{{ loading() ? text().checking : text().visibilityNotConfirmed }}</p>
-      } @else if (saving()) {
+      } @else if (saving() && linkCheck()?.state !== 'checking') {
         <p>{{ text().changingVisibility }}</p>
       } @else if (visibilityUnchanged()) {
         <p>{{ text().visibilityUnchanged }}</p>
@@ -26,28 +26,55 @@
           @for (item of published; track item.id) {
             <li>
               <h3 [id]="'public-memory-' + item.id">{{ item.title }}</h3>
-              <p class="hint" aria-live="polite">
-                {{ item.onWebsite ? text().websiteOn : text().websiteOff }}
-              </p>
+              <div class="hint" aria-live="polite">
+                @if (item.permalink) {
+                  <p>{{ item.onWebsite ? text().websiteOn : text().websiteOff }}</p>
+                } @else {
+                  <p>{{ text().status.PUBLISHED }}</p>
+                  @let state = linkCheck()?.id === item.id ? linkCheck()?.state : null;
+                  @switch (state) {
+                    @case ('checking') {
+                      <p>{{ text().retrievingLink }}</p>
+                    }
+                    @case ('pending') {
+                      <p>{{ text().linkLookupPending }}</p>
+                    }
+                    @case ('unavailable') {
+                      <p>{{ text().linkUnavailable }}</p>
+                    }
+                    @default {
+                      <p>{{ text().missingLink }}</p>
+                    }
+                  }
+                }
+              </div>
               <div class="memory-actions">
                 <button
                   type="button"
                   mat-stroked-button
-                  [attr.aria-disabled]="!canChangeVisibility()"
+                  [attr.aria-disabled]="!canAct()"
                   [attr.aria-describedby]="'public-memory-' + item.id"
-                  (click)="setVisibility(item)"
+                  (click)="act(item)"
                 >
-                  {{ item.onWebsite ? text().hide : text().show }}
+                  {{
+                    item.permalink
+                      ? item.onWebsite
+                        ? text().hide
+                        : text().show
+                      : text().lookupLink
+                  }}
                 </button>
-                <a
-                  mat-button
-                  [href]="item.permalink"
-                  [attr.aria-describedby]="'public-memory-' + item.id"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {{ text().instagram }}
-                </a>
+                @if (item.permalink; as permalink) {
+                  <a
+                    mat-button
+                    [href]="permalink"
+                    [attr.aria-describedby]="'public-memory-' + item.id"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {{ text().instagram }}
+                  </a>
+                }
               </div>
             </li>
           }
