@@ -189,6 +189,7 @@ describe('StayQuotePricing', () => {
     const input = host.querySelector<HTMLInputElement>('#quote-litter-quantity')!;
     const estimate = () => host.querySelector('[data-practice="quote-litter-estimate"]');
     const include = () => host.querySelector('[data-practice="quote-include-estimate"]');
+    const accept = host.querySelector<HTMLButtonElement>('[data-quote-field="estimate"]')!;
     const rounding = () => host.querySelector('#quote-rounding-options');
     const edit = (value: string) => {
       input.value = value;
@@ -210,6 +211,11 @@ describe('StayQuotePricing', () => {
     expect(input.value).toBe('2,1');
     expect(estimate()).toBeNull();
     expect(include()).toBeNull();
+    expect(accept.getAttribute('aria-disabled')).toBe('true');
+    accept.focus();
+    expect(document.activeElement).toBe(accept);
+    accept.click();
+    expect(pricing.litterMode()).toBe('ESTIMATE_PENDING');
     expect(pricing.draft()).toBeNull();
     http.expectNone('/api/stays/quote-preview');
 
@@ -228,6 +234,9 @@ describe('StayQuotePricing', () => {
     fixture.detectChanges();
     expect(input.value).toBe('2,1');
     expect(estimate()?.textContent).toContain('2,1 kg');
+    expect(include()).toBe(accept);
+    expect(document.activeElement).toBe(accept);
+    expect(accept.getAttribute('aria-disabled')).not.toBe('true');
     host.querySelector<HTMLButtonElement>('[data-practice="quote-open-rounding"]')!.click();
     fixture.detectChanges();
     expect(rounding()).not.toBeNull();

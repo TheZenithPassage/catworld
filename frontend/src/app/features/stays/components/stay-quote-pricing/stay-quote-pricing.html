@@ -133,44 +133,49 @@
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
           }
         </mat-form-field>
-        @if (shown?.litterEstimate; as estimate) {
-          @if (estimate.amount != null && estimate.ratePerKg != null) {
-            <p data-practice="quote-litter-estimate">
-              {{ formatQuantity(estimate.quantityKg) }} kg × {{ formatMoney(estimate.ratePerKg) }} =
-              <strong>{{ formatMoney(estimate.amount) }}</strong>
-            </p>
-            @if (litterMode() === 'ESTIMATE_PENDING') {
-              <div class="estimate-choice" data-feedback-group>
-                <button
-                  mat-stroked-button
-                  type="button"
-                  data-quote-field="estimate"
-                  data-practice="quote-include-estimate"
-                  [attr.data-practice-quantity]="estimate.quantityKg"
-                  (click)="acceptEstimate()"
-                >
-                  {{ labels.litterAcceptEstimate }}
-                </button>
-                <p
-                  [class.quote-note]="!fieldValidation('estimate')"
-                  [class.quote-warning]="fieldValidation('estimate')"
-                  [attr.role]="fieldValidation('estimate') ? 'alert' : null"
-                >
-                  {{
-                    litterEstimateRepriced()
-                      ? labels.litterEstimateRepriced
-                      : labels.litterEstimatePending
-                  }}
-                </p>
-              </div>
-            } @else {
-              <p class="quote-note" data-practice="quote-included-estimate">
-                {{ labels.litterSettled }}
+        @let estimate = shown?.litterEstimate;
+        @if (estimate && estimate.amount != null && estimate.ratePerKg != null) {
+          <p data-practice="quote-litter-estimate">
+            {{ formatQuantity(estimate.quantityKg) }} kg × {{ formatMoney(estimate.ratePerKg) }} =
+            <strong>{{ formatMoney(estimate.amount) }}</strong>
+          </p>
+        } @else if (estimate) {
+          <p class="quote-warning">{{ labels.litterEstimateMissing }}</p>
+        }
+        @if (litterMode() === 'ESTIMATE_PENDING') {
+          @let ready = current?.litterEstimate;
+          @let canAccept = ready?.amount != null && ready?.ratePerKg != null;
+          <div class="estimate-choice" data-feedback-group>
+            <button
+              mat-stroked-button
+              type="button"
+              data-quote-field="estimate"
+              [attr.data-practice]="canAccept ? 'quote-include-estimate' : null"
+              [attr.data-practice-quantity]="canAccept ? ready?.quantityKg : null"
+              [disabled]="!canAccept"
+              [disabledInteractive]="true"
+              (click)="canAccept && acceptEstimate()"
+            >
+              {{ labels.litterAcceptEstimate }}
+            </button>
+            @if (canAccept || fieldValidation('estimate')) {
+              <p
+                [class.quote-note]="!fieldValidation('estimate')"
+                [class.quote-warning]="fieldValidation('estimate')"
+                [attr.role]="fieldValidation('estimate') ? 'alert' : null"
+              >
+                {{
+                  litterEstimateRepriced()
+                    ? labels.litterEstimateRepriced
+                    : labels.litterEstimatePending
+                }}
               </p>
             }
-          } @else {
-            <p class="quote-warning">{{ labels.litterEstimateMissing }}</p>
-          }
+          </div>
+        } @else if (estimate?.amount != null && estimate?.ratePerKg != null) {
+          <p class="quote-note" data-practice="quote-included-estimate">
+            {{ labels.litterSettled }}
+          </p>
         }
       }
     </div>
