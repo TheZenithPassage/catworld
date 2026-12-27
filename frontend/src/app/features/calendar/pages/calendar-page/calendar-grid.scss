@@ -105,6 +105,15 @@
   font-weight: 800;
 }
 
+:host
+  ::ng-deep
+  .calendar-wrapper--regular
+  :is(.fc-day-today, .fc-day-today .fc-daygrid-day-number) {
+  // Keep the focus ring clear of the month and weekday rows when they stick.
+  scroll-margin-block-start: calc(var(--calendar-sticky-month-height) + 2.25rem);
+  scroll-margin-block-end: 0.25rem;
+}
+
 :host ::ng-deep .fc .fc-daygrid-day-number[role='button']:is(:hover, :focus-visible) {
   background: var(--color-primary-soft);
   color: var(--color-text-heading);

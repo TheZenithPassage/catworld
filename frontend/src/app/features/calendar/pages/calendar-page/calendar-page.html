@@ -220,6 +220,7 @@
     #calendarGrid
     [attr.aria-busy]="loading() ? 'true' : null"
     [class]="'calendar-wrapper calendar-wrapper--' + displayMode()"
+    [class.calendar-wrapper--regular]="!practice"
     [class.practice-grid]="practice && !practice.exploration"
   >
     <span #monthBoundary class="month-boundary" aria-hidden="true"></span>

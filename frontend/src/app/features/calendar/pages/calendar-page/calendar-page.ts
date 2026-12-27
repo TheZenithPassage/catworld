@@ -212,6 +212,7 @@ export class CalendarPage implements OnDestroy {
   private stickyMonthObserver?: IntersectionObserver;
   private stickyMonthScroll?: AbortController;
   private stickyMonthElement: HTMLElement | undefined;
+  private pendingToday?: { date: string; interruption: AbortController };
   private readonly mountedStayEventAccessibility = new Map<HTMLElement, { eventId: string }>();
   private readonly stayLabelObserver =
     typeof ResizeObserver === 'undefined'
@@ -715,6 +716,7 @@ export class CalendarPage implements OnDestroy {
     afterEveryRender(() => {
       this.refreshMountedStayEventAccessibility();
       this.schedulePracticeReady();
+      this.revealToday();
     });
     if (this.practice) return;
     stayForegroundReturns(inject(DOCUMENT))
@@ -760,6 +762,7 @@ export class CalendarPage implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.cancelTodayReveal();
     this.requestId++;
     this.request?.unsubscribe();
     this.stayRefresh?.unsubscribe();
@@ -991,7 +994,60 @@ export class CalendarPage implements OnDestroy {
   }
 
   navigateMonth(action: 'prev' | 'next' | 'today'): void {
-    if (!this.practice || this.practice.exploration) this.calendar()?.getApi()[action]();
+    if (this.practice && !this.practice.exploration) return;
+    const calendar = this.calendar()?.getApi();
+    if (!calendar) return;
+
+    this.cancelTodayReveal();
+    if (action === 'today' && !this.practice) {
+      const interruption = new window.AbortController();
+      this.pendingToday = {
+        date: this.businessTime.currentLocalDateTime().slice(0, 10),
+        interruption,
+      };
+      // Respect any new interaction while the selected month is still loading.
+      for (const event of ['pointerdown', 'touchmove', 'wheel', 'keydown']) {
+        window.addEventListener(event, this.cancelTodayReveal, {
+          capture: true,
+          passive: true,
+          signal: interruption.signal,
+        });
+      }
+    }
+    calendar[action]();
+  }
+
+  private readonly cancelTodayReveal = (): void => {
+    this.pendingToday?.interruption.abort();
+    this.pendingToday = undefined;
+  };
+
+  private revealToday(): void {
+    const pending = this.pendingToday;
+    if (!pending || this.loading()) return;
+    this.cancelTodayReveal();
+
+    // Measure after FullCalendar renders the bookings, which can resize earlier weeks.
+    const root = this.host.nativeElement;
+    const cell = root.querySelector<HTMLElement>(`${ACTIVE_DAY_CELL}[data-date="${pending.date}"]`);
+    const day = cell?.querySelector<HTMLElement>('.fc-daygrid-day-number');
+    if (!cell || !day) return;
+
+    const margin = window.getComputedStyle(cell);
+    const padding = window.getComputedStyle(root.ownerDocument.documentElement).scrollPaddingBottom;
+    const availableHeight =
+      (window.visualViewport?.height ?? window.innerHeight) -
+      (parseFloat(margin.scrollMarginBlockStart) || 0) -
+      (parseFloat(margin.scrollMarginBlockEnd) || 0) -
+      (parseFloat(padding) || 0);
+
+    // Fit the day's entries when possible. A crowded row can still be opened from its date.
+    day.focus({ preventScroll: true });
+    if (cell.offsetHeight <= availableHeight) {
+      cell.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    } else {
+      day.scrollIntoView?.({ block: 'start', inline: 'nearest', behavior: 'instant' });
+    }
   }
 
   setViewInterval(info: DatesSetArg): void {

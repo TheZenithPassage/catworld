@@ -574,6 +574,51 @@ describe('CalendarPage', () => {
     },
   );
 
+  it.each([false, true])(
+    'reveals the business date only after loading it, unless interrupted (%s)',
+    async (interrupted) => {
+      vi.spyOn(TestBed.inject(BusinessTimeService), 'currentLocalDateTime').mockReturnValue(
+        '2099-01-27T23:30:00',
+      );
+      localStorage.setItem(
+        'catworld.calendar.preferences',
+        JSON.stringify({ displayMode: 'daily-counts', visibleMonth: '2099-02-01' }),
+      );
+      createComponent();
+      const root = fixture.nativeElement as HTMLElement;
+      const today = root.querySelector<HTMLButtonElement>('.calendar-today')!;
+      const response = new Subject<HttpResponse<Stay[]>>();
+      stayApiService.getStays.mockReturnValueOnce(response);
+      today.focus();
+      today.click();
+      fixture.detectChanges();
+
+      const cell = root.querySelector<HTMLElement>('[data-date="2099-01-27"]')!;
+      const date = cell.querySelector<HTMLElement>('.fc-daygrid-day-number')!;
+      const scrollIntoView = vi.fn();
+      cell.scrollIntoView = scrollIntoView;
+      expect(component.visibleMonth()).toBe('2099-01-01');
+      expect(component.displayMode()).toBe('daily-counts');
+      expect(component.loading()).toBe(true);
+      expect(document.activeElement).toBe(today);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      if (interrupted) window.dispatchEvent(new WheelEvent('wheel'));
+      response.next(stayResponse([stay]));
+      response.complete();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(interrupted ? today : date);
+      expect(scrollIntoView).toHaveBeenCalledTimes(interrupted ? 0 : 1);
+      expect(materialDialog.open).not.toHaveBeenCalled();
+
+      component.loadStays();
+      fixture.detectChanges();
+      expect(scrollIntoView).toHaveBeenCalledTimes(interrupted ? 0 : 1);
+    },
+  );
+
   it.each([
     ['es', 'success'],
     ['es', 'error'],
