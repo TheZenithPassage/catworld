@@ -82,8 +82,14 @@ export class PracticeStage {
       ? null
       : new ResizeObserver((entries) => {
           const workspace = this.interactiveWorkspace;
-          if (workspace && entries.some(({ target }) => target === workspace)) {
-            this.reframePageAction();
+          const content = this.dialogResultArea;
+          if (
+            entries.some(
+              ({ target }) =>
+                target === workspace || target === content || (content && target === this.target),
+            )
+          ) {
+            this.frameTarget();
           }
           this.refresh();
         });
@@ -110,6 +116,7 @@ export class PracticeStage {
   private dialogLayer: Element | null = null;
   private raisedCard?: HTMLElement;
   private changingLayer = false;
+  private frameAfterPageScroll = false;
   private highlighted?: () => void;
   private previewTimer?: number;
   private retirement?: Animation;
@@ -244,16 +251,41 @@ export class PracticeStage {
       : null;
   }
 
-  private reframePageAction() {
+  private get dialogResultArea() {
+    return this.step?.action && !this.step.interactive && this.readingResult
+      ? this.target?.closest<HTMLElement>('mat-dialog-content')
+      : null;
+  }
+
+  private frameTarget(): boolean {
     const target = this.target;
-    if (!target?.isConnected || this.activePanel()) return;
-    const { top, bottom, height } = target.getBoundingClientRect();
-    const edge = this.availableBottom;
-    // Loading content above the action can move it without resizing it.
-    // Correct that layout change while the action is still on screen.
-    if (top >= 0 && top < this.window.innerHeight && height <= edge && bottom > edge + 1) {
-      target.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' });
+    const content = this.dialogResultArea;
+    if (
+      !target?.isConnected ||
+      (!content && !this.interactiveWorkspace) ||
+      this.activePanel() ||
+      this.focusedFormField()
+    )
+      return false;
+    const box = target.getBoundingClientRect();
+    const viewport = this.viewport;
+    // Let Driver reveal a page action that is far off-screen. Keep its outline
+    // clear of the viewport edges once it arrives in the working area.
+    if (!content && (box.bottom <= viewport.top || box.top >= viewport.bottom)) return false;
+    const area = content?.getBoundingClientRect();
+    const style = this.window.getComputedStyle(content ?? this.document.documentElement);
+    const paddingTop = Number.parseFloat(style.scrollPaddingTop) || 0;
+    const paddingBottom = Number.parseFloat(style.scrollPaddingBottom) || 0;
+    const margin = practiceFrame.stagePadding + 4;
+    const top = Math.max(viewport.top, (area?.top ?? 0) + paddingTop) + margin;
+    const bottom =
+      Math.min(viewport.bottom, (area?.bottom ?? this.window.innerHeight) - paddingBottom) - margin;
+    if (!box.height || box.height > bottom - top) return false;
+    const delta = Math.min(0, box.top - top) || Math.max(0, box.bottom - bottom);
+    if (Math.abs(delta) > 1) {
+      (content ?? this.window).scrollBy({ top: delta, behavior: 'instant' });
     }
+    return true;
   }
 
   private waitingForResult() {
@@ -305,6 +337,9 @@ export class PracticeStage {
       }
     }
     this.target = target;
+    if (!sameAnchor || !!previous?.interactive !== !!step.interactive) {
+      this.frameAfterPageScroll = !!this.interactiveWorkspace;
+    }
     this.text = text;
     this.highlighted = step.onHighlighted;
 
@@ -351,6 +386,7 @@ export class PracticeStage {
       }
     }
     this.reserveReadingSpace();
+    const framed = this.frameTarget();
     this.spotlight.setConfig({
       ...this.spotlight.getConfig(),
       animate: glide && !this.motion.matches,
@@ -361,7 +397,7 @@ export class PracticeStage {
       // A whole-surface explanation can already be in view even if its bottom
       // edge extends off screen. Scrolling to it would hide the page heading.
       scrollIntoView:
-        step.interactive || (!large && !step.centerOnArea)
+        !framed && (step.interactive || (!large && !step.centerOnArea))
           ? { block: 'nearest', inline: 'nearest' }
           : false,
       disableActiveInteraction: !step.interactive,
@@ -372,6 +408,7 @@ export class PracticeStage {
         if (this.target !== target) return;
         this.changingLayer = false;
         this.raiseAboveDialog();
+        this.frameTarget();
         this.refresh();
       },
       popover: {
@@ -433,6 +470,18 @@ export class PracticeStage {
     }
     this.document.addEventListener('keydown', this.guardKey, { capture: true, signal });
     this.document.addEventListener('keydown', this.localTab, { signal });
+    this.document.addEventListener('wheel', this.allowManualScroll, {
+      capture: true,
+      passive: true,
+      signal,
+    });
+    this.document.addEventListener(
+      'scrollend',
+      () => {
+        if (this.frameAfterPageScroll) this.frameTarget();
+      },
+      { signal },
+    );
     this.document.addEventListener('submit', this.guardSubmit, { capture: true, signal });
     this.document.addEventListener('focusin', this.guardFocus, { capture: true, signal });
     this.document.addEventListener('toggle', this.dialogToggled, { capture: true, signal });
@@ -443,7 +492,7 @@ export class PracticeStage {
     this.window.visualViewport?.addEventListener('resize', this.refresh, { signal });
     this.window.visualViewport?.addEventListener('resize', this.frameFocusedForm, { signal });
     this.window.visualViewport?.addEventListener('scroll', this.refresh, { signal });
-    this.window.addEventListener('resize', this.reframeResult, { signal });
+    this.window.addEventListener('resize', this.reframeAfterResize, { signal });
     this.window.addEventListener('resize', this.frameFocusedForm, { signal });
     this.motion.addEventListener(
       'change',
@@ -458,20 +507,26 @@ export class PracticeStage {
     );
   }
 
-  // Rotation can move the result below the new fold. Only correct the
-  // layout change, never the reader's own scrolling or a focused editor.
-  private readonly reframeResult = () => {
+  // React to a changed layout while leaving intentional scrolling alone.
+  private readonly reframeAfterResize = () => {
     if (this.step?.gesture?.kind === 'point') this.illustration?.remove();
     const target = this.target;
+    const framed = this.interactiveWorkspace || this.dialogResultArea;
     if (
       !target ||
-      (!this.readingResult && !this.step?.centerOnArea) ||
-      this.step?.interactive ||
-      target.closest('.cdk-overlay-pane')
+      (!framed &&
+        ((!this.readingResult && !this.step?.centerOnArea) ||
+          this.step?.interactive ||
+          target.closest('.cdk-overlay-pane')))
     )
       return;
     this.window.requestAnimationFrame(() => {
       if (this.listeners.signal.aborted || target !== this.target || !target.isConnected) return;
+      if (framed) {
+        this.frameTarget();
+        this.refresh();
+        return;
+      }
       if (this.step?.centerOnArea) {
         this.frameOverview(target);
         this.refresh();
@@ -685,12 +740,15 @@ export class PracticeStage {
     // and use the visible workspace, excluding the side navigation, for placement.
     const workspace = !this.target ? this.document.querySelector('main') : null;
     const navigation = workspace?.parentElement?.querySelector(':scope > aside');
+    const resultArea = this.dialogResultArea;
     const observed = [
       panel,
       dialog,
       workspace,
       navigation,
       this.interactiveWorkspace,
+      resultArea,
+      resultArea && this.target,
       ...context,
     ].filter((node): node is Element => !!node);
     if (
@@ -1252,6 +1310,7 @@ export class PracticeStage {
   };
 
   private readonly guardPointer = (event: Event) => {
+    if (event.type === 'pointerdown') this.allowManualScroll();
     if (this.isInScope(event.target)) return;
     // Leave scrollbar and touch panning available. Their eventual click cannot
     // activate an unrelated control or dismiss an open dialog.
@@ -1303,7 +1362,12 @@ export class PracticeStage {
       event.stopPropagation();
   };
 
+  private readonly allowManualScroll = () => {
+    this.frameAfterPageScroll = false;
+  };
+
   private readonly guardKey = (event: KeyboardEvent) => {
+    this.allowManualScroll();
     if (event.target instanceof Element && event.target.closest('app-session-lock dialog[open]'))
       return;
     if (

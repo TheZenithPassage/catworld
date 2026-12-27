@@ -251,6 +251,155 @@ test('Practice departure stays readable while typing on a short screen', async (
 test.describe('Practice touch', () => {
   test.use({ hasTouch: true });
 
+  test('Keeps the payment view action within the visible practice frame', async ({
+    context,
+    page,
+  }) => {
+    const unexpected = new Set();
+    await serveBuild(context, unexpected);
+    await page.clock.setSystemTime(new Date('2026-12-27T15:00:00Z'));
+    await page.setViewportSize({ width: 390, height: 720 });
+    const receipt = {
+      id: 'payment',
+      stayId: 'receipt-stay',
+      ownerName: 'Ana Ruiz',
+      cats: ['Luna'],
+      paymentDate: '2026-12-27',
+      amount: '20000',
+      note: null,
+    };
+    const records = (items) => ({
+      items,
+      page: 0,
+      pageSize: 10,
+      totalElements: items.length,
+      totalPages: 1,
+    });
+    await page.route('/api/practice/runs', (route) =>
+      route.fulfill({ status: 201, json: { handle: 'layout-practice' } }),
+    );
+    await page.route(
+      (url) => url.pathname === '/api/practice/runs/current/scenario',
+      (route) =>
+        route.fulfill({
+          json: {
+            ownerName: receipt.ownerName,
+            catName: 'Luna',
+            arrivalDate: '2027-03-19',
+            month: '2026-12',
+            stayId: receipt.stayId,
+            outstandingStayId: 'outstanding-stay',
+          },
+        }),
+    );
+    await page.route(
+      (url) => url.pathname === '/api/payments/received',
+      (route) =>
+        route.fulfill({
+          json: {
+            totalAmount: '67000',
+            payments: records([
+              receipt,
+              { ...receipt, id: 'other-payment', stayId: 'other-stay', amount: '47000' },
+            ]),
+          },
+        }),
+    );
+    await page.route(
+      (url) => url.pathname === '/api/payments/outstanding',
+      (route) =>
+        route.fulfill({
+          json: {
+            knownTotal: '90000',
+            pendingPriceCount: 0,
+            stays: records([
+              {
+                stayId: 'outstanding-stay',
+                ownerName: receipt.ownerName,
+                cats: receipt.cats,
+                arrival: '2026-12-11T11:00:00',
+                agreedAmount: '100000',
+                paidAmount: '10000',
+                remainingAmount: '90000',
+                started: true,
+                status: 'IN_PROGRESS',
+              },
+            ]),
+          },
+        }),
+    );
+    await page.goto('/login');
+    await signIn(page);
+    await page.locator('button[aria-describedby=practice-work-data]').click();
+    await page.locator('.fc-daygrid-day').first().waitFor();
+    await page.goto('/payments');
+    await page.locator('.help-entry').click();
+    await page.getByText('Practicar esta sección', { exact: true }).click();
+    const card = page.locator('.practice-stage-card');
+    await expect(page.locator('[data-practice=received-stay-receipt-stay]')).toHaveClass(
+      /driver-active-element/,
+    );
+    await card.getByRole('button', { name: 'Continuar' }).click();
+    const outstanding = page.locator(
+      '[data-practice=show-outstanding].driver-active-element button',
+    );
+    const visibleEdges = () =>
+      outstanding.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const month = document
+          .querySelector('[data-practice=payments-month]')
+          .getBoundingClientRect();
+        const x = box.left + box.width / 2;
+        return (
+          box.top >= 7 &&
+          box.bottom <= innerHeight - 7 &&
+          month.top >= 0 &&
+          month.bottom <= innerHeight &&
+          [box.top + 1, box.bottom - 1].every((y) =>
+            button.contains(document.elementFromPoint(x, y)),
+          )
+        );
+      });
+    await expect.poll(visibleEdges).toBe(true);
+    await outstanding.evaluate(
+      (button) =>
+        new Promise((resolve) => {
+          document.addEventListener('scrollend', () => resolve(), { once: true });
+          window.scrollBy({ top: button.getBoundingClientRect().top - 1, behavior: 'smooth' });
+        }),
+    );
+    await expect.poll(visibleEdges).toBe(true);
+
+    await page.evaluate(() => {
+      window.practiceScrollSettled = new Promise((resolve) => {
+        document.addEventListener('scrollend', () => resolve(), { once: true });
+      });
+    });
+    await page.mouse.move(8, 450);
+    await page.mouse.wheel(0, 25);
+    await page.evaluate(() => window.practiceScrollSettled);
+    expect(await outstanding.evaluate((button) => button.getBoundingClientRect().top)).toBeLessThan(
+      0,
+    );
+
+    for (const viewport of [
+      { width: 360, height: 640 },
+      { width: 768, height: 680 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await expect.poll(visibleEdges).toBe(true);
+    }
+    const point = await outstanding.evaluate((button) => {
+      const { left, width, top } = button.getBoundingClientRect();
+      return { x: left + width / 2, y: top + 2 };
+    });
+    await page.touchscreen.tap(point.x, point.y);
+    await expect(page.locator('[data-practice=payments-month]')).toHaveClass(
+      /driver-active-element/,
+    );
+    expect([...unexpected]).toEqual([]);
+  });
+
   test('A task action stays above phone navigation when an earlier row fills in', async ({
     context,
     page,

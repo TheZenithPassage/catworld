@@ -58,6 +58,37 @@ describe(PracticeStage.name, () => {
     return document.querySelector<HTMLElement>('.practice-stage-card')!;
   }
 
+  it('reveals a compact result inside its dialog scroll area', () => {
+    const dialog = document.createElement('mat-dialog-container');
+    const content = document.createElement('mat-dialog-content');
+    const result = document.createElement('p');
+    const reference = document.createElement('h2');
+    content.append(reference, result);
+    dialog.append(content);
+    page.append(dialog);
+    let offset = 0;
+    const scrollBy = vi.fn(({ top }: ScrollToOptions) => {
+      offset += top ?? 0;
+    });
+    Object.defineProperties(content, {
+      getBoundingClientRect: { value: () => new DOMRect(0, 100, 320, 400) },
+      scrollBy: { value: scrollBy },
+    });
+    Object.defineProperty(result, 'getBoundingClientRect', {
+      value: () => new DOMRect(12, 590 - offset, 296, 75),
+    });
+
+    show({
+      body: 'Read the saved care instructions.',
+      action: 'Continue',
+      target: result,
+      context: () => [reference],
+    });
+
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 173, behavior: 'instant' });
+    expect(result.getBoundingClientRect().bottom).toBe(492);
+  });
+
   it('localizes the card controls, preserves literal lesson content, and exposes the actions supplied', () => {
     TestBed.inject(I18nService).language.set('es');
     const advance = vi.fn();
