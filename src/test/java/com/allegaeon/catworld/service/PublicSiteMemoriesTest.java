@@ -594,6 +594,46 @@ class PublicSiteMemoriesTest {
         return result;
     }
 
+    @Test
+    void preservesThePublishedGalleryWhenThePrivateJournalIsMissing(@TempDir Path isolated)
+            throws Exception {
+        UUID publicId = UUID.randomUUID();
+        Path covers = Files.createDirectories(isolated.resolve("published/memories"));
+        Path cover = Files.write(covers.resolve(publicId + ".jpg"), NORMALIZED_COVER);
+        Path manifest = isolated.resolve("published/memories.json");
+        byte[] published = json.writeValueAsBytes(Map.of("items", List.of(Map.of(
+                "id", publicId, "title", TITLE, "permalink", PERMALINK))));
+        Files.write(manifest, published);
+
+        var restarted = isolatedMemories(isolated);
+        assertArrayEquals(published, Files.readAllBytes(manifest));
+        assertArrayEquals(NORMALIZED_COVER, Files.readAllBytes(cover));
+        assertThrows(IOException.class, restarted::listPublished);
+        restarted.advance();
+        assertArrayEquals(published, Files.readAllBytes(manifest));
+        assertArrayEquals(NORMALIZED_COVER, Files.readAllBytes(cover));
+        assertFalse(Files.exists(journal(isolated)));
+
+        // A restored journal, unlike the manifest, records that the cover was withdrawn.
+        var storage = new PublicSiteMemoryStore(isolated, json);
+        storage.saveCover(publicId, NORMALIZED_COVER);
+        storage.save(List.of(new PublicSiteMemoryStore.Entry(UUID.randomUUID(), stayId, publicId, NOW,
+                TITLE, false, PublicSiteMemories.Status.PUBLISHED, null, null, "media", PERMALINK, 0)));
+        restarted.advance();
+        assertTrue(json.readTree(Files.readAllBytes(manifest)).path("items").isEmpty());
+        assertFalse(Files.exists(cover));
+        assertFalse(restarted.listPublished().items().getFirst().onWebsite());
+    }
+
+    @Test
+    void anEmptyGalleryDoesNotNeedAPrivateJournal(@TempDir Path isolated) throws Exception {
+        Path published = Files.createDirectories(isolated.resolve("published"));
+        Files.writeString(published.resolve("memories.json"), "{\"items\":[]}");
+
+        assertTrue(isolatedMemories(isolated).listPublished().items().isEmpty());
+        assertFalse(Files.exists(journal(isolated)));
+    }
+
     private void mockStay(UUID id, Instant start, Instant end, StayStatus stored, boolean cancelled) {
         when(stays.findById(id)).thenReturn(Optional.of(Stay.builder().id(id)
                 .startAt(LocalDateTime.ofInstant(start, ZONE)).endAt(LocalDateTime.ofInstant(end, ZONE))

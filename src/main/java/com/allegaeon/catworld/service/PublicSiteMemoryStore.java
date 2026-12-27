@@ -54,6 +54,7 @@ final class PublicSiteMemoryStore {
             if (entries == null) throw new IOException("The memories journal is empty");
             return entries;
         } catch (NoSuchFileException exception) {
+            requireEmptyGallery();
             return List.of();
         } catch (JacksonException exception) {
             throw new IOException("Could not read the memories journal");
@@ -147,12 +148,10 @@ final class PublicSiteMemoryStore {
     Set<UUID> publishedIds() throws IOException {
         var ids = new HashSet<UUID>();
         try {
-            Manifest published = json.readValue(Files.readAllBytes(manifest), Manifest.class);
+            Manifest published = readManifest();
             if (published != null && published.items() != null) {
                 for (Publication item : published.items()) ids.add(item.id());
             }
-        } catch (NoSuchFileException ignored) {
-            // Nothing has been published yet.
         } catch (JacksonException exception) {
             log.warn("Could not read the public memories manifest before reconciling it");
         }
@@ -161,6 +160,25 @@ final class PublicSiteMemoryStore {
             ids.add(UUID.fromString(file.getFileName().toString().substring(0, 36)));
         }
         return ids;
+    }
+
+    private Manifest readManifest() throws IOException {
+        try {
+            return json.readValue(Files.readAllBytes(manifest), Manifest.class);
+        } catch (NoSuchFileException ignored) {
+            return new Manifest(List.of());
+        }
+    }
+
+    private void requireEmptyGallery() throws IOException {
+        // A public projection cannot replace the private record of publication decisions.
+        try {
+            Manifest published = readManifest();
+            if (published != null && published.items() != null && published.items().isEmpty()) return;
+        } catch (JacksonException exception) {
+            throw new IOException("Could not verify an empty memories gallery without the private journal", exception);
+        }
+        throw new IOException("The private memories journal is missing for an existing public gallery");
     }
 
     Set<UUID> project(List<Entry> entries) throws IOException {
