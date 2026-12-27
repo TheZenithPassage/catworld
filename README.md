@@ -85,7 +85,7 @@ To repeat either group locally, set `CATWORLD_NATIVE_MYSQL_URL`,
 `CATWORLD_NATIVE_MYSQL_USERNAME` and `CATWORLD_NATIVE_MYSQL_PASSWORD` and
 run the corresponding Maven command from the workflow. Use a fresh,
 disposable MySQL 8 database for each group. The financial fixtures delete
-accounts and records. Family approval tests also read
+accounts and records. Both the family approval and overlapping booking tests read
 `performance_schema.data_locks` and `performance_schema.data_lock_waits`
 to verify that concurrent changes actually waited for each other.
 
