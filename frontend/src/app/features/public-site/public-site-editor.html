@@ -42,7 +42,12 @@
       </div>
     </div>
 
-    <div #guideEditor class="guide-editor" (focusin)="revealFocusedControl($event)">
+    <div
+      #guideEditor
+      class="guide-editor"
+      (pointerdown)="markPointerFocus()"
+      (focusin)="revealFocusedControl($event)"
+    >
       <nav
         mat-tab-nav-bar
         [disablePagination]="true"

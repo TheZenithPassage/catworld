@@ -132,7 +132,12 @@ function guideSnapshot(draft: PublicSiteGuideDraft): string {
   ],
   templateUrl: './public-site-editor.html',
   styleUrl: './public-site-editor.scss',
-  host: { '(window:beforeunload)': 'beforeUnload($event)' },
+  host: {
+    '(window:beforeunload)': 'beforeUnload($event)',
+    '(window:pointerup)': 'releasePointerFocus()',
+    '(window:pointercancel)': 'releasePointerFocus()',
+    '(window:blur)': 'releasePointerFocus()',
+  },
 })
 export class PublicSiteEditor {
   private readonly api = inject(PublicSiteApiService);
@@ -143,6 +148,8 @@ export class PublicSiteEditor {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly feedback = new FormFeedback();
+  private pointerFocus = false;
+  private pointerSequence = 0;
   private correctionOrigin: Element | null = null;
   private readonly savedGuide = signal<{ snapshot: string; revision: string } | null>(null);
   private readonly toolbar = viewChild<ElementRef<HTMLElement>>('toolbar');
@@ -237,7 +244,21 @@ export class PublicSiteEditor {
       .pipe(map((discard) => discard === true));
   }
 
+  protected markPointerFocus(): void {
+    this.pointerFocus = true;
+    this.pointerSequence++;
+  }
+
+  protected releasePointerFocus(): void {
+    // Some browsers focus on release; keep the pressed target still through the click.
+    const sequence = this.pointerSequence;
+    this.host.ownerDocument.defaultView?.requestAnimationFrame(() => {
+      if (sequence === this.pointerSequence) this.pointerFocus = false;
+    });
+  }
+
   protected revealFocusedControl(event: FocusEvent): void {
+    if (this.pointerFocus) return;
     const control = event.target;
     if (!(control instanceof HTMLElement)) return;
     const win = control.ownerDocument.defaultView;
@@ -245,7 +266,7 @@ export class PublicSiteEditor {
     // the viewport on a phone), even when scroll-margin is set.
     win?.requestAnimationFrame(() => {
       const toolbar = this.toolbar()?.nativeElement;
-      if (!toolbar || control.ownerDocument.activeElement !== control) return;
+      if (!toolbar || this.pointerFocus || control.ownerDocument.activeElement !== control) return;
       const viewportTop = win.visualViewport?.offsetTop ?? 0;
       const toolbarBottom =
         win.getComputedStyle(toolbar).position === 'sticky'

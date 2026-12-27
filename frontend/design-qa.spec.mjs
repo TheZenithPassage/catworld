@@ -422,6 +422,24 @@ test('Return to the previous guide field below the publication toolbar', async (
   const toolbar = await page.locator('.editor-toolbar').boundingBox();
   const field = await description.boundingBox();
   expect(field.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height);
+
+  // Press the visible edge of a partly obscured header and hold across a frame.
+  const opening = page.locator('.opening-header');
+  await opening.evaluate((header) => window.scrollBy(0, header.getBoundingClientRect().top - 12));
+  const before = await opening.boundingBox();
+  const bar = await page.locator('.editor-toolbar').boundingBox();
+  const x = before.x + before.width / 2;
+  const y = bar.y + bar.height + 4;
+  expect(y).toBeLessThan(before.y + before.height);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  const pressed = await opening.boundingBox();
+  await page.mouse.up();
+  expect(Math.abs(pressed.y - before.y)).toBeLessThan(1);
+  await expect(opening).toHaveAttribute('aria-expanded', 'false');
   expect([...unexpected]).toEqual([]);
 });
 
