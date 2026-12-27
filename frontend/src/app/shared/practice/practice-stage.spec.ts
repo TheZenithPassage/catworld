@@ -58,12 +58,13 @@ describe(PracticeStage.name, () => {
     return document.querySelector<HTMLElement>('.practice-stage-card')!;
   }
 
-  it('reveals a compact result inside its dialog scroll area', () => {
+  it('keeps a compact dialog result visible after rejecting autofocus in its scroll area', () => {
     const dialog = document.createElement('mat-dialog-container');
     const content = document.createElement('mat-dialog-content');
     const result = document.createElement('p');
     const reference = document.createElement('h2');
-    content.append(reference, result);
+    const firstOption = document.createElement('button');
+    content.append(reference, firstOption, result);
     dialog.append(content);
     page.append(dialog);
     let offset = 0;
@@ -78,7 +79,7 @@ describe(PracticeStage.name, () => {
       value: () => new DOMRect(12, 590 - offset, 296, 75),
     });
 
-    show({
+    const card = show({
       body: 'Read the saved care instructions.',
       action: 'Continue',
       target: result,
@@ -86,6 +87,13 @@ describe(PracticeStage.name, () => {
     });
 
     expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 173, behavior: 'instant' });
+    expect(result.getBoundingClientRect().bottom).toBe(492);
+
+    // A native focus call can scroll the dialog before the focusin guard runs.
+    offset = 0;
+    firstOption.focus();
+    expect(document.activeElement).toBe(card);
+    expect(scrollBy).toHaveBeenNthCalledWith(2, { top: 173, behavior: 'instant' });
     expect(result.getBoundingClientRect().bottom).toBe(492);
   });
 

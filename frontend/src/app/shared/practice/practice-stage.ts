@@ -1340,6 +1340,14 @@ export class PracticeStage {
     )
       return;
     this.popover?.wrapper.focus({ preventScroll: true });
+    // Autofocus can scroll this dialog before focusin, even when the guide rejects it.
+    if (
+      event.target instanceof Node &&
+      this.dialogResultArea?.contains(event.target) &&
+      this.frameTarget()
+    ) {
+      this.refresh();
+    }
   };
 
   private temporalControl(node: EventTarget | null) {
