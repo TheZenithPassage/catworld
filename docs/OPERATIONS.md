@@ -166,8 +166,9 @@ and permission for the images and soundtrack. The application limits the
 video to 32 MiB and the JPEG cover to 512 KiB. It uses Graph API v26.0.
 The temporary URL gives access to anyone who knows it until cleanup. The app
 removes the video once processed or failed, checks for stale transfers older
-than ten minutes and cleans up on startup. If the app stops unexpectedly,
-bring it back promptly or remove leftover transfers before reopening the site.
+than ten minutes and cleans up on startup. The static server can keep serving
+a leftover file while the app is down. Before enabling publication, verify
+[independent transfer cleanup](#independent-transfer-cleanup).
 
 Back up the **private** `memories-private/attempts.json` and
 `memories-private/covers/` together with the published files. Keep this journal
@@ -185,6 +186,43 @@ lookup applies the original website selection.
 Hiding a cover on the website leaves the Reel on Instagram. For the
 first authorized live check, confirm the account, public post, playback after
 a click and the cover fallback when embedding is unavailable.
+
+#### Independent transfer cleanup
+
+Run the cleanup once a minute through the host's existing scheduler, even
+when Spring is stopped. Keep publication disabled until the host can provide
+and verify that schedule. A transfer becomes eligible for removal when its
+modification time is ten minutes old. With the schedule running on time, its
+URL stops serving on the next pass, within about eleven minutes of that
+timestamp. Reading a transfer leaves its expiry unchanged. The cleanup makes
+no Instagram requests.
+
+This example uses GNU `find`, GNU `stat` and `findmnt`. Use a dedicated `tmpfs`
+mount at `/run/catworld-reel-transfer` and set `CATWORLD_REEL_TRANSFER_PATH`
+to that exact path in both projects. The command checks the mount before
+examining regular files immediately inside it. The filename check
+covers completed transfer copies and the app's unfinished `upload-*.tmp`
+copies.
+
+```sh
+transfer=/run/catworld-reel-transfer
+cd -P "$transfer" || exit 1
+[ "$PWD" = "$transfer" ] &&
+  [ "$(findmnt -rn -o FSTYPE --mountpoint "$transfer")" = tmpfs ] &&
+  [ "$(stat -f -c %T .)" = tmpfs ] || exit 1
+find -P . -xdev -maxdepth 1 -regextype posix-extended -type f \
+  -regex '.*/([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(mp4|mov)|upload-[^/]*\.tmp)' \
+  ! -newermt '10 minutes ago' -delete
+```
+
+Rehearse on a disposable `tmpfs` with nginx running and the writer stopped.
+Use a synthetic clip and an unfinished `upload-*.tmp` copy with modification
+times over ten minutes old. Include a recent clip and an unrelated file. Read
+the old clip, then replace `-delete` with `-print` and check that only the
+expired transfer names are selected. Run one cleanup pass manually and verify
+that the old URL returns `404`, the unfinished copy is gone and the recent
+clip and unrelated file remain. Check that the guard rejects an ordinary
+directory and a symlink.
 
 ## Publish and select a release
 
