@@ -579,8 +579,13 @@ test('Visitors can reach the guide controls and the manual share link with large
   });
   assert.ok(hasNeighbor, 'The theme control sits on an otherwise empty row');
 
+  const share = page.getByRole('button', { name: 'Compartir «Llegada y retiro»' });
+  assert.equal(await share.innerText(), 'Compartir');
+  await share.scrollIntoViewIfNeeded();
+  await checkPointerTarget(share, 'Share the current tab');
+
   await page.setViewportSize({ width: 680, height: 320 });
-  await page.getByRole('button', { name: /Compartir/ }).tap();
+  await share.tap();
   const link = page.getByRole('textbox', { name: /Enlace de Llegada y retiro/ });
   assert.equal(await link.inputValue(), origin + '/#llegada-y-retiro');
   await checkPointerTarget(link, 'Manual share link');

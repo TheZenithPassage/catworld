@@ -385,7 +385,7 @@ function guideFooter(tab, enableFooter) {
       </div>
       <button type="button" class="share" disabled>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5M6 10H4a1 1 0 0 0-1 1v9a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 20v-9a1 1 0 0 0-1-1h-2"/></svg>
-        <span></span>
+        <span>Compartir</span>
       </button>
     </div>
     <p role="status"></p>
@@ -393,7 +393,7 @@ function guideFooter(tab, enableFooter) {
       <span>Web y sistema de gestión por</span>
       <a class="credit">N. Sanchez <svg viewBox="0 0 14 14" stroke="currentColor" fill="none" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 11.5 11 3M4 3h7v7"/></svg></a>
     </div>`;
-  footer.querySelector('.share span').textContent = 'Compartir «' + tab.label + '»';
+  footer.querySelector('.share').setAttribute('aria-label', 'Compartir «' + tab.label + '»');
   // The editor never receives a public URL, a sharing handler or an external link.
   enableFooter?.(footer, tab);
   return footer;
@@ -405,8 +405,9 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter } = {}) 
   const nav = element('nav');
   nav.setAttribute('aria-label', 'Guía de la guardería');
   for (const tab of tabs) {
-    const link = element('a', '', tab.label);
+    const link = element('a');
     link.href = tab.hash;
+    link.append(element('span', '', tab.label));
     nav.append(link);
   }
   header.querySelector('#descriptor').textContent = content.descriptor;
