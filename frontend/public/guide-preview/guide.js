@@ -486,8 +486,19 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter, reviews
       questions.forEach((question, index) => {
         question.open = reading.openQuestions.includes(index);
       });
-      questions[reading.focusedQuestion]?.firstElementChild.focus({ preventScroll: true });
       window.scrollTo(0, reading.y);
+      const summary = questions[reading.focusedQuestion]?.firstElementChild;
+      if (summary) {
+        summary.focus({ preventScroll: true });
+        // Check visibility after the browser finishes handling the fragment.
+        requestAnimationFrame(() => {
+          if (document.activeElement !== summary) return;
+          const { top, bottom } = summary.getBoundingClientRect();
+          if (bottom <= 0 || top >= window.innerHeight) {
+            summary.scrollIntoView({ block: 'nearest' });
+          }
+        });
+      }
     } else if (location.hash === '#lugar') {
       document.getElementById('lugar')?.scrollIntoView();
     }
