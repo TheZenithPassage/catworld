@@ -108,19 +108,39 @@ with the saved text, section and album order, and media references. Keep the
 album JPEGs in `photos/` and guide media in `illustrations/`, including the
 JPEG still for each animated GIF. Unsaved editor work stays in the browser.
 
+If the installation already has memories, stop the administration writer
+while taking a matching database dump and website backup. The memories worker
+can update the files even when staff have stopped publishing. Keep the complete
+`published/`, `memories-private/attempts.json` and `memories-private/covers/`
+together with that dump in protected off-host storage. Leave out
+`memories-private/work/`, the Reel transfer directory and temporary uploads.
+The backup keeps the covers and publication history. Videos stay out of it.
+
 Restore `published/` under a new, empty persistent directory and confirm the
 manifest and all referenced media are present. Set `CATWORLD_PUBLIC_SITE_DATA`
 to that parent in both projects and use the matching 1.3 site and editor. The
 site needs read access to `published/` and the administration needs write
 access to its parent.
 
-For a rehearsal, always give the public site and the administration different
-unused `--project-name` values. Set `CATWORLD_PUBLIC_PORT` to a free loopback
-port and bind the rehearsal administration to its own loopback port. Use a
-separate database volume for the rehearsal editor. Keep both origins outside
-all tunnels and leave the family intake listener disabled. Check the resolved
-projects, ports, database volume and content directory with `docker compose config`
-before starting either project.
+A first upgrade from 1.2 has no memories to migrate. For a later 1.3 restore
+with memories, restore the matching journal and private covers under that
+same parent before starting the editor. On startup it rebuilds
+`published/memories.json` and reconciles the covers in `published/memories/`
+from the journal. If the journal is missing, the editor treats it as empty
+and removes the website's memory listings and public covers, even with
+Instagram disabled.
+
+For both the upgrade and restore rehearsals, give the public site and the
+administration different unused `--project-name` values. Set
+`CATWORLD_PUBLIC_PORT` to a free loopback port and bind the administration to
+its own loopback port. Use a separate database volume for the rehearsal editor.
+Keep both origins outside all tunnels and leave the family intake listener
+and Instagram integration disabled. Leave the Instagram variables empty and
+give both projects the same separate rehearsal transfer path. Leaving
+`CATWORLD_REEL_TRANSFER_PATH` empty uses `reel-transfer/` under the rehearsal
+content directory. The editor cleans that path on startup even with Instagram
+disabled. Check the resolved projects, ports, database volume, content
+directory and transfer mounts with `docker compose config` before starting.
 
 Open the restored guide without signing in and check saved text, an album
 photo and a guide illustration where present. Check the reduced-motion still
@@ -129,6 +149,9 @@ restore of a previously published guide. Verify a live restore by reading the
 existing content and reserve test publication for an isolated rehearsal copy.
 On that copy, reopen the guide and album in **Web pública**, publish a small
 edit and reload the public page to confirm the new text and retained media.
+If the backup includes memories, open **Recuerdos** in the editor and compare
+its entries and the public covers with the backup. Check that covers hidden
+in the backup stay hidden. Keep Instagram disconnected during the rehearsal.
 Record the copy and revision tested.
 
 ### Optional Instagram memories
@@ -170,12 +193,10 @@ than ten minutes and cleans up on startup. The static server can keep serving
 a leftover file while the app is down. Before enabling publication, verify
 [independent transfer cleanup](#independent-transfer-cleanup).
 
-Back up the **private** `memories-private/attempts.json` and
-`memories-private/covers/` together with the published files. Keep this journal
-with the matching stay data. After restoring, check pending or unconfirmed
-attempts against Instagram before allowing another post. A missing response
-can mean that the Reel was published. Compare an unconfirmed attempt with
-the account before starting a new one.
+Follow the [website recovery procedure](#back-up-and-restore-published-website-content)
+to back up and restore the journal, covers and matching stay data. After a
+live restore, check pending or unconfirmed attempts against Instagram before
+allowing another post. A missing response can mean that the Reel was published.
 
 An Instagram media ID confirms publication even if the link is missing.
 The app tries to retrieve the link up to three times. If it is still missing,
@@ -387,10 +408,13 @@ can hide the boundary you need to check.
 
 If the rehearsal includes the public guide, follow the
 [website recovery procedure](#back-up-and-restore-published-website-content)
-to isolate both Compose projects, their listeners and their shared content
-directory. Leave the public-site editor and family intake listener disabled
-when checking Administration alone. The SQL dump includes private cat
-portraits and, where present, gallery and intake photos.
+to isolate both Compose projects and their content and transfer directories.
+If the editor overlay will be enabled, use the isolated candidate to upload
+and reopen a synthetic cat photo. The overlay changes the temporary directory
+for all multipart uploads, including ordinary photos. Leave the public-site
+editor and family intake listener disabled when checking Administration alone.
+The SQL dump includes private cat portraits and, where present, gallery and
+intake photos.
 
 From a private shell on the rehearsal host, use a fresh restricted directory
 outside the repository and let curl prompt for the password. Set `operator`
@@ -601,11 +625,12 @@ Staff must sign in again after restoration. Run this cleanup only during
 restoration. Before reopening access, review staff access changes made since
 the backup and reapply any necessary changes.
 
-For a 1.3 restore, repeat the [release command](#prepare-ec2-and-deploy-without-compiling)
-with the compatible release record, tag, source SHA and enabled options, including
-`--enable-public-site-editor` where needed. Recover the
-[published website content](#back-up-and-restore-published-website-content)
-separately from MySQL.
+When restoring 1.3 with the public website, recover the
+[website files](#back-up-and-restore-published-website-content) alongside MySQL
+before starting the editor. For any 1.3 restore, repeat the
+[release command](#prepare-ec2-and-deploy-without-compiling) with the compatible
+release record, tag, source SHA and enabled options, including
+`--enable-public-site-editor` where needed.
 
 Verify representative owner, cat, vet, stay and payment records,
 authentication and frontend/API health.
