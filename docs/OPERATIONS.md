@@ -73,9 +73,8 @@ separately. The first photo leads the album and the illustration stays in
 the welcome. Reload the website to see published changes. Both Compose projects use
 `CATWORLD_PUBLIC_SITE_DATA`, which defaults to `.local/public-site` under the
 checkout. The admin writes the manifest, normalized JPEGs and optional GIFs
-with a still image for reduced motion. Public Nginx
-mounts only the `published/` directory, read-only. Back up this directory to
-preserve the presentation. A manifest without a guide uses the shared starter
+with a still image for reduced motion. Public Nginx mounts only the `published/`
+directory, read-only. A manifest without a guide uses the shared starter
 sections alongside the saved text and photos. An explicitly empty list of
 sections stays empty. The demo has no public-site editor.
 
@@ -95,9 +94,33 @@ from the selected revision beside `compose.prod.yml`. Pass
 `--enable-public-site-editor` on every administration deployment or restore
 that should offer the editor. Start the public project
 independently. Route only `catworld.com.ar` through the EC2 tunnel to
-`http://127.0.0.1:4173` (or the selected `CATWORLD_PUBLIC_PORT`). Verify a
-saved edit and check that `/api/admin/public-site`, `/api/cats` and `/login`
-return 404 on the public origin.
+`http://127.0.0.1:4173` (or the selected `CATWORLD_PUBLIC_PORT`). Verify the
+expected public content and check that `/api/admin/public-site`, `/api/cats`
+and `/login` return 404 on the public origin.
+
+### Back up and restore published website content
+
+Pause publishing and album changes while copying the complete `published/`
+directory under `CATWORLD_PUBLIC_SITE_DATA`. Keep a recoverable off-host copy
+and refresh it after published changes you need to keep. Preserve `site.json`
+with the saved text, section and album order, and media references. Keep the
+album JPEGs in `photos/` and guide media in `illustrations/`, including the
+JPEG still for each animated GIF. Unsaved editor work stays in the browser.
+
+Restore `published/` under a new, empty persistent directory and confirm the
+manifest and all referenced media are present. Set `CATWORLD_PUBLIC_SITE_DATA`
+to that parent in both projects and use the matching 1.3 site and editor. The
+site needs read access to `published/` and the administration needs write
+access to its parent.
+
+Open the restored guide without signing in and check saved text, an album
+photo and a guide illustration where present. Check the reduced-motion still
+for an animated illustration. Starter content alone signals an incomplete
+restore of a previously published guide. Verify a live restore by reading the
+existing content and reserve test publication for an isolated rehearsal copy.
+On that copy, reopen the guide and album in **Web pública**, publish a small
+edit and reload the public page to confirm the new text and retained media.
+Record the copy and revision tested.
 
 ## Publish and select a release
 
@@ -471,9 +494,9 @@ the backup and reapply any necessary changes.
 
 Repeat the [release command](#prepare-ec2-and-deploy-without-compiling) with the
 compatible release record, tag, source SHA and enabled options, including
-`--enable-public-site-editor` for the 1.3 website. The MySQL backup excludes
-the public files. Reuse or restore the [website directory](#public-boarding-website)
-and verify the published text and photos. Verify representative owner,
+`--enable-public-site-editor` where needed. Recover the
+[published website content](#back-up-and-restore-published-website-content)
+separately from MySQL. Verify representative owner,
 cat, vet, stay and payment records, authentication and frontend/API health.
 For a cat with a photo, retrieve the authenticated
 `GET /api/cats/{id}/photo` JPEG before backup and after restore, then compare
