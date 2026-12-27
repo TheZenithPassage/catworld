@@ -1,4 +1,5 @@
 import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   afterNextRender,
   Component,
@@ -94,6 +95,7 @@ export class StayMemoriesDialog {
   private readonly cover = signal<Blob | null>(null);
   private readonly reviewedUnconfirmed = signal<string | null>(null);
   private coverSelection = 0;
+  private rejectedDraft = false;
   private discardConfirmation?: MatDialogRef<DiscardChangesDialog, boolean>;
 
   protected readonly text = computed(() => STAY_MEMORIES_TRANSLATIONS[this.i18n.language()]);
@@ -225,7 +227,8 @@ export class StayMemoriesDialog {
           this.missingPublishedLink() ||
           this.unconfirmedKey() ||
           this.pendingId() ||
-          this.visibilityCheck()
+          this.visibilityCheck() ||
+          this.readFailed()
         )
           this.read(true);
       });
@@ -341,9 +344,10 @@ export class StayMemoriesDialog {
     const unconfirmed = this.unconfirmedKey();
     if (unconfirmed) {
       if (reviewedInstagram !== unconfirmed) return;
-      this.clearDraft();
+      if (!this.rejectedDraft) this.clearDraft();
       this.reviewedUnconfirmed.set(unconfirmed);
     }
+    this.rejectedDraft = false;
     this.composing.set(true);
     this.focusAfterRender('#memory-media');
   }
@@ -379,6 +383,7 @@ export class StayMemoriesDialog {
     }
 
     const id = this.pendingId() ?? crypto.randomUUID();
+    this.rejectedDraft = false;
     this.rememberAttempt(id);
     this.checkedPending.set(false);
     this.writing.set('publish');
@@ -390,6 +395,7 @@ export class StayMemoriesDialog {
         title,
         caption,
         onWebsite: this.onWebsite(),
+        reviewedUnconfirmed: this.reviewedUnconfirmed() ?? '',
         video,
         cover,
       })
@@ -400,7 +406,14 @@ export class StayMemoriesDialog {
           this.updateItem(item);
           this.acceptAttempt(item);
         },
-        error: () => this.checkUncertainWrite(),
+        error: (error) => {
+          if (error instanceof HttpErrorResponse && error.status === 409) {
+            this.rejectedDraft = true;
+            this.rememberAttempt(null);
+            this.readFailed.set(true);
+          }
+          this.checkUncertainWrite();
+        },
         complete: () => {
           if (this.writing() === 'publish') this.checkUncertainWrite();
         },
@@ -556,6 +569,7 @@ export class StayMemoriesDialog {
   }
 
   private clearDraft(): void {
+    this.rejectedDraft = false;
     this.invalidateCoverSelection();
     this.setVideo(null);
     this.title.set('');

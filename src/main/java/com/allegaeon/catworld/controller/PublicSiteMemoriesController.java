@@ -43,13 +43,14 @@ public class PublicSiteMemoriesController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public PublicSiteMemories.Memory publish(@RequestParam UUID id, @RequestParam UUID stayId,
             @RequestParam String title, @RequestParam String caption, @RequestParam String onWebsite,
-            @RequestParam String permissionConfirmed, @RequestPart MultipartFile video,
+            @RequestParam String permissionConfirmed, @RequestParam(defaultValue = "") String reviewedUnconfirmed,
+            @RequestPart MultipartFile video,
             @RequestPart MultipartFile cover) throws IOException {
         if (!"true".equals(onWebsite) && !"false".equals(onWebsite)) {
             throw new BadRequestException("A website visibility choice is required");
         }
         return memories.publish(new PublicSiteMemories.Draft(id, stayId, title, caption,
-                "true".equals(onWebsite), "true".equals(permissionConfirmed), video, cover));
+                "true".equals(onWebsite), "true".equals(permissionConfirmed), reviewedUnconfirmed, video, cover));
     }
 
     @PutMapping("/{id}/visibility")

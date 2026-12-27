@@ -39,6 +39,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static com.allegaeon.catworld.service.PublicSiteMemoryStore.MAX_VIDEO_BYTES;
 
@@ -113,6 +114,7 @@ public class PublicSiteMemories {
                 return response(existing);
             }
             if (!canUpload()) throw new IOException("Instagram publishing is unavailable");
+            requireReviewedHistory(draft);
             if (!draft.permissionConfirmed()) {
                 throw new BadRequestException("Consent and media rights must be confirmed");
             }
@@ -152,6 +154,18 @@ public class PublicSiteMemories {
         } catch (RuntimeException exception) {
             fail(entry);
             throw exception;
+        }
+    }
+
+    private void requireReviewedHistory(Draft draft) {
+        var history = entries.values().stream().filter(entry -> entry.stayId().equals(draft.stayId())).toList();
+        if (history.stream().anyMatch(entry -> currentStatus(entry) == Status.PROCESSING)) {
+            throw new ConflictException("Another Instagram publication for this stay is still processing");
+        }
+        String unconfirmed = history.stream().filter(entry -> entry.status() == Status.UNCONFIRMED)
+                .map(entry -> entry.id().toString()).sorted().collect(Collectors.joining(","));
+        if (!unconfirmed.isEmpty() && !unconfirmed.equals(draft.reviewedUnconfirmed())) {
+            throw new ConflictException("Check the unconfirmed Instagram publications before starting another memory");
         }
     }
 
@@ -460,11 +474,14 @@ public class PublicSiteMemories {
     }
 
     private Memory response(Entry entry) {
-        Status status = entry.status() == Status.UNCONFIRMED && entry.id().equals(sending)
-                ? Status.PROCESSING : entry.status();
         boolean hasLink = isPermalink(entry.permalink());
-        return new Memory(entry.id(), entry.title(), status, hasLink ? entry.permalink() : null,
+        return new Memory(entry.id(), entry.title(), currentStatus(entry), hasLink ? entry.permalink() : null,
                 hasLink && projected.contains(entry.publicId()), retrievingLink(entry));
+    }
+
+    private Status currentStatus(Entry entry) {
+        return entry.status() == Status.UNCONFIRMED && entry.id().equals(sending)
+                ? Status.PROCESSING : entry.status();
     }
 
     private byte[] normalizeCover(MultipartFile cover) throws IOException {
@@ -548,5 +565,6 @@ public class PublicSiteMemories {
     public record Listing(boolean configured, List<Memory> items) {}
 
     public record Draft(UUID id, UUID stayId, String title, String caption, boolean onWebsite,
-                        boolean permissionConfirmed, MultipartFile video, MultipartFile cover) {}
+                        boolean permissionConfirmed, String reviewedUnconfirmed,
+                        MultipartFile video, MultipartFile cover) {}
 }

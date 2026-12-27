@@ -25,6 +25,7 @@ interface StayMemoryUpload {
   title: string;
   caption: string;
   onWebsite: boolean;
+  reviewedUnconfirmed: string;
   video: File;
   cover: Blob;
 }
@@ -50,6 +51,7 @@ export class StayMemoryApiService {
     body.set('caption', upload.caption);
     body.set('onWebsite', String(upload.onWebsite));
     body.set('permissionConfirmed', 'true');
+    body.set('reviewedUnconfirmed', upload.reviewedUnconfirmed);
     body.set('video', upload.video, upload.video.name);
     body.set('cover', upload.cover, 'cover.jpg');
     return this.http.post<StayMemory>(this.url, body, { timeout: 120_000 });

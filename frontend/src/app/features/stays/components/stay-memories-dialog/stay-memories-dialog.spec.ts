@@ -329,6 +329,85 @@ describe(StayMemoriesDialog.name, () => {
     expect(root.querySelector<HTMLInputElement>('input[matInput]')?.value).toBe('');
   });
 
+  it('keeps a rejected draft and sends it only after reviewing the current unconfirmed memories', async () => {
+    let nextUrl = 0;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:memory-${nextUrl++}`);
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      fillRect: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    const cover = new Blob(['cover'], { type: 'image/jpeg' });
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) =>
+      callback(cover),
+    );
+    vi.stubGlobal('Image', function () {
+      return Object.defineProperties(document.createElement('img'), {
+        decode: { value: vi.fn(() => Promise.resolve()) },
+        naturalWidth: { value: 100 },
+        naturalHeight: { value: 100 },
+      });
+    });
+
+    const root = open();
+    const videoPicker = root.querySelector<HTMLInputElement>('input[type=file]')!;
+    chooseFile(videoPicker, new File(['video'], 'distinct.mp4'));
+    const photoPicker = root.querySelectorAll<HTMLInputElement>('input[type=file]')[1];
+    chooseFile(photoPicker, new File(['photo'], 'cover.png', { type: 'image/png' }));
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(root.querySelector('.memory-cover img')).not.toBeNull();
+    });
+    const title = root.querySelector<HTMLInputElement>('input[matInput]')!;
+    title.value = 'Un recuerdo distinto';
+    title.dispatchEvent(new Event('input'));
+    const caption = root.querySelector('textarea')!;
+    caption.value = 'Texto listo';
+    caption.dispatchEvent(new Event('input'));
+    const [permission, website] = root.querySelectorAll<HTMLInputElement>('mat-checkbox input');
+    permission.click();
+    website.click();
+    TestBed.tick();
+
+    button(root, 'Publicar en Instagram')!.click();
+    const stale = http.expectOne({ method: 'POST', url: LIST });
+    const staleBody = stale.request.body as FormData;
+    expect(staleBody.get('reviewedUnconfirmed')).toBe('');
+    const rejectedId = staleBody.get('id');
+    stale.flush(null, { status: 409, statusText: 'Conflict' });
+    read().flush({ configured: true, items: [{ ...unconfirmed, id: ATTEMPT }, unconfirmed] });
+    TestBed.tick();
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(button(root, 'Publicar en Instagram')).toBeUndefined();
+    http.expectNone({ method: 'POST', url: LIST });
+
+    button(root, 'Ya revisé Instagram')!.click();
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(root.querySelector<HTMLInputElement>('input[matInput]')?.value).toBe(
+        'Un recuerdo distinto',
+      );
+      expect(root.querySelector('textarea')?.value).toBe('Texto listo');
+      expect(root.querySelector('video')).not.toBeNull();
+      expect(root.querySelector('.memory-cover img')).not.toBeNull();
+      expect(
+        [...root.querySelectorAll<HTMLInputElement>('mat-checkbox input')].map(
+          (input) => input.checked,
+        ),
+      ).toEqual([true, true]);
+    });
+
+    button(root, 'Publicar en Instagram')!.click();
+    const next = http.expectOne({ method: 'POST', url: LIST });
+    const nextBody = next.request.body as FormData;
+    expect(nextBody.get('reviewedUnconfirmed')).toBe([unconfirmed.id, ATTEMPT].sort().join(','));
+    expect(nextBody.get('id')).not.toBe(rejectedId);
+    const sentVideo = staleBody.get('video') as File;
+    expect(nextBody.get('video')).toMatchObject({ name: sentVideo.name, size: sentVideo.size });
+    next.flush({ ...published, id: nextBody.get('id'), status: 'PROCESSING', permalink: null });
+  });
+
   it.each([
     { pending: false, configured: true, processing: true },
     { pending: true, configured: true, processing: false },

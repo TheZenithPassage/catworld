@@ -272,6 +272,39 @@ class PublicSiteMemoriesTest {
     }
 
     @Test
+    void aStaleDraftCannotStartAnotherUploadAfterAnUnconfirmedPublication() throws Exception {
+        UUID first = UUID.randomUUID();
+        UUID staleDraft = UUID.randomUUID();
+        when(instagram.create(any(), anyString())).thenReturn("first-container", "different-container");
+        when(instagram.status("first-container")).thenReturn(InstagramReels.State.FINISHED);
+        when(instagram.status("different-container")).thenReturn(InstagramReels.State.ERROR);
+        when(instagram.publish("first-container")).thenThrow(new IOException("synthetic lost response"));
+
+        list(stayId).andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+        list(stayId).andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+        postMemory(first, false).andExpect(status().isOk());
+        postMemory(staleDraft, false).andExpect(status().isConflict());
+        memories.advance();
+
+        list(stayId).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].status").value("UNCONFIRMED"));
+        postMemory(first, false).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UNCONFIRMED"));
+        postMemory(staleDraft, false).andExpect(status().isConflict());
+        mvc.perform(upload(staleDraft, stayId, "false", "true", video(), cover())
+                        .param("reviewedUnconfirmed", UUID.randomUUID().toString()))
+                .andExpect(status().isConflict());
+        verify(instagram, times(1)).create(any(), anyString());
+        verify(instagram, times(1)).publish("first-container");
+        list(stayId).andExpect(jsonPath("$.items.length()").value(1));
+
+        mvc.perform(upload(staleDraft, stayId, "false", "true", video(), cover())
+                        .param("reviewedUnconfirmed", first.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PROCESSING"));
+        verify(instagram, times(2)).create(any(), anyString());
+        memories.advance();
+        verify(instagram, never()).publish("different-container");
+    }
+
+    @Test
     void recoversOnlyTheReadOfAKnownMediaIdAndRequiresExplicitWebsiteVisibility(@TempDir Path isolated)
             throws Exception {
         var instance = isolatedMemories(isolated);
@@ -316,7 +349,7 @@ class PublicSiteMemoriesTest {
             throws Exception {
         var instance = isolatedMemories(isolated);
         UUID id = UUID.randomUUID();
-        when(instagram.create(any(), anyString())).thenReturn("container");
+        when(instagram.create(any(), anyString())).thenReturn("container", "different-container");
         when(instagram.status("container")).thenReturn(InstagramReels.State.FINISHED);
         when(instagram.publish("container")).thenReturn("media");
         when(instagram.permalink("media")).thenThrow(new IOException("synthetic provider outage"));
@@ -341,6 +374,9 @@ class PublicSiteMemoriesTest {
         assertEquals("media", saved.get("mediaId").asString());
         assertArrayEquals(NORMALIZED_COVER, Files.readAllBytes(isolated.resolve(
                 "memories-private/covers/" + saved.get("publicId").asString() + ".jpg")));
+        assertEquals(PublicSiteMemories.Status.PUBLISHED, restartedAgain.publish(draft(id)).status());
+        assertEquals(PublicSiteMemories.Status.PROCESSING, restartedAgain.publish(draft(UUID.randomUUID())).status());
+        verify(instagram, times(2)).create(any(), anyString());
         verify(instagram, times(3)).permalink("media");
         verify(instagram, times(1)).publish("container");
     }
@@ -562,7 +598,7 @@ class PublicSiteMemoriesTest {
     }
 
     private PublicSiteMemories.Draft draft(UUID id) {
-        return new PublicSiteMemories.Draft(id, stayId, TITLE, CAPTION, false, true, video(), cover());
+        return new PublicSiteMemories.Draft(id, stayId, TITLE, CAPTION, false, true, "", video(), cover());
     }
 
     private static MockMultipartFile video() {
