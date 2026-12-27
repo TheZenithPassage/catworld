@@ -39,6 +39,8 @@ describe('AccountManagementPage', () => {
   const authSessionService = {
     getUsername: vi.fn(),
     logout: vi.fn(),
+    idle: { state: () => 'active' },
+    logoutState: () => 'idle',
   };
   const router = {
     navigate: vi.fn(),

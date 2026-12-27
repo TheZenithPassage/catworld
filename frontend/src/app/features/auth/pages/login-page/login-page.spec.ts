@@ -604,7 +604,7 @@ describe('LoginPage', () => {
     fixture.detectChanges();
 
     const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
-    const button = form.querySelector('button')!;
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     button.focus();
     component.submit();
     fixture.detectChanges();

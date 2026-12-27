@@ -49,19 +49,28 @@
       >
         <div class="password-entry">
           <label for="session-lock-password">{{ login().password }}</label>
-          <input
-            #passwordField
-            id="session-lock-password"
-            type="password"
-            autocomplete="off"
-            required
-            [readOnly]="pending()"
-            [attr.aria-invalid]="
-              !pending() && (missingPassword() || problem() === 'invalid') ? 'true' : null
-            "
-            [attr.aria-describedby]="error ? 'session-lock-error' : null"
-            (input)="missingPassword.set(false)"
-          />
+          <div class="password-control">
+            <input
+              #passwordField
+              id="session-lock-password"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              autocapitalize="off"
+              autocorrect="off"
+              required
+              [readOnly]="pending()"
+              [attr.aria-invalid]="
+                !pending() && (missingPassword() || problem() === 'invalid') ? 'true' : null
+              "
+              [attr.aria-describedby]="error ? 'session-lock-error' : null"
+              (input)="missingPassword.set(false)"
+            />
+            <button
+              [appPasswordVisibility]="passwordField"
+              [passwordVisibilityDisabled]="pending()"
+            ></button>
+          </div>
           @if (error) {
             <p id="session-lock-error" class="session-error" role="alert">{{ error }}</p>
           }

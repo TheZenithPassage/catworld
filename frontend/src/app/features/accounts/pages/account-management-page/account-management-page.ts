@@ -3,7 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatTableModule } from '@angular/material/table';
 import { Router } from '@angular/router';
@@ -21,6 +21,7 @@ import {
 } from '../../../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
 import { RecordList } from '../../../../shared/record-list';
 import { fieldErrorMatcher, FormFeedback } from '../../../../shared/forms/form-field-error';
+import { PasswordVisibility } from '../../../../shared/forms/password-visibility';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { UserAccount } from '../../models/user-account.model';
 import { UserAccountApiService } from '../../services/user-account-api.service';
@@ -39,7 +40,9 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
     MatFormField,
     MatInput,
     MatLabel,
+    MatSuffix,
     MatTableModule,
+    PasswordVisibility,
     RecordList,
     UiStateComponent,
   ],
@@ -84,6 +87,12 @@ export class AccountManagementPage {
   readonly passwordErrorStateMatcher = fieldErrorMatcher(this.passwordError);
   readonly newAccountRole = signal<UserRole>('STAFF');
   readonly creating = signal(false);
+  protected readonly passwordVisibilityDisabled = computed(
+    () =>
+      this.creating() ||
+      this.authSessionService.idle.state() !== 'active' ||
+      this.authSessionService.logoutState() === 'pending',
+  );
   readonly pendingAccountIds = signal<ReadonlySet<string>>(new Set());
   readonly deletingAccountIds = signal<ReadonlySet<string>>(new Set());
   readonly roleSelections = signal<Record<string, UserRole>>({});

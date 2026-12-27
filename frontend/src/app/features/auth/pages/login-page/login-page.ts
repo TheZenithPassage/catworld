@@ -15,7 +15,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
 import { finalize, Observable, Subscription, tap, timeout, TimeoutError, timer } from 'rxjs';
@@ -32,6 +32,7 @@ import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { TrimRequiredDirective } from '../../../../shared/forms/trim-required.directive';
 import { fieldErrorMatcher, FormFeedback } from '../../../../shared/forms/form-field-error';
+import { PasswordVisibility } from '../../../../shared/forms/password-visibility';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 
 const DEMO_STATUS_INTERVAL = 5_000;
@@ -57,6 +58,8 @@ function isTemporaryDemoError(error: unknown): boolean {
     MatFormField,
     MatInput,
     MatLabel,
+    MatSuffix,
+    PasswordVisibility,
     TrimRequiredDirective,
     UiStateComponent,
   ],

@@ -12,10 +12,11 @@ import {
 import { MatButton } from '@angular/material/button';
 
 import { I18nService } from '../../core/i18n/i18n.service';
+import { PasswordVisibility } from '../forms/password-visibility';
 
 @Component({
   selector: 'app-session-lock',
-  imports: [MatButton],
+  imports: [MatButton, PasswordVisibility],
   host: { '[attr.data-state]': 'state()' },
   templateUrl: './session-lock.html',
   styleUrl: './session-lock.scss',

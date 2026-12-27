@@ -37,16 +37,26 @@
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>{{ text().accounts.create.password }}</mat-label>
       <input
+        #passwordField
         matInput
+        id="new-account-password"
         type="password"
         name="password"
         autocomplete="new-password"
+        spellcheck="false"
+        autocapitalize="off"
+        autocorrect="off"
         [readonly]="creating()"
         required
         [errorStateMatcher]="passwordErrorStateMatcher"
         [ngModel]="password()"
         (ngModelChange)="password.set($event)"
       />
+      <button
+        matIconSuffix
+        [appPasswordVisibility]="passwordField"
+        [passwordVisibilityDisabled]="passwordVisibilityDisabled()"
+      ></button>
       @if (passwordError(); as message) {
         <mat-error>{{ message }}</mat-error>
       }

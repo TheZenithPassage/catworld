@@ -1,6 +1,10 @@
 import { AppLanguage } from '../app-language';
 
 export interface AuthTranslations {
+  passwordVisibility: {
+    show: string;
+    hide: string;
+  };
   sessionLock: {
     warningTitle: string;
     warningMessage: string;
@@ -76,6 +80,7 @@ export interface AuthTranslations {
 
 export const AUTH_TRANSLATIONS = {
   es: {
+    passwordVisibility: { show: 'Mostrar contraseña', hide: 'Ocultar contraseña' },
     sessionLock: {
       warningTitle: 'Bloqueo por inactividad',
       warningMessage: 'La pantalla se bloqueará en',
@@ -153,6 +158,7 @@ export const AUTH_TRANSLATIONS = {
     },
   },
   en: {
+    passwordVisibility: { show: 'Show password', hide: 'Hide password' },
     sessionLock: {
       warningTitle: 'Inactivity lock',
       warningMessage: 'Your screen will lock in',

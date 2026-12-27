@@ -115,6 +115,12 @@ p {
   gap: 0.25rem;
 }
 
+.password-control {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 label {
   font-size: 0.875rem;
   font-weight: 650;

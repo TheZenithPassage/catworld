@@ -176,15 +176,25 @@
             <mat-form-field appearance="outline">
               <mat-label>{{ text().auth.login.password }}</mat-label>
               <input
+                #passwordField
                 matInput
+                id="login-password"
                 type="password"
                 name="password"
                 autocomplete="current-password"
+                spellcheck="false"
+                autocapitalize="off"
+                autocorrect="off"
                 required
                 [errorStateMatcher]="passwordErrorStateMatcher"
                 [ngModel]="password()"
                 (ngModelChange)="password.set($event)"
               />
+              <button
+                matIconSuffix
+                [appPasswordVisibility]="passwordField"
+                [passwordVisibilityDisabled]="submitting() || demoLoginBlocked()"
+              ></button>
               @if (passwordError(); as message) {
                 <mat-error>{{ message }}</mat-error>
               }
