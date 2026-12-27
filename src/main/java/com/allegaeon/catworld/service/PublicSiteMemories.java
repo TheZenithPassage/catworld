@@ -73,6 +73,7 @@ public class PublicSiteMemories {
     private UUID sending;
     private UUID checkingPermalink;
     private boolean projectionPending;
+    private boolean projectionKnown = true;
 
     public PublicSiteMemories(StayRepository stays, Clock clock, InstagramReels instagram,
             LibVipsCatPhotoNormalizer normalizer, ObjectMapper json, ReelTransferStorage transfers,
@@ -92,7 +93,7 @@ public class PublicSiteMemories {
         boolean configured = canUpload();
         if (store == null) return new Listing(false, List.of());
         synchronized (journal) {
-            if (entries == null) throw new IOException("Memories storage is unavailable");
+            if (entries == null || !projectionKnown) throw new IOException("Memories storage is unavailable");
             return new Listing(configured, entries.values().stream().filter(entry -> entry.stayId().equals(stayId))
                     .map(this::response).toList());
         }
@@ -445,8 +446,20 @@ public class PublicSiteMemories {
 
     private void project() throws IOException {
         if (!projectionPending) return;
-        projected = store.project(List.copyOf(entries.values()));
-        projectionPending = false;
+        try {
+            projected = store.project(List.copyOf(entries.values()));
+            projectionKnown = true;
+            projectionPending = false;
+        } catch (IOException failure) {
+            try {
+                projected = store.publishedIds();
+                projectionKnown = true;
+            } catch (IOException readFailure) {
+                projectionKnown = false;
+                failure.addSuppressed(readFailure);
+            }
+            throw failure;
+        }
     }
 
     private boolean canUpload() {

@@ -139,23 +139,28 @@ final class PublicSiteMemoryStore {
                 retained.add(entry.publicId() + ".jpg");
             }
         }
-        cleanCovers(privateCovers, retained);
+        for (Path file : managedCovers(privateCovers)) {
+            if (!retained.contains(file.getFileName().toString())) delete(file);
+        }
     }
 
     Set<UUID> publishedIds() throws IOException {
+        var ids = new HashSet<UUID>();
         try {
             Manifest published = json.readValue(Files.readAllBytes(manifest), Manifest.class);
             if (published != null && published.items() != null) {
-                var ids = new HashSet<UUID>();
                 for (Publication item : published.items()) ids.add(item.id());
-                return ids;
             }
         } catch (NoSuchFileException ignored) {
             // Nothing has been published yet.
         } catch (JacksonException exception) {
             log.warn("Could not read the public memories manifest before reconciling it");
         }
-        return Set.of();
+        // A cover still on disk remains public at its known URL even after its listing was removed.
+        for (Path file : managedCovers(publicCovers)) {
+            ids.add(UUID.fromString(file.getFileName().toString().substring(0, 36)));
+        }
+        return ids;
     }
 
     Set<UUID> project(List<Entry> entries) throws IOException {
@@ -183,22 +188,24 @@ final class PublicSiteMemoryStore {
             throw new IOException("Could not publish the memories manifest");
         }
         // The cover must exist before a manifest links to it and disappear after the link is removed.
-        try {
-            cleanCovers(publicCovers, retained);
-        } catch (IOException exception) {
-            log.warn("Could not clean public memory covers");
+        boolean removalFailed = false;
+        for (Path file : managedCovers(publicCovers)) {
+            if (retained.contains(file.getFileName().toString())) continue;
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException exception) {
+                removalFailed = true;
+            }
         }
+        if (removalFailed) throw new IOException("Could not remove a public memory cover");
         return ids;
     }
 
-    private static void cleanCovers(Path directory, Set<String> retained) throws IOException {
+    private static List<Path> managedCovers(Path directory) throws IOException {
         try (var files = Files.list(directory)) {
-            files.filter(file -> {
-                String name = file.getFileName().toString();
-                return name.matches(UUID_FILE + "\\.jpg") && !retained.contains(name);
-            }).forEach(PublicSiteMemoryStore::delete);
+            return files.filter(file -> file.getFileName().toString().matches(UUID_FILE + "\\.jpg")).toList();
         } catch (NoSuchFileException ignored) {
-            // No covers were saved yet.
+            return List.of();
         }
     }
 
