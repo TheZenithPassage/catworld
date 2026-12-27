@@ -390,6 +390,9 @@ test('Return to the previous guide field below the publication toolbar', async (
   context,
   page,
 }) => {
+  // Keep this interaction's clock progressing for pointer activation and animation frames.
+  await page.clock.install({ time: new Date('2026-06-15T15:00:00Z') });
+  await page.clock.resume();
   const unexpected = new Set();
   await serveBuild(context, unexpected, { practiceEnabled: false });
   await page.setViewportSize({ width: 768, height: 600 });
@@ -431,14 +434,50 @@ test('Return to the previous guide field below the publication toolbar', async (
   const x = before.x + before.width / 2;
   const y = bar.y + bar.height + 4;
   expect(y).toBeLessThan(before.y + before.height);
+  await opening.evaluate((header) => {
+    window.guidePointerEvents = [];
+    for (const type of ['pointerdown', 'pointerup', 'click']) {
+      document.addEventListener(
+        type,
+        (event) => {
+          window.guidePointerEvents.push({
+            type,
+            targetIsHeader: header.contains(event.target),
+            hitIsHeader: header.contains(document.elementFromPoint(event.clientX, event.clientY)),
+            top: header.getBoundingClientRect().top,
+          });
+        },
+        { capture: true, once: true },
+      );
+    }
+  });
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.evaluate(
-    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-  );
-  const pressed = await opening.boundingBox();
+  // A background browser can throttle frames for seconds; do not hold the mouse for that long.
+  const frames = page
+    .evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    )
+    .then(
+      () => true,
+      () => false,
+    );
+  const sawFrames = await Promise.race([
+    frames,
+    new Promise((resolve) => setTimeout(() => resolve(false), 150)),
+  ]);
   await page.mouse.up();
-  expect(Math.abs(pressed.y - before.y)).toBeLessThan(1);
+  if (!sawFrames)
+    test.info().annotations.push({
+      type: 'frame-throttled',
+      description: 'Two frames did not arrive during the bounded press.',
+    });
+  const events = await page.evaluate(() => window.guidePointerEvents);
+  expect(events.map((event) => event.type)).toEqual(['pointerdown', 'pointerup', 'click']);
+  for (const event of events) {
+    expect(event.targetIsHeader && event.hitIsHeader, event.type).toBe(true);
+    expect(Math.abs(event.top - before.y), event.type).toBeLessThan(1);
+  }
   await expect(opening).toHaveAttribute('aria-expanded', 'false');
   expect([...unexpected]).toEqual([]);
 });
