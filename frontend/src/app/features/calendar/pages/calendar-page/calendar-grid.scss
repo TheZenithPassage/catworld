@@ -124,6 +124,12 @@
   border-radius: 0.3rem;
 }
 
+:host ::ng-deep .calendar-wrapper--regular .fc-daygrid-block-event:not(.daily-count-event) {
+  // Give adjacent stays enough touch area without expanding the seven-column grid.
+  min-block-size: 24px;
+  min-inline-size: min(24px, 100%);
+}
+
 :host ::ng-deep .practice-grid .fc .fc-daygrid-day:not(.fc-day-other) {
   cursor: auto;
 }
