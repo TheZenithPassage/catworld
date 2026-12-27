@@ -444,7 +444,19 @@
   }
 }
 
-@container (max-width: 21rem) {
+@container (17.5rem <= width <= 21rem) {
+  .view-selector {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.25fr;
+  }
+
+  .view-label {
+    min-block-size: 44px;
+    text-wrap: balance;
+  }
+}
+
+@container (width < 17.5rem) {
   .view-selector {
     flex-direction: column;
   }
