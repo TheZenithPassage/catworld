@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 import { STAFF_SESSION_URL } from '../../../../core/auth/auth-api.service';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { BACKGROUND_READ } from '../../../../core/auth/background-read';
+import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import type { StayDetailResponse } from '../../../../shared/entity-detail/relationship.models';
 import type { StayActualMovements } from '../../models/stay-movement.model';
@@ -108,6 +109,83 @@ describe('StayDetail scheduled dates and recorded movements', () => {
       expect(button(detail, 'Precio y pagos')).toBeDefined();
       expect(button(detail, 'Registrar ingreso')).toBeUndefined();
       expect(button(detail, 'Registrar salida')).toBeUndefined();
+    },
+  );
+
+  it.each([
+    {
+      status: 'CHECKED_OUT',
+      role: 'ADMIN',
+      enabled: true,
+      demo: false,
+      practice: false,
+      visible: true,
+    },
+    {
+      status: 'CHECKED_IN',
+      role: 'ADMIN',
+      enabled: true,
+      demo: false,
+      practice: false,
+      visible: false,
+    },
+    {
+      status: 'CHECKED_OUT',
+      role: 'STAFF',
+      enabled: true,
+      demo: false,
+      practice: false,
+      visible: false,
+    },
+    {
+      status: 'CHECKED_OUT',
+      role: 'ADMIN',
+      enabled: false,
+      demo: false,
+      practice: false,
+      visible: false,
+    },
+    {
+      status: 'CHECKED_OUT',
+      role: 'ADMIN',
+      enabled: true,
+      demo: true,
+      practice: false,
+      visible: false,
+    },
+    {
+      status: 'CHECKED_OUT',
+      role: 'ADMIN',
+      enabled: true,
+      demo: false,
+      practice: true,
+      visible: false,
+    },
+  ] as const)(
+    'gates memories for $status as $role (enabled=$enabled, demo=$demo, practice=$practice)',
+    ({ status, role, enabled, demo, practice, visible }) => {
+      const runtime = TestBed.inject(RuntimeConfigService);
+      runtime.demoMode.set(demo);
+      runtime.publicSiteEditing.set(enabled);
+      TestBed.inject(AuthSessionService).login(
+        { accountId: 'operator-1', username: 'operator', role },
+        'test-token',
+      );
+      fixture.componentRef.setInput('openedInPractice', practice);
+      const detail = respondWithStay(status);
+      const memories = button(detail, 'Recuerdos');
+      expect(!!memories).toBe(visible);
+      http.expectNone('/api/admin/public-site/memories');
+      if (memories) {
+        memories.click();
+        const request = http.expectOne(
+          (request) =>
+            request.url === '/api/admin/public-site/memories' &&
+            request.params.get('stayId') === stayId,
+        );
+        expect(request.request.method).toBe('GET');
+        request.flush({ configured: false, items: [] });
+      }
     },
   );
 

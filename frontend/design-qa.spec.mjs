@@ -708,6 +708,52 @@ test('Guide appearance and shared section', async ({ page }) => {
   await page.getByRole('link', { name: 'Llegada y retiro' }).click();
   await expect(page).toHaveURL(/#llegada-y-retiro$/);
   await inspect(page, 'guide-phone');
+
+  const permalink = 'https://www.instagram.com/reel/fixture/';
+  const items = ['Tarde de sol', 'Una visita', 'En el jardín'].map((title, index) => ({
+    id: 'a14c3ce1-1965-498b-a310-03238b46a19' + index,
+    title,
+    permalink,
+  }));
+  await page.route('**/published/memories.json', (route) => route.fulfill({ json: { items } }));
+  await page.route('**/published/memories/*.jpg', (route) =>
+    route.fulfill({ path: 'public/catworld-logo.png' }),
+  );
+  const external = [];
+  await page.route('https://www.instagram.com/**', (route) => {
+    external.push(route.request().url());
+    return route.abort();
+  });
+  await page.getByRole('link', { name: 'La guardería', exact: true }).click();
+  const memory = page.getByRole('button', { name: 'Ver video · Tarde de sol' });
+  await expect(page.getByRole('link', { name: /^Opiniones en Google Maps/ })).toHaveAttribute(
+    'href',
+    /^https:\/\/www\.google\.com\/maps\/place\//,
+  );
+  await memory.scrollIntoViewIfNeeded();
+  await expect(memory.locator('img')).toHaveJSProperty('complete', true);
+  expect(external).toHaveLength(0);
+  await memory.click();
+  const dialog = page.getByRole('dialog', { name: 'Tarde de sol' });
+  await expect.poll(() => external.length).toBe(1);
+  await expect(dialog.getByRole('link')).toHaveAttribute('href', permalink);
+  await expect(dialog.locator('img')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cerrar recuerdo' }).click();
+  await expect(memory).toBeFocused();
+
+  const next = page.getByRole('button', { name: 'Ver más recuerdos' });
+  await next.focus();
+  await page.keyboard.press('Enter');
+  await expect(next).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Tab');
+  // Firefox also makes the scrolling list itself keyboard accessible.
+  if (await page.locator('.memory-strip:focus').count()) await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Ver video · Una visita' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Ver video · En el jardín' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: /^Compartir «/ })).toBeFocused();
+  expect(external).toHaveLength(1);
 });
 
 test('Guide contact and album during a cold mobile visit', async ({ page }) => {

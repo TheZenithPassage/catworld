@@ -419,7 +419,11 @@ function guideFooter(tab, enableFooter) {
   return footer;
 }
 
-export function showGuide(content, mediaUrl, { previewTab, enableFooter, reviewsUrl } = {}) {
+export function showGuide(
+  content,
+  mediaUrl,
+  { previewTab, enableFooter, reviewsUrl, appendHome } = {},
+) {
   const header = document.querySelector('header');
   const main = document.querySelector('main');
   const nav = element('nav');
@@ -438,7 +442,9 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter, reviews
     return bottom > 0 && top < window.innerHeight;
   }
 
+  let leaveHome;
   function visit(tab, reading) {
+    leaveHome?.();
     document.querySelector('dialog.viewer')?.close();
     for (const link of nav.children) {
       if (link.hash === tab.hash) link.setAttribute('aria-current', 'page');
@@ -485,6 +491,7 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter, reviews
     setWelcomeCopy(lead, page.title, page.text);
     main.append(sections);
     main.removeAttribute('aria-busy');
+    leaveHome = tab.key === 'home' ? appendHome?.(sections) : undefined;
     main.after(guideFooter(tab, enableFooter));
     if (reading) {
       const questions = sections.querySelectorAll('.questions details');

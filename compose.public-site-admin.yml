@@ -3,8 +3,15 @@ services:
     environment:
       CATWORLD_PUBLIC_SITE_ENABLED: "true"
       CATWORLD_PUBLIC_SITE_DIRECTORY: /var/lib/catworld/public-site
+      CATWORLD_INSTAGRAM_USER_ID: ${CATWORLD_INSTAGRAM_USER_ID:-}
+      CATWORLD_INSTAGRAM_ACCESS_TOKEN: ${CATWORLD_INSTAGRAM_ACCESS_TOKEN:-}
+      CATWORLD_INSTAGRAM_PUBLIC_ORIGIN: ${CATWORLD_INSTAGRAM_PUBLIC_ORIGIN:-}
+      SPRING_SERVLET_MULTIPART_LOCATION: /run/catworld-upload
+    tmpfs:
+      - /run/catworld-upload:size=128m,noexec,nosuid,nodev
     volumes:
       - ${CATWORLD_PUBLIC_SITE_DATA:-./.local/public-site}:/var/lib/catworld/public-site
+      - ${CATWORLD_REEL_TRANSFER_PATH:-${CATWORLD_PUBLIC_SITE_DATA:-./.local/public-site}/reel-transfer}:/var/lib/catworld/public-site/reel-transfer
   frontend:
     environment:
       CATWORLD_PUBLIC_SITE_ENABLED: "true"

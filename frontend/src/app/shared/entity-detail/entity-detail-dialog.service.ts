@@ -44,7 +44,7 @@ export class EntityDetailDialogService {
       maxHeight: 'calc(100dvh - 2rem)',
       autoFocus: 'dialog',
       disableClose: practice,
-      // The Router guard handles popstate for a cat editor and its photo preview.
+      // The Router guard handles popstate for draft editors and nested previews.
       closeOnNavigation: false,
       closePredicate: (_result, _config, component) =>
         this.destroyRef.destroyed ||
@@ -55,7 +55,11 @@ export class EntityDetailDialogService {
     const locationChanges = practice
       ? undefined
       : this.location.subscribe(() => {
-          if (ref.getState() === MatDialogState.OPEN && !ref.componentInstance.catEditor()) {
+          if (
+            ref.getState() === MatDialogState.OPEN &&
+            !ref.componentInstance.catEditor() &&
+            !ref.componentInstance.hasMemoriesDialog()
+          ) {
             ref.componentInstance.closeImmediately();
           }
         });
@@ -82,12 +86,13 @@ export class EntityDetailDialogService {
     if (!this.authSession.authenticated()) return true;
     for (const ref of this.dialog.openDialogs) {
       if (
-        ref.componentInstance instanceof EntityDetailDialog &&
-        ref.getState() === MatDialogState.OPEN &&
-        ref.componentInstance.catEditor()
-      ) {
-        return ref.componentInstance.confirmCatNavigation(destination);
-      }
+        !(ref.componentInstance instanceof EntityDetailDialog) ||
+        ref.getState() !== MatDialogState.OPEN
+      )
+        continue;
+      const detail = ref.componentInstance;
+      if (detail.hasMemoriesDialog()) return detail.confirmMemoryNavigation();
+      if (detail.catEditor()) return detail.confirmCatNavigation(destination);
     }
     return true;
   }

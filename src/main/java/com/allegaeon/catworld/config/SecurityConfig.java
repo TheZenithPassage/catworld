@@ -1,5 +1,6 @@
 package com.allegaeon.catworld.config;
 
+import com.allegaeon.catworld.controller.PublicSiteMemoriesController;
 import com.allegaeon.catworld.practice.PracticeRequestFilter;
 import com.allegaeon.catworld.practice.PracticeRuns;
 import com.allegaeon.catworld.security.DatabaseUserDetailsService;
@@ -9,6 +10,9 @@ import com.allegaeon.catworld.security.StaffLoginRateLimitedException;
 import com.allegaeon.catworld.security.StaffSessionRequestFilter;
 import com.allegaeon.catworld.security.StaffSessions;
 import com.allegaeon.catworld.service.DemoActivityService;
+import com.allegaeon.catworld.service.PublicSiteMemories;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,6 +37,7 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -54,6 +59,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<DemoActivityService> demoActivity,
                                             ObjectProvider<PracticeRuns> practiceRuns,
+                                            ObjectProvider<PublicSiteMemories> memories,
                                             StaffSessions staffSessions, DatabaseUserDetailsService accounts,
                                             AuthenticationManager authenticationManager, Clock clock)
             throws Exception {
@@ -61,6 +67,19 @@ public class SecurityConfig {
         DemoRequestFilter demoFilter = activity == null ? null : new DemoRequestFilter(activity);
         AuthenticationEntryPoint entryPoint = authenticationEntryPoint(demoFilter);
         http.addFilterAfter(new PracticeRequestFilter(practiceRuns.getIfAvailable()), AuthorizationFilter.class);
+        // MVC parses and potentially spools multipart bodies before invoking the controller.
+        var upload = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, PublicSiteMemoriesController.PATH);
+        http.addFilterAfter((request, response, chain) -> {
+            if (upload.matches((HttpServletRequest) request)) {
+                var service = memories.getIfAvailable();
+                if (service == null || !service.canReceiveVideo()) {
+                    ((HttpServletResponse) response).setStatus(service == null
+                            ? HttpServletResponse.SC_NOT_FOUND : HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                    return;
+                }
+            }
+            chain.doFilter(request, response);
+        }, PracticeRequestFilter.class);
         if (demoFilter != null) {
             http.addFilterAfter(demoFilter, PracticeRequestFilter.class);
             http.csrf(AbstractHttpConfigurer::disable);

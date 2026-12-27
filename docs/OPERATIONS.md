@@ -73,8 +73,9 @@ separately. The first photo leads the album and the illustration stays in
 the welcome. Reload the website to see published changes. Both Compose projects use
 `CATWORLD_PUBLIC_SITE_DATA`, which defaults to `.local/public-site` under the
 checkout. The admin writes the manifest, normalized JPEGs and optional GIFs
-with a still image for reduced motion. Public Nginx mounts only the `published/`
-directory, read-only. A manifest without a guide uses the shared starter
+with a still image for reduced motion. Public Nginx mounts `published/` and the
+separate Reel transfer directory read-only. A manifest without a guide uses
+the shared starter
 sections alongside the saved text and photos. An explicitly empty list of
 sections stays empty. The demo has no public-site editor.
 
@@ -129,6 +130,61 @@ existing content and reserve test publication for an isolated rehearsal copy.
 On that copy, reopen the guide and album in **Web pública**, publish a small
 edit and reload the public page to confirm the new text and retained media.
 Record the copy and revision tested.
+
+### Optional Instagram memories
+
+The website can start without Instagram. Leave the following three variables
+empty until the owner authorizes a live connection. Set them in the **administration**
+environment only. Keep credentials out of the web project, logs and source control.
+
+- `CATWORLD_INSTAGRAM_USER_ID` is the app-scoped ID of the intended professional account.
+- `CATWORLD_INSTAGRAM_ACCESS_TOKEN` is its long-lived Instagram User token.
+  Use [Instagram Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login)
+  with `instagram_business_basic` and `instagram_business_content_publish`.
+  Check access for this account and app. Track the returned expiry outside
+  the application. Refresh after the first 24 hours and before expiry, then
+  replace the secret and recreate the administration service.
+- `CATWORLD_INSTAGRAM_PUBLIC_ORIGIN` is the standalone HTTPS origin, with no
+  path, query or fragment. Meta needs to fetch the temporary video directly.
+
+Set `CATWORLD_REEL_TRANSFER_PATH` **in both projects** to the same dedicated
+host directory on a bounded Linux `tmpfs`. The app uses a separate 128 MiB
+`tmpfs` for incoming multipart requests. Before offering or accepting a new
+publication, it checks that both directories are writable on `tmpfs`. With
+the default disk-backed development directory, it can still manage existing
+covers and recover post links. New transfers stay disabled. Check available
+memory and host swap policy before enabling publication.
+Exclude the transfer path and temporary files from backups, caches and URL
+logging, including at the tunnel. Keep up to 32 MiB available per transfer.
+The app and static server must see the same file. Check GET, HEAD and a byte
+range with a disposable clip, then check 404 after removal. Keep directory
+listings, arbitrary filenames and private state inaccessible.
+
+Only an administrator can submit a finished MOV or MP4 for a completed
+stay. Check [Reel requirements](https://developers.facebook.com/documentation/instagram-platform/content-publishing)
+and permission for the images and soundtrack. The application limits the
+video to 32 MiB and the JPEG cover to 512 KiB. It uses Graph API v26.0.
+The temporary URL gives access to anyone who knows it until cleanup. The app
+removes the video once processed or failed, checks for stale transfers older
+than ten minutes and cleans up on startup. If the app stops unexpectedly,
+bring it back promptly or remove leftover transfers before reopening the site.
+
+Back up the **private** `memories-private/attempts.json` and
+`memories-private/covers/` together with the published files. Keep this journal
+with the matching stay data. After restoring, check pending or unconfirmed
+attempts against Instagram before allowing another post. A missing response
+can mean that the Reel was published. Compare an unconfirmed attempt with
+the account before starting a new one.
+
+An Instagram media ID confirms publication even if the link is missing.
+The app tries to retrieve the link up to three times. If it is still missing,
+use **Consultar enlace** to look up that same post without publishing again.
+Until a valid link is available the cover stays off the website. A successful
+lookup applies the original website selection.
+
+Hiding a cover on the website leaves the Reel on Instagram. For the
+first authorized live check, confirm the account, public post, playback after
+a click and the cover fallback when embedding is unavailable.
 
 ## Publish and select a release
 

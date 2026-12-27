@@ -1,0 +1,196 @@
+@use '@angular/material' as mat;
+@use '../../../../shared/dialog-layout';
+
+@include dialog-layout.scrollable('.memories-dialog');
+
+h2[mat-dialog-title] {
+  font-weight: 750;
+}
+
+.memory-result:empty {
+  display: none;
+}
+
+h3,
+h4,
+p,
+figure {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+h3 {
+  font-size: 1.15rem;
+}
+
+h4 {
+  font-size: 1rem;
+}
+
+.memory-result,
+.memory-history,
+.memory-media,
+.memory-copy,
+.memory-composer,
+.memory-list {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.memory-result,
+.memory-history,
+.check-status,
+.draft-state {
+  margin-block-end: 1rem;
+}
+
+.memory-composer {
+  gap: 1.25rem;
+}
+
+.memory-composer h3,
+.memory-hint,
+.memory-error {
+  margin-block: 0 0.5rem;
+}
+
+.memory-hint,
+.draft-state {
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+}
+
+.memory-error {
+  color: var(--mat-sys-error);
+}
+
+.memory-copy h3,
+.memory-copy p,
+.memory-state .memory-hint {
+  margin: 0;
+}
+
+.memory-copy mat-checkbox {
+  padding-block: 0.25rem;
+}
+
+.memory-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 8rem);
+  gap: 0.75rem;
+  margin-block-start: 0.75rem;
+}
+
+.memory-media {
+  justify-items: start;
+}
+
+.memory-media video,
+.memory-cover img {
+  display: block;
+  max-width: 100%;
+  max-height: min(45dvh, 23rem);
+  border-radius: var(--radius-md);
+  object-fit: contain;
+  background: var(--color-surface-muted);
+}
+
+.memory-media video[hidden] {
+  display: none;
+}
+
+.memory-cover {
+  display: grid;
+  justify-items: center;
+  align-self: start;
+  gap: 0.5rem;
+  padding: 0.625rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+
+.memory-cover button {
+  padding-inline: 0.35rem;
+}
+
+.memory-cover img {
+  max-height: 9rem;
+}
+
+.memory-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.memory-list li {
+  display: grid;
+  gap: 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+}
+
+.memory-status {
+  font-weight: 650;
+}
+
+.memory-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+mat-dialog-actions {
+  border-block-start: 1px solid var(--color-border);
+}
+
+[aria-disabled='true'] {
+  opacity: 0.62;
+  cursor: default;
+}
+
+button,
+.memory-buttons a {
+  max-inline-size: 100%;
+  white-space: normal;
+  min-block-size: 2.75rem;
+  height: auto;
+  text-align: center;
+}
+
+@media (max-width: 767px) {
+  mat-dialog-actions {
+    padding-block-end: max(0.75rem, env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 350px) {
+  .memories-dialog {
+    @include mat.dialog-overrides(
+      (
+        headline-padding: 6px 1rem 0.5rem,
+        with-actions-content-padding: 0.75rem 1rem 0,
+      )
+    );
+  }
+
+  .memory-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .memory-media {
+    justify-items: center;
+  }
+
+  .memory-media .memory-hint {
+    text-align: center;
+  }
+
+  .memory-cover {
+    justify-self: center;
+    inline-size: min(100%, 12rem);
+  }
+}

@@ -94,5 +94,17 @@ function enableFooter(footer, tab) {
   };
 }
 
+function appendHomeMemories(sections) {
+  let leaveMemories;
+  import('./memories.js')
+    .then(({ appendMemories }) => {
+      if (sections.isConnected) leaveMemories = appendMemories(sections);
+    })
+    .catch(() => {
+      // The guide is available without the optional gallery.
+    });
+  return () => leaveMemories?.();
+}
+
 const reviewsUrl = 'https://www.google.com/maps/place/CAT+WORLD/@-38.0307709,-57.5816237,17z/data=!4m8!3m7!1s0x9584df1c8d85a52b:0xd6f0a79da2fe4bb9!8m2!3d-38.0307709!4d-57.5816237!9m1!1b1!16s%2Fg%2F11vjhq0r4x';
-showGuide(content, mediaUrl, { enableFooter, reviewsUrl });
+showGuide(content, mediaUrl, { enableFooter, reviewsUrl, appendHome: appendHomeMemories });

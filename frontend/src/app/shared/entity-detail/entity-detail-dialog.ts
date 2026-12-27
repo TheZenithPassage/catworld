@@ -552,7 +552,28 @@ export class EntityDetailDialog {
   closeImmediately(): void {
     this.closing = true;
     this.catDetail()?.releaseDraftMedia();
+    this.stayDetail()?.memoriesDialog()?.close();
     this.dialogRef.close();
+  }
+  hasMemoriesDialog(): boolean {
+    return this.stayDetail()?.hasMemoriesDialog() === true;
+  }
+  confirmMemoryNavigation(): boolean | Observable<boolean> {
+    const ref = this.stayDetail()?.memoriesDialog();
+    if (!ref || ref.getState() !== MatDialogState.OPEN) return true;
+    if (this.router.currentNavigation()?.trigger === 'popstate') {
+      ref.componentInstance.dismiss();
+      return false;
+    }
+
+    const decision = ref.componentInstance.canDismiss();
+    if (decision === true) this.closeImmediately();
+    if (typeof decision === 'boolean') return decision;
+    return decision.pipe(
+      tap((discard) => {
+        if (discard) this.closeImmediately();
+      }),
+    );
   }
   private leaveCatDraft(leave: () => void): void {
     if (!this.hasCatDraft()) {

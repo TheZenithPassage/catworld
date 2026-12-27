@@ -1,0 +1,305 @@
+<div class="memories-dialog">
+  <h2 mat-dialog-title>{{ text().heading }}</h2>
+  <mat-dialog-content>
+    <div id="memory-result" class="memory-result" tabindex="-1">
+      @if (writing() === 'publish') {
+        <p role="status">{{ text().publishing }}</p>
+      } @else if (reading() && !response()) {
+        <p role="status">{{ text().loading }}</p>
+      } @else if (readFailed()) {
+        <p class="memory-error" role="alert">{{ text().loadFailed }}</p>
+      } @else if (response()?.configured === false) {
+        <p role="status">{{ text().unavailable }}</p>
+      }
+      @if (pendingId() && writing() !== 'publish') {
+        <p role="status">{{ checkedPending() ? text().missingAttempt : text().publishCheck }}</p>
+      }
+      @if (visibilityCheck()) {
+        <p role="status">{{ text().visibilityNotConfirmed }}</p>
+      } @else if (visibilityUnchanged()) {
+        <p role="status">{{ text().visibilityUnchanged }}</p>
+      } @else if (writingVisibility()) {
+        <p role="status">{{ text().changingVisibility }}</p>
+      }
+    </div>
+
+    @if (items().length) {
+      <section aria-labelledby="memory-history" class="memory-history">
+        <h3 id="memory-history" tabindex="-1">{{ text().history }}</h3>
+        <ul class="memory-list">
+          @for (item of items(); track item.id) {
+            <li>
+              <div class="memory-state" aria-live="polite">
+                <h4 tabindex="-1">{{ item.title }}</h4>
+                <p class="memory-status">{{ text().status[item.status] }}</p>
+                @switch (item.status) {
+                  @case ('FAILED') {
+                    <p class="memory-hint">{{ text().failedDescription }}</p>
+                  }
+                  @case ('UNCONFIRMED') {
+                    <p class="memory-hint">{{ text().unconfirmedDescription }}</p>
+                  }
+                  @case ('PROCESSING') {
+                    <p class="memory-hint">{{ text().processingDescription }}</p>
+                  }
+                  @case ('PUBLISHED') {
+                    <p class="memory-hint">
+                      @if (instagramLink(item)) {
+                        {{ item.onWebsite ? text().websiteOn : text().websiteOff }}
+                      } @else if (item.retrievingLink || linkLookupId() === item.id) {
+                        {{ text().retrievingLink }}
+                      } @else if (linkLookupFailed() === item.id) {
+                        {{ text().linkUnavailable }}
+                      } @else {
+                        {{ text().missingLink }}
+                      }
+                    </p>
+                  }
+                }
+              </div>
+              @if (instagramLink(item); as link) {
+                <div class="memory-buttons">
+                  <a mat-button [href]="link" target="_blank" rel="noopener noreferrer">
+                    {{ text().instagram }}
+                  </a>
+                  <button
+                    type="button"
+                    mat-stroked-button
+                    [attr.aria-disabled]="!canWrite() || reading()"
+                    (click)="setVisibility(item)"
+                  >
+                    {{ item.onWebsite ? text().hide : text().show }}
+                  </button>
+                </div>
+              } @else if (item.status === 'PUBLISHED' && !item.retrievingLink) {
+                <div class="memory-buttons">
+                  <button
+                    type="button"
+                    mat-stroked-button
+                    [attr.aria-disabled]="!canWrite() || reading()"
+                    (click)="retrievePermalink(item, $event)"
+                  >
+                    {{ text().lookupLink }}
+                  </button>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (readFailed() || processing() || pendingId() || visibilityCheck()) {
+      <button
+        mat-stroked-button
+        type="button"
+        class="check-status"
+        [attr.aria-disabled]="reading() || !!writing()"
+        (click)="read()"
+      >
+        {{ reading() ? text().checking : text().check }}
+      </button>
+    }
+
+    @if (showComposer()) {
+      @if (changed()) {
+        <p class="draft-state">{{ text().draft }}</p>
+      }
+      <div class="memory-composer" [attr.inert]="writing() === 'publish' ? '' : null">
+        <section aria-labelledby="memory-media">
+          <h3 id="memory-media" tabindex="-1">{{ text().media }}</h3>
+          @if (!videoUrl()) {
+            <p id="memory-video-hint" class="memory-hint">{{ text().videoFormat }}</p>
+          }
+          <input
+            #videoPicker
+            hidden
+            type="file"
+            [accept]="videoAccept"
+            (change)="chooseVideo(videoPicker)"
+          />
+          <button
+            type="button"
+            mat-stroked-button
+            [attr.aria-invalid]="videoError() ? 'true' : null"
+            [attr.aria-describedby]="
+              videoError() ? 'memory-video-error' : videoUrl() ? null : 'memory-video-hint'
+            "
+            (click)="videoPicker.click()"
+          >
+            {{ videoUrl() ? text().replaceVideo : text().video }}
+          </button>
+          @if (videoError(); as error) {
+            <p id="memory-video-error" class="memory-error" role="alert">{{ text()[error] }}</p>
+          }
+          @if (videoUrl(); as url) {
+            <div class="memory-preview">
+              <div class="memory-media">
+                <video
+                  #player
+                  [src]="url"
+                  controls
+                  playsinline
+                  preload="metadata"
+                  [hidden]="previewFailed()"
+                  [attr.aria-label]="text().watch"
+                  (loadeddata)="markFrameReady(player)"
+                  (seeking)="frameReady.set(false)"
+                  (seeked)="markFrameReady(player)"
+                  (error)="markPreviewFailed()"
+                ></video>
+                @if (!previewFailed()) {
+                  <p class="memory-hint">{{ text().frameTip }}</p>
+                  <button
+                    type="button"
+                    mat-stroked-button
+                    [disabled]="!frameReady() || makingCover()"
+                    (click)="useFrame(player)"
+                  >
+                    {{ text().useFrame }}
+                  </button>
+                } @else {
+                  <p class="memory-hint" role="status">{{ text().previewFailed }}</p>
+                }
+              </div>
+              <section class="memory-cover" aria-labelledby="memory-cover-heading">
+                <h4 id="memory-cover-heading">{{ text().cover }}</h4>
+                @if (coverUrl(); as cover) {
+                  <figure>
+                    <img [src]="cover" alt="" />
+                    <figcaption class="cdk-visually-hidden" role="status">
+                      {{ text().coverReady }}
+                    </figcaption>
+                  </figure>
+                }
+                <input
+                  #photoPicker
+                  hidden
+                  type="file"
+                  [accept]="photoAccept"
+                  (change)="choosePhoto(photoPicker)"
+                />
+                <button
+                  type="button"
+                  mat-button
+                  [attr.aria-invalid]="coverError() ? 'true' : null"
+                  [attr.aria-describedby]="coverError() ? 'memory-cover-error' : null"
+                  [disabled]="makingCover()"
+                  (click)="photoPicker.click()"
+                >
+                  {{ coverUrl() ? text().replaceCover : text().chooseCover }}
+                </button>
+                @if (coverError(); as error) {
+                  <p id="memory-cover-error" class="memory-error" role="alert">
+                    {{ text()[error] }}
+                  </p>
+                }
+              </section>
+            </div>
+          }
+        </section>
+
+        <section aria-labelledby="memory-copy" class="memory-copy">
+          <h3 id="memory-copy">{{ text().publicContent }}</h3>
+          <p class="memory-hint">{{ text().privacy }}</p>
+          @let invalidTitle =
+            validationShown() && (!title().trim() || title().trim().length > titleLimit);
+          @let invalidCaption =
+            validationShown() && (!caption().trim() || caption().trim().length > captionLimit);
+          @let invalidPermission = validationShown() && !permissionConfirmed();
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ text().title }}</mat-label>
+            <input
+              matInput
+              [maxLength]="titleLimit"
+              [(ngModel)]="title"
+              [attr.aria-invalid]="invalidTitle ? 'true' : null"
+              [attr.aria-describedby]="invalidTitle ? 'memory-title-error' : null"
+              aria-required="true"
+            />
+          </mat-form-field>
+          @if (invalidTitle) {
+            <p id="memory-title-error" class="memory-error" role="alert">
+              {{ text().titleRequired }}
+            </p>
+          }
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ text().caption }}</mat-label>
+            <textarea
+              matInput
+              rows="4"
+              [maxLength]="captionLimit"
+              [(ngModel)]="caption"
+              [attr.aria-invalid]="invalidCaption ? 'true' : null"
+              [attr.aria-describedby]="invalidCaption ? 'memory-caption-error' : null"
+              aria-required="true"
+            ></textarea>
+          </mat-form-field>
+          @if (invalidCaption) {
+            <p id="memory-caption-error" class="memory-error" role="alert">
+              {{ text().captionRequired }}
+            </p>
+          }
+          <mat-checkbox
+            class="cw-choice"
+            [(ngModel)]="permissionConfirmed"
+            [aria-describedby]="invalidPermission ? 'memory-permission-error' : ''"
+            [attr.data-invalid]="invalidPermission ? '' : null"
+          >
+            <span class="cw-choice-label">{{ text().permission }}</span>
+          </mat-checkbox>
+          @if (invalidPermission) {
+            <p id="memory-permission-error" class="memory-error" role="alert">
+              {{ text().permissionRequired }}
+            </p>
+          }
+          <mat-checkbox class="cw-choice" [(ngModel)]="onWebsite">
+            <span class="cw-choice-label">{{ text().website }}</span>
+          </mat-checkbox>
+        </section>
+      </div>
+    } @else if (newMemoryAvailable()) {
+      @if (unconfirmedKey(); as unconfirmed) {
+        <p id="memory-recovery" class="memory-hint">{{ text().reviewBeforeNew }}</p>
+        <button
+          type="button"
+          class="new-memory"
+          mat-stroked-button
+          aria-describedby="memory-recovery"
+          [attr.aria-disabled]="!canWrite() || reading()"
+          (click)="startNewMemory(unconfirmed)"
+        >
+          {{ text().reviewConfirmed }}
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="new-memory"
+          mat-stroked-button
+          [attr.aria-disabled]="!canWrite() || reading()"
+          (click)="startNewMemory()"
+        >
+          {{ missingPublishedLink() ? text().differentMemory : text().newMemory }}
+        </button>
+      }
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" [disabled]="!!writing()" (click)="dismiss()">
+      {{ text().back }}
+    </button>
+    @if (showComposer()) {
+      <button
+        type="button"
+        mat-flat-button
+        [attr.aria-disabled]="
+          !canWrite() || reading() || makingCover() || (!!pendingId() && !checkedPending())
+        "
+        (click)="publish()"
+      >
+        {{ pendingId() && checkedPending() ? text().retryAttempt : text().publish }}
+      </button>
+    }
+  </mat-dialog-actions>
+</div>

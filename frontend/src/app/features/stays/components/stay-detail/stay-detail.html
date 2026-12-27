@@ -247,6 +247,16 @@
         }
       </div>
       <div class="detail-actions-end">
+        @if (memoriesAvailable()) {
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="actionsDisabled()"
+            (click)="openMemories()"
+          >
+            {{ memoriesAction() }}
+          </button>
+        }
         @if (pricingAvailable()) {
           <button
             mat-stroked-button

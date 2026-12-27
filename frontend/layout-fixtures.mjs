@@ -17,7 +17,9 @@ export async function serveGuide(page) {
   await page.route('**/*', async (route) => {
     const { origin: host, pathname } = new URL(route.request().url());
     if (host !== origin) return route.abort();
-    if (pathname === '/published/site.json') return route.fulfill({ status: 204 });
+    if (pathname === '/published/site.json' || pathname === '/published/memories.json') {
+      return route.fulfill({ status: 204 });
+    }
     const root = pathname.startsWith('/guide-preview/') ? build : site;
     const file = resolve(root, pathname === '/' ? 'index.html' : '.' + pathname);
     if (!file.startsWith(root + sep)) return route.abort();

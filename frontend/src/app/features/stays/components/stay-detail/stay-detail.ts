@@ -7,6 +7,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
   TemplateRef,
 } from '@angular/core';
@@ -37,6 +38,7 @@ import {
   MatDialogTitle,
   MatDialogClose,
   MatDialogRef,
+  MatDialogState,
 } from '@angular/material/dialog';
 import { filter } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -54,6 +56,12 @@ import {
 import { deletionErrorMessage } from '../../../../shared/permanent-deletion/deletion-error';
 
 import { ContextHelp } from '../../../../shared/guidance/context-help';
+import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
+import { STAY_MEMORIES_TRANSLATIONS } from '../../../../core/i18n/translations/stay-memories.translations';
+import {
+  StayMemoriesDialog,
+  type StayMemoriesDialogData,
+} from '../stay-memories-dialog/stay-memories-dialog';
 
 @Component({
   selector: 'app-stay-detail',
@@ -84,6 +92,7 @@ export class StayDetail {
   readonly editor = viewChild(StayEditor);
   private readonly api = inject(StayApiService);
   private readonly auth = inject(AuthSessionService);
+  private readonly runtime = inject(RuntimeConfigService);
   private readonly businessTime = inject(BusinessTimeService);
   private readonly i18n = inject(I18nService);
   private readonly dialog = inject(MatDialog);
@@ -100,6 +109,8 @@ export class StayDetail {
   readonly entityId = input.required<string>();
   readonly editing = input.required<boolean>();
   readonly practice = input(false);
+  readonly openedInPractice = input(false);
+  readonly memoriesDialog = signal<MatDialogRef<StayMemoriesDialog> | null>(null);
   private movementInfoRef?: MatDialogRef<unknown>;
   readonly selectedLeg = signal<StayMovementType>('ARRIVAL');
   readonly editRequested = output<void>();
@@ -126,6 +137,25 @@ export class StayDetail {
   readonly cancellationContextError = signal(false);
   readonly deleting = signal(false);
   readonly actionsDisabled = computed(() => this.loading() || this.deleting());
+  private readonly canAccessMemories = computed(
+    () =>
+      this.runtime.publicSiteEditing() &&
+      !this.runtime.demoMode() &&
+      !this.practice() &&
+      !this.openedInPractice() &&
+      this.auth.hasRole('ADMIN'),
+  );
+  readonly memoriesAvailable = computed(() => {
+    const stay = this.detail();
+    return (
+      this.canAccessMemories() &&
+      stay?.stayId === this.entityId() &&
+      stay.status === 'CHECKED_OUT' &&
+      !this.error() &&
+      !this.editing()
+    );
+  });
+  readonly memoriesAction = computed(() => STAY_MEMORIES_TRANSLATIONS[this.i18n.language()].open);
   readonly editAvailable = computed(() => {
     const stay = this.detail();
     return stay?.stayId === this.entityId() && !this.error() && stay.canEdit === true;
@@ -146,6 +176,7 @@ export class StayDetail {
       clearTimeout(this.statusRefreshTimer);
       this.statusReads.cancel();
       this.movementInfoRef?.close();
+      this.memoriesDialog()?.close();
       this.detailGeneration++;
       this.pricingGeneration++;
       this.invalidateCancellationContext();
@@ -171,6 +202,53 @@ export class StayDetail {
       if (this.editing()) this.loadOperational(id);
       else this.invalidateOperational();
     });
+    effect(() => {
+      const ref = this.memoriesDialog();
+      if (ref?.getState() !== MatDialogState.OPEN) return;
+      const account = this.auth.authenticated()?.accountId;
+      const id = this.entityId();
+      const stay = this.detail();
+      if (
+        !this.canAccessMemories() ||
+        ref.componentInstance.data.accountId !== account ||
+        ref.componentInstance.data.stayId !== id ||
+        (stay?.stayId === id && stay.status !== 'CHECKED_OUT')
+      ) {
+        untracked(() => ref.close());
+      }
+    });
+  }
+
+  openMemories(): void {
+    const user = this.auth.authenticated();
+    if (
+      !user ||
+      !this.memoriesAvailable() ||
+      this.actionsDisabled() ||
+      this.auth.idle.locked() ||
+      this.memoriesDialog()
+    )
+      return;
+    const data = { stayId: this.entityId(), accountId: user.accountId };
+    const ref = this.dialog.open<StayMemoriesDialog, StayMemoriesDialogData>(StayMemoriesDialog, {
+      data,
+      panelClass: 'cw-full-dialog',
+      width: '36rem',
+      maxWidth: 'calc(100vw - 2rem)',
+      maxHeight: 'calc(100dvh - 2rem)',
+      autoFocus: 'first-heading',
+      closeOnNavigation: false,
+      disableClose: true,
+    });
+    this.memoriesDialog.set(ref);
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.memoriesDialog.set(null));
+  }
+
+  hasMemoriesDialog(): boolean {
+    return this.memoriesDialog()?.getState() === MatDialogState.OPEN;
   }
   load(id = this.entityId(), background = false): void {
     clearTimeout(this.statusRefreshTimer);
