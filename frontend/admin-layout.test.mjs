@@ -565,14 +565,14 @@ test('A slow guide opens the shared tab and respects navigation before sharing',
   const pending = new Promise((resolve) => (release = resolve));
   await page.route('**/published/site.json', async (route) => {
     await pending;
-    await route.fulfill({ status: 204 });
+    await route.fulfill({ status: 503 });
   });
   await page.goto(origin + '/?from=message#que-llevar', { waitUntil: 'domcontentloaded' });
   assert.equal(await page.locator('main[aria-busy="true"] h1').innerText(), 'Qué llevar');
   await page.locator('nav a[href="#llegada-y-retiro"]').tap();
   await page.locator('nav a[href="#llegada-y-retiro"][aria-current]').waitFor();
   release();
-  await page.locator('footer').waitFor();
+  await page.getByRole('heading', { level: 2 }).first().waitFor();
   await page.evaluate(async () => {
     document.documentElement.style.fontSize = '125%';
     await document.fonts.ready;

@@ -24,23 +24,22 @@ const fallback = {
   photos: [],
 };
 
-async function publishedContent() {
-  let content = fallback;
+async function loadJson(url, options) {
   try {
-    const signal = AbortSignal.timeout?.(8000);
-    const response = await fetch('/published/site.json', { cache: 'no-store', signal });
-    if (!response.ok) return fallback;
-    // Only an empty publication or an older published welcome needs the starter guide.
-    const saved = response.status === 204 ? {} : await response.json();
-    content = { ...fallback, ...saved };
-    if (!content.guide) {
-      const starter = await fetch('/guide-preview/defaults.json', { signal });
-      if (starter.ok) content.guide = await starter.json();
-    }
+    const response = await fetch(url, { ...options, signal: AbortSignal.timeout?.(8000) });
+    if (response.ok && response.status !== 204) return await response.json();
   } catch {
-    // Keep an older published welcome even if its starter guide cannot be loaded.
+    // The local guide and published welcome can each be used without the other.
   }
-  return content;
+}
+
+async function publishedContent() {
+  const saved = await loadJson('/published/site.json', { cache: 'no-store' });
+  return {
+    ...fallback,
+    ...saved,
+    guide: saved?.guide ?? (await loadJson('/guide-preview/defaults.json')),
+  };
 }
 
 const content = publishedContent();
