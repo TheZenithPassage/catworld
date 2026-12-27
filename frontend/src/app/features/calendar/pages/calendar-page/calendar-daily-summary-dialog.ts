@@ -6,6 +6,7 @@ import {
   computed,
   DestroyRef,
   inject,
+  Injector,
   OnDestroy,
   signal,
   Signal,
@@ -37,6 +38,7 @@ import { CalendarDailyMovement, CalendarDailyMovementKind } from './calendar-dai
 export interface CalendarDailySummaryData {
   date: string;
   returnUrl: string;
+  reviewId?: string;
   count: Signal<number>;
   stays: Signal<Record<CalendarDailyMovementKind, CalendarDailyMovement[]>>;
   openStay(stayId: string): void;
@@ -62,7 +64,7 @@ export interface CalendarDailySummaryData {
 })
 export class CalendarDailySummaryDialog implements OnDestroy {
   readonly guide = inject(StayGuide);
-  private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly data = inject<CalendarDailySummaryData>(MAT_DIALOG_DATA);
 
   private readonly i18nService = inject(I18nService);
@@ -70,6 +72,8 @@ export class CalendarDailySummaryDialog implements OnDestroy {
   private readonly preparation = inject(UpcomingPreparationService);
   private readonly entityDetails = inject(EntityDetailDialogService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private pendingReviewId = this.data.reviewId;
   private request?: Subscription;
   private refresh?: Subscription;
 
@@ -126,6 +130,7 @@ export class CalendarDailySummaryDialog implements OnDestroy {
     this.request = this.preparation.loadDay(this.data.date, background).subscribe({
       next: (response) => {
         this.preparationRows.set(response.body ?? []);
+        this.resumeReview();
         const delay = preparationRefreshDelay(response);
         if (delay !== undefined)
           this.refresh = timer(delay).subscribe(() => this.loadPreparation(true));
@@ -133,8 +138,30 @@ export class CalendarDailySummaryDialog implements OnDestroy {
       error: () => {
         this.preparationRows.set([]);
         this.preparationError.set(true);
+        this.resumeReview();
       },
     });
+  }
+
+  private resumeReview(): void {
+    const reviewId = this.pendingReviewId;
+    if (!reviewId) return;
+    this.pendingReviewId = undefined;
+    afterNextRender(
+      () => {
+        const panel = this.host.nativeElement;
+        const { activeElement, body } = panel.ownerDocument;
+        const close = panel.querySelector<HTMLButtonElement>('.daily-summary-close');
+        if (activeElement !== body && activeElement !== panel.closest('[role="dialog"]')) {
+          return;
+        }
+        const review = Array.from(
+          panel.querySelectorAll<HTMLAnchorElement>('[data-review-id]'),
+        ).find((link) => link.dataset['reviewId'] === reviewId);
+        (review ?? close)?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   scheduledTime(value: string): string {

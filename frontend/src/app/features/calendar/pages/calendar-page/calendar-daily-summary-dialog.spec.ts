@@ -53,6 +53,7 @@ describe('CalendarDailySummaryDialog', () => {
         body: [
           {
             id: 'departure',
+            owner: { id: 'owner-1', fullName: 'Beatriz' },
             cats: [
               {
                 id: 'cat-2',
@@ -66,6 +67,7 @@ describe('CalendarDailySummaryDialog', () => {
           },
           {
             id: 'another-stay',
+            owner: { id: 'owner-2', fullName: 'Grace' },
             cats: [
               {
                 id: 'cat-hidden',
@@ -168,8 +170,10 @@ describe('CalendarDailySummaryDialog', () => {
     const notices = element.querySelector('.daily-summary-notices')!;
     expect(loadDay).toHaveBeenCalledWith(date, false);
     expect(notices.textContent).toContain('08/01/2099');
+    expect(notices.textContent).toContain('Beatriz');
     expect(notices.textContent).not.toContain('Other');
     expect(notices.querySelector('a')?.href).toContain('/cat-intake?reviewId=review-1&returnUrl=');
+    expect(notices.querySelector('a')?.getAttribute('aria-label')).toContain('Alba · Beatriz');
     expect(element.querySelector<HTMLAnchorElement>('a[href^="/stays/quote"]')?.href).toContain(
       `/stays/quote?startAt=${date}&returnUrl=`,
     );

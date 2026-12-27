@@ -81,29 +81,40 @@
       <ul class="daily-summary-participants">
         @for (stay of actionableStays(); track stay.id) {
           @for (cat of stay.cats; track cat.id) {
-            @for (warning of cat.vaccineWarnings; track warning.vaccineType) {
+            @let reviews = cat.pendingReviews ?? [];
+            @if (cat.vaccineWarnings.length || reviews.length) {
+              @let subject = cat.name + ' · ' + stay.owner.fullName;
               <li class="daily-summary-notice">
-                <button
-                  mat-button
-                  type="button"
-                  class="summary-link cw-inline-link"
-                  (click)="openCat(cat.id)"
-                >
-                  {{ cat.name }}
-                </button>
-                <span>{{ vaccineLabel(warning) }}</span>
-              </li>
-            }
-            @for (review of cat.pendingReviews ?? []; track review.id) {
-              <li class="daily-summary-notice">
-                <a
-                  class="summary-link cw-inline-link"
-                  routerLink="/cat-intake"
-                  [queryParams]="{ reviewId: review.id, returnUrl: data.returnUrl }"
-                >
-                  {{ cat.name }}
-                </a>
-                <span>{{ text().calendar.dailySummary.pendingReview }}</span>
+                <div class="daily-summary-notice__identity">
+                  @if (cat.vaccineWarnings.length) {
+                    <button
+                      mat-button
+                      type="button"
+                      class="summary-link cw-inline-link"
+                      [attr.aria-label]="subject"
+                      (click)="openCat(cat.id)"
+                    >
+                      {{ cat.name }}
+                    </button>
+                  } @else {
+                    <strong>{{ cat.name }}</strong>
+                  }
+                  <span>{{ stay.owner.fullName }}</span>
+                </div>
+                @for (warning of cat.vaccineWarnings; track warning.vaccineType) {
+                  <span>{{ vaccineLabel(warning) }}</span>
+                }
+                @for (review of reviews; track review.id) {
+                  <a
+                    class="summary-link cw-inline-link"
+                    routerLink="/cat-intake"
+                    [queryParams]="{ reviewId: review.id, returnUrl: data.returnUrl }"
+                    [attr.data-review-id]="review.id"
+                    [attr.aria-label]="text().calendar.dailySummary.pendingReview + ' · ' + subject"
+                  >
+                    {{ text().calendar.dailySummary.pendingReview }}
+                  </a>
+                }
               </li>
             }
           }

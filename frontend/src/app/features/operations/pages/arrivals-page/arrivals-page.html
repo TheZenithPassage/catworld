@@ -21,9 +21,14 @@
       >
         {{ state() === 'error' ? copy().retry : copy().refresh }}
       </button>
-      <a mat-stroked-button data-practice="family-return-calendar" [routerLink]="calendarLink">{{
-        copy().backToCalendar
-      }}</a>
+      <a
+        mat-stroked-button
+        data-practice="family-return-calendar"
+        [routerLink]="calendarLink"
+        [info]="{ focusCalendarPreparation: true }"
+      >
+        {{ copy().backToCalendar }}
+      </a>
     </div>
   </header>
 

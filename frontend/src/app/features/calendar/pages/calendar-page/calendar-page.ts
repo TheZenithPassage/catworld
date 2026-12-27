@@ -201,6 +201,9 @@ export class CalendarPage implements OnDestroy {
     : this.route.snapshot.queryParamMap;
   private readonly initialDay = this.readQueryDate('day');
   private readonly initialMonth = this.readInitialMonth();
+  private readonly navigationInfo = this.router.currentNavigation()?.extras.info as
+    | { calendarReviewId?: string; focusCalendarPreparation?: boolean }
+    | undefined;
   private pendingDay = this.initialDay;
   readonly selectedDay = signal(this.initialDay);
   readonly practiceStay = signal<string | null>(null);
@@ -646,7 +649,7 @@ export class CalendarPage implements OnDestroy {
     }
   }
 
-  openDay(date: string): void {
+  openDay(date: string, reviewId?: string): void {
     if (this.practice && !this.practice.exploration) return;
     this.dayDialog?.close();
     this.selectedDay.set(date);
@@ -656,6 +659,7 @@ export class CalendarPage implements OnDestroy {
       data: {
         date,
         returnUrl,
+        reviewId,
         count: computed(
           () => this.dailyAggregates().find((aggregate) => aggregate.date === date)?.count ?? 0,
         ),
@@ -673,7 +677,7 @@ export class CalendarPage implements OnDestroy {
       height: '100dvh',
       maxHeight: '100dvh',
       ariaLabelledBy: 'calendar-day-title',
-      autoFocus: '.daily-summary-close',
+      autoFocus: reviewId ? 'dialog' : '.daily-summary-close',
       enterAnimationDuration: 0,
     });
     this.dayDialog = ref;
@@ -726,7 +730,18 @@ export class CalendarPage implements OnDestroy {
         this.loadPreparationCount(true);
         this.dayDialog?.componentInstance?.loadPreparation(true);
       });
-    afterNextRender(() => this.loadPreparationCount());
+    afterNextRender(() => {
+      this.loadPreparationCount();
+      const page = this.host.nativeElement;
+      const { activeElement, body } = page.ownerDocument;
+      if (
+        this.navigationInfo?.focusCalendarPreparation &&
+        !this.initialDay &&
+        activeElement === body
+      ) {
+        page.querySelector<HTMLElement>('.preparation-link')?.focus();
+      }
+    });
     effect(() => {
       if (
         this.showingSavedStay &&
@@ -1037,7 +1052,9 @@ export class CalendarPage implements OnDestroy {
           this.pendingDay = null;
           if (day?.startsWith(interval.dateFrom.slice(0, 7))) {
             queueMicrotask(() => {
-              if (!this.destroyRef.destroyed && id === this.requestId) this.openDay(day);
+              if (!this.destroyRef.destroyed && id === this.requestId) {
+                this.openDay(day, this.navigationInfo?.calendarReviewId);
+              }
             });
           }
         },

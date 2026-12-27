@@ -529,7 +529,10 @@ export class CatIntakeReview {
         replaceUrl: true,
       });
     } else if (url) {
-      void this.router.navigateByUrl(url, { replaceUrl: true });
+      void this.router.navigateByUrl(url, {
+        replaceUrl: true,
+        info: { calendarReviewId: this.selectedId() ?? undefined },
+      });
     } else {
       this.back();
     }
