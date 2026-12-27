@@ -9,6 +9,8 @@ import com.allegaeon.catworld.repository.StayRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -625,13 +627,44 @@ class PublicSiteMemoriesTest {
         assertFalse(restarted.listPublished().items().getFirst().onWebsite());
     }
 
-    @Test
-    void anEmptyGalleryDoesNotNeedAPrivateJournal(@TempDir Path isolated) throws Exception {
-        Path published = Files.createDirectories(isolated.resolve("published"));
-        Files.writeString(published.resolve("memories.json"), "{\"items\":[]}");
+    @ParameterizedTest
+    @CsvSource({"false, published/memories", "true, published/memories",
+            "false, memories-private/covers", "true, memories-private/covers"})
+    void preservesExistingCoversWithoutAJournalOrManifestEntries(boolean emptyManifest, String coverDirectory,
+            @TempDir Path isolated) throws Exception {
+        Path manifest = isolated.resolve("published/memories.json");
+        if (emptyManifest) {
+            Files.createDirectories(manifest.getParent());
+            Files.writeString(manifest, "{\"items\":[]}");
+        }
+        Path covers = Files.createDirectories(isolated.resolve(coverDirectory));
+        Path cover = Files.write(covers.resolve(UUID.randomUUID() + ".jpg"), NORMALIZED_COVER);
+
+        var restarted = isolatedMemories(isolated);
+        restarted.advance();
+        assertThrows(IOException.class, restarted::listPublished);
+        assertArrayEquals(NORMALIZED_COVER, Files.readAllBytes(cover));
+        assertFalse(Files.exists(journal(isolated)));
+        assertEquals(emptyManifest, Files.exists(manifest));
+        if (emptyManifest) assertEquals("{\"items\":[]}", Files.readString(manifest));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false", "true"})
+    void initializesEmptyStorageBeforeTheFirstCoverWrite(boolean emptyManifest, @TempDir Path isolated)
+            throws Exception {
+        if (emptyManifest) {
+            Path published = Files.createDirectories(isolated.resolve("published"));
+            Files.writeString(published.resolve("memories.json"), "{\"items\":[]}");
+        }
 
         assertTrue(isolatedMemories(isolated).listPublished().items().isEmpty());
-        assertFalse(Files.exists(journal(isolated)));
+        assertEquals("[]", Files.readString(journal(isolated)));
+
+        UUID publicId = UUID.randomUUID();
+        new PublicSiteMemoryStore(isolated, json).saveCover(publicId, NORMALIZED_COVER);
+        assertTrue(isolatedMemories(isolated).listPublished().items().isEmpty());
+        assertFalse(Files.exists(isolated.resolve("memories-private/covers/" + publicId + ".jpg")));
     }
 
     private void mockStay(UUID id, Instant start, Instant end, StayStatus stored, boolean cancelled) {

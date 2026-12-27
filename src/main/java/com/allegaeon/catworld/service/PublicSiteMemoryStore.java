@@ -54,8 +54,11 @@ final class PublicSiteMemoryStore {
             if (entries == null) throw new IOException("The memories journal is empty");
             return entries;
         } catch (NoSuchFileException exception) {
-            requireEmptyGallery();
-            return List.of();
+            requireNoStoredMemories();
+            List<Entry> empty = List.of();
+            // Record the empty journal before the first upload can leave an interrupted cover write.
+            save(empty);
+            return empty;
         } catch (JacksonException exception) {
             throw new IOException("Could not read the memories journal");
         }
@@ -170,15 +173,18 @@ final class PublicSiteMemoryStore {
         }
     }
 
-    private void requireEmptyGallery() throws IOException {
+    private void requireNoStoredMemories() throws IOException {
         // A public projection cannot replace the private record of publication decisions.
         try {
             Manifest published = readManifest();
-            if (published != null && published.items() != null && published.items().isEmpty()) return;
+            if (published != null && published.items() != null && published.items().isEmpty()
+                    && managedCovers(publicCovers).isEmpty() && managedCovers(privateCovers).isEmpty()) {
+                return;
+            }
         } catch (JacksonException exception) {
-            throw new IOException("Could not verify an empty memories gallery without the private journal", exception);
+            throw new IOException("Could not verify empty memories storage without the private journal", exception);
         }
-        throw new IOException("The private memories journal is missing for an existing public gallery");
+        throw new IOException("The memories journal is missing for existing memories storage");
     }
 
     Set<UUID> project(List<Entry> entries) throws IOException {
