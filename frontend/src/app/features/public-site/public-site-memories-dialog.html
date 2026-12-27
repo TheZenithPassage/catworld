@@ -1,0 +1,67 @@
+<div class="memories-dialog">
+  <h2 mat-dialog-title>{{ text().websiteHeading }}</h2>
+  <mat-dialog-content>
+    <div class="status" aria-live="polite">
+      @if (visibilityCheck()) {
+        <p>{{ loading() ? text().checking : text().visibilityNotConfirmed }}</p>
+      } @else if (saving()) {
+        <p>{{ text().changingVisibility }}</p>
+      } @else if (visibilityUnchanged()) {
+        <p>{{ text().visibilityUnchanged }}</p>
+      }
+    </div>
+    @if (loadFailed()) {
+      <app-ui-state
+        kind="error"
+        [message]="text().websiteLoadFailed"
+        [actionLabel]="text().check"
+        (actionTriggered)="load()"
+      />
+    }
+
+    @if (items(); as published) {
+      @if (published.length) {
+        <p class="hint">{{ text().websiteHint }}</p>
+        <ul class="memories">
+          @for (item of published; track item.id) {
+            <li>
+              <h3 [id]="'public-memory-' + item.id">{{ item.title }}</h3>
+              <p class="hint" aria-live="polite">
+                {{ item.onWebsite ? text().websiteOn : text().websiteOff }}
+              </p>
+              <div class="memory-actions">
+                <button
+                  type="button"
+                  mat-stroked-button
+                  [attr.aria-disabled]="!canChangeVisibility()"
+                  [attr.aria-describedby]="'public-memory-' + item.id"
+                  (click)="setVisibility(item)"
+                >
+                  {{ item.onWebsite ? text().hide : text().show }}
+                </button>
+                <a
+                  mat-button
+                  [href]="item.permalink"
+                  [attr.aria-describedby]="'public-memory-' + item.id"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {{ text().instagram }}
+                </a>
+              </div>
+            </li>
+          }
+        </ul>
+      } @else if (!loadFailed()) {
+        <app-ui-state kind="empty" [message]="text().websiteEmpty" />
+      }
+    } @else if (loading()) {
+      <app-ui-state kind="loading" [message]="text().loading" />
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-button mat-dialog-close type="button" [disabled]="saving()">
+      {{ text().websiteBack }}
+    </button>
+  </mat-dialog-actions>
+</div>

@@ -1,6 +1,11 @@
 <div class="public-site">
-  <header>
+  <header class="editor-heading">
     <h2 id="public-site-title">{{ title() }}</h2>
+    @if (canManageMemories()) {
+      <button mat-stroked-button type="button" (click)="openMemories()">
+        {{ memoriesText().open }}
+      </button>
+    }
   </header>
 
   @if (draft(); as site) {

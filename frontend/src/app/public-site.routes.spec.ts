@@ -146,6 +146,59 @@ describe('public website editor', () => {
     http.verify();
   });
 
+  it('changes a published memory from the website editor without publishing its guide draft', async () => {
+    const { http, page, settle, copy } = await openEditor();
+    const editorDraft = page.querySelector<HTMLTextAreaElement>('[name="introduction"]')!;
+    const draftText = 'Una bienvenida todavía sin publicar.';
+    enterText(editorDraft, draftText);
+    await settle();
+    expect(page.textContent).toContain(copy.draftHint);
+    http.expectNone(`${siteEndpoint}/memories/published`);
+
+    const open = buttonNamed(page, 'Recuerdos');
+    open.focus();
+    open.click();
+    await settle();
+    const publishedUrl = `${siteEndpoint}/memories/published`;
+    const memory = {
+      id: 'eb98f108-d987-411c-a8ae-38ed41db79a5',
+      title: 'Un rato de sol',
+      permalink: 'https://www.instagram.com/reel/synthetic/',
+      onWebsite: true,
+    };
+    http.expectOne({ method: 'GET', url: publishedUrl }).flush({ items: [memory] });
+    await settle();
+
+    const dialog = document.querySelector('app-public-site-memories-dialog')!;
+    expect(dialog.textContent).toContain(memory.title);
+    expect(dialog.querySelector('a')?.href).toBe(memory.permalink);
+    const visibilityUrl = `${siteEndpoint}/memories/${memory.id}/visibility`;
+    buttonNamed(dialog, 'Ocultar de la web').click();
+    const hide = http.expectOne({ method: 'PUT', url: visibilityUrl });
+    expect(hide.request.body).toEqual({ onWebsite: false });
+    hide.flush({ ...memory, status: 'PUBLISHED', onWebsite: false });
+    await settle();
+    expect(dialog.textContent).toContain('Oculto en la web');
+
+    buttonNamed(dialog, 'Mostrar en la web').click();
+    const show = http.expectOne({ method: 'PUT', url: visibilityUrl });
+    expect(show.request.body).toEqual({ onWebsite: true });
+    show.error(new ProgressEvent('network error'));
+    http.expectOne({ method: 'GET', url: publishedUrl }).flush({ items: [memory] });
+    await settle();
+    expect(dialog.textContent).toContain('Visible en la web');
+    http.expectNone({ method: 'PUT', url: visibilityUrl });
+
+    buttonNamed(dialog, 'Volver al editor').click();
+    await settle();
+    expect(document.querySelector('app-public-site-memories-dialog')).toBeNull();
+    expect(document.activeElement).toBe(open);
+    expect(editorDraft.value).toBe(draftText);
+    expect(page.textContent).toContain(copy.draftHint);
+    http.expectNone({ method: 'PUT', url: `${siteEndpoint}/guide` });
+    http.verify();
+  });
+
   it('previews the draft while media loads and delivers each image independently', async () => {
     const first = { id: 'slow-photo', format: 'jpg' } as const;
     const second = { id: 'ready-photo', format: 'jpg' } as const;

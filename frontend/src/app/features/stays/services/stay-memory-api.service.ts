@@ -19,6 +19,13 @@ export interface StayMemories {
   items: StayMemory[];
 }
 
+export interface PublishedStayMemory {
+  id: string;
+  title: string;
+  permalink: string;
+  onWebsite: boolean;
+}
+
 interface StayMemoryUpload {
   id: string;
   stayId: string;
@@ -38,6 +45,13 @@ export class StayMemoryApiService {
   list(stayId: string, background = false) {
     return this.http.get<StayMemories>(this.url, {
       params: { stayId },
+      context: backgroundReadContext(background),
+      timeout: 15_000,
+    });
+  }
+
+  listPublished(background = false) {
+    return this.http.get<{ items: PublishedStayMemory[] }>(`${this.url}/published`, {
       context: backgroundReadContext(background),
       timeout: 15_000,
     });

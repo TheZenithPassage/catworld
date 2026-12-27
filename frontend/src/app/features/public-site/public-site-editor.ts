@@ -21,6 +21,8 @@ import {
   MatDialogActions,
   MatDialogClose,
   MatDialogContent,
+  MatDialogRef,
+  MatDialogState,
   MatDialogTitle,
 } from '@angular/material/dialog';
 import type { ErrorStateMatcher } from '@angular/material/core';
@@ -28,11 +30,13 @@ import { MatExpansionModule } from '@angular/material/expansion';
 import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatTabsModule } from '@angular/material/tabs';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { finalize, map, Observable, of, switchMap } from 'rxjs';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { PUBLIC_SITE_TRANSLATIONS } from '../../core/i18n/translations/public-site.translations';
+import { STAY_MEMORIES_TRANSLATIONS } from '../../core/i18n/translations/stay-memories.translations';
+import { PracticeAccess } from '../../core/practice/practice-access';
 import { openDiscardChangesDialog } from '../../shared/discard-changes-dialog/discard-changes-dialog';
 import { FormFeedback } from '../../shared/forms/form-field-error';
 import { PermanentDeletionConfirmationDialog } from '../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
@@ -62,6 +66,7 @@ import {
   updatePublishedGuide,
 } from './public-site-guide';
 import { PublicSiteGuidePreview, PublicSiteGuidePreviewData } from './public-site-guide-preview';
+import { PublicSiteMemoriesDialog } from './public-site-memories-dialog';
 import { PublicSitePhotoThumbnail } from './public-site-photo-thumbnail';
 
 const TEXT_FIELDS = [
@@ -143,6 +148,8 @@ function guideSnapshot(draft: PublicSiteGuideDraft): string {
 export class PublicSiteEditor {
   private readonly api = inject(PublicSiteApiService);
   private readonly auth = inject(AuthSessionService);
+  private readonly practice = inject(PracticeAccess, { optional: true });
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   private readonly i18n = inject(I18nService);
@@ -151,6 +158,7 @@ export class PublicSiteEditor {
   private readonly feedback = new FormFeedback();
   private pointerFocus = false;
   private pointerSequence = 0;
+  private memoriesRef?: MatDialogRef<PublicSiteMemoriesDialog>;
   private correctionOrigin: Element | null = null;
   private readonly savedGuide = signal<{ snapshot: string; revision: string } | null>(null);
   private readonly toolbar = viewChild<ElementRef<HTMLElement>>('toolbar');
@@ -162,6 +170,12 @@ export class PublicSiteEditor {
   private nextUpload = 0;
 
   protected readonly text = computed(() => PUBLIC_SITE_TRANSLATIONS[this.i18n.language()]);
+  protected readonly memoriesText = computed(
+    () => STAY_MEMORIES_TRANSLATIONS[this.i18n.language()],
+  );
+  protected readonly canManageMemories = computed(
+    () => this.auth.hasRole('ADMIN') && !this.practice?.active(),
+  );
   protected readonly title = computed(() => this.i18n.text().app.nav.publicSite);
   protected readonly compactSiteFields = computed(
     () => this.guideWidthInRem() < SITE_LABEL_MIN_WIDTH_REM,
@@ -238,6 +252,14 @@ export class PublicSiteEditor {
 
   canLeave(): boolean | Observable<boolean> {
     if (!this.auth.hasRole('ADMIN')) return true;
+    const memories = this.memoriesRef;
+    if (
+      memories?.getState() === MatDialogState.OPEN &&
+      this.router.currentNavigation()?.trigger === 'popstate'
+    ) {
+      if (!memories.disableClose) memories.close();
+      return false;
+    }
     if (this.writing() || this.confirmingRemoval()) return false;
     if (!this.guideChanged() && !this.photoDraft()) return true;
     return openDiscardChangesDialog(this.dialog)
@@ -350,6 +372,24 @@ export class PublicSiteEditor {
     // A media request can end the session while the dialog still holds the draft.
     const unregister = this.destroyRef.onDestroy(() => preview.close());
     preview.afterClosed().subscribe(unregister);
+  }
+
+  protected openMemories(): void {
+    if (!this.canManageMemories() || this.auth.idle.locked() || this.memoriesRef) return;
+    const memories = this.dialog.open(PublicSiteMemoriesDialog, {
+      panelClass: 'cw-full-dialog',
+      width: '34rem',
+      maxWidth: 'calc(100vw - 2rem)',
+      maxHeight: 'calc(100dvh - 2rem)',
+      autoFocus: 'first-heading',
+      closeOnNavigation: false,
+    });
+    this.memoriesRef = memories;
+    const unregister = this.destroyRef.onDestroy(() => memories.close());
+    memories.afterClosed().subscribe(() => {
+      this.memoriesRef = undefined;
+      unregister();
+    });
   }
 
   protected selectTab(tab: GuideTab): void {
