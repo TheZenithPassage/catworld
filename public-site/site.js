@@ -53,6 +53,13 @@ function mediaUrl(image, album, still) {
 }
 
 function enableFooter(footer, tab) {
+  // On touchscreens a press can precede both focus and :active.
+  footer.onpointerdown = (event) => {
+    if (event.pointerType === 'touch') footer.dataset.pressing = '';
+  };
+  footer.onpointerup = footer.onpointercancel = () => {
+    delete footer.dataset.pressing;
+  };
   const credit = footer.querySelector('.credit');
   credit.href = 'https://www.linkedin.com/in/allegaeon/';
   credit.target = '_blank';

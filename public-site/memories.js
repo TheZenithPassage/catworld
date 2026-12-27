@@ -174,7 +174,14 @@ export function appendMemories(sections) {
 
     strip.addEventListener('scroll', updateControls);
     section.append(top, strip);
+    // The optional gallery can arrive while a visitor is using the footer.
+    const footer = document.querySelector('footer:is(:focus-within, :hover, :active, [data-pressing])');
+    const before = footer?.getBoundingClientRect();
     sections.append(section);
+    if (before && before.top < window.innerHeight && before.bottom > 0) {
+      updateControls();
+      window.scrollBy({ top: footer.getBoundingClientRect().top - before.top, behavior: 'instant' });
+    }
     resize = new ResizeObserver(updateControls);
     resize.observe(strip);
   });

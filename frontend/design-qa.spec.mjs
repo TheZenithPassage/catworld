@@ -715,7 +715,11 @@ test('Guide appearance and shared section', async ({ page }) => {
     title,
     permalink,
   }));
-  await page.route('**/published/memories.json', (route) => route.fulfill({ json: { items } }));
+  const gallery = Promise.withResolvers();
+  await page.route('**/published/memories.json', async (route) => {
+    await gallery.promise;
+    await route.fulfill({ json: { items } });
+  });
   await page.route('**/published/memories/*.jpg', (route) =>
     route.fulfill({ path: 'public/catworld-logo.png' }),
   );
@@ -730,6 +734,16 @@ test('Guide appearance and shared section', async ({ page }) => {
     'href',
     /^https:\/\/www\.google\.com\/maps\/place\//,
   );
+  // The guide can be shared before its optional gallery arrives.
+  const share = page.getByRole('button', { name: /^Compartir «/ });
+  await share.focus();
+  await expect(share).toBeInViewport({ ratio: 1 });
+  const before = await share.boundingBox();
+  gallery.resolve();
+  await expect(memory).toBeVisible();
+  await expect(share).toBeFocused();
+  await expect(share).toBeInViewport({ ratio: 1 });
+  expect(Math.abs((await share.boundingBox()).y - before.y)).toBeLessThan(2);
   await memory.scrollIntoViewIfNeeded();
   await expect(memory.locator('img')).toHaveJSProperty('complete', true);
   expect(external).toHaveLength(0);
