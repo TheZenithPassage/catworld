@@ -353,6 +353,27 @@
   }
 }
 
+@container (max-width: 28rem) {
+  :host
+    ::ng-deep
+    :where(.calendar-wrapper--regular)
+    .fc
+    .fc-daygrid-block-event:not(.daily-count-event) {
+    margin-inline-end: 1px;
+
+    &:not(.stay-event--compact-end) {
+      margin-inline-start: 1px;
+    }
+
+    .fc-event-title:not(.stay-event__name-list) {
+      display: block;
+      max-block-size: 2lh;
+      padding-block: 0;
+      white-space: normal;
+    }
+  }
+}
+
 @container (max-width: 26rem) {
   .calendar-heading {
     grid-template:
