@@ -422,7 +422,7 @@ function guideFooter(tab, enableFooter) {
 export function showGuide(
   content,
   mediaUrl,
-  { previewTab, enableFooter, reviewsUrl, readingContact, appendHome } = {},
+  { previewTab, enableFooter, reviewsUrl, appendHome } = {},
 ) {
   const header = document.querySelector('header');
   const main = document.querySelector('main');
@@ -435,7 +435,9 @@ export function showGuide(
     nav.append(link);
   }
   header.querySelector('nav')?.remove();
-  header.querySelector('.contact').before(nav);
+  const contact = header.querySelector('.contact');
+  contact.before(nav);
+  const hasReadingContact = previewTab || contact.matches('a[href]');
 
   function isInViewport(node) {
     const { top, bottom } = node.getBoundingClientRect();
@@ -486,10 +488,10 @@ export function showGuide(
           }
         : (content.guide?.[tab.key] ?? { title: tab.label, sections: [] });
     const sections = sectionsFor(page.sections, content, mediaUrl, reviewsUrl);
-    if (readingContact && tab.key !== 'home' && sections.childElementCount) {
-      const link = element('a', 'reading-contact', readingContact.textContent.trim());
-      link.href = readingContact.href;
-      sections.append(link);
+    if (hasReadingContact && tab.key !== 'home' && sections.childElementCount) {
+      const action = element(previewTab ? 'span' : 'a', 'reading-contact', contact.textContent.trim());
+      if (!previewTab) action.href = contact.href;
+      sections.append(action);
     }
     if (!content.guide) {
       sections.append(

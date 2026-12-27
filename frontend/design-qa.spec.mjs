@@ -946,6 +946,74 @@ test('Guide contact remains available after reading the instructions on a phone'
   await expect(readingContact).toHaveCount(0);
 });
 
+test('Guide preview shows the public contact row without providing a destination', async ({ page }) => {
+  await serveGuide(page);
+  await page.route('/guide-preview/**', (route) =>
+    route.fulfill({ path: 'public/guide-preview/' + new URL(route.request().url()).pathname.split('/').pop() }),
+  );
+  const guide = JSON.parse(await readFile(new URL('./public/guide-preview/defaults.json', import.meta.url)));
+  const content = {
+    descriptor: 'Guardería felina en Mar del Plata',
+    introduction: 'Bienvenidos a Cat World.',
+    photos: [],
+    guide,
+  };
+  await page.route('/published/site.json', (route) => route.fulfill({ json: content }));
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto('/#que-llevar');
+  const publicContact = page.locator('a.reading-contact');
+  await expect(publicContact).toBeVisible();
+  const label = await publicContact.innerText();
+  const row = (action) =>
+    action.evaluate(async (node) => {
+      await document.fonts.ready;
+      const rect = node.getBoundingClientRect();
+      return {
+        height: rect.height,
+        gap: rect.top - node.previousElementSibling.getBoundingClientRect().bottom,
+      };
+    });
+  const publishedRow = await row(publicContact);
+  await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
+  await page.screenshot({ path: test.info().outputPath('publica-360.png'), animations: 'disabled' });
+
+  await page.route('/editor-fixture', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<iframe title="Vista previa" width="360" height="640" style="border:0" src="/guide-preview/index.html"></iframe>',
+    }),
+  );
+  await page.goto('/editor-fixture');
+  const frame = page.frameLocator('iframe');
+  await frame.getByRole('switch').waitFor();
+  await page.evaluate((content) => {
+    document.querySelector('iframe').contentWindow.postMessage(
+      { type: 'catworld-preview', tab: 'packing', content, media: {} },
+      location.origin,
+    );
+  }, content);
+  const previewContact = frame.locator('span.reading-contact');
+  await expect(previewContact).toHaveText(label);
+  expect(await row(previewContact)).toEqual(publishedRow);
+  await expect(previewContact).toHaveJSProperty('tabIndex', -1);
+  await expect(frame.locator('a.reading-contact, .reading-contact[href]')).toHaveCount(0);
+  await frame.locator('body').evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
+  await page.locator('iframe').screenshot({
+    path: test.info().outputPath('vista-previa-360.png'),
+    animations: 'disabled',
+  });
+
+  const outbound = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).origin !== origin) outbound.push(request.url());
+  });
+  const previewUrl = page.frame({ url: /guide-preview\/index\.html#que-llevar$/ })?.url();
+  expect(previewUrl).toBeTruthy();
+  await previewContact.click();
+  expect(page.frames().map((entry) => entry.url())).toContain(previewUrl);
+  expect(outbound).toEqual([]);
+});
+
 test('Guide contact and album during a cold mobile visit', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await serveGuide(page);

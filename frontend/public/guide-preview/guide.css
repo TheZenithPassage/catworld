@@ -328,7 +328,7 @@ h1:not(:has(+ p)) {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
-.reading-contact:hover {
+a.reading-contact:hover {
   color: var(--plum);
 }
 .gallery,
