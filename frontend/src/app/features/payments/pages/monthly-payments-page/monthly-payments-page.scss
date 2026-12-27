@@ -56,6 +56,12 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.applied-period {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
 .entity-filters {
   flex: 1 1 100%;
   display: grid;

@@ -8,6 +8,7 @@ export const MONTHLY_PAYMENTS_TRANSLATIONS = {
     period: 'Período',
     byMonth: 'Por mes',
     allHistory: 'Todo el historial',
+    appliedPeriod: (period: string) => `Período de los resultados: ${period}`,
     outstandingTotal: 'Saldo total por cobrar',
     outstandingTotalScope: 'Solo incluye estadías con precio acordado.',
     pendingPriceCount: (count: number) =>
@@ -49,6 +50,7 @@ export const MONTHLY_PAYMENTS_TRANSLATIONS = {
     period: 'Period',
     byMonth: 'By month',
     allHistory: 'All history',
+    appliedPeriod: (period: string) => `Results period: ${period}`,
     outstandingTotal: 'Total balance due',
     outstandingTotalScope: 'Includes stays with an agreed price only.',
     pendingPriceCount: (count: number) =>

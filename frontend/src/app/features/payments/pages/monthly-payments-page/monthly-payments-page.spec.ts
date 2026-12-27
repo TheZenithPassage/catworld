@@ -169,6 +169,51 @@ describe('MonthlyPaymentsPage', () => {
   }
 
   it.each(['received', 'outstanding'] as const)(
+    'labels the loaded %s period while editing and after committing a different month',
+    async (tab) => {
+      const harness = await RouterTestingHarness.create('/payments?month=2020-10&tab=' + tab);
+      if (tab === 'received') respondWithOctoberReceipts(0);
+      else respondWithCollections(0);
+      harness.detectChanges();
+      const label = () => harness.routeNativeElement!.querySelector('.applied-period')?.textContent;
+      expect(label()).toContain('Período de los resultados: 10/2020');
+
+      const month = harness.routeNativeElement!.querySelector<HTMLInputElement>(
+        '[data-practice="payments-month"] input[data-part="month"]',
+      )!;
+      month.focus();
+      month.value = '11';
+      month.dispatchEvent(new Event('input', { bubbles: true }));
+      harness.detectChanges();
+      expect(label()).toContain('10/2020');
+      http.expectNone((req) => req.url.endsWith('/payments/' + tab));
+
+      month.dispatchEvent(
+        new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }),
+      );
+      await harness.fixture.whenStable();
+      const request = expectPayments(tab, '2020-11', 0);
+      harness.detectChanges();
+      expect(label()).toBeUndefined();
+      request.flush(
+        tab === 'received'
+          ? { payments: { items: [], page: 0, pageSize: 10, totalElements: 0 }, totalAmount: '0' }
+          : {
+              stays: { items: [], page: 0, pageSize: 10, totalElements: 0 },
+              knownTotal: '0',
+              pendingPriceCount: 0,
+            },
+      );
+      harness.detectChanges();
+      expect(label()).toContain('Período de los resultados: 11/2020');
+      TestBed.inject(I18nService).language.set('en');
+      harness.detectChanges();
+      expect(label()).toContain('Results period: 11/2020');
+      http.expectNone((req) => req.url.endsWith('/payments/' + tab));
+    },
+  );
+
+  it.each(['received', 'outstanding'] as const)(
     'refreshes the same %s period and page on unlock without prolonging the session',
     async (tab) => {
       const harness = await RouterTestingHarness.create(
@@ -286,6 +331,9 @@ describe('MonthlyPaymentsPage', () => {
         );
 
       expect(filterButton().textContent).toContain('1 estadía con precio por definir');
+      expect(harness.routeNativeElement!.querySelector('.applied-period')?.textContent).toContain(
+        all ? 'Todo el historial' : '10/2020',
+      );
       expect(harness.routeNativeElement!.querySelector('.monthly-total')?.textContent).toContain(
         'Solo incluye estadías con precio acordado.',
       );
@@ -502,6 +550,9 @@ describe('MonthlyPaymentsPage', () => {
     expect(
       harness.routeNativeElement!.querySelector<HTMLInputElement>('input[type="month"]')?.value,
     ).toBe('2020-10');
+    expect(harness.routeNativeElement!.querySelector('.applied-period')?.textContent).toContain(
+      '10/2020',
+    );
     expect(harness.routeNativeElement!.querySelector('tbody tr')?.textContent).toContain(
       'Luna, Mora',
     );

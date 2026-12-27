@@ -79,6 +79,11 @@
 
   <div class="payments-panel payment-results">
     @let result = state();
+    @if (!awaitingEntitySelection() && !entityFilterUpdating() && result.status === 'loaded') {
+      <p class="applied-period" data-practice="payments-applied-period">
+        {{ appliedPeriod(result.query) }}
+      </p>
+    }
     @if (awaitingEntitySelection()) {
       <p role="status">{{ lookupText().paymentFilterPending }}</p>
     } @else if (entityFilterUpdating() || result.status === 'loading') {

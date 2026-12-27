@@ -194,6 +194,14 @@ export class MonthlyPaymentsPage {
   readonly pricePendingOnly = computed(
     () => this.view() === 'outstanding' && this.params().get('pricePendingOnly') === 'true',
   );
+
+  appliedPeriod(query: PaymentQuery): string {
+    const period =
+      query.scope === 'all'
+        ? this.text().allHistory
+        : `${query.month.slice(5, 7)}/${query.month.slice(0, 4)}`;
+    return this.text().appliedPeriod(period);
+  }
   private readonly page = computed(() => {
     const value = this.params().get('page');
     if (!value || !/^\d+$/.test(value)) return 0;
