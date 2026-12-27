@@ -259,7 +259,7 @@ function openAlbum(photos, start, trigger) {
   show(index);
 }
 
-function gallery(content, mediaUrl) {
+function gallery(content, mediaUrl, reviewsUrl) {
   const section = element('section', 'gallery');
   section.id = 'lugar';
   const photos = content.photos
@@ -292,14 +292,25 @@ function gallery(content, mediaUrl) {
     section.append(spread);
   }
   section.append(element('h2', '', content.placeTitle), element('p', '', content.placeDescription));
+  const reviews = element('a', 'reviews');
+  const arrow = element('span', '', '↗');
+  arrow.setAttribute('aria-hidden', 'true');
+  reviews.append(element('span', '', 'Opiniones en Google Maps'), arrow);
+  if (reviewsUrl) {
+    reviews.href = reviewsUrl;
+    reviews.target = '_blank';
+    reviews.rel = 'noopener noreferrer';
+    reviews.setAttribute('aria-label', 'Opiniones en Google Maps (se abre en otra pestaña)');
+  }
+  section.append(reviews);
   return section;
 }
 
-function sectionsFor(sections, content, mediaUrl) {
+function sectionsFor(sections, content, mediaUrl, reviewsUrl) {
   const blocks = element('div', 'sections');
   sections.forEach((section, index) => {
     if (section.kind === 'gallery') {
-      blocks.append(gallery(content, mediaUrl));
+      blocks.append(gallery(content, mediaUrl, reviewsUrl));
     } else if (section.kind === 'faq' && section.items.length) {
       blocks.append(questions(section.items, mediaUrl, index));
     } else if (section.kind === 'things' && section.items.length) {
@@ -404,7 +415,7 @@ function guideFooter(tab, enableFooter) {
   return footer;
 }
 
-export function showGuide(content, mediaUrl, { previewTab, enableFooter } = {}) {
+export function showGuide(content, mediaUrl, { previewTab, enableFooter, reviewsUrl } = {}) {
   const header = document.querySelector('header');
   const main = document.querySelector('main');
   const nav = element('nav');
@@ -456,7 +467,7 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter } = {}) 
             sections: content.guide?.home ?? [{ kind: 'gallery' }],
           }
         : (content.guide?.[tab.key] ?? { title: tab.label, sections: [] });
-    const sections = sectionsFor(page.sections, content, mediaUrl);
+    const sections = sectionsFor(page.sections, content, mediaUrl, reviewsUrl);
     if (!content.guide) {
       sections.append(
         element('p', '', 'No pudimos cargar la guía completa. Probá recargar la página.'),
