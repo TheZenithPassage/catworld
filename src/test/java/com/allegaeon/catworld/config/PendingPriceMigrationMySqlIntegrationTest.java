@@ -1,6 +1,8 @@
 package com.allegaeon.catworld.config;
 
 import com.allegaeon.catworld.CatworldApplication;
+import com.allegaeon.catworld.security.StaffSessions;
+import com.jayway.jsonpath.JsonPath;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.AfterEach;
@@ -11,16 +13,27 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
+import javax.imageio.ImageIO;
 import javax.sql.DataSource;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.CookieManager;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.ResultSetMetaData;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -39,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfEnvironmentVariable(named = "CATWORLD_MIGRATION_MYSQL_URL", matches = ".+")
 class PendingPriceMigrationMySqlIntegrationTest {
+    private static final String V13_ACCOUNT_PASSWORD = "fictional-pre-upgrade-password";
     private static final Map<String, Set<String>> LITTER_PRICING_COLUMNS = Map.of(
             "stays", Set.of("retained_litter_rate_per_kg"),
             "stay_cat", Set.of("litter_choice"),
@@ -89,7 +103,8 @@ class PendingPriceMigrationMySqlIntegrationTest {
             "17, false, true"
     })
     void upgradesPopulatedHistoricalSchemasWithoutChangingTheirData(
-            String startingVersion, boolean hasPendingPriceMigration, boolean hasGalleryMigration) throws IOException {
+            String startingVersion, boolean hasPendingPriceMigration, boolean hasGalleryMigration) throws Exception {
+        boolean publishedV12 = "13".equals(startingVersion);
         boolean originalIntake = "17".equals(startingVersion);
         List<String> omittedVersions = new ArrayList<>();
         if (!hasPendingPriceMigration) omittedVersions.add("14");
@@ -98,14 +113,16 @@ class PendingPriceMigrationMySqlIntegrationTest {
         Path initial = migrationFiles("initial", omittedVersions.toArray(String[]::new));
         Flyway.configure().dataSource(dataSource).locations(location(initial)).target(startingVersion).load().migrate();
         populate("16".equals(startingVersion), hasPendingPriceMigration);
+        LegacyPortrait portrait = publishedV12 ? populateV13PortraitAndLogin() : null;
         Map<String, List<String>> before = dataSnapshot();
         List<Map<String, Object>> historyBefore = history();
         Map<String, List<String>> deceasedBefore = deceasedSnapshot();
         Flyway candidate = Flyway.configure().dataSource(dataSource).load();
 
-        if ("16".equals(startingVersion) || originalIntake) {
+        if (publishedV12 || "16".equals(startingVersion) || originalIntake) {
             try (var application = new SpringApplicationBuilder(CatworldApplication.class).run(
                     "--server.address=127.0.0.1", "--server.port=0",
+                    "--server.servlet.session.cookie.secure=false",
                     "--spring.datasource.url=" + ((DriverManagerDataSource) dataSource).getUrl(),
                     "--spring.datasource.username=" + System.getenv("CATWORLD_MIGRATION_MYSQL_USERNAME"),
                     "--spring.datasource.password=" + System.getenv("CATWORLD_MIGRATION_MYSQL_PASSWORD"),
@@ -116,6 +133,10 @@ class PendingPriceMigrationMySqlIntegrationTest {
                     "--catworld.security.cors-allowed-origins=http://localhost:4200")) {
                 assertTrue(application.isActive());
                 assertNotNull(application.getBean(HistoricalMigrationConfig.class));
+                if (portrait != null) {
+                    int port = application.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
+                    assertV13AccountCanReadPortrait(port, portrait);
+                }
             }
         } else {
             HistoricalMigrationConfig.migrate(candidate);
@@ -194,6 +215,57 @@ class PendingPriceMigrationMySqlIntegrationTest {
                 "select hex(content) from cat_informational_photos where id = ?", String.class, id(51)));
         candidate.validate();
     }
+
+    private LegacyPortrait populateV13PortraitAndLogin() throws IOException, NoSuchAlgorithmException {
+        var image = new BufferedImage(32, 24, BufferedImage.TYPE_INT_RGB);
+        image.setRGB(1, 1, 0xE69648);
+        var jpeg = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(image, "jpeg", jpeg));
+        byte[] bytes = jpeg.toByteArray();
+        String sha256 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        jdbc.update("""
+                insert into cat_photos (cat_id, content, width, height, byte_size, sha256)
+                values (?, ?, ?, ?, ?, ?)
+                """, id(4), bytes, image.getWidth(), image.getHeight(), bytes.length, sha256);
+
+        String passwordHash = "{bcrypt}" + new BCryptPasswordEncoder().encode(V13_ACCOUNT_PASSWORD);
+        jdbc.update("update user_accounts set password_hash = ? where id = ?", passwordHash, id(1));
+        return new LegacyPortrait(bytes, sha256);
+    }
+
+    private static void assertV13AccountCanReadPortrait(int port, LegacyPortrait portrait) throws Exception {
+        URI origin = URI.create("http://127.0.0.1:" + port);
+        URI session = origin.resolve(StaffSessions.PATH);
+        try (var client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build()) {
+            var anonymous = client.send(HttpRequest.newBuilder(session).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, anonymous.statusCode(), anonymous.body());
+            String csrf = JsonPath.read(anonymous.body(), "$.csrfToken");
+            var signIn = client.send(HttpRequest.newBuilder(session)
+                    .header("Content-Type", "application/json")
+                    .header(StaffSessions.CSRF_HEADER, csrf)
+                    .POST(HttpRequest.BodyPublishers.ofString("""
+                            {"username":"fictional-admin","password":"%s","rememberMe":false}
+                            """.formatted(V13_ACCOUNT_PASSWORD)))
+                    .build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, signIn.statusCode(), signIn.body());
+            String accountId = JsonPath.read(signIn.body(), "$.user.accountId");
+            assertEquals(new UUID(0, 1).toString(), accountId);
+            assertEquals("ADMIN", JsonPath.read(signIn.body(), "$.user.role"));
+
+            var photo = client.send(HttpRequest.newBuilder(origin.resolve("/api/cats/" + new UUID(0, 4) + "/photo"))
+                    .header(StaffSessions.ACCOUNT_HEADER, accountId)
+                    .GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(200, photo.statusCode());
+            assertEquals("image/jpeg", photo.headers().firstValue("Content-Type").orElseThrow());
+            assertArrayEquals(portrait.bytes(), photo.body());
+            assertEquals("\"" + portrait.sha256() + "\"", photo.headers().firstValue("ETag").orElseThrow());
+            // The profile client centers portraits when no framing header is present.
+            assertTrue(photo.headers().firstValue("X-Cat-Photo-Frame").isEmpty());
+        }
+    }
+
+    private record LegacyPortrait(byte[] bytes, String sha256) {}
 
     @Test
     void upgradesAnAgreedAndPaidMultiCatStayThroughV28() {
