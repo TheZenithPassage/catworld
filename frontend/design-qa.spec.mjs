@@ -281,10 +281,24 @@ test('Return to the previous guide field below the publication toolbar', async (
 
 test('Guide appearance and shared section', async ({ page }) => {
   await serveGuide(page);
+  const introduction = 'Bienvenidos a la guardería\nConocé cómo es una estadía en Cat World.';
+  await page.route('**/published/site.json', (route) => route.fulfill({ json: { introduction } }));
   await page.goto('/');
   await page.locator('footer').waitFor();
   await inspect(page, 'guide');
   await page.setViewportSize({ width: 390, height: 844 });
+  const splitWords = await page.locator('.welcome h1').evaluate((heading) => {
+    const text = heading.firstChild;
+    const range = document.createRange();
+    return [...text.data.matchAll(/\S+/g)]
+      .filter(({ index, 0: word }) => {
+        range.setStart(text, index);
+        range.setEnd(text, index + word.length);
+        return range.getClientRects().length > 1;
+      })
+      .map(([word]) => word);
+  });
+  expect(splitWords, 'The illustration should leave room for ordinary words').toEqual([]);
   await page.getByRole('switch').click();
   await expect(page.getByRole('switch')).toBeChecked();
   await page.getByRole('link', { name: 'Llegada y retiro' }).click();
