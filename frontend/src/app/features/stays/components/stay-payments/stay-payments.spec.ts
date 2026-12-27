@@ -148,7 +148,9 @@ describe('StayPayments', () => {
     register.blur();
     focus.mockClear();
     component.startRegister();
-    closed.next({ ...stay, remainingAmount: '5' });
+    const saved = { ...stay, remainingAmount: '5' };
+    closed.next(saved);
+    setStay(fixture, saved);
     fixture.detectChanges();
     await new Promise((resolve) => setTimeout(resolve));
     expect(host.querySelector('.payment-confirmation[role="status"]')?.textContent).toContain(
@@ -163,7 +165,9 @@ describe('StayPayments', () => {
     expect(host.querySelector('.payment-confirmation')).toBeNull();
     const other = host.querySelector<HTMLButtonElement>('[data-payment-action="edit"]')!;
     focus.mockClear();
-    closed.next({ ...stay, remainingAmount: null, pricePending: true });
+    const pending = { ...stay, remainingAmount: null, pricePending: true };
+    closed.next(pending);
+    setStay(fixture, pending);
     fixture.detectChanges();
     other.focus();
     await new Promise((resolve) => setTimeout(resolve));
@@ -172,6 +176,59 @@ describe('StayPayments', () => {
     expect(host.querySelector('.payment-confirmation')?.textContent).toContain(
       'El saldo todavía no está disponible.',
     );
+  });
+  it('retires the registration notice for deletion, revalidation and another stay', () => {
+    const fixture = create();
+    const component = fixture.componentInstance;
+    const current = signal<Stay>(stay);
+    const refresh = signal<'loading' | 'failed' | null>(null);
+    fixture.componentRef.setInput('stayRecord', current);
+    fixture.componentRef.setInput('refresh', refresh);
+    component.stayChange.subscribe((value) => current.set(value));
+    const host = fixture.nativeElement as HTMLElement;
+    const saved = { ...stay, totalPaid: '15', remainingAmount: '5' };
+    const register = () => {
+      closed = new Subject();
+      dialog.open.mockReturnValue({ afterClosed: () => closed.asObservable() });
+      component.startRegister();
+      closed.next(saved);
+      fixture.detectChanges();
+      expect(host.querySelector('.payment-confirmation')).not.toBeNull();
+    };
+
+    register();
+    closed = new Subject();
+    dialog.open.mockReturnValue({ afterClosed: () => closed.asObservable() });
+    api.removePayment.mockReturnValue(of(stay));
+    component.remove(payment);
+    fixture.detectChanges();
+    expect(host.querySelector('.payment-confirmation')).toBeNull();
+    closed.next({ confirmed: true, reason: 'Correct the record' });
+    fixture.detectChanges();
+    expect(current().remainingAmount).toBe('10');
+    expect(host.querySelector('.payment-confirmation')).toBeNull();
+
+    register();
+    refresh.set('loading');
+    fixture.detectChanges();
+    expect(host.querySelector('.payment-confirmation')).toBeNull();
+    refresh.set(null);
+    fixture.detectChanges();
+    expect(host.querySelector('.payment-confirmation')).toBeNull();
+
+    register();
+    current.set({ ...saved, stayId: 's2' });
+    fixture.detectChanges();
+    current.set(saved);
+    fixture.detectChanges();
+    expect(host.querySelector('.payment-confirmation')).toBeNull();
+
+    register();
+    current.set({ ...saved, updatedAt: '2026-08-06T09:00:00Z' });
+    fixture.detectChanges();
+    current.set(saved);
+    fixture.detectChanges();
+    expect(host.querySelector('.payment-confirmation')).toBeNull();
   });
   it('preserves role and lifecycle visibility', () => {
     role = 'STAFF';

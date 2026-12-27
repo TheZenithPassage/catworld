@@ -4,6 +4,16 @@
   gap: 1rem;
   container-type: inline-size;
 }
+@media (max-width: 600px) {
+  .stay-pricing-page {
+    gap: 0.5rem;
+  }
+}
+@media (max-width: 360px) {
+  .stay-pricing-page .page-header h2 {
+    font-size: 1.35rem;
+  }
+}
 .stay-context div {
   display: grid;
   align-content: start;
@@ -68,8 +78,18 @@
   }
 }
 @container (18rem < width < 35rem) {
+  .stay-identity {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+  .stay-identity > div {
+    grid-column: span 3;
+  }
   .stay-identity .stay-context-status,
-  .stay-scheduled-transfer,
+  .stay-identity .stay-period {
+    grid-column: span 2;
+  }
+  .stay-identity .stay-scheduled-transfer,
   .retained-pricing .stay-context > div:last-child {
     grid-column: 1 / -1;
   }

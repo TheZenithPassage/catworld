@@ -1,5 +1,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, input, output, signal, type Signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  type Signal,
+} from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 
@@ -29,6 +38,18 @@ import {
 } from '../payment-action-dialog/payment-action-dialog';
 
 import { ContextHelp } from '../../../../shared/guidance/context-help';
+
+function paymentSnapshot(stay: Stay): string {
+  return JSON.stringify([
+    stay.stayId,
+    stay.updatedAt,
+    stay.agreedAmount,
+    stay.totalPaid,
+    stay.remainingAmount,
+    stay.pricePending,
+    stay.payments,
+  ]);
+}
 
 @Component({
   selector: 'app-stay-payments',
@@ -63,7 +84,24 @@ export class StayPayments {
   readonly removalPayment = signal<StayPayment | null>(null);
   readonly removalReason = signal('');
   readonly unconfirmedRegistration = signal<PaymentRegistrationRequest | null>(null);
-  readonly registrationSaved = signal<{ stayId: string; balance: string | null } | null>(null);
+  readonly registrationSaved = signal<{
+    stayId: string;
+    balance: string | null;
+    snapshot: string;
+  } | null>(null);
+  readonly visibleRegistration = computed(() => {
+    const saved = this.registrationSaved();
+    return saved && this.confirmation() === null && saved.snapshot === paymentSnapshot(this.stay())
+      ? saved
+      : null;
+  });
+
+  constructor() {
+    effect(() => {
+      const saved = this.registrationSaved();
+      if (saved && !this.visibleRegistration()) this.registrationSaved.set(null);
+    });
+  }
 
   private removalReturnFocusSelector: string | null = null;
   private removalReturnFocusPaymentId: string | null = null;
@@ -104,6 +142,7 @@ export class StayPayments {
 
   remove(payment: StayPayment, trigger?: EventTarget | null): void {
     if (!this.isAdmin() || this.mutationLocked()) return;
+    this.registrationSaved.set(null);
 
     const previousTarget = this.removalPayment();
     if (previousTarget?.paymentId !== payment.paymentId) {
@@ -270,7 +309,11 @@ export class StayPayments {
           this.retryConfirmation.emit();
         } else if (result) {
           if (mode === 'register') {
-            this.registrationSaved.set({ stayId: result.stayId, balance: result.remainingAmount });
+            this.registrationSaved.set({
+              stayId: result.stayId,
+              balance: result.remainingAmount,
+              snapshot: paymentSnapshot(result),
+            });
           }
           this.stayChange.emit(result);
         }
