@@ -209,16 +209,20 @@ export class PublicSiteEditor {
   constructor() {
     effect((onCleanup) => {
       const editor = this.guideEditor()?.nativeElement;
-      if (!editor || typeof ResizeObserver === 'undefined') return;
+      const toolbar = this.toolbar()?.nativeElement;
+      if (!editor || !toolbar || typeof ResizeObserver === 'undefined') return;
 
-      const observer = new ResizeObserver(([entry]) => {
+      const observer = new ResizeObserver(() => {
         const root = editor.ownerDocument.documentElement;
         const pixelsPerRem = Number.parseFloat(getComputedStyle(root).fontSize);
-        if (pixelsPerRem > 0 && entry.contentRect.width > 0) {
-          this.guideWidthInRem.set(entry.contentRect.width / pixelsPerRem);
+        const width = editor.getBoundingClientRect().width;
+        if (pixelsPerRem > 0 && width > 0) {
+          this.guideWidthInRem.set(width / pixelsPerRem);
         }
+        this.host.style.setProperty('--editor-toolbar-height', `${toolbar.offsetHeight}px`);
       });
       observer.observe(editor);
+      observer.observe(toolbar);
       onCleanup(() => observer.disconnect());
     });
     this.load();

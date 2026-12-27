@@ -263,12 +263,8 @@ button[mat-tab-link] {
   min-width: 0;
 }
 
-.text-form {
-  width: min(100%, 47rem);
-
-  mat-hint {
-    padding-bottom: 0.65rem;
-  }
+.text-form mat-hint {
+  padding-bottom: 0.65rem;
 }
 
 .section-header,
@@ -356,6 +352,7 @@ button[mat-tab-link] {
   }
 
   .add-section mat-form-field,
+  .add-section button,
   .illustration mat-form-field,
   .illustration-choice {
     width: 100%;
@@ -370,6 +367,11 @@ button[mat-tab-link] {
     z-index: 2;
   }
 
+  // Keep the focused control and the label above it clear of the publishing bar.
+  .guide-editor :focus {
+    scroll-margin-block-start: calc(var(--editor-toolbar-height, 0px) + 1.75rem);
+  }
+
   .text-form :is(mat-form-field, [data-feedback-group]):has(mat-error) {
     scroll-margin-block-start: calc(var(--editor-toolbar-height, 0px) + 0.3rem);
   }
@@ -382,6 +384,7 @@ button[mat-tab-link] {
       position: static;
     }
 
+    .guide-editor :focus,
     .text-form :is(mat-form-field, [data-feedback-group]):has(mat-error) {
       scroll-margin-block-start: 0;
     }

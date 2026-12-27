@@ -112,8 +112,10 @@ Use `--trace on` after the npm argument separator to investigate a successful
 interaction. Failures retain traces by default.
 
 The report pairs screenshots with axe findings at sign-in, on the calendar,
-while starting a reservation, entering practice, opening a family request and
-reading the guide. A passed run means the scripted actions and scans completed.
+while starting a reservation, entering practice, opening a family request,
+editing the guide and reading it. The editor check moves back by keyboard
+under the publication toolbar. A passed run means the scripted actions and
+scans completed.
 Check the console warnings and the report's violations and incomplete checks.
 They require assessment. Inspect ordinary states too. For a motion judgment,
 replay the interaction with normal motion. Captures can finish animations early.

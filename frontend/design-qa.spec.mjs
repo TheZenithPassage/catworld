@@ -221,6 +221,45 @@ test('Family receives a request on a phone', async ({ page }) => {
   await inspect(page, 'family-request');
 });
 
+test('Return to the previous guide field below the publication toolbar', async ({
+  context,
+  page,
+}) => {
+  const unexpected = new Set();
+  await serveBuild(context, unexpected, { practiceEnabled: false });
+  await page.setViewportSize({ width: 768, height: 600 });
+  await page.route('/runtime-config.json', (route) =>
+    route.fulfill({ json: { publicSiteEditing: true } }),
+  );
+  await page.route('/api/admin/public-site', (route) =>
+    route.fulfill({
+      headers: { 'X-Guide-Revision': 'editor-fixture' },
+      json: {
+        descriptor: 'Guardería felina en Mar del Plata',
+        introduction: 'Bienvenidos a Cat World',
+        placeTitle: 'Conocé el lugar',
+        placeDescription: 'Habitaciones con sol',
+        photos: [],
+      },
+    }),
+  );
+  await page.goto('/login');
+  await signIn(page);
+  await page.getByRole('button', { name: 'Explorar por mi cuenta' }).click();
+  await page.goto('/web-publica');
+  const welcome = page.locator('#public-site-introduction');
+  const description = page.locator('#public-site-descriptor');
+  await welcome.fill('Melina te da la bienvenida a Cat World.');
+  await welcome.evaluate((field) => field.scrollIntoView({ block: 'start' }));
+  await page.keyboard.press('Shift+Tab');
+  await expect(description).toBeFocused();
+  await inspect(page, 'guide-editor-return');
+  const toolbar = await page.locator('.editor-toolbar').boundingBox();
+  const field = await description.boundingBox();
+  expect(field.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height);
+  expect([...unexpected]).toEqual([]);
+});
+
 test('Guide appearance and shared section', async ({ page }) => {
   await serveGuide(page);
   await page.goto('/');
