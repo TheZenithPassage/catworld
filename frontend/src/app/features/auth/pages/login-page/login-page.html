@@ -30,37 +30,17 @@
       </header>
 
       @if (demoMode()) {
-        <aside class="demo-banner">
-          <p>{{ text().auth.demo.sharedData }}</p>
-          @if (demoStatus(); as status) {
-            <p class="demo-schedule">
-              <strong>{{ text().auth.demo.nextScheduledCheck }}</strong>
-              <time [attr.datetime]="status.nextScheduledCheckAt">
-                {{ formatDemoTime(status.nextScheduledCheckAt) }}
-              </time>
-            </p>
-          }
-          <button
-            mat-stroked-button
-            type="button"
-            (click)="requestDemoReset()"
-            [disabled]="!canRequestDemoReset()"
-          >
-            {{ resettingDemo() ? text().auth.demo.resetting : text().auth.demo.resetNow }}
-          </button>
-          @if (demoStatusFailed()) {
-            <app-ui-state
-              kind="error"
-              [message]="text().auth.demo.statusUnavailable"
-              [actionLabel]="text().auth.demo.retry"
-              (actionTriggered)="loadDemoStatus()"
-            ></app-ui-state>
-          } @else if (demoResetFailed()) {
-            <app-ui-state kind="error" [message]="text().auth.demo.resetFailed"></app-ui-state>
-          } @else if (demoStatusMessage(); as message) {
-            <p role="status">{{ message }}</p>
-          }
-        </aside>
+        <p id="demo-shared-data" class="demo-intro">{{ text().auth.demo.sharedData }}</p>
+        @if (demoStatusFailed()) {
+          <app-ui-state
+            kind="error"
+            [message]="text().auth.demo.statusUnavailable"
+            [actionLabel]="text().auth.demo.retry"
+            (actionTriggered)="loadDemoStatus()"
+          ></app-ui-state>
+        } @else if (demoLoginBlocked() && demoStatusMessage(); as message) {
+          <p role="status">{{ message }}</p>
+        }
       }
 
       @if (!demoLoginBlocked() && !accountChanged() && !existingSession()) {
@@ -143,6 +123,7 @@
               mat-flat-button
               type="button"
               (click)="enterDemo()"
+              aria-describedby="demo-shared-data"
               [disabled]="submitting() || demoLoginBlocked()"
             >
               {{ submitting() ? text().auth.login.submitting : text().auth.demo.enter }}
@@ -223,6 +204,35 @@
             </div>
           </form>
         }
+      }
+
+      @if (demoMode()) {
+        <aside class="demo-banner">
+          @if (demoStatus(); as status) {
+            <p class="demo-schedule">
+              <strong>{{ text().auth.demo.nextScheduledCheck }}</strong>
+              <time [attr.datetime]="status.nextScheduledCheckAt">
+                {{ formatDemoTime(status.nextScheduledCheckAt) }}
+              </time>
+            </p>
+          }
+          <button
+            mat-stroked-button
+            type="button"
+            (click)="requestDemoReset()"
+            [disabled]="!canRequestDemoReset()"
+          >
+            {{ resettingDemo() ? text().auth.demo.resetting : text().auth.demo.resetNow }}
+          </button>
+          @if (demoResetFailed()) {
+            <app-ui-state kind="error" [message]="text().auth.demo.resetFailed"></app-ui-state>
+          } @else if (
+            !demoStatusFailed() && !demoLoginBlocked() && demoStatusMessage();
+            as message
+          ) {
+            <p role="status">{{ message }}</p>
+          }
+        </aside>
       }
     </div>
   </section>

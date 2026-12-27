@@ -351,7 +351,10 @@ describe('LoginPage', () => {
     vi.advanceTimersByTime(5_000);
     fixture.detectChanges();
 
-    expect(page.querySelectorAll('aside [role="status"]')).toHaveLength(1);
+    expect(page.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(page.querySelector('[role="status"]')?.textContent).toContain(
+      component.text().auth.demo.resetStatus.QUEUED,
+    );
     expect(page.querySelector('[role="alert"]')).toBeNull();
     expect(signInButtons.map((button) => button.disabled)).toEqual([true, true]);
     component.username.set('visitor');
@@ -398,7 +401,7 @@ describe('LoginPage', () => {
 
     expect(enter.disabled).toBe(true);
     expect(page.querySelector('[role="alert"]')).toBeNull();
-    expect(page.querySelector('aside [role="status"]')?.textContent).toContain(
+    expect(page.querySelector('[role="status"]')?.textContent).toContain(
       component.text().auth.demo.reconnecting,
     );
 
@@ -414,8 +417,8 @@ describe('LoginPage', () => {
     expect(page.querySelector('[role="alert"]')?.textContent).toContain(
       component.text().auth.demo.statusUnavailable,
     );
-    expect(page.querySelector('aside [role="status"]')).toBeNull();
-    const retry = [...page.querySelectorAll<HTMLButtonElement>('aside button')].find(
+    expect(page.querySelector('[role="status"]')).toBeNull();
+    const retry = [...page.querySelectorAll<HTMLButtonElement>('button')].find(
       (button) => button.textContent?.trim() === component.text().auth.demo.retry,
     );
     const readsBeforeRetry = demoApiService.getStatus.mock.calls.length;

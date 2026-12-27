@@ -78,6 +78,35 @@ test('Sign in, navigate and start a reservation', async ({ context, page }) => {
   expect([...unexpected]).toEqual([]);
 });
 
+test('A visitor can enter the demo before reaching the reset controls', async ({
+  context,
+  page,
+}) => {
+  const unexpected = new Set();
+  await serveBuild(context, unexpected);
+  await page.route('/runtime-config.json', (route) => route.fulfill({ json: { demoMode: true } }));
+  await page.route('/api/demo/status', (route) =>
+    route.fulfill({
+      json: {
+        hasAdditionalAccounts: false,
+        resetState: 'CLEAN',
+        resetAvailableAt: null,
+        nextScheduledCheckAt: '2026-06-15T16:00:00Z',
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/login');
+  await page.locator('.demo-schedule').waitFor();
+  await inspect(page, 'demo-entry');
+  const enter = page.getByRole('button', { name: 'Entrar a la demo' });
+  const reset = page.getByRole('button', { name: 'Solicitar reinicio' });
+  await expect(enter).toBeInViewport({ ratio: 1 });
+  expect((await enter.boundingBox()).y).toBeLessThan((await reset.boundingBox()).y);
+  await expect(reset).toBeDisabled();
+  expect([...unexpected]).toEqual([]);
+});
+
 test('Practice invitation and first step on phone and desktop', async ({ context, page }) => {
   const unexpected = new Set();
   await serveBuild(context, unexpected);
