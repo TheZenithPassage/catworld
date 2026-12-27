@@ -79,6 +79,19 @@
   color: var(--color-danger);
 }
 
+.quote-cat-mismatch {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  p {
+    margin: 0;
+  }
+  button {
+    max-inline-size: 100%;
+    white-space: normal;
+  }
+}
+
 .booking-period,
 .dates,
 .deposit {

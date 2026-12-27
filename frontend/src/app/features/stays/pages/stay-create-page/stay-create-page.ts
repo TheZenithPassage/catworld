@@ -167,6 +167,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   readonly price = new FirstPriceEditor();
   readonly pricingRequested = signal(false);
   readonly sourceQuote = signal<StayQuoteDraft | null>(null);
+  readonly quotedCatCount = signal<number | null>(null);
   readonly seedQuote = signal<StayQuoteDraft | undefined>(undefined);
   readonly seedInputs = signal<StayCreationDraft['pricingInputs']>(undefined);
   readonly stalePricing = signal(false);
@@ -196,7 +197,16 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   readonly bookingText = computed(
     () => STAY_BOOKING_TRANSLATIONS[this.i18nService.language() === 'en' ? 'en' : 'es'],
   );
-  readonly expectedCatCount = computed(() => this.sourceQuote()?.request.catCount ?? null);
+  readonly expectedCatCount = computed(
+    () => this.quotedCatCount() ?? this.sourceQuote()?.request.catCount ?? null,
+  );
+  readonly quoteCatMismatch = computed(() => {
+    const expected = this.expectedCatCount();
+    const selected = this.selectedCatIds().length;
+    return expected !== null && selected > 0 && selected !== expected
+      ? { expected, selected }
+      : null;
+  });
   readonly quoteBasis = computed<StayQuoteBasis>(() => ({
     startAt: this.startAt(),
     endAt: this.endAt(),
@@ -230,9 +240,18 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     if (!selected) return this.text().stays.create.errors.selectAtLeastOneCat;
     const expected = this.expectedCatCount();
     return expected !== null && selected !== expected
-      ? this.bookingText().quoteCatCount(expected)
+      ? this.bookingText().quoteCatMismatch(expected, selected)
       : null;
   });
+
+  updateQuoteCatCount(): void {
+    const mismatch = this.quoteCatMismatch();
+    if (!mismatch || this.submitting()) return;
+    this.price.preserveForCatCount(mismatch.selected);
+    this.quotedCatCount.set(mismatch.selected);
+    this.clearVaccineOverrideRecovery();
+    this.feedback.report('.cat-group');
+  }
   readonly depositIssue = computed(() => {
     const amount = this.depositAmount().trim();
     if (!amount) return null;
@@ -947,6 +966,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
       departureTransferRequired: this.departureTransferRequired(),
       transferWaived: this.transferWaived(),
       quote: this.sourceQuote() ?? undefined,
+      quotedCatCount: this.quotedCatCount() ?? undefined,
       pricingQuote: this.price.previous,
       pricingInputs: pricingRequested
         ? (this.quotePricing()?.captureInputs() ?? this.seedInputs())
@@ -971,6 +991,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     this.endAt.set(draft.endAt);
     this.notes.set(draft.notes);
     this.sourceQuote.set(draft.quote ?? null);
+    this.quotedCatCount.set(draft.quotedCatCount ?? null);
     if (draft.pricingRequested !== false || draft.quote) {
       this.seedQuote.set(draft.pricingQuote ?? draft.quote);
       this.price.restore(
@@ -987,6 +1008,9 @@ export class StayCreatePage implements OnInit, AfterViewInit {
         draft.invalidPriceEntry,
       );
       this.seedInputs.set(draft.pricingInputs);
+      if (draft.quotedCatCount && this.seedQuote()?.request.catCount !== draft.quotedCatCount) {
+        this.price.preserveForCatCount(draft.quotedCatCount);
+      }
     }
     this.pricingRequested.set(draft.pricingRequested ?? Boolean(draft.quote));
     if (draft.depositAmount?.trim()) {

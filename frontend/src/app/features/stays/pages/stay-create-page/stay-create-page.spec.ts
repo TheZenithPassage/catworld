@@ -1543,6 +1543,140 @@ describe('StayCreatePage', () => {
     );
   });
 
+  it('updates the quoted count explicitly, preserves the draft and submits only the new reference', async () => {
+    TestBed.inject(I18nService).language.set('es');
+    arriveFromQuote(originalQuote);
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    component.depositAmount.set('31000');
+    component.depositDate.set('2099-01-01');
+    component.notes.set('Call before arriving');
+    component.price.choose({ agreedAmount: '165000', reasonCode: 'SPECIAL_PRICE' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.expectedCatCount()).toBe(2);
+    component.submit();
+    expect(stayApiService.createStay).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('seleccionaste 1');
+    const pending = new Subject<StayQuotePreview>();
+    stayApiService.previewQuote.mockReturnValueOnce(pending);
+    const action = fixture.nativeElement.querySelector(
+      '.quote-cat-mismatch button',
+    ) as HTMLButtonElement;
+    action.click();
+    fixture.detectChanges();
+    expect(component.expectedCatCount()).toBe(1);
+    expect(fixture.nativeElement.textContent).toContain('Cantidad solicitada: 1 gato');
+    expect(stayApiService.previewQuote).toHaveBeenLastCalledWith(
+      expect.objectContaining({ catCount: 1, litterMode: 'AMOUNT', litterAmount: '10500' }),
+    );
+    component.submit();
+    expect(stayApiService.createStay).not.toHaveBeenCalled();
+    pending.next({
+      ...refreshedQuote,
+      version: 'one-cat',
+      accommodationAmount: '90000',
+      subtotal: '110500',
+      total: '110500',
+    });
+    pending.complete();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('La cotización es para 1 gato.');
+    expect(component.price.decision()).toEqual(
+      expect.objectContaining({ agreedAmount: '165000', reasonCode: 'SPECIAL_PRICE' }),
+    );
+
+    visitOwnerCreationAndReturn();
+    await fixture.whenStable();
+    expect(component.expectedCatCount()).toBe(1);
+    expect(component.selectedCatIds()).toEqual(['cat-1']);
+    expect(component.depositAmount()).toBe('31000');
+    expect(component.notes()).toBe('Call before arriving');
+    expect(component.price.decision()).toEqual(
+      expect.objectContaining({ agreedAmount: '165000', reasonCode: 'SPECIAL_PRICE' }),
+    );
+    stayApiService.createStay.mockReturnValue(of(createdStay));
+    component.submit();
+    expect(stayApiService.createStay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ownerId: 'owner-1',
+        catIds: ['cat-1'],
+        deposit: { amount: '31000', paymentDate: '2099-01-01', note: null },
+        quote: expect.objectContaining({ catCount: 1, litterAmount: '10500' }),
+        pricingDecision: expect.objectContaining({ agreedAmount: '165000' }),
+      }),
+    );
+  });
+
+  it('asks again if another cat is added after accepting a different count', async () => {
+    const id = arriveFromQuote(originalQuote);
+    selectOwner();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.quote-cat-mismatch button')).toBeNull();
+    component.onCatToggle('cat-1', true);
+    fixture.detectChanges();
+    TestBed.inject(I18nService).language.set('en');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('.quote-cat-mismatch button')?.textContent,
+    ).toContain('Update quote for 1 cat');
+    expect(
+      fixture.nativeElement.querySelector('[data-practice="quote-carried-cat-count"]'),
+    ).toBeTruthy();
+    TestBed.inject(I18nService).language.set('es');
+    component.updateQuoteCatCount();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    component.createRelated('cat', new Event('click', { cancelable: true }));
+    const flow = TestBed.inject(CreationFlowService);
+    routerEvents.next(new NavigationStart(2, `/cats/new?creationFlowId=${id}`, 'imperative'));
+    flow.expectHop(id, '/cats/new', '/stays/new');
+    queryParams = { [CREATION_FLOW_QUERY_PARAM]: id, ownerId: 'owner-1', catId: 'cat-2' };
+    routerEvents.next(new NavigationStart(3, `/stays/new?creationFlowId=${id}`, 'imperative'));
+    fixture.destroy();
+    createComponent();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.selectedCatIds()).toEqual(['cat-1', 'cat-2']);
+    expect(component.expectedCatCount()).toBe(1);
+    expect(
+      fixture.nativeElement.querySelector('.quote-cat-mismatch button')?.textContent,
+    ).toContain('2 gatos');
+    component.submit();
+    expect(stayApiService.createStay).not.toHaveBeenCalled();
+  });
+
+  it('keeps the chosen amount if a related record is opened while the new count is calculating', async () => {
+    arriveFromQuote(originalQuote);
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    component.price.round(null);
+    expect(component.price.decision().agreedAmount).toBe('180000');
+    const pending = new Subject<StayQuotePreview>();
+    stayApiService.previewQuote.mockReturnValueOnce(pending);
+    component.updateQuoteCatCount();
+    fixture.detectChanges();
+    expect(pending.observed).toBe(true);
+    stayApiService.previewQuote.mockReturnValue(
+      of({
+        ...refreshedQuote,
+        accommodationAmount: '90000',
+        subtotal: '110500',
+        total: '110500',
+      }),
+    );
+    visitOwnerCreationAndReturn();
+    await fixture.whenStable();
+    expect(component.expectedCatCount()).toBe(1);
+    expect(component.price.decision().agreedAmount).toBe('180000');
+    expect(component.price.quote()?.request.catCount).toBe(1);
+  });
+
   it('preserves the open breakdown and focus during a delayed reference refresh', async () => {
     arriveFromQuote(originalQuote);
     await fixture.whenStable();

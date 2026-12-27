@@ -61,6 +61,12 @@ export class FirstPriceEditor {
   previous?: StayQuoteDraft;
   invalidEntry = false;
   private readonly quotedAdjustment = signal<bigint | null>(null);
+  private preservedCatCount: number | null = null;
+
+  preserveForCatCount(count: number): void {
+    this.chosen = true;
+    this.preservedCatCount = count;
+  }
 
   get fromQuote(): boolean {
     return this.quotedAdjustment() !== null;
@@ -127,6 +133,8 @@ export class FirstPriceEditor {
   update(draft: StayQuoteDraft | null): void {
     this.quote.set(draft);
     if (!draft) return;
+    const preserveAccommodation = this.preservedCatCount === draft.request.catCount;
+    if (preserveAccommodation) this.preservedCatCount = null;
     const previous = this.previous;
     this.previous = draft;
     if (!this.chosen) {
@@ -169,6 +177,7 @@ export class FirstPriceEditor {
     if (transferChanged) delta += BigInt(now.transferAmount) - BigInt(was.transferAmount);
     if (
       accommodationChanged &&
+      !preserveAccommodation &&
       now.accommodationAmount !== null &&
       was.accommodationAmount !== null
     ) {

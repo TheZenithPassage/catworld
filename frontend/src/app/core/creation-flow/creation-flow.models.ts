@@ -79,6 +79,7 @@ export interface StayCreationDraft {
   departureTransferRequired?: boolean;
   transferWaived?: boolean;
   quote?: StayQuoteDraft;
+  quotedCatCount?: number;
   pricingQuote?: StayQuoteDraft;
   pricingInputs?: StayQuoteInputs;
   priceFromQuote?: boolean;

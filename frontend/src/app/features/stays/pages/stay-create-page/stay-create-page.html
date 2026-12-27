@@ -87,10 +87,12 @@
       }
     </div>
 
-    @if (expectedCatCount(); as count) {
-      <p class="quoted-cat-count" data-practice="quote-carried-cat-count">
-        {{ bookingText().quoteCatCount(count) }}
-      </p>
+    @if (!selectedOwnerId()) {
+      @if (expectedCatCount(); as count) {
+        <p class="quoted-cat-count" data-practice="quote-carried-cat-count">
+          {{ bookingText().quoteCatCount(count) }}
+        </p>
+      }
     }
 
     @if (selectedOwnerId()) {
@@ -102,7 +104,9 @@
         role="group"
         aria-labelledby="stay-cat-selection-title"
         [attr.inert]="practiceCatsLocked() ? '' : null"
-        [attr.aria-describedby]="attempted() === 'cats' && catsIssue() ? 'cats-error' : null"
+        [attr.aria-describedby]="
+          quoteCatMismatch() || (attempted() === 'cats' && catsIssue()) ? 'cats-error' : null
+        "
       >
         <h3
           id="stay-cat-selection-title"
@@ -116,8 +120,34 @@
           }
         </h3>
 
-        @if (attempted() === 'cats' && catsIssue(); as issue) {
+        @if (quoteCatMismatch(); as mismatch) {
+          <div class="quote-cat-mismatch">
+            <p
+              id="cats-error"
+              data-practice="quote-carried-cat-count"
+              [attr.role]="attempted() === 'cats' ? 'alert' : 'status'"
+            >
+              {{ bookingText().quoteCatMismatch(mismatch.expected, mismatch.selected) }}
+            </p>
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="submitting()"
+              (click)="updateQuoteCatCount()"
+            >
+              {{ bookingText().updateQuoteCatCount(mismatch.selected) }}
+            </button>
+          </div>
+        } @else if (attempted() === 'cats' && catsIssue(); as issue) {
           <p id="cats-error" role="alert" class="field-issue">{{ issue }}</p>
+        } @else if (expectedCatCount(); as count) {
+          <p class="quoted-cat-count" data-practice="quote-carried-cat-count">
+            {{
+              quotedCatCount() && price.quote()?.request?.catCount !== count
+                ? bookingText().quoteCatCountPending(count)
+                : bookingText().quoteCatCount(count)
+            }}
+          </p>
         }
         <div class="cat-selection">
           @if (availableCats().length === 0) {
