@@ -884,11 +884,16 @@ describe('CatEditor', () => {
   );
 
   it('shows a legacy litter description without choosing its source and omits it from an unrelated edit', async () => {
-    catApiService.getCatById.mockReturnValue(of({ ...cat, litterBrand: 'Bentonita', litterPreference: null, litterDetail: null }));
+    catApiService.getCatById.mockReturnValue(
+      of({ ...cat, litterBrand: 'Bentonita', litterPreference: null, litterDetail: null }),
+    );
     catApiService.updateCat.mockReturnValue(EMPTY);
     createComponent();
     expect(fixture.nativeElement.textContent).toContain('Bentonita');
-    expect((fixture.nativeElement.querySelector('select[name="litterChoice"]') as HTMLSelectElement).value).toBe('');
+    expect(
+      (fixture.nativeElement.querySelector('select[name="litterChoice"]') as HTMLSelectElement)
+        .value,
+    ).toBe('');
     component.color.set('Black');
     await submitRenderedForm();
     const request = catApiService.updateCat.mock.lastCall?.[1];
@@ -899,17 +904,22 @@ describe('CatEditor', () => {
   });
 
   it('restores legacy text when returning to an unconfirmed source without restoring a discarded catalog choice', async () => {
-    catApiService.getCatById.mockReturnValue(of({ ...cat, litterBrand: 'Bentonita', litterPreference: null, litterDetail: null }));
+    catApiService.getCatById.mockReturnValue(
+      of({ ...cat, litterBrand: 'Bentonita', litterPreference: null, litterDetail: null }),
+    );
     catApiService.updateCat.mockReturnValue(EMPTY);
     createComponent();
-    const select = fixture.nativeElement.querySelector('select[name="litterChoice"]') as HTMLSelectElement;
+    const select = fixture.nativeElement.querySelector(
+      'select[name="litterChoice"]',
+    ) as HTMLSelectElement;
     select.value = 'own';
     select.dispatchEvent(new Event('change', { bubbles: true }));
     fixture.detectChanges();
     await fixture.whenStable();
     expect(component.litterPreference()).toBe('OWN');
     expect(component.litterBrand()).toBe('');
-    const care = fixture.debugElement.query(By.directive(CatCareFields)).componentInstance as CatCareFields;
+    const care = fixture.debugElement.query(By.directive(CatCareFields))
+      .componentInstance as CatCareFields;
     care.chooseOwnDetail({ id: 'temporary-option', name: 'Pellets' });
     fixture.detectChanges();
     expect(component.catalogSelection().litterDetail).toBe('temporary-option');
