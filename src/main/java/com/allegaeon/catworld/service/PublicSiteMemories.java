@@ -93,10 +93,26 @@ public class PublicSiteMemories {
         boolean configured = canUpload();
         if (store == null) return new Listing(false, List.of());
         synchronized (journal) {
-            if (entries == null || !projectionKnown) throw new IOException("Memories storage is unavailable");
+            requireReadableHistory();
             return new Listing(configured, entries.values().stream().filter(entry -> entry.stayId().equals(stayId))
                     .map(this::response).toList());
         }
+    }
+
+    public PublishedMemories listPublished() throws IOException {
+        requireOutsidePractice();
+        if (store == null) return new PublishedMemories(List.of());
+        synchronized (journal) {
+            requireReadableHistory();
+            return new PublishedMemories(entries.values().stream().filter(Entry::hasPublishedLink)
+                    .map(entry -> new PublishedMemory(entry.id(), entry.title(), entry.permalink(),
+                            projected.contains(entry.publicId())))
+                    .toList());
+        }
+    }
+
+    private void requireReadableHistory() throws IOException {
+        if (entries == null || !projectionKnown) throw new IOException("Memories storage is unavailable");
     }
 
     public Memory publish(Draft draft) throws IOException {
@@ -174,7 +190,7 @@ public class PublicSiteMemories {
         requireOutsidePractice();
         synchronized (journal) {
             Entry entry = requireEntry(id);
-            if (entry.status() != Status.PUBLISHED || !isPermalink(entry.permalink())) {
+            if (!entry.hasPublishedLink()) {
                 throw new ConflictException("Website visibility requires a verified Instagram link");
             }
             if (entry.wantsWebsite() != selected) {
@@ -576,6 +592,10 @@ public class PublicSiteMemories {
                          boolean retrievingLink) {}
 
     public record Listing(boolean configured, List<Memory> items) {}
+
+    public record PublishedMemories(List<PublishedMemory> items) {}
+
+    public record PublishedMemory(UUID id, String title, String permalink, boolean onWebsite) {}
 
     public record Draft(UUID id, UUID stayId, String title, String caption, boolean onWebsite,
                         boolean permissionConfirmed, String reviewedUnconfirmed,

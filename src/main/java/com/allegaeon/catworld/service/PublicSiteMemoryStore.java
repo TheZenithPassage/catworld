@@ -249,8 +249,11 @@ final class PublicSiteMemoryStore {
         }
 
         boolean visible() {
-            return wantsWebsite && status == PublicSiteMemories.Status.PUBLISHED
-                    && PublicSiteMemories.isPermalink(permalink);
+            return wantsWebsite && hasPublishedLink();
+        }
+
+        boolean hasPublishedLink() {
+            return status == PublicSiteMemories.Status.PUBLISHED && PublicSiteMemories.isPermalink(permalink);
         }
 
         Entry container(String value) {

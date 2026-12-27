@@ -40,6 +40,11 @@ public class PublicSiteMemoriesController {
         return memories.list(stayId);
     }
 
+    @GetMapping("/published")
+    public PublicSiteMemories.PublishedMemories listPublished() throws IOException {
+        return memories.listPublished();
+    }
+
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public PublicSiteMemories.Memory publish(@RequestParam UUID id, @RequestParam UUID stayId,
             @RequestParam String title, @RequestParam String caption, @RequestParam String onWebsite,

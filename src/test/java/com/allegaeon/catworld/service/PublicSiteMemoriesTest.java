@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartResolver;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -45,6 +46,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -113,7 +115,8 @@ class PublicSiteMemoriesTest {
 
     @Test
     void routesRequireAdminAndRejectPracticeBeforeUsingTheBusinessStay() throws Exception {
-        for (var request : List.of(get(API), post(API), put(API + "/{id}/visibility", UUID.randomUUID()),
+        for (var request : List.of(get(API), get(API + "/published"), post(API),
+                put(API + "/{id}/visibility", UUID.randomUUID()),
                 post(API + "/{id}/permalink", UUID.randomUUID()))) {
             mvc.perform(request).andExpect(status().isUnauthorized());
             mvc.perform(request.with(user("staff").roles("STAFF"))).andExpect(status().isForbidden());
@@ -163,7 +166,10 @@ class PublicSiteMemoriesTest {
             mvc.perform(upload(UUID.randomUUID(), ineligible, "true", "true", video(), cover()))
                     .andExpect(status().isConflict());
         }
-        list(UUID.randomUUID()).andExpect(status().isNotFound());
+        UUID missing = UUID.randomUUID();
+        list(missing).andExpect(status().isNotFound());
+        mvc.perform(upload(UUID.randomUUID(), missing, "true", "true", video(), cover()))
+                .andExpect(status().isNotFound());
         mvc.perform(upload(UUID.randomUUID(), stayId, "true", "false", video(), cover()))
                 .andExpect(status().isBadRequest());
         mvc.perform(upload(UUID.randomUUID(), stayId, "true", "true",
@@ -180,7 +186,7 @@ class PublicSiteMemoriesTest {
     }
 
     @Test
-    void publishesOnlyAnOpaqueCoverAndLinkAndLetsAdminHideWithoutReposting() throws Exception {
+    void publishesOnlyAnOpaqueCoverAndLinkAndLetsAdminHideWithoutTheStay() throws Exception {
         UUID id = UUID.randomUUID();
         when(instagram.create(any(), eq(CAPTION))).thenAnswer(invocation -> {
             URI transfer = invocation.getArgument(0);
@@ -236,14 +242,24 @@ class PublicSiteMemoriesTest {
         doReturn(false).when(transfers).available(any());
         list(stayId).andExpect(status().isOk()).andExpect(jsonPath("$.configured").value(false));
         postMemory(UUID.randomUUID(), true).andExpect(status().isServiceUnavailable());
+        when(stays.findById(stayId)).thenReturn(Optional.empty());
+        when(instagram.configured()).thenReturn(false);
+        list(stayId).andExpect(status().isNotFound());
+        JsonNode expected = json.valueToTree(Map.of(
+                "id", id.toString(), "title", TITLE, "permalink", PERMALINK, "onWebsite", true));
+        assertEquals(expected, publishedCard(id));
+        assertArrayEquals(NORMALIZED_COVER, Files.readAllBytes(publicCover));
+
         visibility(id, false).andExpect(status().isOk()).andExpect(jsonPath("$.onWebsite").value(false));
         assertNoPublicMemories();
         assertFalse(Files.exists(publicCover));
+        assertFalse(publishedCard(id).get("onWebsite").asBoolean());
         visibility(id, true).andExpect(status().isOk()).andExpect(jsonPath("$.onWebsite").value(true));
         assertArrayEquals(NORMALIZED_COVER, Files.readAllBytes(publicCover));
         visibility(id, false).andExpect(status().isOk());
         verify(instagram, times(1)).create(any(), eq(CAPTION));
         verify(instagram, times(1)).publish("container");
+        verify(instagram, times(1)).permalink("media");
     }
 
     @Test
@@ -469,6 +485,7 @@ class PublicSiteMemoriesTest {
                 .andExpect(jsonPath("$.items[0].status").value("PUBLISHED"))
                 .andExpect(jsonPath("$.items[0].retrievingLink").value(false))
                 .andExpect(jsonPath("$.items[0].onWebsite").value(false));
+        listPublished().andExpect(jsonPath("$.items[?(@.id == '%s')]".formatted(publishedWithoutLink)).isEmpty());
         visibility(publishedWithoutLink, true).andExpect(status().isConflict());
 
         recover(publishedWithoutLink).andExpect(status().isOk())
@@ -573,6 +590,16 @@ class PublicSiteMemoriesTest {
 
     private ResultActions list(UUID stay) throws Exception {
         return mvc.perform(get(API).param("stayId", stay.toString()).with(user("admin").roles("ADMIN")));
+    }
+
+    private ResultActions listPublished() throws Exception {
+        return mvc.perform(get(API + "/published").with(user("admin").roles("ADMIN")));
+    }
+
+    private JsonNode publishedCard(UUID id) throws Exception {
+        String body = listPublished().andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return json.readTree(body).get("items").valueStream()
+                .filter(item -> item.get("id").asString().equals(id.toString())).findFirst().orElseThrow();
     }
 
     private ResultActions recover(UUID id) throws Exception {
