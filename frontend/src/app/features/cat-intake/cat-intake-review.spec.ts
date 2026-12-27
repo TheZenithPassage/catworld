@@ -1496,10 +1496,16 @@ describe('CatIntakeReview', () => {
         expectedLabels.splice(portraitPosition, 0, 'Foto de perfil');
       expect(labels()).toEqual(expectedLabels);
       expect(api.getReviewPhoto.mock.calls).toEqual(photos.map(({ id }) => [item.id, id]));
+      const secondItem = [...root.querySelectorAll('.proof-grid li')].find(
+        (entry) => entry.querySelector('strong')?.textContent?.trim() === secondLabel,
+      )!;
+      expect(secondItem.querySelector('.proof-thumbnail[aria-hidden="true"]')).not.toBeNull();
+      expect(secondItem.querySelector('[role="status"]')?.textContent).toContain('Cargando foto');
 
       loading.next(secondProof);
       loading.complete();
       fixture.detectChanges();
+      expect(secondItem.querySelector('.proof-thumbnail[aria-hidden="true"]')).toBeNull();
       root
         .querySelector<HTMLButtonElement>('[aria-label="Ampliar comprobante de vacunación 2"]')!
         .click();

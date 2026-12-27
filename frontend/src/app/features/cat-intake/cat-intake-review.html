@@ -129,7 +129,8 @@
                           </p>
                         }
                       } @else if (photo.state === 'loading') {
-                        <p role="status">{{ copy().photoLoading }}</p>
+                        <div class="proof-thumbnail" aria-hidden="true"></div>
+                        <p class="photo-note" role="status">{{ copy().photoLoading }}</p>
                       } @else {
                         @if (photo.state === 'failed') {
                           <p role="alert">{{ copy().photoFailed }}</p>
