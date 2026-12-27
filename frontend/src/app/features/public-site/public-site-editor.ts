@@ -237,6 +237,26 @@ export class PublicSiteEditor {
       .pipe(map((discard) => discard === true));
   }
 
+  protected revealFocusedControl(event: FocusEvent): void {
+    const control = event.target;
+    if (!(control instanceof HTMLElement)) return;
+    const win = control.ownerDocument.defaultView;
+    // WebKit can scroll a focused field beneath the sticky toolbar (or above
+    // the viewport on a phone), even when scroll-margin is set.
+    win?.requestAnimationFrame(() => {
+      const toolbar = this.toolbar()?.nativeElement;
+      if (!toolbar || control.ownerDocument.activeElement !== control) return;
+      const viewportTop = win.visualViewport?.offsetTop ?? 0;
+      const toolbarBottom =
+        win.getComputedStyle(toolbar).position === 'sticky'
+          ? toolbar.getBoundingClientRect().bottom
+          : viewportTop;
+      const top = (control.closest('.field-stack') ?? control).getBoundingClientRect().top;
+      const visibleTop = Math.max(viewportTop, toolbarBottom);
+      if (top < visibleTop) win.scrollBy(0, top - visibleTop - 8);
+    });
+  }
+
   protected beforeUnload(event: BeforeUnloadEvent): void {
     if (this.writing() || this.guideChanged() || this.photoDraft()) event.preventDefault();
   }
