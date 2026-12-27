@@ -917,6 +917,35 @@ for (const scrollAfterReturn of [false, true]) {
   });
 }
 
+test('Guide contact remains available after reading the instructions on a phone', async ({ page }) => {
+  await serveGuide(page);
+  await page.route('/guide-preview/guide.js', (route) =>
+    route.fulfill({ path: 'public/guide-preview/guide.js' }),
+  );
+  await page.route('/guide-preview/guide.css', (route) =>
+    route.fulfill({ path: 'public/guide-preview/guide.css' }),
+  );
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto('/#que-llevar');
+  const headerContact = page.locator('header a.contact');
+  const readingContact = page.locator('main a.reading-contact');
+  const destination = await headerContact.getAttribute('href');
+  expect(destination).toMatch(/^https:\/\/wa\.me\//);
+
+  for (const hash of ['#que-llevar', '#llegada-y-retiro']) {
+    await page.goto('/' + hash);
+    await expect(readingContact).toHaveAttribute('href', destination);
+    await expect(readingContact).toHaveText(await headerContact.innerText());
+    await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
+    await expect(readingContact).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: /^Compartir «/ })).toBeInViewport();
+  }
+
+  await page.getByRole('link', { name: 'La guardería' }).click();
+  await expect(page.getByRole('link', { name: 'La guardería' })).toHaveAttribute('aria-current', 'page');
+  await expect(readingContact).toHaveCount(0);
+});
+
 test('Guide contact and album during a cold mobile visit', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await serveGuide(page);

@@ -422,7 +422,7 @@ function guideFooter(tab, enableFooter) {
 export function showGuide(
   content,
   mediaUrl,
-  { previewTab, enableFooter, reviewsUrl, appendHome } = {},
+  { previewTab, enableFooter, reviewsUrl, readingContact, appendHome } = {},
 ) {
   const header = document.querySelector('header');
   const main = document.querySelector('main');
@@ -486,6 +486,11 @@ export function showGuide(
           }
         : (content.guide?.[tab.key] ?? { title: tab.label, sections: [] });
     const sections = sectionsFor(page.sections, content, mediaUrl, reviewsUrl);
+    if (readingContact && tab.key !== 'home' && sections.childElementCount) {
+      const link = element('a', 'reading-contact', readingContact.textContent.trim());
+      link.href = readingContact.href;
+      sections.append(link);
+    }
     if (!content.guide) {
       sections.append(
         element('p', '', 'No pudimos cargar la guía completa. Probá recargar la página.'),

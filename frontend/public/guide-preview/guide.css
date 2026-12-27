@@ -316,6 +316,21 @@ h1:not(:has(+ p)) {
 .sections p {
   max-width: 72ch;
 }
+.sections > .reading-contact {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border-top: 0;
+  color: var(--rust);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.reading-contact:hover {
+  color: var(--plum);
+}
 .gallery,
 .questions {
   min-width: 0;
@@ -585,6 +600,17 @@ footer input {
 }
 
 @media (min-width: 56rem) {
+  .feature {
+    justify-content: flex-start;
+    gap: 2rem;
+  }
+  .feature .copy {
+    min-width: 0;
+  }
+  .feature .spot {
+    margin-right: 0;
+  }
+
   /* Pair the album with just one adjacent group, even between two question groups. */
   .sections > .gallery:has(+ .questions),
   .sections > .questions:has(+ .gallery):not(:has(+ .gallery + .questions)) {
