@@ -205,6 +205,11 @@
   }
 }
 
+.practice-stage-card.practice-stage-form-scroll .practice-stage-label::after {
+  content: '↕' / '';
+  color: var(--color-nav-accent);
+}
+
 // A short reading pause should leave the results and their headings in view.
 @media (min-width: 32rem) {
   .practice-stage-card.practice-stage-summary {

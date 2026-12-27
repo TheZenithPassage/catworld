@@ -407,8 +407,10 @@ export class PracticeStage {
     this.document.addEventListener('transitioncancel', this.refresh, { signal });
     this.document.addEventListener('animationcancel', this.refresh, { signal });
     this.window.visualViewport?.addEventListener('resize', this.refresh, { signal });
+    this.window.visualViewport?.addEventListener('resize', this.frameFocusedForm, { signal });
     this.window.visualViewport?.addEventListener('scroll', this.refresh, { signal });
     this.window.addEventListener('resize', this.reframeResult, { signal });
+    this.window.addEventListener('resize', this.frameFocusedForm, { signal });
     this.motion.addEventListener(
       'change',
       () => {
@@ -662,7 +664,7 @@ export class PracticeStage {
     }
     wrapper.ariaDetailsElements = context;
     const position = this.fitViewport(wrapper, context, panel?.getBoundingClientRect());
-    const { viewport, target, above, below, dock, overviewSpace } = position;
+    const { viewport, target, focused, above, below, dock, overviewSpace } = position;
     const overview =
       !panel && !this.step?.interactive && (this.step?.centerOnArea || this.step?.keepVisible);
     const regions = visibleContext(context, viewport);
@@ -701,7 +703,12 @@ export class PracticeStage {
       y = target.top - bounds.height - 14;
     } else if (dock) {
       x = target.left + (target.width - bounds.width) / 2;
-      y = above > below ? viewport.top + above - bounds.height - 12 : viewport.bottom - below + 12;
+      if (focused) {
+        y = above >= below ? viewport.top + 8 : viewport.bottom - bounds.height - 8;
+      } else {
+        y =
+          above > below ? viewport.top + above - bounds.height - 12 : viewport.bottom - below + 12;
+      }
     } else if (
       overview ||
       (!this.step?.interactive && target.height > viewport.height / 2 && !fitsAbove)
@@ -764,15 +771,15 @@ export class PracticeStage {
     ) {
       // When the whole form cannot fit beside the guide, protect the active
       // field first and prefer covering empty space over the submit action.
-      let priority = target;
+      let priority = focused ?? target;
       let obstacles = regions;
       if (
         dock &&
         this.target instanceof HTMLFormElement &&
-        bounds.height + 20 > Math.max(above, below)
+        (focused || bounds.height + 20 > Math.max(above, below))
       ) {
         const active = this.target.querySelector<HTMLElement>(':focus');
-        if (active) {
+        if (active && !focused) {
           const field = active.closest<HTMLElement>('mat-form-field') ?? active;
           const [box] = visibleContext([field], viewport);
           priority =
@@ -872,26 +879,20 @@ export class PracticeStage {
     }
   }
 
-  private fitViewport(wrapper: HTMLElement, context: HTMLElement[] = [], panel?: DOMRect) {
+  private get viewport() {
     const visual = this.window.visualViewport;
-    const viewport = new DOMRect(
+    return new DOMRect(
       visual?.offsetLeft ?? 0,
       visual?.offsetTop ?? 0,
       visual?.width ?? this.window.innerWidth,
       visual?.height ?? this.window.innerHeight,
     );
+  }
+
+  private fitViewport(wrapper: HTMLElement, context: HTMLElement[] = [], panel?: DOMRect) {
+    const viewport = this.viewport;
     const target = this.visibleTarget(viewport);
     const hasPanel = !!panel?.height;
-    const above = Math.max(
-      0,
-      Math.min(target?.top ?? viewport.bottom, hasPanel ? panel.top : viewport.bottom) -
-        viewport.top,
-    );
-    const below = Math.max(
-      0,
-      viewport.bottom -
-        Math.max(target?.bottom ?? viewport.top, hasPanel ? panel.bottom : viewport.top),
-    );
     const unit = this.rootFontSize;
     const overviewSpace =
       !hasPanel && target && this.step?.centerOnArea && this.isNarrowOverview(target, unit)
@@ -908,6 +909,31 @@ export class PracticeStage {
       Math.max(target.left - viewport.left, viewport.right - target.right) >=
         wrapper.offsetWidth + 20;
     const inDialog = !!this.target?.closest(dialogContainer);
+    const formRoom = target
+      ? Math.max(target.top - viewport.top, viewport.bottom - target.bottom)
+      : 0;
+    const field =
+      !beside && !hasPanel && !inDialog && formRoom < wrapper.scrollHeight + 20
+        ? this.focusedFormField()
+        : null;
+    const fieldBox = field ? visibleContext([field], viewport)[0] : undefined;
+    const focused =
+      fieldBox &&
+      Math.max(fieldBox.left - viewport.left, viewport.right - fieldBox.right) <
+        wrapper.offsetWidth + 20
+        ? fieldBox
+        : undefined;
+    const anchor = focused ?? target;
+    const above = Math.max(
+      0,
+      Math.min(anchor?.top ?? viewport.bottom, hasPanel ? panel.top : viewport.bottom) -
+        viewport.top,
+    );
+    const below = Math.max(
+      0,
+      viewport.bottom -
+        Math.max(anchor?.bottom ?? viewport.top, hasPanel ? panel.bottom : viewport.top),
+    );
     const room = overviewSpace
       ? overviewSpace.bottom - overviewSpace.top
       : Math.max(above, below) - 20;
@@ -925,7 +951,7 @@ export class PracticeStage {
         (!beside && (inDialog || this.step?.interactive || (this.readingResult && room >= 72))));
     // The pinned exit can wrap. Leave at least one full line to read below
     // it, including with larger text and the on-screen keyboard open.
-    const compact = (dock || !!overviewSpace) && room < 7 * unit;
+    const compact = (dock || !!overviewSpace) && room < (focused ? 9 : 7) * unit;
     wrapper.classList.toggle('practice-stage-compact', compact);
     const bar = compact ? stageBar?.offsetHeight : 0;
     const limit = dock || overviewSpace ? Math.max((bar ?? 0) + 2 * unit, room) : viewport.height;
@@ -938,8 +964,77 @@ export class PracticeStage {
       if (overviewSpace && copy.scrollHeight > copy.clientHeight) copy.tabIndex = 0;
       else copy.removeAttribute('tabindex');
     }
-    return { viewport, target, above, below, dock, overviewSpace };
+    wrapper.classList.toggle(
+      'practice-stage-form-scroll',
+      !!focused && wrapper.scrollHeight > wrapper.clientHeight + 1,
+    );
+    return { viewport, target, focused, above, below, dock, overviewSpace };
   }
+
+  private focusedFormField() {
+    const active = this.document.activeElement;
+    return this.step?.interactive &&
+      this.step.fieldHints &&
+      this.target instanceof HTMLFormElement &&
+      this.target.contains(active) &&
+      active?.closest('app-temporal-picker')
+      ? active.closest<HTMLElement>('mat-form-field')
+      : null;
+  }
+
+  private readonly frameFocusedForm = () => {
+    const field = this.focusedFormField();
+    const form = this.target;
+    const card = this.popover?.wrapper;
+    if (!field || !form || !card || this.activePanel() || form.closest(dialogContainer)) return;
+    const reframe = () => {
+      if (this.listeners.signal.aborted || this.focusedFormField() !== field || !card.isConnected)
+        return;
+      const viewport = this.viewport;
+      const bounds = form.getBoundingClientRect();
+      const active = field.getBoundingClientRect();
+      if (
+        Math.max(active.left - viewport.left, viewport.right - active.right) >=
+        card.offsetWidth + 20
+      )
+        return;
+      const needed = card.scrollHeight + card.offsetHeight - card.clientHeight + 20;
+      if (Math.max(bounds.top - viewport.top, viewport.bottom - bounds.bottom) >= needed) return;
+      const dateFields = Array.from(
+        form.querySelectorAll('mat-form-field:has(app-temporal-picker)'),
+      );
+      const dateBoxes = dateFields.map((element) => element.getBoundingClientRect());
+      const datesTop = Math.min(...dateBoxes.map((box) => box.top));
+      const datesBottom = Math.max(...dateBoxes.map((box) => box.bottom));
+      const room = viewport.height - needed - 8;
+      const bothFit = datesBottom - datesTop <= room;
+      const top = bothFit ? datesTop : active.top;
+      const bottom = bothFit ? datesBottom : active.bottom;
+      if (bottom - top > room) return;
+
+      // Move only enough to read the instruction with the selected field.
+      // When both date fields fit, keep their comparison available.
+      const before = Math.min(0, top - viewport.top - needed);
+      const after = Math.max(0, bottom - viewport.bottom + needed);
+      const scroll = this.document.scrollingElement!;
+      const availableBelow = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop;
+      const moves = [before, after].filter(
+        (delta) =>
+          delta >= -scroll.scrollTop &&
+          delta <= availableBelow &&
+          top - delta >= viewport.top + 8 &&
+          bottom - delta <= viewport.bottom - 8,
+      );
+      if (!moves.length) return;
+      const delta = moves.reduce((best, move) => (Math.abs(move) < Math.abs(best) ? move : best));
+      if (delta) {
+        this.window.scrollBy({ top: delta, behavior: 'instant' });
+        this.refresh();
+      }
+    };
+    // Measure after Driver fits the card to the new viewport and copy wraps.
+    this.window.requestAnimationFrame(() => this.window.requestAnimationFrame(reframe));
+  };
 
   private get rootFontSize() {
     return parseFloat(this.window.getComputedStyle(this.document.documentElement).fontSize);
@@ -1136,6 +1231,7 @@ export class PracticeStage {
       this.target.contains(event.target)
     ) {
       this.refresh();
+      this.frameFocusedForm();
     }
     // Material can autofocus after its enter animation, including on nested dialogs.
     if (

@@ -111,6 +111,82 @@ test('Practice invitation and first step on phone and desktop', async ({ context
   expect([...unexpected]).toEqual([]);
 });
 
+test('Practice departure stays readable while typing on a short screen', async ({
+  context,
+  page,
+}) => {
+  const unexpected = new Set();
+  await serveBuild(context, unexpected);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('/api/practice/runs', (route) =>
+    route.fulfill({ status: 201, json: { handle: 'layout-practice' } }),
+  );
+  for (const [path, id] of [
+    ['/api/owners', 'layout-owner'],
+    ['/api/cats', 'layout-cat'],
+  ]) {
+    await page.route(
+      (url) => url.pathname === path,
+      (route) => route.fulfill({ status: 201, json: { id } }),
+    );
+  }
+  await page.goto('/login');
+  await page.addStyleTag({ content: 'html { font-size: 125% !important }' });
+  await signIn(page);
+  await page.getByRole('button', { name: 'Iniciar tutorial' }).click();
+  const card = page.locator('.practice-stage-card');
+  for (let step = 0; step < 2; step++) {
+    await card.getByRole('button', { name: 'Continuar' }).click();
+  }
+  await page.getByRole('button', { name: 'Crear estadía', exact: true }).click();
+  const owner = page.locator('#practice-owner-title').locator('..');
+  await owner.locator('[name=fullName]').fill('Ana Ruiz');
+  await owner.locator('[type=submit]').click();
+  const cat = page.locator('#practice-cat-title').locator('..');
+  await cat.locator('input[name=name]').fill('Luna');
+  await cat.locator('select').selectOption('FEMALE');
+  await cat.locator('[type=submit]').click();
+  const dates = page.locator('.booking-fields--dates mat-form-field');
+  for (const [part, value] of Object.entries({
+    day: '18',
+    month: '06',
+    year: '2026',
+    hour: '11',
+    minute: '00',
+  })) {
+    const segment = dates.first().locator(`input[data-part=${part}]`);
+    await segment.focus();
+    await segment.pressSequentially(value);
+  }
+  const instruction = card.locator('.driver-popover-description');
+  await expect(instruction).toContainText('18:00');
+  const departure = dates.last().locator('input[data-part=day]');
+  await departure.click();
+  await page.setViewportSize({ width: 390, height: 345 });
+  await expect
+    .poll(() =>
+      instruction.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return [...range.getClientRects()]
+          .filter((line) => line.width > 0)
+          .every((line) => {
+            const x = line.left + line.width / 2;
+            return [line.top + 2, line.bottom - 2].every((y) =>
+              element.contains(document.elementFromPoint(x, y)),
+            );
+          });
+      }),
+    )
+    .toBe(true);
+  await expect(departure).toBeFocused();
+  await expect(departure).toBeInViewport({ ratio: 1 });
+  await departure.press('2');
+  await expect(departure).toHaveValue('2');
+  expect([...unexpected]).toEqual([]);
+});
+
 test('Family receives a request on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/*', (route) => {
