@@ -9,6 +9,7 @@ import org.springframework.security.core.Authentication;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,17 +73,21 @@ public final class StaffLoginAuthenticationManager implements AuthenticationMana
 
     private synchronized void recordFailure(String key, Instant now) {
         var previous = currentFailures(key, now);
-        if (previous == null) {
-            if (failures.size() == MAX_TRACKED_NAMES) makeRoom(now);
-            failures.put(key, new FailedAttempts(1, now.plus(WINDOW)));
-            return;
+        var recent = new ArrayList<Instant>(MAX_FAILURES - 1);
+        if (previous != null) {
+            var cutoff = now.minus(WINDOW);
+            for (var failedAt : previous.recentFailures()) {
+                if (failedAt.isAfter(cutoff)) recent.add(failedAt);
+            }
+        } else if (failures.size() == MAX_TRACKED_NAMES) {
+            makeRoom(now);
         }
-        var count = previous.count() + 1;
-        if (count == MAX_FAILURES) {
-            failures.put(key, new FailedAttempts(count, now.plus(PAUSE)));
+        if (recent.size() == MAX_FAILURES - 1) {
+            failures.put(key, new FailedAttempts(List.of(), now.plus(PAUSE)));
             throw new StaffLoginRateLimitedException(PAUSE.toSeconds());
         }
-        failures.put(key, new FailedAttempts(count, previous.expiresAt()));
+        recent.add(now);
+        failures.put(key, new FailedAttempts(List.copyOf(recent), now.plus(WINDOW)));
     }
 
     private void makeRoom(Instant now) {
@@ -94,9 +99,10 @@ public final class StaffLoginAuthenticationManager implements AuthenticationMana
         failures.remove(oldestPartial.map(Map.Entry::getKey).orElseGet(() -> failures.keySet().iterator().next()));
     }
 
-    private record FailedAttempts(int count, Instant expiresAt) {
+    private record FailedAttempts(List<Instant> recentFailures, Instant expiresAt) {
         private boolean paused() {
-            return count == MAX_FAILURES;
+            // A pause replaces the previous failures and retains only its deadline.
+            return recentFailures.isEmpty();
         }
     }
 }

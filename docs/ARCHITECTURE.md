@@ -115,10 +115,10 @@ The demo keeps its explicit credentials and generation check across shared
 dataset resets. Existing API clients that supply HTTP Basic explicitly do
 not need a browser session. Family invitations use their own bearer token.
 
-Private password sign-in and HTTP Basic share one attempt limit. Five
-failures in five minutes for a normalized login name start a five-minute
-pause. The server returns `429` and `Retry-After` in seconds from the fifth
-failure. Further requests during the pause leave its deadline in place.
+Private password sign-in and HTTP Basic share one attempt limit. The fifth
+failure within the last five minutes for a normalized login name starts a
+five-minute pause. The server returns `429` and `Retry-After` in seconds
+from that failure. Further requests during the pause leave its deadline in place.
 Successful authentication clears previous failures. The bounded counters
 live in the application process. Established sessions and remembered grants
 use their existing validation on requests that need no password.

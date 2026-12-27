@@ -43,6 +43,34 @@ class StaffLoginAuthenticationManagerTest {
     }
 
     @Test
+    void onlyTheFailureAtTheFiveMinuteBoundaryAgesOut() {
+        var clock = new TestClock();
+        var manager = new StaffLoginAuthenticationManager(request -> {
+            throw new BadCredentialsException("Invalid credentials");
+        }, clock);
+        var beforeBoundary = credentials("before-boundary", "wrong");
+        var atBoundary = credentials("at-boundary", "wrong");
+
+        assertThrows(BadCredentialsException.class, () -> manager.authenticate(beforeBoundary));
+        assertThrows(BadCredentialsException.class, () -> manager.authenticate(atBoundary));
+        clock.advance(Duration.ofMinutes(4));
+        for (int failure = 0; failure < 3; failure++) {
+            assertThrows(BadCredentialsException.class, () -> manager.authenticate(beforeBoundary));
+            assertThrows(BadCredentialsException.class, () -> manager.authenticate(atBoundary));
+        }
+
+        clock.advance(Duration.ofMillis(59_999));
+        assertEquals(300, assertThrows(StaffLoginRateLimitedException.class,
+                () -> manager.authenticate(beforeBoundary)).retryAfterSeconds());
+
+        clock.advance(Duration.ofMillis(1));
+        assertThrows(BadCredentialsException.class, () -> manager.authenticate(atBoundary));
+        clock.advance(Duration.ofMillis(1));
+        assertEquals(300, assertThrows(StaffLoginRateLimitedException.class,
+                () -> manager.authenticate(atBoundary)).retryAfterSeconds());
+    }
+
+    @Test
     void concurrentRequestsForOneNameCheckOnlyTheFirstFivePasswords() throws Exception {
         var checked = new AtomicInteger();
         var manager = new StaffLoginAuthenticationManager(request -> {
