@@ -113,6 +113,14 @@ to that parent in both projects and use the matching 1.3 site and editor. The
 site needs read access to `published/` and the administration needs write
 access to its parent.
 
+For a rehearsal, always give the public site and the administration different
+unused `--project-name` values. Set `CATWORLD_PUBLIC_PORT` to a free loopback
+port and bind the rehearsal administration to its own loopback port. Use a
+separate database volume for the rehearsal editor. Keep both origins outside
+all tunnels and leave the family intake listener disabled. Check the resolved
+projects, ports, database volume and content directory with `docker compose config`
+before starting either project.
+
 Open the restored guide without signing in and check saved text, an album
 photo and a guide illustration where present. Check the reduced-motion still
 for an animated illustration. Starter content alone signals an incomplete
@@ -283,13 +291,12 @@ against the other. Before editing either, get the expected count with
 `GET /api/stays` response from each. A date filter or an overview page
 can hide the boundary you need to check.
 
-If the rehearsal includes the public guide, give it a separate
-`CATWORLD_PUBLIC_SITE_DATA` directory. Two Compose projects can bind the same
-host directory even when they use different MySQL volumes. Leave the editor
-disabled when the rehearsal only needs Administration. The SQL dump includes
-private cat portraits and, where present, gallery and intake photos. The
-public guide and its media live in the
-[website directory](#public-boarding-website).
+If the rehearsal includes the public guide, follow the
+[website recovery procedure](#back-up-and-restore-published-website-content)
+to isolate both Compose projects, their listeners and their shared content
+directory. Leave the public-site editor and family intake listener disabled
+when checking Administration alone. The SQL dump includes private cat
+portraits and, where present, gallery and intake photos.
 
 From a private shell on the rehearsal host, use a fresh restricted directory
 outside the repository and let curl prompt for the password. Set `operator`
@@ -352,9 +359,12 @@ while regular administration and family access remain closed.
 If the check fails before that acceptance, stop the candidate and keep its
 database for diagnosis. Start the matching 1.2 images on the untouched V13
 database or restore the final V13 backup into a separate empty database and
-start 1.2 there. Point 1.2 only at V13. Its image pair cannot undo the
-candidate's Flyway migrations. A separate restore keeps both copies available
-without a volume deletion.
+start 1.2 there. Use the deployment instructions and Compose files from the
+selected 1.2 revision. For a separate restore, choose an unused `--project-name`,
+a distinct database volume and a free loopback `FRONTEND_PORT`. Confirm the
+resolved project, volume and port before starting it. Point 1.2 only at V13.
+Its image pair cannot undo the candidate's Flyway migrations. A separate
+restore keeps both copies available without a volume deletion.
 
 Before reopening access, sign in with a pre-upgrade account and confirm its
 role. Open a representative booking and compare its dates, agreed amount,
@@ -456,6 +466,11 @@ backup process as recoverable.
 
 ## Restore and verify
 
+For a return to 1.2 before accepting writes, follow the
+[1.2 return procedure](#return-to-1-2-before-accepting-writes-in-1-3). For any
+1.2 restore, use the selected 1.2 revision's images, Compose files and
+deployment instructions.
+
 **Destructive production operation:** obtain an explicit restore decision and
 verify the chosen dump, off-host copy and compatible image/schema pair first.
 Do not erase a volume because an application container failed to start.
@@ -492,12 +507,14 @@ Staff must sign in again after restoration. Run this cleanup only during
 restoration. Before reopening access, review staff access changes made since
 the backup and reapply any necessary changes.
 
-Repeat the [release command](#prepare-ec2-and-deploy-without-compiling) with the
-compatible release record, tag, source SHA and enabled options, including
+For a 1.3 restore, repeat the [release command](#prepare-ec2-and-deploy-without-compiling)
+with the compatible release record, tag, source SHA and enabled options, including
 `--enable-public-site-editor` where needed. Recover the
 [published website content](#back-up-and-restore-published-website-content)
-separately from MySQL. Verify representative owner,
-cat, vet, stay and payment records, authentication and frontend/API health.
+separately from MySQL.
+
+Verify representative owner, cat, vet, stay and payment records,
+authentication and frontend/API health.
 For a cat with a photo, retrieve the authenticated
 `GET /api/cats/{id}/photo` JPEG before backup and after restore, then compare
 their SHA-256 digests with `sha256sum`; record a mismatch as a failed restore.
