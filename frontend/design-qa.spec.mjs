@@ -169,14 +169,14 @@ test('Practice departure stays readable while typing on a short screen', async (
       instruction.evaluate((element) => {
         const range = document.createRange();
         range.selectNodeContents(element);
-        return [...range.getClientRects()]
-          .filter((line) => line.width > 0)
-          .every((line) => {
-            const x = line.left + line.width / 2;
-            return [line.top + 2, line.bottom - 2].every((y) =>
-              element.contains(document.elementFromPoint(x, y)),
-            );
-          });
+        const lines = [...range.getClientRects()].filter((line) => line.width > 0 && line.height > 0);
+        if (!lines.length) return false;
+        return lines.every((line) => {
+          const x = line.left + line.width / 2;
+          return [line.top + 2, line.bottom - 2].every((y) =>
+            element.contains(document.elementFromPoint(x, y)),
+          );
+        });
       }),
     )
     .toBe(true);
