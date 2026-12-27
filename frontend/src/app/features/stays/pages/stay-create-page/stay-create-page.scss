@@ -64,23 +64,8 @@
       margin-block-start: 0;
     }
   }
-  margin-bottom: 0.5rem;
   padding-bottom: 1rem;
   border-bottom: 1px solid var(--color-border);
-}
-
-.stay-form > app-ui-state,
-.stay-form > .field-with-action,
-.stay-form > .cat-group,
-.stay-form > .select-owner-hint,
-.stay-form > .quoted-cat-count,
-.stay-form > .date-transfer-row,
-.stay-form > .transfer-options-container,
-.stay-form > .pricing-panel,
-.stay-form > .deposit,
-.stay-form > mat-form-field:has(textarea),
-.stay-form > .form-actions {
-  grid-column: 1 / -1;
 }
 
 .select-owner-hint,
@@ -107,14 +92,13 @@
 .date-transfer-row {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   align-items: flex-start;
   gap: 1rem;
 }
 
 .date-transfer-row > :is(.booking-period, .dates) {
   flex: 1 1 min(100%, 36rem);
-  max-inline-size: 49rem;
+  min-inline-size: 0;
 }
 
 .dates {
@@ -122,30 +106,17 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 }
 
-.deposit {
-  justify-self: center;
-  inline-size: min(100%, 36rem);
-}
-
-.deposit > .cw-control-help {
-  justify-content: center;
-}
-
 .deposit-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
-  inline-size: min(100%, 14rem);
+  inline-size: min(100%, 19rem);
   min-inline-size: 0;
 }
 
-.deposit-fields:has(app-temporal-picker) {
-  inline-size: min(100%, 17rem);
-}
-
-@container (min-width: 32rem) {
+@container (min-width: 31rem) {
   .deposit-fields:has(app-temporal-picker) {
-    inline-size: 31rem;
+    inline-size: min(100%, 30rem);
     grid-template-columns: minmax(0, 7fr) minmax(0, 8fr);
   }
 }
@@ -160,7 +131,6 @@
   min-height: 3.5rem;
   max-inline-size: 100%;
   align-items: center;
-  justify-content: center;
   column-gap: 0.35rem;
 
   @container (max-width: 16rem) {
@@ -186,12 +156,11 @@
 .transfer-options {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 0.75rem 1rem;
   min-width: 0;
 
   > .transfer-option {
-    flex: 0 1 min(100%, 12rem);
+    flex: 1 1 min(100%, 12rem);
     min-inline-size: 0;
   }
 }
@@ -199,7 +168,7 @@
 .transfer-option,
 .cat-option {
   width: 100%;
-  padding: 0.2rem 0.45rem;
+  padding: 0.2rem 1rem 0.2rem 0.35rem;
 }
 
 .stay-form > app-ui-state {
@@ -208,10 +177,9 @@
 
 .cat-group {
   display: grid;
-  gap: 1rem;
+  gap: 0.5rem;
   min-width: 0;
-  margin-bottom: 0.5rem;
-  padding-bottom: 1.5rem;
+  padding-bottom: 1rem;
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -225,8 +193,8 @@
 
 .cat-selection {
   display: grid;
-  gap: 1rem;
-  padding-top: 0.5rem;
+  min-width: 0;
+  gap: 0.75rem;
 }
 
 .cat-options {
@@ -270,17 +238,44 @@
   text-align: center;
 }
 
-@container stay-create (min-width: 33rem) {
-  .stay-form {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.booking-terms,
+.stay-edit-page .pricing-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding-block: 1rem;
+  border-block: 1px solid var(--color-border);
 }
 
 .pricing-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.8rem;
-  padding-block: 0.9rem 1rem;
-  border-block: 1px solid var(--color-border);
+}
+
+.price-pending .pricing-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+@container (min-width: 52rem) {
+  .price-pending {
+    grid-template-columns: minmax(0, 1fr) min(48%, 30rem);
+    align-items: center;
+    gap: 1.5rem;
+  }
+
+  .price-pending .deposit-fields {
+    flex: 1;
+  }
+
+  .price-pending .deposit {
+    padding-inline-start: 1.5rem;
+    border-inline-start: 1px solid var(--color-border);
+  }
 }
 
 .pricing-panel h3,
@@ -296,6 +291,12 @@
 
 .pricing-panel > button {
   justify-self: start;
+}
+
+@container (max-width: 26rem) {
+  .price-pending .pricing-panel > button {
+    width: 100%;
+  }
 }
 
 .price-editor:not([hidden]) {

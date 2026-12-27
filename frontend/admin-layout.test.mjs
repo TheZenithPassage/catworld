@@ -102,10 +102,22 @@ test('Navigation, stays and catalog actions reflow', { timeout: 60_000 }, async 
   await newBooking.click();
   await page.waitForURL((url) => url.pathname === bookingPath);
   const row = page.locator('.date-transfer-row');
+  await checkBookingRow(row, desktop.width);
+  const deposit = page.locator('[name="depositAmount"]');
+  const initialDeposit = await deposit.boundingBox();
+  const price = await page.locator('.pricing-panel').boundingBox();
+  assert.ok(
+    initialDeposit.y < price.y + price.height && price.y < initialDeposit.y + initialDeposit.height,
+    'Pending price and deposit should share a row on desktop',
+  );
   await row.locator('mat-checkbox label').click();
   assert.ok(await row.getByRole('checkbox').isChecked(), 'Transfer options expanded');
-  await page.locator('[name="depositAmount"]').fill('50000');
+  await deposit.fill('50000');
   await page.locator('.deposit-fields app-temporal-picker').waitFor();
+  assert.ok(
+    Math.abs(initialDeposit.x - (await deposit.boundingBox()).x) <= 1,
+    'Showing the deposit date should keep the amount anchored while typing',
+  );
   for (const width of [1366, 390, 195]) {
     await page.setViewportSize({ width, height: 844 });
     await row.scrollIntoViewIfNeeded();
@@ -689,17 +701,16 @@ async function checkBookingRow(row, width) {
     );
   }
   const [dates, transfer] = items;
+  assert.ok(Math.abs(dates.left - left) <= 1, `Inset date group. ${detail}`);
   if (width >= 1366) {
     assert.ok(
       dates.right <= transfer.left && dates.top < transfer.bottom && transfer.top < dates.bottom,
       `Dates and transfer should fit side by side. ${detail}`,
     );
-    assert.ok(
-      Math.abs(dates.left - left - (right - transfer.right)) <= 1,
-      `Unbalanced outer space. ${detail}`,
-    );
+    assert.ok(Math.abs(right - transfer.right) <= 1, `Inset transfer group. ${detail}`);
   } else {
     assert.ok(dates.bottom <= transfer.top, `Transfer should wrap below dates. ${detail}`);
+    assert.ok(Math.abs(transfer.left - left) <= 1, `Detached transfer group. ${detail}`);
   }
 }
 

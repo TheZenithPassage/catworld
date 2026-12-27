@@ -283,114 +283,122 @@
       </fieldset>
     }
 
-    <section
-      class="pricing-panel"
-      cwTask="price"
-      aria-live="polite"
-      [attr.inert]="practice() ? '' : null"
-    >
-      <div
-        class="pricing-panel-heading"
-        cwTask=""
-        [cwHelp]="pricingRequested() ? 'agreement' : 'price'"
+    <div class="booking-terms" [class.price-pending]="!pricingRequested()">
+      <section
+        class="pricing-panel"
+        cwTask="price"
+        aria-live="polite"
+        [attr.inert]="practice() ? '' : null"
       >
-        <h3>{{ bookingText().price }}</h3>
-        <app-context-help [topic]="pricingRequested() ? 'agreement' : 'price'" />
-      </div>
-      @if (pricingRequested()) {
-        @if (stalePricing()) {
-          <p class="pricing-warning" tabindex="-1" role="status">
-            {{ text().stays.pricing.stale }}
-          </p>
-        }
-        <div class="price-editor" [hidden]="!pricingBasis()">
-          <app-stay-quote-pricing
-            [attr.inert]="submitting() ? '' : null"
-            [basis]="pricingBasis()"
-            [initialRequest]="seedQuote()?.request"
-            [initialPreview]="seedQuote()?.preview"
-            [initialInputs]="seedInputs()"
-            [firstPrice]="true"
-            (rounded)="price.round($event)"
-            (draftChange)="price.update($event)"
-          />
-          <app-first-price-fields
-            [decision]="price.decision()"
-            (decisionChange)="price.choose($event)"
-            [suggestion]="displayedPriceSuggestion()"
-            [carryQuote]="price.carriesAgainst(displayedPriceSuggestion())"
-            [disabled]="submitting() || (!quoteDraft() && !quoteReferencePending())"
-            [referencePending]="quoteReferencePending()"
-          />
+        <div
+          class="pricing-panel-heading"
+          cwTask=""
+          [cwHelp]="pricingRequested() ? 'agreement' : 'price'"
+        >
+          <h3>
+            {{ pricingRequested() ? bookingText().price : text().stays.pricing.pricePending }}
+          </h3>
+          <app-context-help [topic]="pricingRequested() ? 'agreement' : 'price'" />
         </div>
-        @if (!pricingBasis()) {
-          <p>{{ text().stays.pricing.enterInputs }}</p>
-        }
-        @if (!sourceQuote()) {
+        @if (pricingRequested()) {
+          @if (stalePricing()) {
+            <p class="pricing-warning" tabindex="-1" role="status">
+              {{ text().stays.pricing.stale }}
+            </p>
+          }
+          <div class="price-editor" [hidden]="!pricingBasis()">
+            <app-stay-quote-pricing
+              [attr.inert]="submitting() ? '' : null"
+              [basis]="pricingBasis()"
+              [initialRequest]="seedQuote()?.request"
+              [initialPreview]="seedQuote()?.preview"
+              [initialInputs]="seedInputs()"
+              [firstPrice]="true"
+              (rounded)="price.round($event)"
+              (draftChange)="price.update($event)"
+            />
+            <app-first-price-fields
+              [decision]="price.decision()"
+              (decisionChange)="price.choose($event)"
+              [suggestion]="displayedPriceSuggestion()"
+              [carryQuote]="price.carriesAgainst(displayedPriceSuggestion())"
+              [disabled]="submitting() || (!quoteDraft() && !quoteReferencePending())"
+              [referencePending]="quoteReferencePending()"
+            />
+          </div>
+          @if (!pricingBasis()) {
+            <p>{{ text().stays.pricing.enterInputs }}</p>
+          }
+          @if (!sourceQuote()) {
+            <button
+              mat-button
+              type="button"
+              [disabled]="submitting()"
+              (click)="setPricingRequested(false)"
+            >
+              {{ bookingText().returnToPending }}
+            </button>
+          }
+        } @else {
           <button
-            mat-button
+            mat-stroked-button
             type="button"
             [disabled]="submitting()"
-            (click)="setPricingRequested(false)"
+            (click)="setPricingRequested(true)"
           >
-            {{ bookingText().returnToPending }}
+            {{ bookingText().definePrice }}
           </button>
         }
-      } @else {
-        <p>{{ text().stays.pricing.pricePending }}</p>
-        <button
-          mat-stroked-button
-          type="button"
-          [disabled]="submitting()"
-          (click)="setPricingRequested(true)"
-        >
-          {{ bookingText().definePrice }}
-        </button>
-      }
-    </section>
+      </section>
 
-    <div class="deposit" data-feedback-group cwHelp="deposit" [attr.inert]="practice() ? '' : null">
-      <div class="cw-control-help">
-        <div class="deposit-fields">
-          <mat-form-field appearance="outline">
-            <mat-label>{{ bookingText().deposit }}</mat-label>
-            <input
-              matInput
-              [attr.aria-describedby]="
-                attempted() === 'deposit' && depositIssue() ? 'deposit-error' : null
-              "
-              name="depositAmount"
-              inputmode="numeric"
-              [readonly]="submitting()"
-              [ngModel]="depositAmount()"
-              (ngModelChange)="onDepositAmountChange($event)"
-              (blur)="onDepositAmountBlur()"
-            />
-          </mat-form-field>
-          @if (depositAmount().trim()) {
+      <div
+        class="deposit"
+        data-feedback-group
+        cwHelp="deposit"
+        [attr.inert]="practice() ? '' : null"
+      >
+        <div class="cw-control-help">
+          <div class="deposit-fields">
             <mat-form-field appearance="outline">
-              <mat-label>{{ bookingText().depositDate }}</mat-label>
-              <app-temporal-picker
-                #depositDatePicker
-                type="date"
-                [aria-describedby]="
-                  attempted() === 'deposit' && depositIssue() ? 'deposit-error' : undefined
+              <mat-label>{{ bookingText().deposit }}</mat-label>
+              <input
+                matInput
+                [attr.aria-describedby]="
+                  attempted() === 'deposit' && depositIssue() ? 'deposit-error' : null
                 "
-                name="depositDate"
-                required
-                [readOnly]="submitting()"
-                [restoredDraft]="depositDateDraft()"
-                [ngModel]="depositDate()"
-                (ngModelChange)="depositDate.set($event); depositDateDraft.set(undefined)"
+                name="depositAmount"
+                inputmode="numeric"
+                [readonly]="submitting()"
+                [ngModel]="depositAmount()"
+                (ngModelChange)="onDepositAmountChange($event)"
+                (blur)="onDepositAmountBlur()"
               />
             </mat-form-field>
-          }
+            @if (depositAmount().trim()) {
+              <mat-form-field appearance="outline">
+                <mat-label>{{ bookingText().depositDate }}</mat-label>
+                <app-temporal-picker
+                  #depositDatePicker
+                  type="date"
+                  [aria-describedby]="
+                    attempted() === 'deposit' && depositIssue() ? 'deposit-error' : undefined
+                  "
+                  name="depositDate"
+                  required
+                  [readOnly]="submitting()"
+                  [restoredDraft]="depositDateDraft()"
+                  [ngModel]="depositDate()"
+                  (ngModelChange)="depositDate.set($event); depositDateDraft.set(undefined)"
+                />
+              </mat-form-field>
+            }
+          </div>
+          <app-context-help topic="deposit" />
         </div>
-        <app-context-help topic="deposit" />
+        @if (attempted() === 'deposit' && depositIssue(); as issue) {
+          <p id="deposit-error" role="alert" class="field-issue">{{ issue.message }}</p>
+        }
       </div>
-      @if (attempted() === 'deposit' && depositIssue(); as issue) {
-        <p id="deposit-error" role="alert" class="field-issue">{{ issue.message }}</p>
-      }
     </div>
 
     <mat-form-field appearance="outline" [attr.inert]="practice() ? '' : null">
