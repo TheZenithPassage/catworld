@@ -208,7 +208,7 @@ test('Retrying practice preparation keeps the first owner draft', async ({ conte
   const save = form.locator('button[type="submit"]');
   await name.fill('Ana Ruiz');
   await save.click();
-  await expect(form.getByRole('status')).toHaveText('Estamos preparando los datos de práctica.');
+  await expect(form.getByRole('status')).toHaveText(/esperá.*automáticamente/i);
   await expect(save).toBeDisabled();
 
   failPreparation(504);

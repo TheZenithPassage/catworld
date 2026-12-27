@@ -64,7 +64,8 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
     },
     preparing: {
       title: 'Modo práctica',
-      message: 'Estamos preparando los datos de práctica.',
+      message:
+        'Por favor, esperá mientras preparamos los datos de práctica. El tutorial sigue automáticamente.',
     },
     resume: {
       title: '¿Seguimos con la práctica?',
@@ -144,7 +145,8 @@ export const PRACTICE_WELCOME_COPY: Record<AppLanguage, PracticeWelcomeCopy> = {
     },
     preparing: {
       title: 'Practice mode',
-      message: 'We’re getting your practice data ready.',
+      message:
+        'Please wait while we prepare your practice data. The tutorial will continue automatically.',
     },
     resume: {
       title: 'Ready to pick up where you left off?',

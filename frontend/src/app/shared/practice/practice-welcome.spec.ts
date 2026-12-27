@@ -229,7 +229,7 @@ describe('PracticeWelcome', () => {
     expect(waitingCopy()).toBe('');
     vi.advanceTimersByTime(600);
     fixture.detectChanges();
-    expect(waitingCopy()).toBe('Estamos preparando los datos de práctica.');
+    expect(waitingCopy()).toMatch(/esperá.*automáticamente/i);
 
     show('error');
     show('preparing');

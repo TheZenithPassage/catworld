@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { I18nService } from '../../../core/i18n/i18n.service';
+import { PRACTICE_WELCOME_COPY } from '../../../shared/practice/practice-welcome.translations';
 import type { CalendarPracticeRun, CalendarTask } from './calendar-practice-progress';
 import { calendarPracticeScenario } from './calendar-practice-scenario';
 import { FirstPracticeBooking } from './first-practice-booking';
@@ -145,15 +146,13 @@ describe('FirstPracticeBooking', () => {
     const copy = TestBed.inject(I18nService).text().owners.create;
     show('create-owner');
     fixture.componentRef.setInput('busy', true);
-    fixture.componentRef.setInput(
-      'preparationMessage',
-      'Estamos preparando los datos de práctica.',
-    );
+    const preparation = PRACTICE_WELCOME_COPY.es.preparing.message;
+    fixture.componentRef.setInput('preparationMessage', preparation);
     await fixture.whenStable();
     const action = element.querySelector<HTMLButtonElement>('button[type=submit]')!;
     expect(action.disabled).toBe(true);
     expect(action.textContent?.trim()).toBe(copy.submit);
-    expect(element.querySelector('[role=status]')?.textContent).toContain('datos de práctica');
+    expect(element.querySelector('[role=status]')?.textContent).toContain(preparation);
 
     fixture.componentRef.setInput('preparationMessage', null);
     await fixture.whenStable();
