@@ -54,18 +54,21 @@ body {
 }
 
 .page-header {
-  margin-bottom: 1.75rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.875rem 1rem;
+  margin-bottom: 1.25rem;
 }
 
 .page-header .brand {
   display: block;
-  width: 7.5rem;
-  padding: 0.3rem;
+  width: clamp(4rem, 14vw, 5.25rem);
+  padding: 0.2rem;
   background: white;
-  border-radius: 1rem;
-  box-shadow: 0.2rem 0.2rem var(--blue-soft);
+  border-radius: 0.75rem;
+  box-shadow: 0.15rem 0.15rem var(--blue-soft);
   height: auto;
-  margin: 0 0 1.25rem;
 }
 
 h1,
@@ -76,7 +79,9 @@ h1,
 }
 
 h1 {
-  margin: 0.35rem 0;
+  margin: 0;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
   font-weight: 600;
   letter-spacing: -0.035em;
   font-size: clamp(1.9rem, 6vw, 2.7rem);
@@ -84,7 +89,8 @@ h1 {
 }
 
 .page-header p {
-  margin: 0.7rem 0 0;
+  grid-column: 1 / -1;
+  margin: 0;
   color: var(--muted);
   line-height: 1.5;
 }
@@ -400,6 +406,12 @@ textarea {
   border-radius: 0.55rem;
   color: var(--text);
   background: var(--surface);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 textarea {
@@ -944,6 +956,10 @@ textarea[aria-invalid='true'] {
 }
 
 @media (max-width: 15rem) {
+  .page-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .educational-help:has(.help-explanation:not([hidden])) {
     flex-wrap: wrap;
   }

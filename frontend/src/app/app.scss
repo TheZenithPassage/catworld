@@ -67,6 +67,7 @@ svg {
 .app-brand img {
   display: block;
   width: 100%;
+  aspect-ratio: auto 1;
 }
 .sidebar:not(.compact) .app-brand img {
   aspect-ratio: 1.18;

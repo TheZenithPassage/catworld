@@ -34,6 +34,26 @@ async function inspect(page, name) {
   });
 }
 
+async function openWhileLogoLoads(page, url, field) {
+  const logo = Promise.withResolvers();
+  await page.route(
+    '**/catworld-logo.png*',
+    async (route) => {
+      await logo.promise;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await field.focus();
+  await page.evaluate(() => document.fonts.ready);
+  const before = await field.boundingBox();
+  logo.resolve();
+  await page.getByRole('img', { name: /CatWorld/i }).evaluate((image) => image.decode());
+  await expect(field).toBeFocused();
+  expect((await field.boundingBox()).y).toBeCloseTo(before.y, 0);
+}
+
 test('Sign in, navigate and start a reservation', async ({ context, page }) => {
   const unexpected = new Set();
   await serveBuild(context, unexpected, { practiceEnabled: false });
@@ -66,7 +86,7 @@ test('Practice invitation and first step on phone and desktop', async ({ context
   await page.route('/api/practice/runs', (route) =>
     route.fulfill({ status: 201, json: { handle: 'layout-practice' } }),
   );
-  await page.goto('/login');
+  await openWhileLogoLoads(page, '/login', page.locator('input[autocomplete="username"]'));
   await signIn(page);
   const start = page.getByRole('button', { name: 'Iniciar tutorial' });
   await start.waitFor();
@@ -216,8 +236,7 @@ test('Family receives a request on a phone', async ({ page }) => {
     }
     return route.abort();
   });
-  await page.goto('/#token=fictional');
-  await page.locator('#intake [name="foodBrand"]').waitFor();
+  await openWhileLogoLoads(page, '/#token=fictional', page.locator('#intake [name="foodBrand"]'));
   await inspect(page, 'family-request');
 });
 
