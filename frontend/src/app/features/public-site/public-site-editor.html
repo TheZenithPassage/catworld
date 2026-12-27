@@ -484,59 +484,80 @@
       </mat-form-field>
     </div>
     @if (!introduction) {
-      <div class="illustration">
-        @if (entry.image) {
-          <div class="image-selection">
-            <span class="file-name">{{ illustrationName(entry) }}</span>
-            <button mat-button type="button" [disabled]="!canEdit()" (click)="chooseArt(entry, '')">
-              {{ text().removeImage }}
-            </button>
-          </div>
-        } @else {
-          <div class="field-stack illustration-choice">
-            @if (outsideLabel) {
-              <label [for]="artControl.id">{{ text().illustration }}</label>
-            }
-            <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              @if (!outsideLabel) {
-                <mat-label>{{ text().illustration }}</mat-label>
-              }
-              <select
-                #artControl="matInput"
-                matNativeControl
+      <div class="text-form" data-feedback-group>
+        <div class="illustration">
+          @if (entry.image) {
+            <div class="image-selection">
+              <span class="file-name">{{ illustrationName(entry) }}</span>
+              <button
+                mat-button
+                type="button"
                 [disabled]="!canEdit()"
-                [ngModel]="entry.art ?? ''"
-                (ngModelChange)="chooseArt(entry, $event)"
+                (click)="chooseArt(entry, '')"
               >
-                <option value="">{{ text().noIllustration }}</option>
-                @for (art of artwork; track art) {
-                  <option [value]="art">{{ text().artwork[art] }}</option>
+                {{ text().removeImage }}
+              </button>
+            </div>
+          } @else {
+            <div class="field-stack illustration-choice">
+              @if (outsideLabel) {
+                <label [for]="artControl.id">{{ text().illustration }}</label>
+              }
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                @if (!outsideLabel) {
+                  <mat-label>{{ text().illustration }}</mat-label>
                 }
-              </select>
-            </mat-form-field>
-          </div>
+                <select
+                  #artControl="matInput"
+                  matNativeControl
+                  [disabled]="!canEdit()"
+                  [ngModel]="entry.art ?? ''"
+                  (ngModelChange)="chooseArt(entry, $event)"
+                >
+                  <option value="">{{ text().noIllustration }}</option>
+                  @for (art of artwork; track art) {
+                    <option [value]="art">{{ text().artwork[art] }}</option>
+                  }
+                </select>
+              </mat-form-field>
+            </div>
+          }
+          <input
+            #illustrationFile
+            type="file"
+            hidden
+            [accept]="illustrationAccept"
+            (change)="pickIllustration($event, entry)"
+          />
+          <button
+            #changeIllustration
+            mat-stroked-button
+            type="button"
+            [attr.aria-invalid]="illustrationErrors().get(entry)?.pendingChoice ? 'true' : null"
+            [disabled]="!canEdit()"
+            (click)="illustrationFile.click()"
+          >
+            {{ entry.image ? text().replaceImage : text().addImage }}
+          </button>
+        </div>
+        @if (illustrationErrors().get(entry); as error) {
+          <p class="error" role="alert" tabindex="-1">{{ text().errors[error.key] }}</p>
+          @if (error.pendingChoice) {
+            <div class="actions">
+              <button
+                mat-button
+                type="button"
+                [disabled]="!canEdit()"
+                (click)="keepIllustration(entry, changeIllustration)"
+              >
+                {{ text().keepPreviousFile }}
+              </button>
+            </div>
+          }
+        } @else {
+          <small class="feedback">{{ text().gifHint }}</small>
         }
-        <input
-          #illustrationFile
-          type="file"
-          hidden
-          [accept]="illustrationAccept"
-          (change)="pickIllustration($event, entry)"
-        />
-        <button
-          mat-stroked-button
-          type="button"
-          [disabled]="!canEdit()"
-          (click)="illustrationFile.click()"
-        >
-          {{ entry.image ? text().replaceImage : text().addImage }}
-        </button>
       </div>
-      @if (illustrationErrors().get(entry); as error) {
-        <p class="error" role="alert">{{ text().errors[error] }}</p>
-      } @else {
-        <small class="feedback">{{ text().gifHint }}</small>
-      }
     }
   </div>
 </ng-template>
@@ -577,7 +598,19 @@
 
 <ng-template #photoForm let-selected>
   <div class="photo-draft">
-    <p class="file-name" role="status">{{ selected.file.name }}</p>
+    <div class="field-stack" data-feedback-group>
+      <p class="file-name" role="status">{{ selected.file.name }}</p>
+      @if (photoError(); as error) {
+        @if (error.pendingChoice) {
+          <p class="error" role="alert" tabindex="-1">{{ text().errors[error.key] }}</p>
+          <div class="actions">
+            <button mat-button type="button" [disabled]="!canEdit()" (click)="keepPhoto()">
+              {{ text().keepPreviousFile }}
+            </button>
+          </div>
+        }
+      }
+    </div>
     <div class="field-stack" [attr.data-feedback-group]="compactSiteFields() ? '' : null">
       @if (compactSiteFields()) {
         <label [for]="photoAltControl.id">{{ text().photoAlt }}</label>
@@ -603,7 +636,7 @@
       <button
         mat-flat-button
         type="button"
-        [disabled]="writing() !== null || selected.alt.length > altMax"
+        [disabled]="!!photoError()?.pendingChoice || !canEdit() || selected.alt.length > altMax"
         (click)="savePhoto()"
       >
         {{ writing() === 'photo' ? text().savingPhoto : text().savePhoto }}
@@ -617,7 +650,7 @@
 
 <ng-template #photoErrorFor let-id>
   @if (photoError(); as error) {
-    @if (error.id === id) {
+    @if (error.id === id && !error.pendingChoice) {
       <p class="error" role="alert">{{ text().errors[error.key] }}</p>
     }
   }

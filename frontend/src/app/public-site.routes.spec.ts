@@ -472,6 +472,58 @@ describe('public website editor', () => {
     http.verify();
   });
 
+  it('requires a choice before sending a draft file after a rejected replacement', async () => {
+    const { http, page, settle, copy } = await openEditor();
+    const [album, group] = page.querySelectorAll('article');
+    for (const section of [album, group]) {
+      section.querySelector<HTMLElement>('mat-expansion-panel-header')!.click();
+    }
+    await settle();
+    const item = group.querySelector<HTMLElement>('.guide-item')!;
+    item.querySelector<HTMLElement>('mat-expansion-panel-header')!.click();
+    await settle();
+    const pick = (area: Element, file: File) => {
+      const input = area.querySelector<HTMLInputElement>('input[type="file"]')!;
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      input.dispatchEvent(new Event('change'));
+    };
+    const first = new File(['first'], 'primera.jpg', { type: 'image/jpeg' });
+    const rejected = new File([], 'vacía.jpg', { type: 'image/jpeg' });
+    pick(album, first);
+    pick(item, first);
+    await settle();
+    const alt = album.querySelector<HTMLInputElement>('[name="alt"]')!;
+    enterText(alt, 'Patio');
+    pick(album, rejected);
+    pick(item, rejected);
+    group.querySelector<HTMLElement>('mat-expansion-panel-header')!.click();
+    await settle();
+    buttonNamed(album, copy.savePhoto).click();
+    buttonNamed(page, copy.saveGuide).click();
+    await settle();
+    http.expectNone((req) => req.method !== 'GET');
+    expect(group.querySelector('mat-expansion-panel-header')?.getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+
+    const corrected = new File(['second'], 'segunda.jpg', { type: 'image/jpeg' });
+    pick(album, corrected);
+    await settle();
+    buttonNamed(album, copy.savePhoto).click();
+    const photo = http.expectOne({ method: 'POST', url: siteEndpoint + '/photos' });
+    expect(photo.request.body.get('file')).toBe(corrected);
+    expect(photo.request.body.get('alt')).toBe('Patio');
+    photo.flush({ ...siteContent, guide });
+    await settle();
+    buttonNamed(item, copy.keepPreviousFile).click();
+    await settle();
+    buttonNamed(page, copy.saveGuide).click();
+    const update = http.expectOne({ method: 'PUT', url: siteEndpoint + '/guide' });
+    expect(Array.from((update.request.body as FormData).values())).toContain(first);
+    update.flush({ ...siteContent, guide }, withGuideRevision('updated'));
+    http.verify();
+  });
+
   it('keeps a file rejection while a submitted file could still have caused it', async () => {
     const { http, page, settle, copy } = await openEditor('es', {
       ...guide,

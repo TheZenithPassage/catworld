@@ -372,7 +372,8 @@ button[mat-tab-link] {
     scroll-margin-block-start: calc(var(--editor-toolbar-height, 0px) + 1.75rem);
   }
 
-  .text-form :is(mat-form-field, [data-feedback-group]):has(mat-error) {
+  .text-form :is(mat-form-field, [data-feedback-group]):has(mat-error),
+  [data-feedback-group]:has(.error) {
     scroll-margin-block-start: calc(var(--editor-toolbar-height, 0px) + 0.3rem);
   }
 }

@@ -84,6 +84,7 @@ interface PhotoDraft {
 
 type WriteAction = 'guide' | 'photo' | 'remove';
 type ErrorKey = keyof (typeof PUBLIC_SITE_TRANSLATIONS)['es']['errors'];
+type FileIssue = { key: ErrorKey; pendingChoice?: boolean };
 type GuideSubject = GuideSection | GuidePresentation;
 
 const GUIDE_UPLOAD_ERRORS = new Set<ErrorKey>([
@@ -193,14 +194,14 @@ export class PublicSiteEditor {
   protected readonly guideTextMatcher = this.textMatcher(GUIDE_TEXT_MAX);
   protected readonly optionalGuideTextMatcher = this.textMatcher(GUIDE_TEXT_MAX, false);
   protected readonly photoAltMatcher = this.textMatcher(ALT_MAX_LENGTH, false);
-  protected readonly illustrationErrors = signal(new Map<GuidePresentation, ErrorKey>());
+  protected readonly illustrationErrors = signal(new Map<GuideCopy, FileIssue>());
   protected readonly photos = signal<PublicSitePhoto[]>([]);
   protected readonly photoDraft = signal<PhotoDraft | null>(null);
   protected readonly loadError = signal<ErrorKey | null>(null);
   protected readonly guideError = signal<{ key: ErrorKey; uploadIds?: string[] } | null>(null);
   protected readonly guideSaved = signal(false);
   protected readonly invalidTab = signal<GuideTab | null>(null);
-  protected readonly photoError = signal<{ key: ErrorKey; id?: string } | null>(null);
+  protected readonly photoError = signal<(FileIssue & { id?: string }) | null>(null);
   protected readonly photoSaved = signal<'photoSaved' | 'photoRemoved' | null>(null);
   protected readonly writing = signal<WriteAction | null>(null);
   protected readonly confirmingRemoval = signal(false);
@@ -500,13 +501,19 @@ export class PublicSiteEditor {
     if (!file || !this.canEdit()) return;
 
     const gif = file.type === 'image/gif' || /\.gif$/i.test(file.name);
+    const reject = (key: ErrorKey) => {
+      this.setIllustrationError(entry, key);
+      this.focusAfterEdit(() =>
+        input.closest('[data-feedback-group]')?.querySelector<HTMLElement>('[role="alert"]'),
+      );
+    };
     const photoError = gif ? null : catPhotoFileError(file);
     if (gif && file.size > MAX_GIF_BYTES) {
-      return this.setIllustrationError(entry, 'gifSize');
+      return reject('gifSize');
     }
-    if (photoError === 'localFileTooLarge') return this.setIllustrationError(entry, 'photoSize');
-    if (photoError) return this.setIllustrationError(entry, 'illustrationFormat');
-    if (!file.size) return this.setIllustrationError(entry, 'invalidIllustration');
+    if (photoError === 'localFileTooLarge') return reject('photoSize');
+    if (photoError) return reject('illustrationFormat');
+    if (!file.size) return reject('invalidIllustration');
 
     const id = `upload-${this.nextUpload++}`;
     this.uploads.set(id, file);
@@ -527,6 +534,7 @@ export class PublicSiteEditor {
 
   protected presentationValid(entry: GuideCopy, textRequired = true): boolean {
     return (
+      !this.illustrationErrors().get(entry)?.pendingChoice &&
       this.validText(entry.title, GUIDE_TITLE_MAX) &&
       this.validText(entry.text ?? '', GUIDE_TEXT_MAX, textRequired)
     );
@@ -556,7 +564,8 @@ export class PublicSiteEditor {
     if (error || file.size === 0) {
       const key =
         error === 'localFileTooLarge' ? 'photoSize' : error ? 'photoFormat' : 'invalidPhoto';
-      this.photoError.set({ key, id: photo?.id });
+      this.photoError.set({ key, id: photo?.id, pendingChoice: !!previous });
+      if (previous) this.feedback.report('.photo-draft [role="alert"]');
       return;
     }
 
@@ -597,7 +606,12 @@ export class PublicSiteEditor {
 
   protected savePhoto(): void {
     const draft = this.photoDraft();
-    if (!draft || draft.alt.length > this.altMax || this.writing() || this.confirmingRemoval()) {
+    if (
+      !draft ||
+      this.photoError()?.pendingChoice ||
+      draft.alt.length > this.altMax ||
+      !this.canEdit()
+    ) {
       return;
     }
     const position = this.photoDraftPosition();
@@ -729,7 +743,8 @@ export class PublicSiteEditor {
   protected focusCorrection(): void {
     const tab = this.invalidTab();
     if (!tab || !this.correctionOrigin || this.currentTab() !== tab) return;
-    const selector = `[data-guide-tab="${tab}"] .text-form mat-form-field:has(mat-error) :is(input,textarea)`;
+    const form = `[data-guide-tab="${tab}"] .text-form`;
+    const selector = `${form} mat-form-field:has(mat-error) :is(input,textarea), ${form} .illustration button[aria-invalid="true"]`;
     afterNextRender(
       {
         earlyRead: () => this.toolbar()?.nativeElement.offsetHeight ?? 0,
@@ -816,10 +831,25 @@ export class PublicSiteEditor {
       });
   }
 
+  protected keepIllustration(entry: GuidePresentation, picker: MatButton): void {
+    this.setIllustrationError(entry);
+    this.markEdited();
+    picker.focus();
+  }
+
+  protected keepPhoto(): void {
+    this.photoError.set(null);
+    this.focusAfterEdit(() => this.host.querySelector<HTMLElement>('.photo-draft button:enabled'));
+  }
+
   private setIllustrationError(entry: GuidePresentation, error?: ErrorKey): void {
     this.illustrationErrors.update((errors) => {
       const updated = new Map(errors);
-      if (error) updated.set(entry, error);
+      if (error)
+        updated.set(entry, {
+          key: error,
+          pendingChoice: !!entry.image && this.uploads.has(entry.image.id),
+        });
       else updated.delete(entry);
       return updated;
     });
