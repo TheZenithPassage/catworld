@@ -770,6 +770,41 @@ test('Guide appearance and shared section', async ({ page }) => {
   expect(external).toHaveLength(1);
 });
 
+test('Guide sharing stays under the pointer while the first cover loads', async ({ page }) => {
+  await serveGuide(page);
+  await page.setViewportSize({ width: 390, height: 720 });
+  const memory = {
+    id: 'a14c3ce1-1965-498b-a310-03238b46a190',
+    title: 'Tarde de sol',
+    permalink: 'https://www.instagram.com/reel/fixture/',
+  };
+  const photo = Promise.withResolvers();
+  await page.route('**/published/memories.json', (route) =>
+    route.fulfill({ json: { items: [memory] } }),
+  );
+  await page.route('**/published/memories/*.jpg', async (route) => {
+    await photo.promise;
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="270" height="480"/>',
+    });
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const cover = page.getByRole('button', { name: 'Ver video · Tarde de sol' }).locator('img');
+  await expect(cover).toBeAttached();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    Object.defineProperty(navigator, 'share', { value: async () => (window.shared = true) });
+  });
+  const share = page.getByRole('button', { name: /^Compartir «/ });
+  await share.hover();
+  await page.mouse.down();
+  photo.resolve();
+  await cover.evaluate((img) => img.decode());
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.shared)).toBe(true);
+});
+
 test('Guide contact and album during a cold mobile visit', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await serveGuide(page);

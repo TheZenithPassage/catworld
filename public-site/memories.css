@@ -115,12 +115,6 @@
 }
 
 .memory-strip li:only-child .memory-cover {
-  aspect-ratio: auto;
-  min-height: 7rem;
-}
-
-.memory-strip li:only-child .memory-cover img {
-  height: auto;
   max-height: 17rem;
 }
 
