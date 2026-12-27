@@ -3,9 +3,13 @@ package com.allegaeon.catworld.repository;
 import com.allegaeon.catworld.dto.PaymentEditRequestDTO;
 import com.allegaeon.catworld.dto.PaymentRegistrationRequestDTO;
 import com.allegaeon.catworld.dto.PricingDecisionRequestDTO;
+import com.allegaeon.catworld.dto.StayRequestDTO;
 import com.allegaeon.catworld.exception.ConflictException;
 import com.allegaeon.catworld.exception.ForbiddenException;
+import com.allegaeon.catworld.exception.StayBookingConflictException;
+import com.allegaeon.catworld.model.Cat;
 import com.allegaeon.catworld.model.Owner;
+import com.allegaeon.catworld.model.Sex;
 import com.allegaeon.catworld.model.Stay;
 import com.allegaeon.catworld.model.StayStatus;
 import com.allegaeon.catworld.model.StayPayment;
@@ -33,6 +37,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -92,6 +97,9 @@ class StayPaymentMySqlIntegrationTest {
 
     @Autowired
     private OwnerRepository ownerRepository;
+
+    @Autowired
+    private CatRepository catRepository;
 
     @Autowired
     private StayRepository stayRepository;
@@ -159,6 +167,91 @@ class StayPaymentMySqlIntegrationTest {
                 .agreedAmount(new BigDecimal("80")).reason("Price confirmed").build());
         assertFalse(confirmed.isPricePending());
         assertEquals(new BigDecimal("50"), confirmed.getRemainingAmount());
+    }
+
+    @Test
+    void overlappingBookingAndRetryLeaveOnePendingReservationWithItsDeposit() throws Exception {
+        UserAccount actor = createActor();
+        Owner owner = createOwner(actor);
+        LocalDateTime start = LocalDateTime.of(2026, 8, 1, 12, 0);
+        Cat cat = catRepository.saveAndFlush(Cat.builder()
+                .name("Native Booking Cat")
+                .birthDate(start.toLocalDate().minusYears(3))
+                .sex(Sex.FEMALE)
+                .owner(owner)
+                .createdBy(actor)
+                .lastRabiesDate(start.toLocalDate().minusMonths(1))
+                .lastTripleFelineDate(start.toLocalDate().minusMonths(1))
+                .build());
+        BigDecimal deposit = new BigDecimal("30");
+        StayRequestDTO original = StayRequestDTO.builder()
+                .startAt(start).endAt(start.plusDays(2)).catIds(Set.of(cat.getId()))
+                .deposit(registration(deposit)).build();
+        StayRequestDTO overlapping = StayRequestDTO.builder()
+                .startAt(start.plusDays(1)).endAt(start.plusDays(3)).catIds(Set.of(cat.getId()))
+                .deposit(registration(new BigDecimal("20"))).build();
+
+        var firstBookingThread = new AtomicReference<Thread>();
+        var firstBookingCheckedAvailability = new CountDownLatch(1);
+        var releaseFirstBooking = new CountDownLatch(1);
+        when(currentUserAccountService.getCurrentUserAccount()).thenAnswer(invocation -> {
+            if (Thread.currentThread() == firstBookingThread.get()) {
+                firstBookingCheckedAvailability.countDown();
+                assertTrue(releaseFirstBooking.await(15, TimeUnit.SECONDS));
+            }
+            return actor;
+        });
+
+        UUID bookedStayId;
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            var firstBooking = executor.submit(() -> {
+                firstBookingThread.set(Thread.currentThread());
+                return stayService.createStay(original);
+            });
+            assertTrue(firstBookingCheckedAvailability.await(5, TimeUnit.SECONDS));
+            var competingBooking = executor.submit(() -> assertThrows(
+                    StayBookingConflictException.class, () -> stayService.createStay(overlapping)));
+            awaitCatLockWait();
+            releaseFirstBooking.countDown();
+
+            bookedStayId = firstBooking.get(10, TimeUnit.SECONDS).getStayId();
+            assertEquals(cat.getName(), competingBooking.get(10, TimeUnit.SECONDS).getCatName());
+        } finally {
+            releaseFirstBooking.countDown();
+            executor.shutdownNow();
+        }
+
+        // The operator repeats the original request after losing its response.
+        assertThrows(StayBookingConflictException.class, () -> stayService.createStay(original));
+        assertEquals(1, stayRepository.count());
+        assertEquals(1, stayPaymentRepository.count());
+        StayPayment storedDeposit = payments(bookedStayId).getFirst();
+        assertEquals(deposit, storedDeposit.getAmount());
+        assertEquals(original.getDeposit().getPaymentDate(), storedDeposit.getPaymentDate());
+        var reloaded = stayService.getStay(bookedStayId);
+        assertTrue(reloaded.isPricePending());
+        assertEquals(deposit, reloaded.getTotalPaid());
+        assertNull(reloaded.getRemainingAmount());
+    }
+
+    private void awaitCatLockWait() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+        while (System.nanoTime() < deadline) {
+            Integer waits = jdbcTemplate.queryForObject("""
+                    select count(*)
+                    from performance_schema.data_lock_waits w
+                    join performance_schema.data_locks l
+                      on l.engine_lock_id = w.requesting_engine_lock_id
+                    where l.object_schema = database() and l.object_name = 'cats'
+                      and l.lock_type = 'RECORD'
+                    """, Integer.class);
+            if (waits != null && waits > 0) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Expected the overlapping booking to wait for the cat row lock");
     }
 
     @Test
@@ -499,21 +592,8 @@ class StayPaymentMySqlIntegrationTest {
     }
 
     private Fixture createFixture(BigDecimal agreedAmount) {
-        UserAccount actor = userAccountRepository.saveAndFlush(
-                UserAccount.builder()
-                        .username("native-payment-admin-" + UUID.randomUUID())
-                        .passwordHash(passwordEncoder.encode("password"))
-                        .role(UserRole.ADMIN)
-                        .enabled(true)
-                        .build()
-        );
-        Owner owner = ownerRepository.saveAndFlush(
-                Owner.builder()
-                        .fullName("Native Payment Owner")
-                        .primaryPhone("555-0197")
-                        .createdBy(actor)
-                        .build()
-        );
+        UserAccount actor = createActor();
+        Owner owner = createOwner(actor);
         LocalDateTime startAt = LocalDateTime.of(2026, 8, 1, 12, 0);
         Stay stay = stayRepository.saveAndFlush(
                 Stay.builder()
@@ -526,6 +606,27 @@ class StayPaymentMySqlIntegrationTest {
                         .build()
         );
         return new Fixture(actor, stay);
+    }
+
+    private UserAccount createActor() {
+        return userAccountRepository.saveAndFlush(
+                UserAccount.builder()
+                        .username("native-payment-admin-" + UUID.randomUUID())
+                        .passwordHash(passwordEncoder.encode("password"))
+                        .role(UserRole.ADMIN)
+                        .enabled(true)
+                        .build()
+        );
+    }
+
+    private Owner createOwner(UserAccount actor) {
+        return ownerRepository.saveAndFlush(
+                Owner.builder()
+                        .fullName("Native Payment Owner")
+                        .primaryPhone("555-0197")
+                        .createdBy(actor)
+                        .build()
+        );
     }
 
     private PaymentRegistrationRequestDTO registration(BigDecimal amount) {
