@@ -320,23 +320,17 @@
     }
 
     <div class="booking-terms" [class.price-pending]="!pricingRequested()">
-      <section
-        class="pricing-panel"
-        cwTask="price"
-        aria-live="polite"
-        [attr.inert]="practice() ? '' : null"
-      >
-        <div
-          class="pricing-panel-heading"
-          cwTask=""
-          [cwHelp]="pricingRequested() ? 'agreement' : 'price'"
+      @if (pricingRequested()) {
+        <section
+          class="pricing-options"
+          cwTask="price"
+          aria-live="polite"
+          [attr.inert]="practice() ? '' : null"
         >
-          <h3>
-            {{ pricingRequested() ? bookingText().price : text().stays.pricing.pricePending }}
-          </h3>
-          <app-context-help [topic]="pricingRequested() ? 'agreement' : 'price'" />
-        </div>
-        @if (pricingRequested()) {
+          <div class="pricing-panel-heading" cwTask="" cwHelp="agreement">
+            <h3>{{ bookingText().price }}</h3>
+            <app-context-help topic="agreement" />
+          </div>
           @if (stalePricing()) {
             <p class="pricing-warning" tabindex="-1" role="status">
               {{ text().stays.pricing.stale }}
@@ -353,6 +347,21 @@
               (rounded)="price.round($event)"
               (draftChange)="price.update($event)"
             />
+          </div>
+          @if (!pricingBasis()) {
+            <p>{{ text().stays.pricing.enterInputs }}</p>
+          }
+        </section>
+      }
+
+      <section
+        class="pricing-panel"
+        cwTask="price"
+        aria-live="polite"
+        [attr.inert]="practice() ? '' : null"
+      >
+        @if (pricingRequested()) {
+          <div class="price-amount" [hidden]="!pricingBasis()">
             <app-first-price-fields
               [decision]="price.decision()"
               (decisionChange)="price.choose($event)"
@@ -362,9 +371,6 @@
               [referencePending]="quoteReferencePending()"
             />
           </div>
-          @if (!pricingBasis()) {
-            <p>{{ text().stays.pricing.enterInputs }}</p>
-          }
           @if (!sourceQuote()) {
             <button
               mat-button
@@ -376,6 +382,10 @@
             </button>
           }
         } @else {
+          <div class="pricing-panel-heading" cwTask="" cwHelp="price">
+            <h3>{{ text().stays.pricing.pricePending }}</h3>
+            <app-context-help topic="price" />
+          </div>
           <button
             mat-stroked-button
             type="button"
