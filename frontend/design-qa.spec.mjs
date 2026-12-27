@@ -673,14 +673,20 @@ test('Guide contact and album during a cold mobile visit', async ({ page }) => {
     await guide.promise;
     await route.fallback();
   });
+  const guideRequested = page.waitForRequest('**/guide-preview/guide.js');
   await page.goto('/', { waitUntil: 'commit' });
+  await guideRequested;
   const placeholder = page.locator('[data-theme-placeholder]');
   await expect(placeholder).toHaveCSS('visibility', 'hidden');
-  await page.evaluate(() => document.fonts.ready);
-  const before = await page.locator('.contact').boundingBox();
+  // The pending guide module can keep the document-wide fonts.ready unresolved.
+  await page.evaluate(async () => {
+    await Promise.all([...document.fonts].map((face) => face.load()));
+  });
+  const contact = page.locator('.contact');
+  const before = await contact.boundingBox();
   guide.resolve();
   await page.locator('footer').waitFor();
-  const after = await page.locator('.contact').boundingBox();
+  const after = await contact.boundingBox();
   expect(after.x).toBeCloseTo(before.x, 0);
 
   const primary = page.locator('.album img').first();
