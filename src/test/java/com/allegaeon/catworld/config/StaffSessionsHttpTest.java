@@ -180,6 +180,66 @@ class StaffSessionsHttpTest {
     }
 
     @Test
+    void browserAndBasicSharePasswordAttemptLimitsWithoutEndingExistingSessions() throws Exception {
+        var staff = createAccount(UserRole.STAFF);
+        var current = openSession(staff);
+        var remembered = openSession(staff, true);
+        var guest = send("GET", SESSION, null, null);
+        var guestCookie = cookieValue(sessionCookie(guest));
+        var guestToken = csrf(guest);
+        var wrong = login(staff, "wrong");
+        var alternateName = "  " + staff.getUsername().toUpperCase(Locale.ROOT) + "  ";
+        var wrongBasic = basic(alternateName, "wrong");
+
+        assertError(403, "CSRF_INVALID", send("POST", SESSION, guestCookie, wrong));
+        for (int pair = 0; pair < 2; pair++) {
+            assertError(401, "Unauthorized", send("POST", SESSION, guestCookie, wrong, CSRF, guestToken));
+            assertError(401, "Unauthorized", send("GET", "/api/owners", null, null, "Authorization", wrongBasic));
+        }
+        assertThrottled("300", send("POST", SESSION, guestCookie, wrong, CSRF, guestToken));
+        assertThrottled("300", send("GET", "/api/owners", null, null, "Authorization", basic(staff)));
+
+        assertEquals(200, send("GET", "/api/owners", current.cookie(), null, ACCOUNT, current.id()).statusCode());
+        assertEquals(remembered.id(), accountId(send("GET", SESSION, remembered.rememberCookie(), null)));
+        var other = createAccount(UserRole.ADMIN);
+        assertEquals(200, send("GET", "/api/owners", null, null, "Authorization", basic(other)).statusCode());
+
+        clock.advance(Duration.ofMillis(298_100));
+        assertThrottled("2", send("POST", SESSION, guestCookie, wrong, CSRF, guestToken));
+        clock.advance(Duration.ofMillis(1_800));
+        assertThrottled("1", send("GET", "/api/owners", null, null, "Authorization", wrongBasic));
+        clock.advance(Duration.ofMillis(100));
+        var signedIn = send("POST", SESSION, guestCookie, login(staff, PASSWORD), CSRF, guestToken);
+        assertEquals(200, signedIn.statusCode());
+        assertEquals(current.id(), accountId(signedIn));
+    }
+
+    @Test
+    void disabledAndUnknownNamesReceiveTheSamePasswordFailureAndPauseResponses() throws Exception {
+        var disabled = createAccount(UserRole.STAFF);
+        transactions.executeWithoutResult(status ->
+                accounts.updateEnabled(disabled.getId(), false, disabled.getUpdatedAt().plusSeconds(10)));
+        var unknown = "unknown-" + UUID.randomUUID();
+        var guest = send("GET", SESSION, null, null);
+        var guestCookie = cookieValue(sessionCookie(guest));
+        var guestToken = csrf(guest);
+
+        for (int failure = 1; failure <= 5; failure++) {
+            var disabledResult = send("POST", SESSION, guestCookie, login(disabled, PASSWORD), CSRF, guestToken);
+            var unknownResult = send("POST", SESSION, guestCookie,
+                    login(unknown, PASSWORD, false), CSRF, guestToken);
+            assertEquals(disabledResult.body(), unknownResult.body());
+            if (failure < 5) {
+                assertError(401, "Unauthorized", disabledResult);
+                assertError(401, "Unauthorized", unknownResult);
+            } else {
+                assertThrottled("300", disabledResult);
+                assertThrottled("300", unknownResult);
+            }
+        }
+    }
+
+    @Test
     void simultaneousLoginsWithTheSameAnonymousCookieCannotReplaceEachOther() throws Exception {
         var admin = createAccount(UserRole.ADMIN);
         var staff = createAccount(UserRole.STAFF);
@@ -498,14 +558,22 @@ class StaffSessionsHttpTest {
     }
 
     private static String login(UserAccount account, String password, boolean remember) {
+        return login(account.getUsername(), password, remember);
+    }
+
+    private static String login(String username, String password, boolean remember) {
         return """
                 {"username":"%s","password":"%s","rememberMe":%s}
-                """.formatted(account.getUsername(), password, remember);
+                """.formatted(username, password, remember);
     }
 
     private static String basic(UserAccount account) {
+        return basic(account.getUsername(), PASSWORD);
+    }
+
+    private static String basic(String username, String password) {
         return "Basic " + Base64.getEncoder().encodeToString(
-                (account.getUsername() + ":" + PASSWORD).getBytes(StandardCharsets.UTF_8));
+                (username + ":" + password).getBytes(StandardCharsets.UTF_8));
     }
 
     private static String header(HttpResponse<?> response, String name) {
@@ -555,6 +623,13 @@ class StaffSessionsHttpTest {
     private static void assertError(int status, String code, HttpResponse<String> response) {
         assertEquals(status, response.statusCode(), response.body());
         assertEquals(code, JsonPath.read(response.body(), "$.error"));
+    }
+
+    private static void assertThrottled(String retryAfter, HttpResponse<String> response) {
+        assertError(429, "SIGN_IN_THROTTLED", response);
+        assertEquals(retryAfter, header(response, "Retry-After"));
+        assertEquals("no-store", header(response, "Cache-Control"));
+        assertTrue(response.headers().allValues("Set-Cookie").isEmpty());
     }
 
     record SignedIn(String cookie, String csrf, String id, String rememberCookie, String accountRevision) {}

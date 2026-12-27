@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.csrf.CsrfFilter;
@@ -133,6 +134,11 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
 
     public static void unauthorized(HttpServletResponse response) throws IOException {
         writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized");
+    }
+
+    public static void signInThrottled(HttpServletResponse response, long retryAfterSeconds) throws IOException {
+        response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(retryAfterSeconds));
+        writeError(response, HttpStatus.TOO_MANY_REQUESTS.value(), StaffLoginRateLimitedException.ERROR_CODE);
     }
 
     public static void csrfInvalid(HttpServletResponse response) throws IOException {

@@ -4,6 +4,8 @@ import com.allegaeon.catworld.practice.PracticeRequestFilter;
 import com.allegaeon.catworld.practice.PracticeRuns;
 import com.allegaeon.catworld.security.DatabaseUserDetailsService;
 import com.allegaeon.catworld.security.DemoRequestFilter;
+import com.allegaeon.catworld.security.StaffLoginAuthenticationManager;
+import com.allegaeon.catworld.security.StaffLoginRateLimitedException;
 import com.allegaeon.catworld.security.StaffSessionRequestFilter;
 import com.allegaeon.catworld.security.StaffSessions;
 import com.allegaeon.catworld.service.DemoActivityService;
@@ -15,6 +17,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AccountStatusUserDetailsChecker;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -134,10 +137,17 @@ public class SecurityConfig {
     }
 
     @Bean
-    AuthenticationManager authenticationManager(DatabaseUserDetailsService accounts, PasswordEncoder passwordEncoder) {
+    AuthenticationManager authenticationManager(DatabaseUserDetailsService accounts, PasswordEncoder passwordEncoder,
+                                                Clock clock, @Value("${catworld.demo.enabled:false}") boolean demoEnabled) {
         var provider = new DaoAuthenticationProvider(accounts);
         provider.setPasswordEncoder(passwordEncoder);
-        return new ProviderManager(provider);
+        var manager = new ProviderManager(provider);
+        if (demoEnabled) return manager;
+
+        // Verify passwords before reporting account status, as with an unknown name.
+        provider.setPreAuthenticationChecks(user -> {});
+        provider.setPostAuthenticationChecks(new AccountStatusUserDetailsChecker());
+        return new StaffLoginAuthenticationManager(manager, clock);
     }
 
     @Bean
@@ -161,6 +171,10 @@ public class SecurityConfig {
 
     private AuthenticationEntryPoint authenticationEntryPoint(DemoRequestFilter demoFilter) {
         return (request, response, authException) -> {
+            if (authException instanceof StaffLoginRateLimitedException paused) {
+                StaffSessionRequestFilter.signInThrottled(response, paused.retryAfterSeconds());
+                return;
+            }
             if (demoFilter != null && demoFilter.rejectStaleWriteOnAuthenticationFailure(request, response)) {
                 return;
             }

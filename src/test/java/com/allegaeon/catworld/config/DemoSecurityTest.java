@@ -127,6 +127,16 @@ class DemoSecurityTest {
     }
 
     @Test
+    void demoPasswordEntryKeepsItsOwnAuthenticationPolicy() throws Exception {
+        for (int failure = 0; failure < 6; failure++) {
+            mockMvc.perform(post("/api/auth/login").with(httpBasic("demo", "wrong-fixture-password")))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().doesNotExist(HttpHeaders.RETRY_AFTER));
+        }
+        login();
+    }
+
+    @Test
     void practiceIsDisabledWithoutItsOwnCredentialsAndMarkedWritesDoNotReachDemo() throws Exception {
         mockMvc.perform(get("/api/practice/status").with(httpBasic("demo", "internal-demo-password")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));

@@ -2,6 +2,7 @@ package com.allegaeon.catworld.controller;
 
 import com.allegaeon.catworld.dto.AuthUserResponseDTO;
 import com.allegaeon.catworld.security.DatabaseUserDetailsService;
+import com.allegaeon.catworld.security.StaffLoginRateLimitedException;
 import com.allegaeon.catworld.security.StaffSessionRequestFilter;
 import com.allegaeon.catworld.security.StaffSessions;
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -48,6 +50,10 @@ public class AuthSessionController {
         } catch (SessionAuthenticationException conflictingSession) {
             return ResponseEntity.status(HttpStatus.CONFLICT).cacheControl(CacheControl.noStore())
                     .body(Map.of("error", "SESSION_ALREADY_ACTIVE"));
+        } catch (StaffLoginRateLimitedException paused) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).cacheControl(CacheControl.noStore())
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(paused.retryAfterSeconds()))
+                    .body(Map.of("error", StaffLoginRateLimitedException.ERROR_CODE));
         } catch (BadCredentialsException | AccountStatusException invalidCredentials) {
             return unauthorized();
         }

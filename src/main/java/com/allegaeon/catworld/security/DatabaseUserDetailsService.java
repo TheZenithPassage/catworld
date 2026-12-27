@@ -27,11 +27,15 @@ public class DatabaseUserDetailsService implements UserDetailsService {
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        String normalizedUsername = username.trim().toLowerCase(Locale.ROOT);
+        String normalizedUsername = normalizeUsername(username);
         UserAccount account = userAccountRepository.findByUsername(normalizedUsername)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
 
         return new AccountPrincipal(account);
+    }
+
+    static String normalizeUsername(String username) {
+        return username.trim().toLowerCase(Locale.ROOT);
     }
 
     public static UUID authenticatedAccountId(Authentication authentication) {
