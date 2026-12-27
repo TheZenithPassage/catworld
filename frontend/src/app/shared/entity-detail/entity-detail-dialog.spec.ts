@@ -390,6 +390,45 @@ describe('EntityDetailDialog', () => {
   });
 
   it.each([
+    ['owner', 'owner-1', 'owners'],
+    ['cat', 'cat-1', 'cats'],
+    ['vet', 'vet-1', 'vets'],
+    ['stay', 'stay-1', 'stays'],
+  ] as const)(
+    'names the close action when a %s detail opens directly',
+    async (entityType, entityId, key) => {
+      await TestBed.configureTestingModule({
+        imports: [EntityDetailDialog],
+        providers: [
+          provideNoopAnimations(),
+          { provide: MAT_DIALOG_DATA, useValue: { entityType, entityId } },
+          { provide: OwnerApiService, useValue: api },
+          { provide: CatApiService, useValue: catApi },
+          { provide: VetApiService, useValue: vetApi },
+          { provide: StayApiService, useValue: stayApi },
+          { provide: MatDialogRef, useValue: dialogRef },
+        ],
+      }).compileComponents();
+      const fixture = TestBed.createComponent(EntityDetailDialog);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const close = fixture.nativeElement.querySelector('[data-practice="entity-close"]');
+      for (const language of ['es', 'en'] as const) {
+        TestBed.inject(I18nService).language.set(language);
+        fixture.detectChanges();
+        expect(close.getAttribute('aria-label')).toBe(
+          fixture.componentInstance.text()[key].detail.close,
+        );
+      }
+      fixture.componentInstance.showReference({ entityType: 'cat', entityId: 'cat-1' });
+      fixture.detectChanges();
+      expect(close.getAttribute('aria-label')).toBe(
+        fixture.componentInstance.text().cats.detail.close,
+      );
+    },
+  );
+
+  it.each([
     ['owner', 'owner-1'],
     ['cat', 'cat-1'],
     ['vet', 'vet-1'],
