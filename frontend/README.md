@@ -94,6 +94,39 @@ transfer checkbox. It checks fields inside the form and the payment dialog
 at desktop and phone widths, including the 195 CSS pixel stress case.
 Frontend CI runs the same check in Chrome after the build and unit tests.
 
+### Design QA for a candidate
+
+Run on demand after the build above. The Playwright Test runner uses Chromium
+or the same `CATWORLD_LAYOUT_BROWSER=chrome` setting. It uses fictional data,
+the local build, family intake files and the public guide. No live services,
+accounts or private links are needed.
+
+```bash
+npm run test:design
+npx playwright show-report tmp/design-qa/report
+```
+
+Use `npm run test:design -- --grep "Practice"` for a focused rerun. Set
+`CATWORLD_QA_VIDEO=1` for video (`npx playwright install ffmpeg` if needed).
+Use `--trace on` after the npm argument separator to investigate a successful
+interaction. Failures retain traces by default.
+
+The report pairs screenshots with axe findings at sign-in, on the calendar,
+while starting a reservation, entering practice, opening a family request and
+reading the guide. A passed run means the scripted actions and scans completed.
+Check the console warnings and the report's violations and incomplete checks.
+They require assessment. Inspect ordinary states too. For a motion judgment,
+replay the interaction with normal motion. Captures can finish animations early.
+The practice test enters on a narrow viewport with reduced motion, then
+resizes the same step to desktop. Its video cannot verify a normal-motion
+transition or an independent desktop entry.
+
+Keep the revision, local differences, browser and scope with the review. The
+next run replaces the local results under `tmp/design-qa/`. Keep useful evidence
+locally before rerunning. Use [the shared review method](https://github.com/TheZenithPassage/product-context/blob/main/skills/design-user-interfaces/SKILL.md#design-qa)
+before accepting any image as a visual reference. These checks complement the
+layout tests and cannot verify real session or data boundaries.
+
 ## Structure
 
 ```text

@@ -1,0 +1,126 @@
+import { writeFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+import { AxeBuilder } from '@axe-core/playwright';
+import { origin, serveBuild, serveGuide, signIn } from './layout-fixtures.mjs';
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-06-15T15:00:00Z'));
+});
+
+async function inspect(page, name) {
+  await test.step(name, async () => {
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const screenshot = test.info().outputPath(name + '.png');
+    await page.screenshot({ path: screenshot, animations: 'disabled' });
+    await test.info().attach(name, { path: screenshot });
+    const { violations, incomplete } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    const report = test.info().outputPath(name + '.axe.json');
+    await writeFile(report, JSON.stringify({ violations, incomplete }, null, 2));
+    await test.info().attach(name + '-axe', { path: report });
+    if (incomplete.length) {
+      test.info().annotations.push({
+        type: 'axe-incomplete',
+        description: `${name}: ${incomplete.map(({ id }) => id).join(', ')}`,
+      });
+    }
+    // The scan supplies evidence for review. A failed scan or a broken journey fails the run.
+    for (const { id, nodes } of violations) {
+      const description = `${name}: ${id} on ${nodes.map((node) => node.target).join(', ')}`;
+      test.info().annotations.push({ type: 'axe', description });
+      console.warn('Review required:', description);
+    }
+  });
+}
+
+test('Sign in, navigate and start a reservation', async ({ context, page }) => {
+  const unexpected = new Set();
+  await serveBuild(context, unexpected, { practiceEnabled: false });
+  await page.goto('/login');
+  await page.locator('input[autocomplete="username"]').waitFor();
+  await inspect(page, 'sign-in');
+  await signIn(page);
+  await page.getByRole('button', { name: 'Explorar por mi cuenta' }).click();
+  await page.locator('.fc-daygrid-day').first().waitFor();
+  await inspect(page, 'calendar');
+  await page.locator('.collapse-button').click();
+  await page.locator('aside.compact').waitFor();
+  await page.locator('main a[href^="/stays/new"]').click();
+  await page.locator('.stay-form').waitFor();
+  await inspect(page, 'booking');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.sidebar .app-brand').waitFor({ state: 'detached' });
+  await inspect(page, 'booking-phone');
+  await page.getByRole('link', { name: 'Calendario', exact: true }).click();
+  await expect(page).toHaveURL(/\/calendar(?:\?|$)/);
+  await page.locator('.fc-daygrid-day').first().waitFor();
+  expect([...unexpected]).toEqual([]);
+});
+
+test('Practice invitation and first step on phone and desktop', async ({ context, page }) => {
+  const unexpected = new Set();
+  await serveBuild(context, unexpected);
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.route('/api/practice/runs', (route) =>
+    route.fulfill({ status: 201, json: { handle: 'layout-practice' } }),
+  );
+  await page.goto('/login');
+  await signIn(page);
+  const start = page.getByRole('button', { name: 'Iniciar tutorial' });
+  await start.waitFor();
+  await inspect(page, 'invitation');
+  await start.click();
+  await page.getByRole('heading', { name: 'El calendario de tu guardería' }).waitFor();
+  await inspect(page, 'practice-phone');
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.locator('.sidebar .app-brand').waitFor();
+  await inspect(page, 'practice-desktop');
+  expect([...unexpected]).toEqual([]);
+});
+
+test('Family receives a request on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/*', (route) => {
+    const { origin: host, pathname } = new URL(route.request().url());
+    if (host !== origin) return route.abort();
+    if (pathname === '/api/intake/request') {
+      return route.fulfill({
+        json: {
+          cats: [
+            {
+              catId: 'sample-cat',
+              fields: { name: 'Luna' },
+              requestedFields: ['foodBrand', 'foodDetail', 'lastRabiesDate'],
+            },
+          ],
+        },
+      });
+    }
+    if (pathname === '/') return route.fulfill({ path: 'intake-site/index.html' });
+    if (/^\/intake(\.es-AR)?\.(js|css)$|^\/selection-colors\.css$/.test(pathname)) {
+      return route.fulfill({ path: 'intake-site' + pathname });
+    }
+    if (/^\/(fonts\/[\w-]+\.woff2|catworld-logo\.png|catworld-mark\.svg)$/.test(pathname)) {
+      return route.fulfill({ path: 'public' + pathname });
+    }
+    return route.abort();
+  });
+  await page.goto('/#token=fictional');
+  await page.locator('#intake [name="foodBrand"]').waitFor();
+  await inspect(page, 'family-request');
+});
+
+test('Guide appearance and shared section', async ({ page }) => {
+  await serveGuide(page);
+  await page.goto('/');
+  await page.locator('nav [aria-current]').waitFor();
+  await inspect(page, 'guide');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('switch').click();
+  await expect(page.getByRole('switch')).toBeChecked();
+  await page.getByRole('link', { name: 'Llegada y retiro' }).click();
+  await expect(page).toHaveURL(/#llegada-y-retiro$/);
+  await inspect(page, 'guide-phone');
+});
