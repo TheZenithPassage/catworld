@@ -16,34 +16,34 @@ setupTheme(preference, theme => {
   }
 });
 
-async function publishedContent() {
-  try {
-    const response = await fetch('/published/site.json', { cache: 'no-store' });
-    if (response.ok && response.status !== 204) return await response.json();
-  } catch {
-    // The static welcome and starter guide are also usable before the first publication.
-  }
-}
-
-async function starterGuide() {
-  try {
-    const response = await fetch('/guide-preview/defaults.json');
-    if (response.ok) return await response.json();
-  } catch {
-    // Keep the welcome, premises and contact available if the starter guide cannot be read.
-  }
-}
-
-const saved = await publishedContent();
-const content = {
+const fallback = {
   descriptor: document.querySelector('#descriptor').textContent,
   introduction: document.querySelector('h1').textContent + '\n' + document.querySelector('.welcome p').textContent,
   placeTitle: document.querySelector('.gallery h2').textContent,
   placeDescription: document.querySelector('.gallery p').textContent,
   photos: [],
-  ...saved,
-  guide: saved?.guide ?? (await starterGuide()),
 };
+
+async function publishedContent() {
+  let content = fallback;
+  try {
+    const signal = AbortSignal.timeout?.(8000);
+    const response = await fetch('/published/site.json', { cache: 'no-store', signal });
+    if (!response.ok) return fallback;
+    // Only an empty publication or an older published welcome needs the starter guide.
+    const saved = response.status === 204 ? {} : await response.json();
+    content = { ...fallback, ...saved };
+    if (!content.guide) {
+      const starter = await fetch('/guide-preview/defaults.json', { signal });
+      if (starter.ok) content.guide = await starter.json();
+    }
+  } catch {
+    // Keep an older published welcome even if its starter guide cannot be loaded.
+  }
+  return content;
+}
+
+const content = publishedContent();
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 function mediaUrl(image, album, still) {

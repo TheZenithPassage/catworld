@@ -224,7 +224,7 @@ test('Family receives a request on a phone', async ({ page }) => {
 test('Guide appearance and shared section', async ({ page }) => {
   await serveGuide(page);
   await page.goto('/');
-  await page.locator('nav [aria-current]').waitFor();
+  await page.locator('footer').waitFor();
   await inspect(page, 'guide');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('switch').click();

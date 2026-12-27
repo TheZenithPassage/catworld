@@ -313,18 +313,23 @@ function sectionsFor(sections, content, mediaUrl) {
   return blocks;
 }
 
-function welcome(tab, title, text) {
+function welcome(tab) {
   const lead = element('div', 'welcome');
+  const scene = drawing(tab.scene, tab.description);
+  if (scene) lead.append(scene);
+  return lead;
+}
+
+function setWelcomeCopy(lead, title, text) {
+  lead.querySelector('h1')?.remove();
+  lead.querySelector('p')?.remove();
   const heading = element('h1', '', title);
   const split = title.indexOf(', ');
   if (split > 0 && split < 18 && split + 2 < title.length) {
     heading.replaceChildren(title.slice(0, split + 2), element('em', '', title.slice(split + 2)));
   }
-  lead.append(heading);
-  if (text) lead.append(element('p', '', text));
-  const scene = drawing(tab.scene, tab.description);
-  if (scene) lead.append(scene);
-  return lead;
+  lead.prepend(heading);
+  if (text) heading.after(element('p', '', text));
 }
 
 export function setupTheme(preference, remember) {
@@ -410,7 +415,6 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter } = {}) 
     link.append(element('span', '', tab.label));
     nav.append(link);
   }
-  header.querySelector('#descriptor').textContent = content.descriptor;
   header.querySelector('nav')?.remove();
   header.querySelector('.contact').before(nav);
 
@@ -420,6 +424,29 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter } = {}) 
       if (link.hash === tab.hash) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
+    const lead = welcome(tab);
+    main.replaceChildren(lead);
+    document.querySelector('footer')?.remove();
+    window.scrollTo(0, 0);
+    if (content instanceof Promise) {
+      main.setAttribute('aria-busy', 'true');
+      setWelcomeCopy(lead, tab.label);
+      const notice = setTimeout(() => {
+        if (lead.isConnected) lead.querySelector('h1').after(element('p', '', 'Cargando la guía…'));
+      }, 250);
+      content.then((published) => {
+        clearTimeout(notice);
+        if (!lead.isConnected) return;
+        content = published;
+        render(tab, lead);
+      });
+    } else {
+      render(tab, lead);
+    }
+  }
+
+  function render(tab, lead) {
+    header.querySelector('#descriptor').textContent = content.descriptor;
     const [title, ...lines] = content.introduction.trim().split(/\r\n?|\n/);
     const page =
       tab.key === 'home'
@@ -435,11 +462,11 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter } = {}) 
         element('p', '', 'No pudimos cargar la guía completa. Probá recargar la página.'),
       );
     }
-    main.replaceChildren(welcome(tab, page.title, page.text), sections);
-    document.querySelector('footer')?.remove();
+    setWelcomeCopy(lead, page.title, page.text);
+    main.append(sections);
+    main.removeAttribute('aria-busy');
     main.after(guideFooter(tab, enableFooter));
     if (location.hash === '#lugar') document.getElementById('lugar')?.scrollIntoView();
-    else window.scrollTo(0, 0);
   }
 
   function fromHash() {

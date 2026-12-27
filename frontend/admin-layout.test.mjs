@@ -548,7 +548,7 @@ test('Retrying practice opens a readable first lesson on a short phone', async (
   assert.deepEqual([...unexpectedApi], []);
 });
 
-test('Visitors can reach the guide controls and the manual share link with larger text', async (t) => {
+test('A slow guide opens the shared tab and respects navigation before sharing', async (t) => {
   const browser = await launchLayoutBrowser(t);
   const page = await browser.newPage({
     viewport: { width: 390, height: 720 },
@@ -561,8 +561,18 @@ test('Visitors can reach the guide controls and the manual share link with large
     Object.defineProperty(navigator, 'clipboard', { value: undefined });
   });
 
-  await page.goto(origin + '/?from=message#llegada-y-retiro');
-  await page.locator('nav [aria-current]').waitFor();
+  let release;
+  const pending = new Promise((resolve) => (release = resolve));
+  await page.route('**/published/site.json', async (route) => {
+    await pending;
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto(origin + '/?from=message#que-llevar', { waitUntil: 'domcontentloaded' });
+  assert.equal(await page.locator('main[aria-busy="true"] h1').innerText(), 'Qué llevar');
+  await page.locator('nav a[href="#llegada-y-retiro"]').tap();
+  await page.locator('nav a[href="#llegada-y-retiro"][aria-current]').waitFor();
+  release();
+  await page.locator('footer').waitFor();
   await page.evaluate(async () => {
     document.documentElement.style.fontSize = '125%';
     await document.fonts.ready;
