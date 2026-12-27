@@ -853,6 +853,70 @@ test('Guide sharing stays under the pointer while the first cover loads', async 
   await expect.poll(() => page.evaluate(() => window.shared)).toBe(true);
 });
 
+for (const scrollAfterReturn of [false, true]) {
+  const action = scrollAfterReturn ? 'respects a new scroll' : 'restores the saved position';
+  test('Guide history ' + action + ' when memories load late', async ({ page }) => {
+    await serveGuide(page);
+    await page.route('/guide-preview/guide.js', (route) =>
+      route.fulfill({ path: 'public/guide-preview/guide.js' }),
+    );
+    await page.setViewportSize({ width: 390, height: 720 });
+    const items = Array.from({ length: 5 }, (_, index) => ({
+      id: 'a14c3ce1-1965-498b-a310-03238b46a19' + index,
+      title: 'Recuerdo de prueba ' + (index + 1),
+      permalink: 'https://www.instagram.com/reel/fixture/',
+    }));
+    let loadGallery = Promise.resolve();
+    await page.route('**/published/memories.json', async (route) => {
+      await loadGallery;
+      await route.fulfill({ json: { items } });
+    });
+    await page.route('**/published/memories/*.jpg', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="270" height="480"/>',
+      }),
+    );
+
+    await page.goto('/#que-llevar');
+    await page.getByRole('link', { name: 'La guardería' }).click();
+    const gallery = page.locator('.memories');
+    const footer = page.locator('footer');
+    const scrollY = () => page.evaluate(() => window.scrollY);
+    await expect(gallery.getByRole('button', { name: /^Ver video/ })).toHaveCount(5);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      window.scrollTo(0, document.scrollingElement.scrollHeight);
+    });
+    const savedY = await scrollY();
+    await expect(footer).toBeInViewport();
+
+    await page.goBack();
+    await expect(page).toHaveURL(/#que-llevar$/);
+    const delayedGallery = Promise.withResolvers();
+    loadGallery = delayedGallery.promise;
+    const requestedGallery = page.waitForRequest('**/published/memories.json');
+    await page.goForward();
+    await requestedGallery;
+    await expect(gallery).toHaveCount(0);
+    await expect(footer).toBeInViewport();
+    const limitedY = await scrollY();
+    expect(limitedY).toBeGreaterThan(0);
+    expect(limitedY).toBeLessThan(savedY);
+
+    let expectedY = savedY;
+    if (scrollAfterReturn) {
+      await page.mouse.wheel(0, -160);
+      await expect.poll(scrollY).toBeLessThan(limitedY);
+      expectedY = await scrollY();
+    }
+    delayedGallery.resolve();
+    await expect(gallery.getByRole('button', { name: /^Ver video/ })).toHaveCount(5);
+    await expect.poll(scrollY).toBe(expectedY);
+    if (!scrollAfterReturn) await expect(footer).toBeInViewport();
+  });
+}
+
 test('Guide contact and album during a cold mobile visit', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await serveGuide(page);

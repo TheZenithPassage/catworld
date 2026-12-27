@@ -443,7 +443,10 @@ export function showGuide(
   }
 
   let leaveHome;
+  let cancelOffsetRetry;
   function visit(tab, reading) {
+    cancelOffsetRetry?.();
+    cancelOffsetRetry = undefined;
     leaveHome?.();
     document.querySelector('dialog.viewer')?.close();
     for (const link of nav.children) {
@@ -499,6 +502,9 @@ export function showGuide(
         question.open = reading.openQuestions.includes(index);
       });
       window.scrollTo(0, reading.y);
+      if (tab.key === 'home' && appendHome && window.scrollY < reading.y) {
+        cancelOffsetRetry = retryOffsetWhenSectionsGrow(sections, reading.y);
+      }
       const summary = questions[reading.focusedQuestion]?.firstElementChild;
       if (summary) {
         summary.focus({ preventScroll: true });
@@ -514,6 +520,25 @@ export function showGuide(
     } else if (location.hash === '#lugar') {
       document.getElementById('lugar')?.scrollIntoView();
     }
+  }
+
+  function retryOffsetWhenSectionsGrow(sections, desiredOffset) {
+    // The optional home gallery may make the saved position reachable again.
+    const limitedOffset = window.scrollY;
+    const addedSections = new MutationObserver(() => {
+      cancel();
+      if (window.scrollY === limitedOffset) window.scrollTo(0, desiredOffset);
+    });
+    function cancelIfMoved() {
+      if (window.scrollY !== limitedOffset) cancel();
+    }
+    function cancel() {
+      addedSections.disconnect();
+      window.removeEventListener('scroll', cancelIfMoved);
+    }
+    window.addEventListener('scroll', cancelIfMoved);
+    addedSections.observe(sections, { childList: true });
+    return cancel;
   }
 
   function fromHash() {

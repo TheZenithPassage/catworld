@@ -222,8 +222,8 @@ export function appendMemories(sections) {
     const footer = document.querySelector('footer:is(:focus-within, :hover, :active, [data-pressing])');
     const before = footer?.getBoundingClientRect();
     sections.append(section);
+    updateControls();
     if (before && before.top < window.innerHeight && before.bottom > 0) {
-      updateControls();
       window.scrollBy({ top: footer.getBoundingClientRect().top - before.top, behavior: 'instant' });
     }
     resize = new ResizeObserver(updateControls);
