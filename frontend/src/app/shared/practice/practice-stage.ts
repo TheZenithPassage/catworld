@@ -20,7 +20,7 @@ export interface PracticeCard {
   title?: string;
   body: string;
   target?: HTMLElement | null;
-  /** Center the introduction within its highlighted area. */
+  /** Center the introduction when the highlighted area remains recognizable around it. */
   centerOnArea?: boolean;
   interactive?: boolean;
   action?: string;
@@ -297,7 +297,9 @@ export class PracticeStage {
     const available = this.availableBottom;
     const large =
       target && target.clientHeight >= (readingResult ? available : this.window.innerHeight / 2);
-    if (large && !step.interactive) {
+    if (target && step.centerOnArea) {
+      this.frameOverview(target);
+    } else if (large && !step.interactive) {
       const bounds = target.getBoundingClientRect();
       const scrollable = target.closest('mat-dialog-content')?.getBoundingClientRect();
       if (
@@ -330,7 +332,10 @@ export class PracticeStage {
       element: target ?? undefined,
       // A whole-surface explanation can already be in view even if its bottom
       // edge extends off screen. Scrolling to it would hide the page heading.
-      scrollIntoView: step.interactive || !large ? { block: 'nearest', inline: 'nearest' } : false,
+      scrollIntoView:
+        step.interactive || (!large && !step.centerOnArea)
+          ? { block: 'nearest', inline: 'nearest' }
+          : false,
       disableActiveInteraction: !step.interactive,
       allowedElements: () => this.allowedElements(),
       onHighlighted: () => {
@@ -423,13 +428,18 @@ export class PracticeStage {
     const target = this.target;
     if (
       !target ||
-      !this.readingResult ||
+      (!this.readingResult && !this.step?.centerOnArea) ||
       this.step?.interactive ||
       target.closest('.cdk-overlay-pane')
     )
       return;
     this.window.requestAnimationFrame(() => {
       if (this.listeners.signal.aborted || target !== this.target || !target.isConnected) return;
+      if (this.step?.centerOnArea) {
+        this.frameOverview(target);
+        this.refresh();
+        return;
+      }
       const bounds = target.getBoundingClientRect();
       const bottom = this.availableBottom;
       if (bounds.height < bottom && (bounds.top < 0 || bounds.bottom > bottom)) {
@@ -639,8 +649,8 @@ export class PracticeStage {
       this.observed = observed;
     }
     wrapper.ariaDetailsElements = context;
-    const position = this.fitViewport(wrapper, panel?.getBoundingClientRect());
-    const { viewport, target, above, below, dock } = position;
+    const position = this.fitViewport(wrapper, context, panel?.getBoundingClientRect());
+    const { viewport, target, above, below, dock, overviewSpace } = position;
     const overview =
       !panel && !this.step?.interactive && (this.step?.centerOnArea || this.step?.keepVisible);
     const regions = visibleContext(context, viewport);
@@ -650,7 +660,10 @@ export class PracticeStage {
     const fitsAbove = above >= bounds.height + 22;
     let x = bounds.left;
     let y = bounds.top;
-    if (!target || (overview && !this.step?.keepVisible)) {
+    if (target && overviewSpace) {
+      x = target.left + (target.width - bounds.width) / 2;
+      y = overviewSpace.bottom - bounds.height;
+    } else if (!target || (overview && !this.step?.keepVisible)) {
       // A route can finish loading below a centred card. The workspace's
       // height changes with its content, but its available height does not.
       const column = workspace && visibleContext([workspace], viewport)[0];
@@ -847,7 +860,7 @@ export class PracticeStage {
     }
   }
 
-  private fitViewport(wrapper: HTMLElement, panel?: DOMRect) {
+  private fitViewport(wrapper: HTMLElement, context: HTMLElement[] = [], panel?: DOMRect) {
     const visual = this.window.visualViewport;
     const viewport = new DOMRect(
       visual?.offsetLeft ?? 0,
@@ -867,31 +880,99 @@ export class PracticeStage {
       viewport.bottom -
         Math.max(target?.bottom ?? viewport.top, hasPanel ? panel.bottom : viewport.top),
     );
-    wrapper.style.setProperty('--practice-viewport-width', viewport.width + 'px');
+    const unit = this.rootFontSize;
+    const overviewSpace =
+      !hasPanel && target && this.step?.centerOnArea && this.isNarrowOverview(target, unit)
+        ? this.overviewReadingSpace(target, viewport, context, unit)
+        : undefined;
+    const width =
+      target && overviewSpace && overviewSpace.top >= target.top
+        ? Math.min(viewport.width, target.width)
+        : viewport.width;
+    wrapper.style.setProperty('--practice-viewport-width', width + 'px');
     const beside =
       target &&
       Math.max(target.left - viewport.left, viewport.right - target.right) >=
         wrapper.offsetWidth + 20;
     const inDialog = !!this.target?.closest(dialogContainer);
-    const room = Math.max(above, below) - 20;
+    const room = overviewSpace
+      ? overviewSpace.bottom - overviewSpace.top
+      : Math.max(above, below) - 20;
     const dock =
       !!target &&
       (hasPanel ||
         (!beside && (inDialog || this.step?.interactive || (this.readingResult && room >= 72))));
     // The pinned exit can wrap. Leave at least one full line to read below
     // it, including with larger text and the on-screen keyboard open.
-    const unit = parseFloat(this.window.getComputedStyle(this.document.documentElement).fontSize);
-    const compact = dock && room < 7 * unit;
+    const compact = (dock || !!overviewSpace) && room < 7 * unit;
     wrapper.classList.toggle('practice-stage-compact', compact);
     const bar = compact
       ? wrapper.querySelector<HTMLElement>('.practice-stage-bar')?.offsetHeight
       : 0;
-    const limit = dock ? Math.max((bar ?? 0) + 2 * unit, room) : viewport.height;
+    const limit = dock || overviewSpace ? Math.max((bar ?? 0) + 2 * unit, room) : viewport.height;
     wrapper.style.setProperty(
       '--practice-viewport-height',
       Math.min(viewport.height - 16, limit) + 'px',
     );
-    return { viewport, target, above, below, dock };
+    return { viewport, target, above, below, dock, overviewSpace };
+  }
+
+  private get rootFontSize() {
+    return parseFloat(this.window.getComputedStyle(this.document.documentElement).fontSize);
+  }
+
+  private isNarrowOverview(target: DOMRect, unit: number) {
+    // The card is at most 25rem wide. Leave space on both sides for the grid.
+    return target.width < 32 * unit;
+  }
+
+  private overviewReferenceHeight(height: number, unit: number) {
+    return Math.min(5.5 * unit, height * 0.45);
+  }
+
+  private frameOverview(target: HTMLElement) {
+    const bounds = target.getBoundingClientRect();
+    const unit = this.rootFontSize;
+    if (!this.isNarrowOverview(bounds, unit)) return;
+    const visual = this.window.visualViewport;
+    const top = visual?.offsetTop ?? 0;
+    const bottom = Math.min(
+      top + (visual?.height ?? this.window.innerHeight),
+      this.availableBottom,
+    );
+    if (bounds.top + this.overviewReferenceHeight(bottom - top, unit) > bottom) {
+      // Bring the start into view, leaving a line for a sticky heading.
+      this.window.scrollBy({ top: bounds.top - top - unit, behavior: 'instant' });
+    }
+  }
+
+  private overviewReadingSpace(
+    target: DOMRect,
+    viewport: DOMRect,
+    context: HTMLElement[],
+    unit: number,
+  ) {
+    const gap = 12;
+    const bottom = Math.min(viewport.bottom, this.availableBottom);
+    const start = visibleContext(context, viewport).reduce(
+      (top, box) => (box.bottom <= target.top ? Math.max(top, box.bottom + gap) : top),
+      viewport.top + 8,
+    );
+    const before = { top: start, bottom: target.top - gap };
+    const referenceTop = Math.max(viewport.top, target.top - unit);
+    const after = {
+      top:
+        Math.min(
+          target.bottom,
+          referenceTop + this.overviewReferenceHeight(bottom - viewport.top, unit),
+        ) + gap,
+      bottom: bottom - 8,
+    };
+    // Prefer keeping the whole grid visible when the card has room above it.
+    // After scrolling, leave a recognizable portion above the card instead.
+    return before.bottom - before.top >= Math.min(11 * unit, after.bottom - after.top)
+      ? before
+      : after;
   }
 
   private visibleTarget(viewport: DOMRect): DOMRect | undefined {
