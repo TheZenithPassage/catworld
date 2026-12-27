@@ -104,9 +104,13 @@ public class PublicSiteMemories {
         if (store == null) return new PublishedMemories(List.of());
         synchronized (journal) {
             requireReadableHistory();
-            return new PublishedMemories(entries.values().stream().filter(Entry::hasPublishedLink)
-                    .map(entry -> new PublishedMemory(entry.id(), entry.title(), entry.permalink(),
-                            projected.contains(entry.publicId())))
+            return new PublishedMemories(entries.values().stream()
+                    .filter(entry -> entry.hasPublishedLink() || hasPendingPermalink(entry))
+                    .map(entry -> {
+                        boolean hasLink = entry.hasPublishedLink();
+                        return new PublishedMemory(entry.id(), entry.title(), hasLink ? entry.permalink() : null,
+                                hasLink && projected.contains(entry.publicId()));
+                    })
                     .toList());
         }
     }

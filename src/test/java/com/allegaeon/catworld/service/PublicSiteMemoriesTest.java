@@ -208,6 +208,7 @@ class PublicSiteMemoriesTest {
                 .andExpect(jsonPath("$.status").value("PROCESSING")).andExpect(jsonPath("$.onWebsite").value(false));
         postMemory(id, false).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PROCESSING"));
         list(stayId).andExpect(jsonPath("$.items[0].status").value("PROCESSING"));
+        listPublished().andExpect(jsonPath("$.items[?(@.id == '%s')]".formatted(id)).isEmpty());
         verify(instagram, never()).status(anyString());
         verify(instagram, never()).publish(anyString());
         visibility(id, true).andExpect(status().isConflict());
@@ -485,7 +486,15 @@ class PublicSiteMemoriesTest {
                 .andExpect(jsonPath("$.items[0].status").value("PUBLISHED"))
                 .andExpect(jsonPath("$.items[0].retrievingLink").value(false))
                 .andExpect(jsonPath("$.items[0].onWebsite").value(false));
-        listPublished().andExpect(jsonPath("$.items[?(@.id == '%s')]".formatted(publishedWithoutLink)).isEmpty());
+        when(stays.findById(stayId)).thenReturn(Optional.empty());
+        list(stayId).andExpect(status().isNotFound());
+        clearInvocations(stays);
+        var awaitingLink = publishedCard(publishedWithoutLink);
+        assertEquals(4, awaitingLink.size());
+        assertEquals(TITLE, awaitingLink.get("title").asString());
+        assertTrue(awaitingLink.get("permalink").isNull());
+        assertFalse(awaitingLink.get("onWebsite").asBoolean());
+        verify(instagram, times(3)).permalink("newer-media");
         visibility(publishedWithoutLink, true).andExpect(status().isConflict());
 
         recover(publishedWithoutLink).andExpect(status().isOk())
@@ -498,7 +507,8 @@ class PublicSiteMemoriesTest {
             try {
                 assertTrue(reading.await(5, TimeUnit.SECONDS));
                 assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
-                    list(stayId).andExpect(status().isOk()).andExpect(jsonPath("$.items[1].onWebsite").value(true));
+                    assertTrue(publishedCard(previous).get("onWebsite").asBoolean());
+                    assertFalse(publishedCard(publishedWithoutLink).get("onWebsite").asBoolean());
                     visibility(previous, false).andExpect(status().isOk()).andExpect(jsonPath("$.onWebsite").value(false));
                     assertNoPublicMemories();
                     recover(publishedWithoutLink).andExpect(status().isOk())
@@ -514,9 +524,11 @@ class PublicSiteMemoriesTest {
                     .andExpect(jsonPath("$.retrievingLink").value(false));
         }
         recover(publishedWithoutLink).andExpect(status().isOk()).andExpect(jsonPath("$.permalink").value(PERMALINK));
+        assertEquals(PERMALINK, publishedCard(publishedWithoutLink).get("permalink").asString());
         verify(instagram, times(5)).permalink("newer-media");
         verify(instagram, times(1)).publish("newer-container");
         visibility(publishedWithoutLink, false).andExpect(status().isOk());
+        verifyNoInteractions(stays);
     }
 
     @Test
