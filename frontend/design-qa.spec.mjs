@@ -370,12 +370,19 @@ test.describe('Practice touch', () => {
     );
     await expect.poll(visibleEdges).toBe(true);
 
+    await page.mouse.move(8, 450);
     await page.evaluate(() => {
+      const start = scrollY;
       window.practiceScrollSettled = new Promise((resolve) => {
-        document.addEventListener('scrollend', () => resolve(), { once: true });
+        // The automatic correction can still have a scrollend queued at this position.
+        const onScrollEnd = (event) => {
+          if (event.target !== document || scrollY <= start) return;
+          document.removeEventListener('scrollend', onScrollEnd, true);
+          resolve();
+        };
+        document.addEventListener('scrollend', onScrollEnd, true);
       });
     });
-    await page.mouse.move(8, 450);
     await page.mouse.wheel(0, 25);
     await page.evaluate(() => window.practiceScrollSettled);
     expect(await outstanding.evaluate((button) => button.getBoundingClientRect().top)).toBeLessThan(
