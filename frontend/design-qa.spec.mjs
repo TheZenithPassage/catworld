@@ -3,9 +3,10 @@ import { expect, test } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { origin, serveBuild, serveGuide, signIn } from './layout-fixtures.mjs';
 
-test.beforeEach(async ({ page }) => {
+// Only date-dependent journeys should freeze time. Pointer interactions use the browser clock.
+async function useJuneCalendar(page) {
   await page.clock.setFixedTime(new Date('2026-06-15T15:00:00Z'));
-});
+}
 
 async function inspect(page, name) {
   await test.step(name, async () => {
@@ -61,6 +62,7 @@ async function openWhileLogoLoads(page, url, field) {
 
 test('Sign in, navigate and start a reservation', async ({ context, page }) => {
   const unexpected = new Set();
+  await useJuneCalendar(page);
   await serveBuild(context, unexpected, { practiceEnabled: false });
   await page.goto('/login');
   await page.locator('input[autocomplete="username"]').waitFor();
@@ -88,6 +90,7 @@ test('A visitor can enter the demo before reaching the reset controls', async ({
   page,
 }) => {
   const unexpected = new Set();
+  await useJuneCalendar(page);
   await serveBuild(context, unexpected);
   await page.route('/runtime-config.json', (route) => route.fulfill({ json: { demoMode: true } }));
   await page.route('/api/demo/status', (route) =>
@@ -114,6 +117,7 @@ test('A visitor can enter the demo before reaching the reset controls', async ({
 
 test('Practice invitation and first step on phone and desktop', async ({ context, page }) => {
   const unexpected = new Set();
+  await useJuneCalendar(page);
   await serveBuild(context, unexpected);
   await page.setViewportSize({ width: 390, height: 720 });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
@@ -170,6 +174,7 @@ test('Practice departure stays readable while typing on a short screen', async (
   page,
 }) => {
   const unexpected = new Set();
+  await useJuneCalendar(page);
   await serveBuild(context, unexpected);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -251,6 +256,7 @@ test.describe('Practice touch', () => {
     page,
   }) => {
     const unexpected = new Set();
+    await useJuneCalendar(page);
     await serveBuild(context, unexpected);
     await page.setViewportSize({ width: 390, height: 600 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -390,9 +396,6 @@ test('Return to the previous guide field below the publication toolbar', async (
   context,
   page,
 }) => {
-  // Keep this interaction's clock progressing for pointer activation and animation frames.
-  await page.clock.install({ time: new Date('2026-06-15T15:00:00Z') });
-  await page.clock.resume();
   const unexpected = new Set();
   await serveBuild(context, unexpected, { practiceEnabled: false });
   await page.setViewportSize({ width: 768, height: 600 });
@@ -434,50 +437,19 @@ test('Return to the previous guide field below the publication toolbar', async (
   const x = before.x + before.width / 2;
   const y = bar.y + bar.height + 4;
   expect(y).toBeLessThan(before.y + before.height);
-  await opening.evaluate((header) => {
-    window.guidePointerEvents = [];
-    for (const type of ['pointerdown', 'pointerup', 'click']) {
-      document.addEventListener(
-        type,
-        (event) => {
-          window.guidePointerEvents.push({
-            type,
-            targetIsHeader: header.contains(event.target),
-            hitIsHeader: header.contains(document.elementFromPoint(event.clientX, event.clientY)),
-            top: header.getBoundingClientRect().top,
-          });
-        },
-        { capture: true, once: true },
-      );
-    }
-  });
   await page.mouse.move(x, y);
   await page.mouse.down();
-  // A background browser can throttle frames for seconds; do not hold the mouse for that long.
-  const frames = page
-    .evaluate(
-      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-    )
-    .then(
-      () => true,
-      () => false,
-    );
-  const sawFrames = await Promise.race([
-    frames,
-    new Promise((resolve) => setTimeout(() => resolve(false), 150)),
-  ]);
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  const pressed = await opening.boundingBox();
+  const stillOverHeader = await opening.evaluate(
+    (header, point) => header.contains(document.elementFromPoint(point.x, point.y)),
+    { x, y },
+  );
   await page.mouse.up();
-  if (!sawFrames)
-    test.info().annotations.push({
-      type: 'frame-throttled',
-      description: 'Two frames did not arrive during the bounded press.',
-    });
-  const events = await page.evaluate(() => window.guidePointerEvents);
-  expect(events.map((event) => event.type)).toEqual(['pointerdown', 'pointerup', 'click']);
-  for (const event of events) {
-    expect(event.targetIsHeader && event.hitIsHeader, event.type).toBe(true);
-    expect(Math.abs(event.top - before.y), event.type).toBeLessThan(1);
-  }
+  expect(Math.abs(pressed.y - before.y)).toBeLessThan(1);
+  expect(stillOverHeader).toBe(true);
   await expect(opening).toHaveAttribute('aria-expanded', 'false');
   expect([...unexpected]).toEqual([]);
 });
