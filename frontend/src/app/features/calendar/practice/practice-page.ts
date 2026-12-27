@@ -276,14 +276,21 @@ export class PracticePage {
 
   private async prepare(run: CalendarPracticeRun, restore: boolean) {
     if (this.busy() || this.exiting || !this.access.canStudy(this.scope)) return;
+    // Keep the first form mounted when retrying preparation before any save could run.
+    const keepOwnerDraft =
+      run.pending === 'create-owner' &&
+      this.screen() === 'first' &&
+      this.access.current === 'waiting';
     this.restoreCalendar = restore;
     this.stopExploration();
     this.retryRun = run;
     this.busy.set(true);
     this.opening.set(run.pending === 'introduce-calendar');
     this.targets = null;
-    this.screen.set(null);
-    this.card.set(null);
+    if (!keepOwnerDraft) {
+      this.screen.set(null);
+      this.card.set(null);
+    }
     this.mode.set('preparing');
     try {
       // The first task presents an empty month. Let the operator read the story

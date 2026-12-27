@@ -169,6 +169,63 @@ test('Practice invitation and first step on phone and desktop', async ({ context
   expect([...unexpected]).toEqual([]);
 });
 
+test('Retrying practice preparation keeps the first owner draft', async ({ context, page }) => {
+  const unexpected = new Set();
+  await useJuneCalendar(page);
+  await context.addInitScript(() => localStorage.setItem('catworld.language', 'es-AR'));
+  await serveBuild(context, unexpected);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+
+  const attempts = [];
+  const owners = [];
+  const { promise: firstStatus, resolve: failPreparation } = Promise.withResolvers();
+  await page.route('/api/practice/runs', async (route) => {
+    attempts.push(route.request().postDataJSON().attemptId);
+    return attempts.length === 1
+      ? route.fulfill({ status: await firstStatus })
+      : route.fulfill({ status: 201, json: { handle: 'layout-practice' } });
+  });
+  await page.route(
+    (url) => url.pathname === '/api/owners',
+    (route) => {
+      owners.push({
+        name: route.request().postDataJSON().fullName,
+        handle: route.request().headers()['x-catworld-practice'],
+      });
+      return route.fulfill({ status: 201, json: { id: 'layout-owner' } });
+    },
+  );
+
+  await page.goto('/login');
+  await signIn(page);
+  await page.getByRole('button', { name: 'Iniciar tutorial', exact: true }).click();
+  const next = page.locator('.practice-stage-card').getByRole('button', { name: 'Continuar' });
+  await next.click();
+  await next.click();
+  await page.getByRole('button', { name: 'Crear estadía', exact: true }).click();
+  const form = page.locator('form[aria-labelledby="practice-owner-title"]');
+  const name = form.locator('input[name="fullName"]');
+  const save = form.locator('button[type="submit"]');
+  await name.fill('Ana Ruiz');
+  await save.click();
+  await expect(form.getByRole('status')).toHaveText('Estamos preparando los datos de práctica.');
+  await expect(save).toBeDisabled();
+
+  failPreparation(504);
+  await page.getByRole('button', { name: 'Volver a intentar', exact: true }).click();
+  await expect(page.locator('app-practice-welcome')).toHaveCount(0);
+  await expect(save).toBeEnabled();
+  await expect(name).toHaveValue('Ana Ruiz');
+  expect(attempts[0]).toBeTruthy();
+  expect(attempts).toEqual([attempts[0], attempts[0]]);
+  expect(owners).toEqual([]);
+
+  await save.click();
+  await expect(page.locator('#practice-cat-title')).toBeVisible();
+  expect(owners).toEqual([{ name: 'Ana Ruiz', handle: 'layout-practice' }]);
+  expect([...unexpected]).toEqual([]);
+});
+
 test('Practice departure stays readable while typing on a short screen', async ({
   context,
   page,
