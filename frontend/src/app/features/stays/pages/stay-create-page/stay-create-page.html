@@ -328,7 +328,7 @@
           [attr.inert]="practice() ? '' : null"
         >
           <div class="pricing-panel-heading" cwTask="" cwHelp="agreement">
-            <h3>{{ bookingText().price }}</h3>
+            <h3 #pricingStart tabindex="-1">{{ bookingText().price }}</h3>
             <app-context-help topic="agreement" />
           </div>
           @if (stalePricing()) {
@@ -387,6 +387,7 @@
             <app-context-help topic="price" />
           </div>
           <button
+            #pricingStart
             mat-stroked-button
             type="button"
             [disabled]="submitting()"

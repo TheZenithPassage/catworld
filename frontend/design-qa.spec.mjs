@@ -85,6 +85,95 @@ test('Sign in, navigate and start a reservation', async ({ context, page }) => {
   expect([...unexpected]).toEqual([]);
 });
 
+test('Choose a family and define or defer the price from Stays by keyboard', async ({
+  context,
+  page,
+}) => {
+  const unexpected = new Set();
+  await useJuneCalendar(page);
+  await serveBuild(context, unexpected, { practiceEnabled: false });
+  await page.addInitScript(() => {
+    localStorage.setItem('catworld.theme', 'light');
+    localStorage.setItem('catworld.help.layout-operator.disabled', '1');
+  });
+  const owner = {
+    id: 'booking-owner',
+    fullName: 'Alma Ferrer',
+    currentCats: [{ id: 'booking-cat', name: 'Frida' }],
+  };
+  await page.route('/api/stays/overview?*', (route) =>
+    route.fulfill({ json: { items: [], page: 0, pageSize: 10, totalElements: 0 } }),
+  );
+  await page.route('/api/owners/search?*', (route) =>
+    route.fulfill({ json: { items: [owner], page: 0, pageSize: 5, totalElements: 1 } }),
+  );
+  await page.goto('/login');
+  await signIn(page);
+
+  await page.locator('.fc-daygrid-day').first().waitFor();
+  await page.locator('aside a[href="/stays"]').click();
+  await page.locator('main a[href^="/stays/new"]').first().click();
+
+  const lookup = page.getByRole('combobox', { name: /Dueño/ });
+  await expect(lookup).toHaveAccessibleDescription(/\S/);
+  await lookup.fill('Alma');
+  await page.getByRole('option', { name: /Alma Ferrer/ }).click();
+  const cats = page.getByRole('group', { name: /Gatos de Alma Ferrer/ });
+  await cats.getByText('Frida', { exact: true }).click();
+  await expect(cats.getByRole('checkbox', { name: 'Frida' })).toBeChecked();
+  await page.locator('[name="depositAmount"]').fill('50000');
+  await expect(page.locator('.deposit-fields app-temporal-picker')).toBeVisible();
+  await inspect(page, 'booking-with-family');
+
+  await page.setViewportSize({ width: 390, height: 640 });
+  const question = cats.getByRole('button', { name: /Ayuda/ });
+  await question.press('Enter');
+  await expect(question).toHaveAttribute('aria-expanded', 'true');
+  await inspect(page, 'booking-family-help-phone');
+  await page.keyboard.press('Escape');
+  await expect(question).toBeFocused();
+  await expect(question).toHaveAttribute('aria-expanded', 'false');
+  await page.route('/api/stays/quote-preview', (route) =>
+    route.fulfill({
+      json: {
+        version: 'sample',
+        numberOfNights: 7,
+        rateOptions: [{ effectiveFrom: '2026-01-01', nights: 7, nightlyRate: '50000' }],
+        rateTie: false,
+        selectedRateEffectiveFrom: '2026-01-01',
+        nightlyAmount: '50000',
+        accommodationAmount: '350000',
+        transferRate: '10000',
+        transferAmount: '0',
+        transferRateUnavailable: false,
+        litterMode: 'OMITTED',
+        litterAmount: '0',
+        litterEstimate: null,
+        adjustmentAmount: '0',
+        adjustmentReason: null,
+        subtotal: '350000',
+        total: '350000',
+        rounding: null,
+      },
+    }),
+  );
+  const define = page.getByRole('button', { name: 'Definir precio ahora' });
+  await define.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Precio', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.pricing-options app-context-help button')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('[data-quote-field="rate"]')).toBeFocused();
+  await expect(page.locator('[data-price-field="amount"]')).toHaveValue('350000');
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.locator('.booking-terms').scrollIntoViewIfNeeded();
+  await inspect(page, 'booking-with-price');
+  await page.getByRole('button', { name: 'Dejar el precio por definir' }).press('Enter');
+  await expect(define).toBeFocused();
+  await expect(page.locator('[name="depositAmount"]')).toHaveValue('50000');
+  expect([...unexpected]).toEqual([]);
+});
+
 test('A visitor can enter the demo before reaching the reset controls', async ({
   context,
   page,

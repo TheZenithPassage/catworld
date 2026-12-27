@@ -14,11 +14,13 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DOCUMENT } from '@angular/common';
 import {
+  afterNextRender,
   afterRenderEffect,
   AfterViewInit,
   DestroyRef,
   Component,
   ElementRef,
+  Injector,
   OnInit,
   computed,
   inject,
@@ -124,6 +126,8 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
   styleUrl: './stay-create-page.scss',
 })
 export class StayCreatePage implements OnInit, AfterViewInit {
+  private readonly injector = inject(Injector);
+  private readonly pricingStart = viewChild('pricingStart', { read: ElementRef<HTMLElement> });
   private readonly destroyRef = inject(DestroyRef);
   private readonly stayApiService = inject(StayApiService);
   private readonly route = inject(ActivatedRoute);
@@ -489,6 +493,15 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   setPricingRequested(requested: boolean): void {
     if (!requested && this.sourceQuote()) return;
     this.pricingRequested.set(requested);
+    afterNextRender(
+      () => {
+        const start = this.pricingStart()?.nativeElement;
+        if (start && start.ownerDocument.activeElement === start.ownerDocument.body) {
+          start.focus();
+        }
+      },
+      { injector: this.injector },
+    );
     this.clearVaccineOverrideRecovery();
     if (!requested) {
       this.seedInputs.set(undefined);
