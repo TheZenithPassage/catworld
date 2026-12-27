@@ -171,7 +171,7 @@ function questions(items, mediaUrl, group) {
   return faq;
 }
 
-function openAlbum(photos, start) {
+function openAlbum(photos, start, trigger) {
   const dialog = element('dialog', 'viewer');
   dialog.setAttribute('aria-label', 'Fotos de la guardería');
   const picture = element('div', 'viewer-picture');
@@ -254,6 +254,7 @@ function openAlbum(photos, start) {
   };
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
+  trigger.focus({ preventScroll: true });
   dialog.showModal();
   show(index);
 }
@@ -269,17 +270,23 @@ function gallery(content, mediaUrl) {
     const spread = element('div', 'album');
     photos.slice(0, 2).forEach(({ source, alt }, index) => {
       const label = alt || 'Foto ' + (index + 1);
-      const item = button('Ampliar · ' + label, '', () => openAlbum(photos, index));
+      const secondary = index === 1;
+      const count = 'Ver las ' + photos.length + ' fotos';
+      const item = button(
+        secondary ? count + ' · ' + label : 'Ampliar · ' + label,
+        secondary ? 'album-secondary' : '',
+        () => openAlbum(photos, index, item),
+      );
       const image = new Image();
       image.alt = alt;
       withMedia(source, (url) => {
         if (url) image.src = url;
       });
-      const more = index === 1 && photos.length > 2;
+      const more = secondary && photos.length > 2;
       const badge = element('span', more ? 'more' : 'zoom', more ? '+' + (photos.length - 2) : '');
-      if (more) item.setAttribute('aria-label', 'Ver las ' + photos.length + ' fotos · ' + label);
       badge.setAttribute('aria-hidden', 'true');
       item.append(image, badge);
+      if (secondary) item.append(element('span', 'album-count', count));
       spread.append(item);
     });
     section.append(spread);
