@@ -182,6 +182,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   readonly depositAmount = signal('');
   readonly depositDate = signal(this.defaultDepositDate());
   protected readonly depositDateDraft = signal<IncompleteTemporalDraft | undefined>(undefined);
+  private useCurrentDateForNextDeposit = true;
   readonly arrivalTransferRequired = signal(false);
   readonly departureTransferRequired = signal(false);
   readonly transferWaived = signal(false);
@@ -487,10 +488,15 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   }
 
   protected onDepositAmountChange(value: string): void {
-    if (!value.trim() && this.depositAmount().trim()) {
+    const hadAmount = Boolean(this.depositAmount().trim());
+    const hasAmount = Boolean(value.trim());
+    if (hasAmount && !hadAmount && this.useCurrentDateForNextDeposit) {
+      this.depositDate.set(this.defaultDepositDate());
+    } else if (!hasAmount && hadAmount) {
       const picker = this.depositDatePicker();
       if (picker) this.depositDateDraft.set(picker.captureIncompleteDraft());
     }
+    if (hasAmount || hadAmount) this.useCurrentDateForNextDeposit = false;
     this.depositAmount.set(value);
   }
 
@@ -499,6 +505,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     this.depositAmount.set('');
     this.depositDate.set(this.defaultDepositDate());
     this.depositDateDraft.set(undefined);
+    this.useCurrentDateForNextDeposit = true;
     if (this.attempted() === 'deposit') this.attempted.set(null);
   }
 

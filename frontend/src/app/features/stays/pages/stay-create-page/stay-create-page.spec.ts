@@ -1049,6 +1049,33 @@ describe('StayCreatePage', () => {
     },
   );
 
+  it('uses the business day when the first deposit is entered after midnight', async () => {
+    const clock = vi.spyOn(TestBed.inject(BusinessTimeService), 'currentLocalDateTime');
+    clock.mockReturnValue('2026-12-31T23:59:30');
+    createComponent();
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    clock.mockReturnValue('2027-01-01T00:00:30');
+    const amount = fixture.nativeElement.querySelector(
+      'input[name="depositAmount"]',
+    ) as HTMLInputElement;
+    amount.value = '15000';
+    amount.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(component.depositDate()).toBe('2027-01-01');
+
+    stayApiService.createStay.mockReturnValue(of(createdStay));
+    component.submit();
+    expect(stayApiService.createStay).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        deposit: { amount: '15000', paymentDate: '2027-01-01', note: null },
+      }),
+    );
+  });
+
   it.each(['', '   '])(
     'resets the deposit date on blur with a blank amount %j while preserving it during editing',
     async (blank) => {
@@ -1092,14 +1119,15 @@ describe('StayCreatePage', () => {
       enterAmount(blank);
       amount.blur();
       fixture.detectChanges();
+      clock.mockReturnValue('2026-12-26T09:00:00');
       enterAmount('17000');
-      expect(component.depositDate()).toBe('2026-12-25');
+      expect(component.depositDate()).toBe('2026-12-26');
 
       stayApiService.createStay.mockReturnValue(of(createdStay));
       component.submit();
       expect(stayApiService.createStay).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
-          deposit: { amount: '17000', paymentDate: '2026-12-25', note: null },
+          deposit: { amount: '17000', paymentDate: '2026-12-26', note: null },
         }),
       );
     },
@@ -1155,6 +1183,12 @@ describe('StayCreatePage', () => {
     fixture.detectChanges();
 
     expect(component.depositAmount()).toBe('15000');
+    const amount = fixture.nativeElement.querySelector(
+      'input[name="depositAmount"]',
+    ) as HTMLInputElement;
+    amount.value = '16000';
+    amount.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
     expect(component.depositDate()).toBe(entry.date);
     expect(segment('day').value).toBe(entry.day);
     expect(segment('month').value).toBe(entry.month);
@@ -1169,7 +1203,7 @@ describe('StayCreatePage', () => {
     }
     expect(stayApiService.createStay).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
-        deposit: { amount: '15000', paymentDate: '2026-12-23', note: null },
+        deposit: { amount: '16000', paymentDate: '2026-12-23', note: null },
       }),
     );
   });
