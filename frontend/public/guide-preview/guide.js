@@ -279,6 +279,7 @@ function gallery(content, mediaUrl, reviewsUrl) {
       );
       const image = new Image();
       image.alt = alt;
+      if (secondary) image.loading = 'lazy';
       withMedia(source, (url) => {
         if (url) image.src = url;
       });
@@ -360,7 +361,10 @@ export function setupTheme(preference, remember) {
         <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
       </g>
     </svg>`;
-  document.querySelector('header').append(toggle);
+  const header = document.querySelector('header');
+  const placeholder = header.querySelector('[data-theme-placeholder]');
+  if (placeholder) placeholder.replaceWith(toggle);
+  else header.append(toggle);
 
   function isDark() {
     return preference ? preference === 'dark' : system.matches;

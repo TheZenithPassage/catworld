@@ -480,3 +480,74 @@ test('Guide appearance and shared section', async ({ page }) => {
   await expect(page).toHaveURL(/#llegada-y-retiro$/);
   await inspect(page, 'guide-phone');
 });
+
+test('Guide contact and album during a cold mobile visit', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await serveGuide(page);
+  const ids = Array.from(
+    { length: 5 },
+    (_, i) => `00000000-0000-0000-0000-${String(i + 1).padStart(12, '0')}`,
+  );
+  const requested = [];
+  await page.route('**/published/site.json', (route) =>
+    route.fulfill({ json: { photos: ids.map((id) => ({ id, alt: 'Foto de prueba' })) } }),
+  );
+  await page.route('**/published/photos/*.jpg', (route) => {
+    requested.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ path: '../scripts/demo/photos/01-orange-tabby-b-gallery.jpg' });
+  });
+  const guide = Promise.withResolvers();
+  await page.route('**/guide-preview/guide.js', async (route) => {
+    await guide.promise;
+    await route.fallback();
+  });
+  await page.goto('/', { waitUntil: 'commit' });
+  const placeholder = page.locator('[data-theme-placeholder]');
+  await expect(placeholder).toHaveCSS('visibility', 'hidden');
+  await page.evaluate(() => document.fonts.ready);
+  const before = await page.locator('.contact').boundingBox();
+  guide.resolve();
+  await page.locator('footer').waitFor();
+  const after = await page.locator('.contact').boundingBox();
+  expect(after.x).toBeCloseTo(before.x, 0);
+
+  const primary = page.locator('.album img').first();
+  const secondary = page.locator('.album-secondary img');
+  await expect.poll(() => primary.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  expect(requested).toEqual([`/published/photos/${ids[0]}.jpg`]);
+  await expect(secondary).toBeHidden();
+
+  await page.setViewportSize({ width: 1366, height: 844 });
+  await expect(secondary).toBeVisible();
+  await expect.poll(() => secondary.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  expect(requested).toEqual([`/published/photos/${ids[0]}.jpg`, `/published/photos/${ids[1]}.jpg`]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: /Ver las 5 fotos/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('2 de 5');
+});
+
+test('Guide welcome and contact remain available without published content or JavaScript', async ({
+  browser,
+  page,
+}) => {
+  const noScript = await browser.newContext({
+    baseURL: origin,
+    viewport: { width: 390, height: 844 },
+    javaScriptEnabled: false,
+  });
+  const fallback = await noScript.newPage();
+  await serveGuide(fallback);
+  await fallback.goto('/');
+  await expect(fallback.locator('h1')).toContainText('Hola, soy Melina.');
+  await expect(fallback.locator('.gallery h2')).toHaveText('Conocé el lugar');
+  await expect(fallback.locator('.contact')).toHaveAttribute('href', /^https:\/\/wa\.me\//);
+  await noScript.close();
+
+  await serveGuide(page);
+  await page.route('**/published/site.json', (route) => route.fulfill({ status: 503 }));
+  await page.goto('/');
+  await page.locator('footer').waitFor();
+  await expect(page.locator('h1')).toContainText('Hola, soy Melina.');
+  await expect(page.locator('.gallery h2')).toHaveText('Conocé el lugar');
+  await expect(page.locator('.contact')).toHaveAttribute('href', /^https:\/\/wa\.me\//);
+});

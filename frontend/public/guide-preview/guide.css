@@ -148,6 +148,9 @@ header img {
   border: 1px solid var(--line);
   border-radius: 50%;
 }
+[data-theme-placeholder] {
+  visibility: hidden;
+}
 .theme:hover,
 .theme:focus-visible {
   border-color: var(--divider);
