@@ -209,6 +209,118 @@ test('Practice departure stays readable while typing on a short screen', async (
   expect([...unexpected]).toEqual([]);
 });
 
+test.describe('Practice touch', () => {
+  test.use({ hasTouch: true });
+
+  test('A task action stays above phone navigation when an earlier row fills in', async ({
+    context,
+    page,
+  }) => {
+    const unexpected = new Set();
+    await serveBuild(context, unexpected);
+    await page.setViewportSize({ width: 390, height: 600 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const attribution = {
+      actorId: 'layout-test',
+      username: 'layout-operator',
+      at: '2026-06-15T12:15:00',
+    };
+    const earlier = {
+      id: 'linked',
+      description: 'Revisar el bolso de Mora',
+      dueDate: '2026-06-15',
+      stayId: 'linked-stay',
+      ownerId: null,
+      catId: null,
+      bucket: 'TODAY',
+      revision: 0,
+      created: attribution,
+      lastTransition: null,
+    };
+    let task;
+    let resolutions = 0;
+    const staySummary = Promise.withResolvers();
+    await page.route('/api/practice/runs', (route) =>
+      route.fulfill({ status: 201, json: { handle: 'layout-practice' } }),
+    );
+    await page.route(
+      (url) => url.pathname === '/api/practice/runs/current/scenario',
+      (route) => route.fulfill({ json: { catName: 'Mora' } }),
+    );
+    await page.route(
+      (url) => url.pathname === '/api/operations/tasks',
+      (route) => {
+        if (route.request().method() === 'POST') {
+          task = {
+            ...earlier,
+            ...route.request().postDataJSON(),
+            id: 'new-task',
+            bucket: 'UNDATED',
+          };
+          return route.fulfill({ status: 201, json: task });
+        }
+        const practicing = route.request().headers()['x-catworld-practice'];
+        return route.fulfill({ json: practicing ? [earlier, ...(task ? [task] : [])] : [] });
+      },
+    );
+    await page.route(
+      (url) => url.pathname === '/api/operations/tasks/new-task/resolution',
+      (route) => {
+        resolutions++;
+        task = { ...task, bucket: 'RESOLVED', lastTransition: attribution };
+        return route.fulfill({ json: task });
+      },
+    );
+    await page.route(
+      (url) => url.pathname === '/api/stays/linked-stay/lookup',
+      async (route) => {
+        if (task) await staySummary.promise;
+        return route.fulfill({
+          json: {
+            owner: { fullName: 'Lucía Benítez' },
+            cats: [{ id: 'mora', name: 'Mora' }],
+            startAt: '2026-06-17T11:00:00',
+            endAt: '2026-06-20T18:00:00',
+          },
+        });
+      },
+    );
+    await page.goto('/login');
+    await signIn(page);
+    await page.locator('button[aria-describedby=practice-work-data]').click();
+    await page.locator('.fc-daygrid-day').first().waitFor();
+    await page.goto('/operations/tasks');
+    await page.locator('.help-entry').click();
+    await page.getByText('Practicar esta sección', { exact: true }).click();
+    await page.locator('[data-practice=task-new].driver-active-element').click();
+    await page
+      .locator('[data-practice=task-description].driver-active-element')
+      .fill('Preparar la habitación de Mora');
+    await page.locator('[data-practice=task-save].driver-active-element').click();
+    const resolve = page.locator('[data-practice=task-resolve-new-task].driver-active-element');
+    await resolve.waitFor();
+    const shownAndReachable = (element) => {
+      const box = element.getBoundingClientRect();
+      const edge = document.querySelector('aside').getBoundingClientRect().top;
+      return (
+        box.bottom <= edge &&
+        element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+      );
+    };
+    await expect.poll(() => resolve.evaluate(shownAndReachable)).toBe(true);
+    staySummary.resolve();
+    await expect(page.getByText('Estadía · Mora · Lucía Benítez', { exact: true })).toBeVisible();
+    await expect.poll(() => resolve.evaluate(shownAndReachable)).toBe(true);
+    const box = await resolve.boundingBox();
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.locator('[data-practice=task-tab-RESOLVED]')).toHaveClass(
+      /driver-active-element/,
+    );
+    expect(resolutions).toBe(1);
+    expect([...unexpected]).toEqual([]);
+  });
+});
+
 test('Family receives a request on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/*', (route) => {

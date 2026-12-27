@@ -78,7 +78,15 @@ export class PracticeStage {
   private readonly listeners = new AbortController();
   private readonly panelChanges = new MutationObserver(() => this.refresh());
   private readonly surfaceSize =
-    typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.refresh());
+    typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver((entries) => {
+          const workspace = this.interactiveWorkspace;
+          if (workspace && entries.some(({ target }) => target === workspace)) {
+            this.reframePageAction();
+          }
+          this.refresh();
+        });
   private observed: Element[] = [];
   private readingArea?: HTMLElement;
   private readonly spotlight = driver({
@@ -227,6 +235,25 @@ export class PracticeStage {
     const root = this.document.documentElement;
     const padding = Number.parseFloat(this.window.getComputedStyle(root).scrollPaddingBottom) || 0;
     return this.window.innerHeight - padding;
+  }
+
+  private get interactiveWorkspace() {
+    const target = this.target;
+    return this.step?.interactive && target && !target.closest(dialogContainer)
+      ? target.closest('main')
+      : null;
+  }
+
+  private reframePageAction() {
+    const target = this.target;
+    if (!target?.isConnected || this.activePanel()) return;
+    const { top, bottom, height } = target.getBoundingClientRect();
+    const edge = this.availableBottom;
+    // Loading content above the action can move it without resizing it.
+    // Correct that layout change while the action is still on screen.
+    if (top >= 0 && top < this.window.innerHeight && height <= edge && bottom > edge + 1) {
+      target.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' });
+    }
   }
 
   private waitingForResult() {
@@ -651,9 +678,14 @@ export class PracticeStage {
     // and use the visible workspace, excluding the side navigation, for placement.
     const workspace = !this.target ? this.document.querySelector('main') : null;
     const navigation = workspace?.parentElement?.querySelector(':scope > aside');
-    const observed = [panel, dialog, workspace, navigation, ...context].filter(
-      (node): node is Element => !!node,
-    );
+    const observed = [
+      panel,
+      dialog,
+      workspace,
+      navigation,
+      this.interactiveWorkspace,
+      ...context,
+    ].filter((node): node is Element => !!node);
     if (
       observed.length !== this.observed.length ||
       observed.some((node, i) => node !== this.observed[i])
