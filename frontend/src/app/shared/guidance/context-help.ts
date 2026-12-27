@@ -269,7 +269,7 @@ export class ContextHelpCard {
       display: inline;
       text-decoration: underline;
       text-underline-offset: 0.2em;
-      color: var(--color-primary);
+      color: var(--color-primary-hover);
     }
 
     :host([matIconSuffix]) .context-question span {
@@ -277,7 +277,7 @@ export class ContextHelpCard {
     }
 
     .context-question:focus-visible {
-      outline: 2px solid var(--color-primary);
+      outline: 2px solid var(--color-primary-hover);
       outline-offset: -2px;
     }
   `,
