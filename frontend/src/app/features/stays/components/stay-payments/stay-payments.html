@@ -18,6 +18,17 @@
         {{ text().stays.payments.register }}
       </button>
     }
+    @if (registrationSaved(); as saved) {
+      @if (saved.stayId === stay().stayId) {
+        <p class="payment-confirmation" role="status">
+          {{
+            saved.balance === null
+              ? text().stays.payments.registrationSavedWithoutBalance
+              : text().stays.payments.registrationSaved(formatAmount(saved.balance))
+          }}
+        </p>
+      }
+    }
   </header>
 
   <dl

@@ -137,6 +137,42 @@ describe('StayPayments', () => {
     expect(emitted).toHaveBeenCalledTimes(1);
     expect(component.actionDialogOpen()).toBe(false);
   });
+  it('confirms the saved balance without stealing a later focus or scrolling it', async () => {
+    await new Promise((resolve) => setTimeout(resolve));
+    const fixture = create();
+    const component = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    const register = host.querySelector<HTMLButtonElement>('[data-payment-action="register"]')!;
+    const focus = vi.spyOn(register, 'focus');
+    register.focus();
+    register.blur();
+    focus.mockClear();
+    component.startRegister();
+    closed.next({ ...stay, remainingAmount: '5' });
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(host.querySelector('.payment-confirmation[role="status"]')?.textContent).toContain(
+      'Pago registrado. Saldo pendiente al registrar: $\u00a05.',
+    );
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+
+    closed = new Subject();
+    dialog.open.mockReturnValue({ afterClosed: () => closed.asObservable() });
+    component.startRegister();
+    fixture.detectChanges();
+    expect(host.querySelector('.payment-confirmation')).toBeNull();
+    const other = host.querySelector<HTMLButtonElement>('[data-payment-action="edit"]')!;
+    focus.mockClear();
+    closed.next({ ...stay, remainingAmount: null, pricePending: true });
+    fixture.detectChanges();
+    other.focus();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(document.activeElement).toBe(other);
+    expect(focus).not.toHaveBeenCalled();
+    expect(host.querySelector('.payment-confirmation')?.textContent).toContain(
+      'El saldo todavía no está disponible.',
+    );
+  });
   it('preserves role and lifecycle visibility', () => {
     role = 'STAFF';
     const fixture = create();

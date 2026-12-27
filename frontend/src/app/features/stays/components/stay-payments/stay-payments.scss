@@ -38,6 +38,13 @@
 .payments-header p {
   color: var(--color-text-muted);
 }
+.payments-header .payment-confirmation {
+  flex-basis: 100%;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--color-success-soft);
+  color: var(--color-text);
+}
 .economics-summary,
 .payment-row dl {
   display: grid;

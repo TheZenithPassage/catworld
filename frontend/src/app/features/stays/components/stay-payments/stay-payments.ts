@@ -63,6 +63,7 @@ export class StayPayments {
   readonly removalPayment = signal<StayPayment | null>(null);
   readonly removalReason = signal('');
   readonly unconfirmedRegistration = signal<PaymentRegistrationRequest | null>(null);
+  readonly registrationSaved = signal<{ stayId: string; balance: string | null } | null>(null);
 
   private removalReturnFocusSelector: string | null = null;
   private removalReturnFocusPaymentId: string | null = null;
@@ -230,6 +231,7 @@ export class StayPayments {
 
   private openActionDialog(mode: 'register' | 'edit' | 'annul', payment?: StayPayment): void {
     if (!this.canMutate() || this.mutationLocked()) return;
+    this.registrationSaved.set(null);
     if (mode === 'register') this.unconfirmedRegistration.set(null);
     this.clearRemovalAttempt(false);
     this.error.set(null);
@@ -267,11 +269,15 @@ export class StayPayments {
           this.unconfirmedRegistration.set(result.verifyRegistration);
           this.retryConfirmation.emit();
         } else if (result) {
+          if (mode === 'register') {
+            this.registrationSaved.set({ stayId: result.stayId, balance: result.remainingAmount });
+          }
           this.stayChange.emit(result);
         }
         this.writeStateChange.emit(false);
         this.mutationLockChange.emit(false);
-        if (!verification) this.restoreActionFocus(selector, payment?.paymentId);
+        if (!verification)
+          this.restoreActionFocus(selector, payment?.paymentId, mode === 'register');
       });
   }
 
@@ -292,17 +298,25 @@ export class StayPayments {
       : null;
   }
 
-  private restoreActionFocus(selector: string, paymentId?: string): void {
+  private restoreActionFocus(selector: string, paymentId?: string, preventScroll = false): void {
     setTimeout(() => {
       const target = document.querySelector<HTMLElement>(selector);
       const row = paymentId
         ? document.querySelector<HTMLElement>(`[data-payment-row-id="${paymentId}"]`)
         : null;
-      (
-        target ??
-        row ??
-        document.querySelector<HTMLElement>('[data-payment-action="register"]')
-      )?.focus();
+      const destination =
+        target ?? row ?? document.querySelector<HTMLElement>('[data-payment-action="register"]');
+      const active = document.activeElement;
+      if (
+        preventScroll &&
+        active instanceof HTMLElement &&
+        active !== document.body &&
+        active !== document.documentElement &&
+        active !== destination &&
+        active.isConnected
+      )
+        return;
+      destination?.focus({ preventScroll });
     });
   }
 

@@ -134,6 +134,8 @@ export interface StaysTranslations {
     readOnlyStay: string;
     targetChanged: string;
     dismissError: string;
+    registrationSaved: (balance: string) => string;
+    registrationSavedWithoutBalance: string;
     registrationOutcomeUnknown: string;
     verifyRegistration: string;
     findUnconfirmedRegistration: (amount: string, date: string, note: string | null) => string;
@@ -481,6 +483,8 @@ export const STAYS_TRANSLATIONS = {
       readOnlyStay: 'Las fechas y notas de esta estadía son de solo lectura.',
       targetChanged: 'Este pago cambió o ya no está disponible. Revisá el historial.',
       dismissError: 'Cerrar error',
+      registrationSaved: (balance) => `Pago registrado. Saldo pendiente al registrar: ${balance}.`,
+      registrationSavedWithoutBalance: 'Pago registrado. El saldo todavía no está disponible.',
       registrationOutcomeUnknown:
         'No pudimos confirmar si el pago quedó registrado. Revisá el historial antes de volver a registrarlo.',
       verifyRegistration: 'Ver pagos registrados',
@@ -853,6 +857,9 @@ export const STAYS_TRANSLATIONS = {
       readOnlyStay: "This stay's dates and notes are read-only.",
       targetChanged: 'This payment has changed or is no longer available. Review the history.',
       dismissError: 'Dismiss error',
+      registrationSaved: (balance) =>
+        `Payment recorded. Balance remaining when recorded: ${balance}.`,
+      registrationSavedWithoutBalance: 'Payment recorded. The balance is not yet available.',
       registrationOutcomeUnknown:
         'We couldn’t confirm whether the payment was recorded. Review the payment history before recording it again.',
       verifyRegistration: 'View recorded payments',
