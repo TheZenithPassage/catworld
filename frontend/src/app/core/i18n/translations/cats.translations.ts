@@ -64,6 +64,7 @@ export interface CatsTranslations {
     sharedLitter: string;
     ownLitter: string;
     unconfirmedLitter: string;
+    legacyLitter: string;
     ownLitterDetail: string;
     personality: string;
     notes: string;
@@ -277,6 +278,7 @@ export const CATS_TRANSLATIONS = {
       litterBrand: 'Piedritas',
       ownLitter: 'Trae sus propias piedritas',
       unconfirmedLitter: 'Por confirmar',
+      legacyLitter: 'Dato anterior',
       ownLitterDetail: 'Marca o tipo de piedritas',
 
       sharedLitter: 'Usa las de CatWorld',
@@ -482,6 +484,7 @@ export const CATS_TRANSLATIONS = {
       litterBrand: 'Litter',
       ownLitter: 'Brings their own litter',
       unconfirmedLitter: 'To be confirmed',
+      legacyLitter: 'Previous value',
       ownLitterDetail: 'Litter brand or type',
 
       sharedLitter: 'Uses CatWorld litter',

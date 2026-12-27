@@ -882,6 +882,21 @@ describe('CatEditor', () => {
     },
   );
 
+  it('shows a legacy litter description without choosing its source and omits it from an unrelated edit', async () => {
+    catApiService.getCatById.mockReturnValue(of({ ...cat, litterBrand: 'Bentonita', litterPreference: null, litterDetail: null }));
+    catApiService.updateCat.mockReturnValue(EMPTY);
+    createComponent();
+    expect(fixture.nativeElement.textContent).toContain('Bentonita');
+    expect((fixture.nativeElement.querySelector('select[name="litterChoice"]') as HTMLSelectElement).value).toBe('');
+    component.color.set('Black');
+    await submitRenderedForm();
+    const request = catApiService.updateCat.mock.lastCall?.[1];
+    expect(request).toMatchObject({ color: 'Black' });
+    expect(request).not.toHaveProperty('litterBrand');
+    expect(request).not.toHaveProperty('litterPreference');
+    expect(request).not.toHaveProperty('litterDetail');
+  });
+
   it('omits untouched historical food and litter selections even when absent from the active catalog', async () => {
     profileOptions.catalog.set({
       breed: [],

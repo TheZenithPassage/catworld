@@ -595,6 +595,40 @@ class StayPricingPersistenceTest {
     }
 
     @Test
+    void legacyLitterDescriptionDoesNotChangeTheCurrentFirstPriceQuote() {
+        var fixture = createPricedStay(new BigDecimal("10"), null, true);
+        UUID stayId = fixture.response().getStayId();
+        UUID catId = fixture.response().getCatIds().iterator().next();
+        Cat cat = catRepository.findById(catId).orElseThrow();
+        cat.setLitterPreference(LitterPreference.OWN);
+        cat.setLitterDetail("Bentonita");
+        catRepository.saveAndFlush(cat);
+        var legacyOwn = stayService.previewPendingPrice(stayId);
+        var start = fixture.startAt();
+        var quote = new StayQuoteRequestDTO(start, start.plusDays(2), 1, null, null,
+                false, false, false, StayQuoteRequestDTO.LitterMode.OMITTED, null, null, null, null);
+        var firstPriceBefore = stayService.previewFirstPrice(stayId, quote);
+        cat.setLitterPreference(null);
+        cat.setLitterBrand("Bentonita");
+        catRepository.saveAndFlush(cat);
+        var legacyUnknown = stayService.previewPendingPrice(stayId);
+        var firstPriceAfter = stayService.previewFirstPrice(stayId, quote);
+        assertEquals(LitterChoice.OWN, legacyOwn.litter().cats().getFirst().choice());
+        assertNull(legacyUnknown.litter().cats().getFirst().choice());
+        assertTrue(legacyOwn.suggestedAmount() != null);
+        assertNull(legacyUnknown.suggestedAmount());
+        assertEquals(firstPriceBefore.subtotal(), firstPriceAfter.subtotal());
+        assertNull(stayService.getStay(stayId).getAgreedAmount());
+        stayService.agreeFirstPrice(stayId, new StayQuoteCommitRequestDTO(quote, firstPriceAfter.version(),
+                PricingDecisionRequestDTO.builder().agreedAmount(firstPriceAfter.total()).build()));
+        var agreed = stayService.getStay(stayId).getAgreedAmount();
+        cat.setLitterPreference(LitterPreference.OWN);
+        cat.setLitterDetail("Bentonita");
+        catRepository.saveAndFlush(cat);
+        assertEquals(agreed, stayService.getStay(stayId).getAgreedAmount());
+    }
+
+    @Test
     void firstPendingConfirmationChecksCurrentRateAndCanAdjustLitterAfterCheckout() {
         var fixture = createPricedStay(new BigDecimal("10"), new BigDecimal("20"), true);
         UUID catId = fixture.response().getCatIds().iterator().next();

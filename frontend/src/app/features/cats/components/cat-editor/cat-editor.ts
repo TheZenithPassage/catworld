@@ -463,7 +463,7 @@ export class CatEditor {
       this.savedCatalogSelection(c),
     );
     this.litterPreference.set(c.litterPreference);
-    this.litterBrand.set((c.litterPreference === undefined ? c.litterBrand : c.litterDetail) ?? '');
+    this.litterBrand.set((c.litterPreference == null ? c.litterBrand : c.litterDetail) ?? '');
     this.personality.set(c.personality ?? '');
     this.careInstructions.set(c.careInstructions ?? '');
     this.notes.set(c.notes ?? '');
@@ -517,7 +517,7 @@ export class CatEditor {
     const preference = this.litterPreference();
     const value = this.litterBrand();
     const originalValue =
-      original?.litterPreference === undefined ? original?.litterBrand : original.litterDetail;
+      original?.litterPreference == null ? original?.litterBrand : original.litterDetail;
     const selection = this.catalogSelection().litterDetail;
     const newSelection = selection && selection !== original?.catalogOptionIds?.litterDetail;
     if (

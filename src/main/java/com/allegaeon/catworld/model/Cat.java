@@ -121,11 +121,11 @@ public class Cat extends AuditableEntity {
     }
 
     public LitterPreference getLitterPreference() {
-        return litterPreference == null ? LitterPreference.fromLegacyValue(litterBrand) : litterPreference;
+        return litterPreference == null ? LitterPreference.explicitFromLegacyValue(litterBrand) : litterPreference;
     }
 
     public String getLitterDetail() {
-        return litterPreference == null ? LitterPreference.detailFromLegacyValue(litterBrand) : litterDetail;
+        return litterPreference == null ? null : litterDetail;
     }
 
     public String getDisplayedLitterDetail() {
@@ -142,7 +142,7 @@ public class Cat extends AuditableEntity {
 
     private String litterValue(String detail) {
         LitterPreference preference = getLitterPreference();
-        if (preference == null) return null;
+        if (preference == null) return litterBrand;
         return preference.legacyValueWithDetail(detail);
     }
 

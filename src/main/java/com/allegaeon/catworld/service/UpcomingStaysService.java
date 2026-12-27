@@ -201,10 +201,9 @@ public class UpcomingStaysService {
         String litterDetail = row.getLitterDetail();
         if (litterChoice == null) {
             String legacyLitterBrand = row.getLegacyLitterBrand();
-            litterChoice = LitterPreference.fromLegacyValue(legacyLitterBrand);
-            litterDetail = LitterPreference.detailFromLegacyValue(legacyLitterBrand);
+            litterChoice = LitterPreference.explicitFromLegacyValue(legacyLitterBrand);
         }
-        String litterBrand = litterChoice == null ? null : litterChoice.legacyValueWithDetail(litterDetail);
+        String litterBrand = litterChoice == null ? row.getLegacyLitterBrand() : litterChoice.legacyValueWithDetail(litterDetail);
         return new ArrivalCat(row.getCatId(), row.getCatName(), foodBrand, litterBrand, litterChoice,
                 vaccineWarnings(row), HouseholdIntakePreparation.missingProfileFields(row.getProfile(), row.getHasPhoto()), pendingReviews);
     }

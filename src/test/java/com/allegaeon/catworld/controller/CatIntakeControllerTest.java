@@ -496,6 +496,30 @@ class CatIntakeControllerTest {
     }
 
     @Test
+    void legacyLitterTextSurvivesUnrelatedEditAndHouseholdApproval() throws Exception {
+        Owner owner = owner();
+        Cat original = cat(owner, "Legacy litter");
+        jdbc.update("update cats set litter_brand = 'Bentonita', litter_preference = null, litter_detail = null where id = ?", uuidBytes(original.getId()));
+        Cat legacy = cats.findById(original.getId()).orElseThrow();
+        mvc.perform(get("/api/cats/{id}", legacy.getId()).with(admin()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.litterBrand").value("Bentonita"))
+                .andExpect(jsonPath("$.litterPreference").doesNotExist());
+        mvc.perform(internalCatEdit(legacy, "Largo", legacy.getUpdatedAt().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.litterBrand").value("Bentonita"))
+                .andExpect(jsonPath("$.litterPreference").doesNotExist());
+        var invite = issue(owner, false, List.of(Map.of("catId", legacy.getId(), "fields", List.of("careInstructions"))));
+        mvc.perform(submission(invite, List.of(Map.of("catId", legacy.getId(), "fields", Map.of("careInstructions", "Keep the blanket")))))
+                .andExpect(status().isNoContent());
+        var row = rowFor(reviewList(), owner.getId(), legacy.getName());
+        var review = detail(row.get("id").asString());
+        approve(review, Map.of("careInstructions", "Keep the blanket"), List.of(), review.get("catUpdatedAt").asString(), 204);
+        mvc.perform(get("/api/cats/{id}", legacy.getId()).with(admin()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.litterBrand").value("Bentonita"))
+                .andExpect(jsonPath("$.litterPreference").doesNotExist());
+        assertThat(jdbc.queryForObject("select litter_preference from cats where id = ?", String.class, uuidBytes(legacy.getId()))).isNull();
+    }
+
+    @Test
     void ownLitterOptionIsSpecificToOwnLitterAndCannotBeDeletedWhileLinked() throws Exception {
         Owner owner = owner();
         Cat cat = cat(owner, "Own litter catalog cat");
@@ -2456,7 +2480,7 @@ class CatIntakeControllerTest {
     private Cat cat(Owner owner, String name) {
         return cats.saveAndFlush(Cat.builder().owner(owner).createdBy(owner.getCreatedBy()).name(name)
                 .birthDate(LocalDate.of(2020, 1, 1)).sex(Sex.MALE).coat("Corto").foodBrand("Existing brand")
-                .litterBrand("Tutor litter").lastRabiesDate(LocalDate.of(2026, 8, 12)).lastTripleFelineDate(LocalDate.of(2026, 8, 12))
+                .litterBrand("Tutor litter").litterPreference(LitterPreference.OWN).litterDetail("Tutor litter").lastRabiesDate(LocalDate.of(2026, 8, 12)).lastTripleFelineDate(LocalDate.of(2026, 8, 12))
                 .notes("Internal").build());
     }
 

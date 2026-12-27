@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, model, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { CatProfileOptionField } from '../../../../shared/cat-profile-options/cat-profile-option-field';
@@ -10,7 +10,7 @@ import { CatLitterPreference } from '../../models/cat.model';
 
 @Component({
   selector: 'app-cat-care-fields',
-  imports: [FormsModule, MatFormField, MatInput, MatLabel, CatProfileOptionField],
+  imports: [FormsModule, MatFormField, MatHint, MatInput, MatLabel, CatProfileOptionField],
   templateUrl: './cat-care-fields.html',
   styles: [':host { display: contents; }', 'mat-form-field { width: 100%; min-width: 0; }'],
 })
