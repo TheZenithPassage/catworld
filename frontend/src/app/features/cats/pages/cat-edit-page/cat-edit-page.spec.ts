@@ -907,6 +907,8 @@ describe('CatEditor', () => {
     select.dispatchEvent(new Event('change', { bubbles: true }));
     fixture.detectChanges();
     await fixture.whenStable();
+    expect(component.litterPreference()).toBe('OWN');
+    expect(component.litterBrand()).toBe('');
     const care = fixture.debugElement.query(By.directive(CatCareFields)).componentInstance as CatCareFields;
     care.chooseOwnDetail({ id: 'temporary-option', name: 'Pellets' });
     fixture.detectChanges();
@@ -919,6 +921,19 @@ describe('CatEditor', () => {
     expect(component.litterBrand()).toBe('Bentonita');
     expect(component.catalogSelection().litterDetail).toBeUndefined();
     expect(fixture.nativeElement.textContent).toContain('Bentonita');
+    select.value = 'shared';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.litterPreference()).toBe('SHARED');
+    expect(component.litterBrand()).toBe('');
+    expect(fixture.nativeElement.querySelector('input[name="litterBrand"]')).toBeNull();
+    select.value = '';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.litterBrand()).toBe('Bentonita');
+    expect(component.catalogSelection().litterDetail).toBeUndefined();
     component.color.set('Black');
     await submitRenderedForm();
     const request = catApiService.updateCat.mock.lastCall?.[1];
