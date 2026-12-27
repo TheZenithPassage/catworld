@@ -66,7 +66,7 @@ export const ACCOUNTS_TRANSLATIONS = {
     empty: 'No hay cuentas para mostrar.',
     create: {
       title: 'Nueva cuenta',
-      username: 'Nombre de usuario',
+      username: 'Usuario',
       password: 'Contraseña',
       role: 'Nivel de acceso',
       submit: 'Crear cuenta',
@@ -81,7 +81,7 @@ export const ACCOUNTS_TRANSLATIONS = {
       },
     },
     table: {
-      username: 'Nombre de usuario',
+      username: 'Usuario',
       role: 'Nivel de acceso',
       enabled: 'Estado',
       actions: 'Acciones',

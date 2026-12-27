@@ -127,24 +127,31 @@
       @for (key of keys; track key) {
         <mat-card
           appearance="outlined"
-          class="rate-card"
+          class="rate-card nightly-category"
+          role="group"
+          [attr.aria-labelledby]="'rate-heading-' + key"
           [attr.data-practice]="'rate-category-' + key"
         >
-          <mat-card-header
-            ><mat-card-title [attr.data-practice]="'rate-title-' + key">{{
-              text().nightlyRates.categories[key]
-            }}</mat-card-title></mat-card-header
-          >
-          <mat-card-content>
-            <p
-              class="current-rate"
-              [class.unavailable]="rate(key) === null"
-              [attr.data-practice]="'rate-amount-' + key"
-              [attr.data-practice-rate]="rate(key)"
-            >
-              {{ money(rate(key)) ?? text().nightlyRates.unavailable }}
-            </p>
-            @if (isAdmin()) {
+          <div class="rate-summary" [attr.data-practice]="'rate-summary-' + key">
+            <mat-card-title [id]="'rate-heading-' + key">
+              {{ text().nightlyRates.categories[key] }}
+            </mat-card-title>
+            <div>
+              @if (otherPeriodLabel(); as label) {
+                <p class="rate-scope">{{ label }}</p>
+              }
+              <p
+                class="current-rate"
+                [class.unavailable]="rate(key) === null"
+                [attr.data-practice]="'rate-amount-' + key"
+                [attr.data-practice-rate]="rate(key)"
+              >
+                {{ money(rate(key)) ?? text().nightlyRates.unavailable }}
+              </p>
+            </div>
+          </div>
+          @if (isAdmin()) {
+            <mat-card-content>
               @let error = validationError(key);
               <div class="rate-editor">
                 <mat-form-field appearance="outline">
@@ -197,18 +204,22 @@
                   }
                 </div>
               </div>
-            }
-          </mat-card-content>
+            </mat-card-content>
+          }
         </mat-card>
       }
     </div>
     <div class="rate-grid" data-practice="rate-extras">
       <mat-card appearance="outlined" class="rate-card">
-        <mat-card-header
-          ><mat-card-title data-practice="rate-transfer-title">{{
-            text().nightlyRates.transfer.title
-          }}</mat-card-title></mat-card-header
-        >
+        <mat-card-header data-practice="rate-transfer-title">
+          <mat-card-title>{{ text().nightlyRates.transfer.title }}</mat-card-title>
+          <mat-card-subtitle class="rate-scope">
+            @if (!isAdmin()) {
+              {{ text().nightlyRates.transfer.rateLabel }} ·
+            }
+            {{ periodCopy.all }}
+          </mat-card-subtitle>
+        </mat-card-header>
         <mat-card-content>
           @if (transferLoading()) {
             <app-ui-state kind="loading" [message]="text().nightlyRates.loading" />
@@ -278,11 +289,15 @@
       </mat-card>
       <mat-card appearance="outlined" class="rate-card">
         @let copy = text().nightlyRates;
-        <mat-card-header
-          ><mat-card-title data-practice="rate-litter-title">{{
-            copy.litter.title
-          }}</mat-card-title></mat-card-header
-        >
+        <mat-card-header data-practice="rate-litter-title">
+          <mat-card-title>{{ copy.litter.title }}</mat-card-title>
+          <mat-card-subtitle class="rate-scope">
+            @if (!isAdmin()) {
+              {{ copy.litter.rateLabel }} ·
+            }
+            {{ periodCopy.all }}
+          </mat-card-subtitle>
+        </mat-card-header>
         <mat-card-content>
           @if (litterLoading()) {
             <app-ui-state kind="loading" [message]="copy.loading" />

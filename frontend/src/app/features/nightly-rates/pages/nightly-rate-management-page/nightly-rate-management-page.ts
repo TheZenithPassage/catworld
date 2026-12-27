@@ -3,7 +3,13 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
-import { MatCard, MatCardContent, MatCardHeader, MatCardTitle } from '@angular/material/card';
+import {
+  MatCard,
+  MatCardContent,
+  MatCardHeader,
+  MatCardSubtitle,
+  MatCardTitle,
+} from '@angular/material/card';
 import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatOption, MatSelect, MatSelectTrigger } from '@angular/material/select';
@@ -46,6 +52,7 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
     MatCard,
     MatCardContent,
     MatCardHeader,
+    MatCardSubtitle,
     MatCardTitle,
     MatFormField,
     MatHint,
@@ -285,9 +292,22 @@ export class NightlyRateManagementPage {
     this.rates.set(mapped);
   }
 
+  private readonly activePeriod = computed(() =>
+    this.periods().find((item) => item.effectiveFrom === this.selectedPeriod()),
+  );
+
   readonly selectedPeriodLabel = computed(() => {
-    const period = this.periods().find((item) => item.effectiveFrom === this.selectedPeriod());
+    const period = this.activePeriod();
     return period ? this.periodLabel(period) : '';
+  });
+
+  readonly otherPeriodLabel = computed(() => {
+    const period = this.activePeriod();
+    if (!period || period.current) return null;
+    const label = this.selectedPeriodLabel();
+    return period.effectiveFrom === INITIAL_NIGHTLY_RATE_PERIOD
+      ? label
+      : `${this.text().nightlyRates.periods.effectiveFrom} ${label}`;
   });
 
   money(value: string | null): string | null {

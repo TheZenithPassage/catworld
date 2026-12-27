@@ -13,6 +13,7 @@ export interface NightlyRatesTranslations {
     label: string;
     initial: string;
     current: string;
+    all: string;
     add: string;
     effectiveFrom: string;
     save: string;
@@ -75,6 +76,7 @@ export const NIGHTLY_RATES_TRANSLATIONS = {
       label: 'Vigencia',
       initial: 'Tarifa inicial',
       current: 'Vigente hoy',
+      all: 'Todos los períodos',
       add: 'Agregar período',
       effectiveFrom: 'Vigente desde',
       save: 'Guardar período',
@@ -141,6 +143,7 @@ export const NIGHTLY_RATES_TRANSLATIONS = {
       label: 'Rate period',
       initial: 'Initial rate',
       current: 'Current',
+      all: 'All periods',
       add: 'Add period',
       effectiveFrom: 'Effective from',
       save: 'Save period',

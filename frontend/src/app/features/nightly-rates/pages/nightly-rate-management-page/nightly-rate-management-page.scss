@@ -26,16 +26,15 @@
   gap: 0.75rem;
 
   mat-form-field {
-    width: min(100%, 22rem);
+    width: 100%;
     min-width: 0;
   }
 }
 .period-choice {
-  flex: 0 1 25rem;
+  flex: 1 1 20rem;
 
   mat-form-field {
     flex: 1;
-    width: 100%;
   }
 }
 
@@ -91,6 +90,35 @@
 
 .rate-card mat-card-header {
   padding-inline: var(--rate-card-inline-padding);
+}
+// Line up prices and actions even when a category wraps on one card.
+.nightly-category,
+.rate-summary {
+  display: grid;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+.nightly-category {
+  grid-row: span 3;
+}
+.rate-summary {
+  grid-row: span 2;
+  margin: 1rem var(--rate-card-inline-padding);
+
+  mat-card-title {
+    padding-bottom: 0.875rem;
+  }
+}
+.rate-card.nightly-category mat-card-content {
+  padding-top: 0;
+  align-content: start;
+}
+.rate-card .rate-scope {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 500;
+  margin: 0 0 0.25rem;
 }
 .current-rate {
   margin: 0;

@@ -154,19 +154,19 @@ export const settingsLessons: Exercise[] = [
       const effectiveFrom = data['rateChangeDate'];
       const futureDate = nightlyRatePeriodLabel(effectiveFrom, copy.periods.initial, locale);
       const currentRate = formatRecordedPesos(data['nightlyRate'], locale);
-      const category = 'rate-title-ONE_CAT';
+      const summary = 'rate-summary-ONE_CAT';
       const amount = 'rate-amount-ONE_CAT';
       return [
         {
-          target: amount,
-          context: [category, 'rate-period-label'],
+          target: summary,
+          context: ['rate-period-label'],
           body: es
             ? 'Para una estadía corta de un solo gato, fijate cuánto cuesta una noche con la tarifa vigente.'
             : 'For a short stay with one cat, check how much one night costs at the current rate.',
         },
         {
           target: 'rate-period',
-          context: [category, amount],
+          context: [summary],
           body: es
             ? `Para comparar con una visita futura, elegí en «${copy.periods.label}» el período que empieza el ${futureDate}.`
             : `To compare with a future visit, choose the period starting on ${futureDate} under “${copy.periods.label}”.`,
@@ -175,22 +175,22 @@ export const settingsLessons: Exercise[] = [
             find(amount)?.dataset['practiceRate'] === data['futureNightlyRate'],
         },
         {
-          target: amount,
-          context: [category, 'rate-period-label'],
+          target: summary,
+          context: ['rate-period-label'],
           body: es
-            ? `Compará el importe de esta misma categoría desde el ${futureDate} con los ${currentRate} de hoy. Si la estadía abarca varios períodos, la cotización sugiere la tarifa que cubre más noches. Los precios ya acordados se conservan.`
-            : `Compare the amount for this same category from ${futureDate} with today’s ${currentRate}. If the stay spans several periods, the quote suggests the rate covering the most nights. Agreed prices stay in place.`,
+            ? `Compará con los ${currentRate} de hoy. Se sugiere la tarifa que cubre más noches. El precio acordado se mantiene.`
+            : `Compare with today’s ${currentRate}. The suggested rate covers the most nights. Agreed prices stay the same.`,
         },
         {
           target: 'rate-transfer-amount',
-          context: ['rate-transfer-title', 'rate-litter-amount', 'rate-litter-title'],
+          context: ['rate-transfer-title'],
           body: es
             ? 'El importe del traslado es por trayecto. Si nos encargamos de buscar y llevar al gato, son dos trayectos.'
             : 'The transfer rate is per leg. If we pick up the cat and take them home again, that’s two legs.',
         },
         {
           target: 'rate-litter-amount',
-          context: ['rate-litter-title', 'rate-transfer-amount', 'rate-transfer-title'],
+          context: ['rate-litter-title'],
           body: es
             ? 'Para incluir las piedritas en la cotización, consultá el importe por kilo.'
             : 'To include litter in a quote, check the rate per kilo.',

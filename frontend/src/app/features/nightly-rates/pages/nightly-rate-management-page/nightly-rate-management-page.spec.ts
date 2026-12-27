@@ -110,6 +110,8 @@ describe('NightlyRateManagementPage', () => {
     expect(root.querySelectorAll('mat-card').length).toBe(8);
     expect(root.textContent).toContain('Transfers');
     expect(root.textContent).toContain('CatWorld litter');
+    expect(root.textContent).toContain('Price per leg');
+    expect(root.textContent).toContain('Price per kg');
     expect(root.querySelector('input')).toBeNull();
     expect(root.querySelector('.rate-actions')).toBeNull();
   });
@@ -152,8 +154,19 @@ describe('NightlyRateManagementPage', () => {
     });
     expect(component.selectedPeriod()).toBe(effectiveFrom);
     expect(component.rate('ONE_CAT')).toBe('55');
+    const page = fixture.nativeElement as HTMLElement;
+    const twoCats = page.querySelector('[data-practice="rate-summary-TWO_CATS"]')!;
+    const extraScope = () =>
+      Array.from(page.querySelectorAll('[data-practice="rate-extras"] .rate-scope'), (node) =>
+        node.textContent?.trim(),
+      );
+    expect(twoCats.textContent).toContain(component.selectedPeriodLabel());
+    expect(extraScope()).toEqual(['All periods', 'All periods']);
     component.selectPeriod(INITIAL_NIGHTLY_RATE_PERIOD);
+    fixture.detectChanges();
     expect(component.rate('ONE_CAT')).toBe('45');
+    expect(twoCats.querySelector('.rate-scope')).toBeNull();
+    expect(extraScope()).toEqual(['All periods', 'All periods']);
   });
 
   it('keeps the diagnostics with the invalid period fields while correcting its draft', async () => {
