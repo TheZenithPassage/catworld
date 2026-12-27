@@ -20,6 +20,7 @@ export class CatCareFields {
   readonly litterBrand = model.required<string>();
   readonly litterPreference = model<CatLitterPreference | null>();
   readonly litterOptionId = input<string>();
+  readonly legacyLitter = input('');
   readonly selectionUnavailable = input(false);
   readonly selectionChanged = input(false);
   readonly litterTextEdited = output<string>();
@@ -37,7 +38,7 @@ export class CatCareFields {
   changeChoice(choice: 'shared' | 'own' | ''): void {
     if (choice === this.choice()) return;
     this.litterPreference.set(choice === 'own' ? 'OWN' : choice === 'shared' ? 'SHARED' : null);
-    this.litterBrand.set('');
+    this.litterBrand.set(choice === '' ? this.legacyLitter() : '');
     this.litterSelectionCleared.emit();
   }
 

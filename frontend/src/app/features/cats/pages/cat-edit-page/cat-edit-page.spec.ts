@@ -17,6 +17,7 @@ import { VetApiService } from '../../../vets/services/vet-api.service';
 import { Cat } from '../../models/cat.model';
 import { CatApiService } from '../../services/cat-api.service';
 import { CatEditor } from '../../components/cat-editor/cat-editor';
+import { CatCareFields } from '../../components/cat-care-fields/cat-care-fields';
 import { CatPhotoInput } from '../../components/cat-photo-input/cat-photo-input';
 import {
   CatProfileOptions,
@@ -895,6 +896,37 @@ describe('CatEditor', () => {
     expect(request).not.toHaveProperty('litterBrand');
     expect(request).not.toHaveProperty('litterPreference');
     expect(request).not.toHaveProperty('litterDetail');
+  });
+
+  it('restores legacy text when returning to an unconfirmed source without restoring a discarded catalog choice', async () => {
+    catApiService.getCatById.mockReturnValue(of({ ...cat, litterBrand: 'Bentonita', litterPreference: null, litterDetail: null }));
+    catApiService.updateCat.mockReturnValue(EMPTY);
+    createComponent();
+    const select = fixture.nativeElement.querySelector('select[name="litterChoice"]') as HTMLSelectElement;
+    select.value = 'own';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const care = fixture.debugElement.query(By.directive(CatCareFields)).componentInstance as CatCareFields;
+    care.chooseOwnDetail({ id: 'temporary-option', name: 'Pellets' });
+    fixture.detectChanges();
+    expect(component.catalogSelection().litterDetail).toBe('temporary-option');
+    select.value = '';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.litterPreference()).toBeNull();
+    expect(component.litterBrand()).toBe('Bentonita');
+    expect(component.catalogSelection().litterDetail).toBeUndefined();
+    expect(fixture.nativeElement.textContent).toContain('Bentonita');
+    component.color.set('Black');
+    await submitRenderedForm();
+    const request = catApiService.updateCat.mock.lastCall?.[1];
+    expect(request).toMatchObject({ color: 'Black' });
+    expect(request).not.toHaveProperty('litterBrand');
+    expect(request).not.toHaveProperty('litterPreference');
+    expect(request).not.toHaveProperty('litterDetail');
+    expect(request.catalogOptionIds?.litterDetail).toBeUndefined();
   });
 
   it('omits untouched historical food and litter selections even when absent from the active catalog', async () => {

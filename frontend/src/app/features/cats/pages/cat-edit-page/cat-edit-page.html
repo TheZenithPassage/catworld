@@ -166,6 +166,7 @@
         [(litterBrand)]="litterBrand"
         [(litterPreference)]="litterPreference"
         [litterOptionId]="catalogSelection().litterDetail"
+        [legacyLitter]="legacyLitter()"
         (litterTextEdited)="catalogDraft.edit('litterDetail', litterBrand, $event)"
         (litterOptionChosen)="catalogDraft.choose('litterDetail', litterBrand, $event)"
         (litterSelectionCleared)="catalogDraft.clear('litterDetail')"

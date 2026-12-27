@@ -513,6 +513,10 @@ export class CatEditor {
       this.lastRabiesDate(),
     ]);
   }
+  legacyLitter(): string {
+    return this.initialCat?.litterPreference === null ? (this.initialCat.litterBrand ?? '') : '';
+  }
+
   private litterUpdate(original: Cat | null) {
     const preference = this.litterPreference();
     const value = this.litterBrand();
