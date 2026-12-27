@@ -50,6 +50,7 @@
   }
 
   > app-ui-state,
+  > .profile-full,
   > mat-form-field:has(textarea),
   > .form-actions {
     grid-column: 1 / -1;

@@ -4,8 +4,4 @@
 
 .owner-form {
   @include profile-form.layout;
-
-  > mat-form-field:has(input[name='address']) {
-    grid-column: 1 / -1;
-  }
 }
