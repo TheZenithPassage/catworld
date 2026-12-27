@@ -329,7 +329,7 @@ describe(StayMemoriesDialog.name, () => {
     expect(root.querySelector<HTMLInputElement>('input[matInput]')?.value).toBe('');
   });
 
-  it('keeps a rejected draft and sends it only after reviewing the current unconfirmed memories', async () => {
+  async function fillValidDraft(root: HTMLElement): Promise<void> {
     let nextUrl = 0;
     vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:memory-${nextUrl++}`);
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
@@ -350,7 +350,6 @@ describe(StayMemoriesDialog.name, () => {
       });
     });
 
-    const root = open();
     const videoPicker = root.querySelector<HTMLInputElement>('input[type=file]')!;
     chooseFile(videoPicker, new File(['video'], 'distinct.mp4'));
     const photoPicker = root.querySelectorAll<HTMLInputElement>('input[type=file]')[1];
@@ -369,53 +368,97 @@ describe(StayMemoriesDialog.name, () => {
     permission.click();
     website.click();
     TestBed.tick();
+  }
 
-    button(root, 'Publicar en Instagram')!.click();
-    const stale = http.expectOne({ method: 'POST', url: LIST });
-    const staleBody = stale.request.body as FormData;
-    expect(staleBody.get('reviewedUnconfirmed')).toBe('');
-    const rejectedId = staleBody.get('id');
-    stale.flush(null, { status: 409, statusText: 'Conflict' });
-    read().flush({ configured: true, items: [{ ...unconfirmed, id: ATTEMPT }, unconfirmed] });
-    TestBed.tick();
-    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
-    expect(button(root, 'Publicar en Instagram')).toBeUndefined();
-    http.expectNone({ method: 'POST', url: LIST });
+  it.each([
+    { losesResponse: false, outcome: 'a conflict response' },
+    { losesResponse: true, outcome: 'a lost response' },
+  ])(
+    'keeps the draft after $outcome and lets the operator review the updated history',
+    async ({ losesResponse }) => {
+      const root = open();
+      await fillValidDraft(root);
 
-    button(root, 'Ya revisé Instagram')!.click();
-    await vi.waitFor(() => {
+      button(root, 'Publicar en Instagram')!.click();
+      const stale = http.expectOne({ method: 'POST', url: LIST });
+      const staleBody = stale.request.body as FormData;
+      expect(staleBody.get('reviewedUnconfirmed')).toBe('');
+      const rejectedId = staleBody.get('id');
+      if (losesResponse) stale.error(new ProgressEvent('network error'));
+      else stale.flush(null, { status: 409, statusText: 'Conflict' });
+      read().flush({ configured: true, items: [{ ...unconfirmed, id: ATTEMPT }, unconfirmed] });
       TestBed.tick();
-      expect(root.querySelector<HTMLInputElement>('input[matInput]')?.value).toBe(
-        'Un recuerdo distinto',
-      );
-      expect(root.querySelector('textarea')?.value).toBe('Texto listo');
-      expect(root.querySelector('video')).not.toBeNull();
-      expect(root.querySelector('.memory-cover img')).not.toBeNull();
-      expect(
-        [...root.querySelectorAll<HTMLInputElement>('mat-checkbox input')].map(
-          (input) => input.checked,
-        ),
-      ).toEqual([true, true]);
-    });
+      expect(sessionStorage.getItem(STORAGE_KEY)).toBe(losesResponse ? rejectedId : null);
+      expect(button(root, 'Publicar en Instagram')).toBeUndefined();
+      http.expectNone({ method: 'POST', url: LIST });
 
-    button(root, 'Publicar en Instagram')!.click();
-    const next = http.expectOne({ method: 'POST', url: LIST });
-    const nextBody = next.request.body as FormData;
-    expect(nextBody.get('reviewedUnconfirmed')).toBe([unconfirmed.id, ATTEMPT].sort().join(','));
-    expect(nextBody.get('id')).not.toBe(rejectedId);
-    const sentVideo = staleBody.get('video') as File;
-    expect(nextBody.get('video')).toMatchObject({ name: sentVideo.name, size: sentVideo.size });
-    next.flush({ ...published, id: nextBody.get('id'), status: 'PROCESSING', permalink: null });
+      const review = button(root, 'Ya revisé Instagram');
+      expect(review).toBeDefined();
+      review!.click();
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(root.querySelector<HTMLInputElement>('input[matInput]')?.value).toBe(
+          'Un recuerdo distinto',
+        );
+        expect(root.querySelector('textarea')?.value).toBe('Texto listo');
+        expect(root.querySelector('video')).not.toBeNull();
+        expect(root.querySelector('.memory-cover img')).not.toBeNull();
+        expect(
+          [...root.querySelectorAll<HTMLInputElement>('mat-checkbox input')].map(
+            (input) => input.checked,
+          ),
+        ).toEqual([true, true]);
+      });
+
+      button(root, losesResponse ? 'Retomar el envío' : 'Publicar en Instagram')!.click();
+      const next = http.expectOne({ method: 'POST', url: LIST });
+      const nextBody = next.request.body as FormData;
+      expect(nextBody.get('reviewedUnconfirmed')).toBe([unconfirmed.id, ATTEMPT].sort().join(','));
+      if (losesResponse) expect(nextBody.get('id')).toBe(rejectedId);
+      else expect(nextBody.get('id')).not.toBe(rejectedId);
+      const sentVideo = staleBody.get('video') as File;
+      expect(nextBody.get('video')).toMatchObject({ name: sentVideo.name, size: sentVideo.size });
+      next.flush({ ...published, id: nextBody.get('id'), status: 'PROCESSING', permalink: null });
+    },
+  );
+
+  it('reopens a missing attempt with its identifier and requires new file selection', async () => {
+    sessionStorage.setItem(STORAGE_KEY, ATTEMPT);
+    TestBed.inject(MatDialog).open(StayMemoriesDialog, {
+      data: { stayId: STAY_ID, accountId: 'operator' },
+    });
+    const status = read();
+    TestBed.tick();
+    const root = document.querySelector<HTMLElement>('app-stay-memories-dialog')!;
+    expect(button(root, 'Ya revisé Instagram')).toBeUndefined();
+    status.flush({ configured: true, items: [unconfirmed] });
+    TestBed.tick();
+
+    const review = button(root, 'Ya revisé Instagram');
+    expect(review).toBeDefined();
+    review!.click();
+    TestBed.tick();
+    expect(root.querySelector('video')).toBeNull();
+    expect(root.querySelector('.memory-cover img')).toBeNull();
+    button(root, 'Retomar el envío')!.click();
+    http.expectNone({ method: 'POST', url: LIST });
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBe(ATTEMPT);
+
+    await fillValidDraft(root);
+    button(root, 'Retomar el envío')!.click();
+    const recovered = http.expectOne({ method: 'POST', url: LIST });
+    const recoveredBody = recovered.request.body as FormData;
+    expect(recoveredBody.get('id')).toBe(ATTEMPT);
+    expect(recoveredBody.get('reviewedUnconfirmed')).toBe(unconfirmed.id);
+    recovered.flush({ ...published, status: 'PROCESSING', permalink: null });
   });
 
   it.each([
-    { pending: false, configured: true, processing: true },
-    { pending: true, configured: true, processing: false },
-    { pending: false, configured: false, processing: false },
+    { configured: true, processing: true },
+    { configured: false, processing: false },
   ])(
-    'withholds a new draft with pending=$pending, configured=$configured, processing=$processing',
-    ({ pending, configured, processing }) => {
-      if (pending) sessionStorage.setItem(STORAGE_KEY, 'another-attempt');
+    'withholds a new draft with configured=$configured, processing=$processing',
+    ({ configured, processing }) => {
       const current: StayMemory[] = processing
         ? [{ ...unconfirmed, id: 'processing', status: 'PROCESSING' }, unconfirmed]
         : [unconfirmed];

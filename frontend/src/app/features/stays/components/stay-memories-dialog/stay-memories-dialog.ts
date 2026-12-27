@@ -173,7 +173,7 @@ export class StayMemoriesDialog {
     () =>
       this.publishingAvailable() &&
       !this.readFailed() &&
-      !this.pendingId() &&
+      (!this.pendingId() || this.checkedPending()) &&
       !this.visibilityCheck(),
   );
   protected readonly changed = computed(
@@ -344,7 +344,7 @@ export class StayMemoriesDialog {
     const unconfirmed = this.unconfirmedKey();
     if (unconfirmed) {
       if (reviewedInstagram !== unconfirmed) return;
-      if (!this.rejectedDraft) this.clearDraft();
+      if (!this.rejectedDraft && !(this.pendingId() && this.checkedPending())) this.clearDraft();
       this.reviewedUnconfirmed.set(unconfirmed);
     }
     this.rejectedDraft = false;
