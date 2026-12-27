@@ -433,7 +433,7 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter, reviews
   header.querySelector('nav')?.remove();
   header.querySelector('.contact').before(nav);
 
-  function visit(tab) {
+  function visit(tab, reading) {
     document.querySelector('dialog.viewer')?.close();
     for (const link of nav.children) {
       if (link.hash === tab.hash) link.setAttribute('aria-current', 'page');
@@ -453,14 +453,14 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter, reviews
         clearTimeout(notice);
         if (!lead.isConnected) return;
         content = published;
-        render(tab, lead);
+        render(tab, lead, reading);
       });
     } else {
-      render(tab, lead);
+      render(tab, lead, reading);
     }
   }
 
-  function render(tab, lead) {
+  function render(tab, lead, reading) {
     header.querySelector('#descriptor').textContent = content.descriptor;
     const [title, ...lines] = content.introduction.trim().split(/\r\n?|\n/);
     const page =
@@ -481,16 +481,54 @@ export function showGuide(content, mediaUrl, { previewTab, enableFooter, reviews
     main.append(sections);
     main.removeAttribute('aria-busy');
     main.after(guideFooter(tab, enableFooter));
-    if (location.hash === '#lugar') document.getElementById('lugar')?.scrollIntoView();
+    if (reading) {
+      const questions = sections.querySelectorAll('.questions details');
+      questions.forEach((question, index) => {
+        question.open = reading.openQuestions.includes(index);
+      });
+      questions[reading.focusedQuestion]?.firstElementChild.focus({ preventScroll: true });
+      window.scrollTo(0, reading.y);
+    } else if (location.hash === '#lugar') {
+      document.getElementById('lugar')?.scrollIntoView();
+    }
   }
 
   function fromHash() {
     visit(tabs.find((tab) => tab.hash === location.hash) ?? tabs[0]);
   }
-  window.onhashchange = fromHash;
   if (previewTab) {
     const selected = tabs.find((tab) => tab.key === previewTab) ?? tabs[0];
     history.replaceState(null, '', selected.hash);
+    window.onhashchange = fromHash;
+    fromHash();
+    return;
   }
-  fromHash();
+
+  // Keep the reading state with each entry for this live document.
+  const readings = new Map();
+  const documentId = Math.random().toString(36);
+  let nextEntry = 0;
+  let currentEntry;
+  history.scrollRestoration = 'manual';
+  function fromHistory() {
+    const entry = history.state?.guideEntry;
+    if (entry && entry === currentEntry) return;
+    if (currentEntry && !main.hasAttribute('aria-busy')) {
+      const questions = [...main.querySelectorAll('.questions details')];
+      readings.set(currentEntry, {
+        y: window.scrollY,
+        openQuestions: questions.flatMap((question, index) => (question.open ? [index] : [])),
+        focusedQuestion: questions.findIndex(
+          (question) => question.firstElementChild === document.activeElement,
+        ),
+      });
+    }
+    currentEntry = entry ?? documentId + ':' + ++nextEntry;
+    if (!entry) history.replaceState({ ...history.state, guideEntry: currentEntry }, '');
+    visit(tabs.find((tab) => tab.hash === location.hash) ?? tabs[0], readings.get(currentEntry));
+  }
+  // On traversal, capture the outgoing view before the browser handles the fragment.
+  window.onpopstate = fromHistory;
+  window.onhashchange = fromHistory;
+  fromHistory();
 }
