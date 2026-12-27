@@ -142,6 +142,16 @@ export class FirstPriceEditor {
     const after = draft.request;
     const was = previous.preview;
     const now = draft.preview;
+    const quotedAdjustment = this.quotedAdjustment();
+    if (before.catCount !== after.catCount && quotedAdjustment !== null && now.subtotal !== null) {
+      // A tariff refresh can leave the carried total different from the current reference.
+      // A new count starts from the new reference and the adjustment actually quoted.
+      this.decision.set({
+        ...decision,
+        agreedAmount: (BigInt(now.subtotal) + quotedAdjustment).toString(),
+      });
+      return;
+    }
     // Replacing an expired period only refreshes the reference, even if a tie
     // requires the operator to identify the new period before saving.
     const changedRate =

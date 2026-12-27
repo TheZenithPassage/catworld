@@ -1543,6 +1543,48 @@ describe('StayCreatePage', () => {
     );
   });
 
+  it('recalculates a carried rounding adjustment after a rate refresh and count change', async () => {
+    arriveFromQuote(originalQuote);
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    component.depositAmount.set('31000');
+    component.depositDate.set('2099-01-01');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.price.suggestion()).toBe('180000');
+    expect(component.price.decision().agreedAmount).toBe('170000');
+
+    const pending = new Subject<StayQuotePreview>();
+    stayApiService.previewQuote.mockReturnValueOnce(pending);
+    component.updateQuoteCatCount();
+    fixture.detectChanges();
+    component.submit();
+    expect(stayApiService.createStay).not.toHaveBeenCalled();
+    pending.next({
+      ...refreshedQuote,
+      version: 'one-cat',
+      accommodationAmount: '90000',
+      subtotal: '110500',
+      total: '110500',
+    });
+    pending.complete();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.price.suggestion()).toBe('110500');
+    expect(component.price.request()).toEqual({ agreedAmount: '111000', reasonCode: 'ROUNDING' });
+    expect(component.depositAmount()).toBe('31000');
+    stayApiService.createStay.mockReturnValue(of(createdStay));
+    component.submit();
+    expect(stayApiService.createStay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ownerId: 'owner-1',
+        catIds: ['cat-1'],
+        deposit: { amount: '31000', paymentDate: '2099-01-01', note: null },
+        pricingDecision: { agreedAmount: '111000', reasonCode: 'ROUNDING' },
+      }),
+    );
+  });
+
   it('updates the quoted count explicitly, preserves the draft and submits only the new reference', async () => {
     TestBed.inject(I18nService).language.set('es');
     arriveFromQuote(originalQuote);
