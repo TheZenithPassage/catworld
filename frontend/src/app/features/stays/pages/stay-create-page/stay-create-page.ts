@@ -242,7 +242,6 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   updateQuoteCatCount(): void {
     const selected = this.quoteCatMismatch();
     if (!selected || this.submitting()) return;
-    this.price.preserveForCatCount(selected);
     this.quotedCatCount.set(selected);
     this.clearVaccineOverrideRecovery();
     this.feedback.report('.cat-group');
@@ -1003,9 +1002,6 @@ export class StayCreatePage implements OnInit, AfterViewInit {
         draft.invalidPriceEntry,
       );
       this.seedInputs.set(draft.pricingInputs);
-      if (draft.quotedCatCount && this.seedQuote()?.request.catCount !== draft.quotedCatCount) {
-        this.price.preserveForCatCount(draft.quotedCatCount);
-      }
     }
     this.pricingRequested.set(draft.pricingRequested ?? Boolean(draft.quote));
     if (draft.depositAmount?.trim()) {

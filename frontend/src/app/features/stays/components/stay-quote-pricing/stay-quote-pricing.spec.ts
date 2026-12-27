@@ -73,6 +73,46 @@ describe('StayQuotePricing', () => {
 
   afterEach(() => http.verify());
 
+  it.each([false, true])(
+    'keeps a discount when a count response is delayed across date and special rate edits: %s',
+    (delayed) => {
+      const price = new FirstPriceEditor();
+      const pricing = fixture.componentInstance;
+      pricing.draftChange.subscribe((draft) => price.update(draft));
+      fixture.componentRef.setInput('firstPrice', true);
+      previewRequest().flush(accepted);
+      fixture.detectChanges();
+      price.choose({ agreedAmount: '160000', reasonCode: 'DISCOUNT' });
+      fixture.componentRef.setInput('basis', { ...basis, catCount: 2 });
+      fixture.detectChanges();
+      const count = previewRequest();
+      if (!delayed) {
+        count.flush({ ...accepted, accommodationAmount: '200000', subtotal: '210500' });
+        fixture.detectChanges();
+        expect(price.decision().agreedAmount).toBe('201000');
+      }
+      pricing.useSpecialRate.set(true);
+      pricing.specialNightlyAmount.set('50000');
+      fixture.componentRef.setInput('basis', {
+        ...basis,
+        catCount: 2,
+        endAt: '2026-12-19T10:00',
+      });
+      fixture.detectChanges();
+      if (delayed) expect(count.cancelled).toBe(true);
+      const combined = previewRequest();
+      expect(combined.request.body).toMatchObject({
+        catCount: 2,
+        endAt: '2026-12-19T10:00',
+        specialNightlyAmount: '50000',
+      });
+      combined.flush({ ...accepted, accommodationAmount: '150000', subtotal: '160500' });
+      fixture.detectChanges();
+      expect(price.suggestion()).toBe('160500');
+      expect(price.decision()).toEqual({ agreedAmount: '151000', reasonCode: 'DISCOUNT' });
+    },
+  );
+
   it('does not present a removed quantity while waiting for a fresh estimate', () => {
     const pricing = fixture.componentInstance;
     previewRequest().flush(accepted);

@@ -10,7 +10,7 @@ export const STAY_BOOKING_TRANSLATIONS = {
     quoteCatCount: (count: number) =>
       `La cotización es para ${count} ${count === 1 ? 'gato' : 'gatos'}.`,
     quoteCatMismatch: (selected: number) =>
-      `Ahora seleccionaste ${selected} ${selected === 1 ? 'gato' : 'gatos'}. Si actualizás la cantidad, se conserva el precio final.`,
+      `Ahora seleccionaste ${selected} ${selected === 1 ? 'gato' : 'gatos'}. Al actualizar la cotización, se recalcula el precio y se mantiene el ajuste.`,
     updateQuoteCatCount: (count: number) =>
       `Actualizar cotización para ${count} ${count === 1 ? 'gato' : 'gatos'}`,
     quoteCatCountPending: (count: number) =>
@@ -41,7 +41,7 @@ export const STAY_BOOKING_TRANSLATIONS = {
     depositAbovePrice: 'The deposit can’t exceed the agreed price. Check the amount.',
     quoteCatCount: (count: number) => `The quote is for ${count} ${count === 1 ? 'cat' : 'cats'}.`,
     quoteCatMismatch: (selected: number) =>
-      `You selected ${selected} ${selected === 1 ? 'cat' : 'cats'}. Updating the count keeps the final price.`,
+      `You selected ${selected} ${selected === 1 ? 'cat' : 'cats'}. Updating the quote recalculates the price and keeps the adjustment.`,
     updateQuoteCatCount: (count: number) =>
       `Update quote for ${count} ${count === 1 ? 'cat' : 'cats'}`,
     quoteCatCountPending: (count: number) =>

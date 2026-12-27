@@ -1587,7 +1587,7 @@ describe('StayCreatePage', () => {
     await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('La cotización es para 1 gato.');
     expect(component.price.decision()).toEqual(
-      expect.objectContaining({ agreedAmount: '165000', reasonCode: 'SPECIAL_PRICE' }),
+      expect.objectContaining({ agreedAmount: '95500', reasonCode: 'SPECIAL_PRICE' }),
     );
 
     visitOwnerCreationAndReturn();
@@ -1597,7 +1597,7 @@ describe('StayCreatePage', () => {
     expect(component.depositAmount()).toBe('31000');
     expect(component.notes()).toBe('Call before arriving');
     expect(component.price.decision()).toEqual(
-      expect.objectContaining({ agreedAmount: '165000', reasonCode: 'SPECIAL_PRICE' }),
+      expect.objectContaining({ agreedAmount: '95500', reasonCode: 'SPECIAL_PRICE' }),
     );
     stayApiService.createStay.mockReturnValue(of(createdStay));
     component.submit();
@@ -1607,7 +1607,7 @@ describe('StayCreatePage', () => {
         catIds: ['cat-1'],
         deposit: { amount: '31000', paymentDate: '2099-01-01', note: null },
         quote: expect.objectContaining({ catCount: 1, litterAmount: '10500' }),
-        pricingDecision: expect.objectContaining({ agreedAmount: '165000' }),
+        pricingDecision: expect.objectContaining({ agreedAmount: '95500' }),
       }),
     );
   });
@@ -1651,14 +1651,13 @@ describe('StayCreatePage', () => {
     expect(stayApiService.createStay).not.toHaveBeenCalled();
   });
 
-  it('keeps the chosen amount if a related record is opened while the new count is calculating', async () => {
+  it('recalculates after returning from a related record while the new count is calculating', async () => {
     arriveFromQuote(originalQuote);
     selectOwner();
     component.onCatToggle('cat-1', true);
     fixture.detectChanges();
     await fixture.whenStable();
-    component.price.round(null);
-    expect(component.price.decision().agreedAmount).toBe('180000');
+    component.price.choose({ agreedAmount: '165000', reasonCode: 'SPECIAL_PRICE' });
     const pending = new Subject<StayQuotePreview>();
     stayApiService.previewQuote.mockReturnValueOnce(pending);
     component.updateQuoteCatCount();
@@ -1675,7 +1674,9 @@ describe('StayCreatePage', () => {
     visitOwnerCreationAndReturn();
     await fixture.whenStable();
     expect(component.expectedCatCount()).toBe(1);
-    expect(component.price.decision().agreedAmount).toBe('180000');
+    expect(component.price.decision()).toEqual(
+      expect.objectContaining({ agreedAmount: '95500', reasonCode: 'SPECIAL_PRICE' }),
+    );
     expect(component.price.quote()?.request.catCount).toBe(1);
   });
 
