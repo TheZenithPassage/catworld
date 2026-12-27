@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { origin, serveBuild, serveGuide, signIn } from './layout-fixtures.mjs';
@@ -685,9 +685,49 @@ test('Return to the previous guide field below the publication toolbar', async (
 
 test('Guide appearance and shared section', async ({ page }) => {
   await serveGuide(page);
+  // Keep the actual gallery and sandbox while replacing the provider transport.
+  // The guide CSP blocks external scripts and frames even if routing misses them.
+  await page.route(
+    (url) => url.origin === origin && url.pathname === '/',
+    (route) =>
+      route.fulfill({
+        path: '../public-site/index.html',
+        headers: {
+          'Content-Security-Policy': `script-src 'unsafe-inline' ${origin}; frame-src ${origin} data:`,
+        },
+      }),
+  );
+  await page.route('/memories.js', async (route) => {
+    const source = await readFile(new URL('../public-site/memories.js', import.meta.url), 'utf8');
+    return route.fulfill({
+      contentType: 'text/javascript',
+      body: source.replaceAll('https://www.instagram.com', origin),
+    });
+  });
+  const providerRequests = [];
+  await page.route('/embed.js', (route) => {
+    providerRequests.push(new URL(route.request().url()));
+    return route.fulfill({
+      contentType: 'text/javascript',
+      body: `window.instgrm = { Embeds: { process() {
+        const post = document.querySelector('blockquote.instagram-media');
+        const frame = document.createElement('iframe');
+        const url = new URL('${origin}/reel-player-fixture');
+        url.searchParams.set('post', post.dataset.instgrmPermalink);
+        url.searchParams.set('base', document.baseURI);
+        url.searchParams.set('origin', self.origin);
+        frame.src = url;
+        post.replaceWith(frame);
+      } } };`,
+    });
+  });
+  await page.route('**/reel-player-fixture?*', (route) => {
+    providerRequests.push(new URL(route.request().url()));
+    return route.fulfill({ contentType: 'text/html', body: '<p>Reproductor de prueba</p>' });
+  });
   const introduction = 'Bienvenidos a la guardería\nConocé cómo es una estadía en Cat World.';
   await page.route('**/published/site.json', (route) => route.fulfill({ json: { introduction } }));
-  await page.goto('/');
+  await page.goto('/?fixture=layout-query#la-guarderia');
   await page.locator('footer').waitFor();
   await inspect(page, 'guide');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -723,11 +763,6 @@ test('Guide appearance and shared section', async ({ page }) => {
   await page.route('**/published/memories/*.jpg', (route) =>
     route.fulfill({ path: 'public/catworld-logo.png' }),
   );
-  const external = [];
-  await page.route('https://www.instagram.com/**', (route) => {
-    external.push(route.request().url());
-    return route.abort();
-  });
   await page.getByRole('link', { name: 'La guardería', exact: true }).click();
   const memory = page.getByRole('button', { name: 'Ver video · Tarde de sol' });
   await expect(page.getByRole('link', { name: /^Opiniones en Google Maps/ })).toHaveAttribute(
@@ -746,13 +781,26 @@ test('Guide appearance and shared section', async ({ page }) => {
   expect(Math.abs((await share.boundingBox()).y - before.y)).toBeLessThan(2);
   await memory.scrollIntoViewIfNeeded();
   await expect(memory.locator('img')).toHaveJSProperty('complete', true);
-  expect(external).toHaveLength(0);
+  expect(providerRequests).toHaveLength(0);
   await memory.click();
   const dialog = page.getByRole('dialog', { name: 'Tarde de sol' });
-  await expect.poll(() => external.length).toBe(1);
+  const player = dialog.locator('.memory-player');
+  await expect(player).toBeVisible();
+  await expect(
+    player.contentFrame().frameLocator('iframe').getByText('Reproductor de prueba'),
+  ).toBeVisible();
+  expect(providerRequests.map(({ pathname }) => pathname)).toEqual([
+    '/embed.js',
+    '/reel-player-fixture',
+  ]);
+  const playerRequest = providerRequests[1];
+  expect(playerRequest.searchParams.get('post')).toBe(permalink);
+  expect(playerRequest.searchParams.get('origin')).toBe('null');
+  expect(playerRequest.searchParams.get('base')).toBe('about:blank');
   await expect(dialog.getByRole('link')).toHaveAttribute('href', permalink);
   await expect(dialog.locator('img')).toBeVisible();
   await dialog.getByRole('button', { name: 'Cerrar recuerdo' }).click();
+  await expect(page.locator('.memory-player')).toHaveCount(0);
   await expect(memory).toBeFocused();
 
   const next = page.getByRole('button', { name: 'Ver más recuerdos' });
@@ -767,7 +815,7 @@ test('Guide appearance and shared section', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Ver video · En el jardín' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: /^Compartir «/ })).toBeFocused();
-  expect(external).toHaveLength(1);
+  expect(providerRequests).toHaveLength(2);
 });
 
 test('Guide sharing stays under the pointer while the first cover loads', async ({ page }) => {

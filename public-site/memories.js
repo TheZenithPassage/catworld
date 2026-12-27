@@ -58,11 +58,12 @@ function mountInstagramPlayer(permalink, player, status) {
 
   // Use the Embed button's blockquote pattern with the validated canonical link.
   // https://developers.facebook.com/documentation/instagram-platform/oembed#embed-js
-  // Only this frame runs the Instagram library. Its sandbox keeps the guide out of reach.
-  frame.srcdoc = `<!doctype html>
+  // Give the sandboxed document its own URL so it cannot inherit the guide URL as its base.
+  const playerDocument = `<!doctype html>
     <html lang="es-AR">
     <meta charset="utf-8">
     <meta name="referrer" content="no-referrer">
+    <base href="about:blank">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://www.instagram.com https://platform.instagram.com; style-src 'unsafe-inline'; frame-src https://www.instagram.com; base-uri 'none'; form-action 'none'">
     <title>Reproductor de Instagram</title>
     <style>
@@ -84,6 +85,7 @@ function mountInstagramPlayer(permalink, player, status) {
       document.head.append(embed);
     </script>
     </html>`;
+  frame.src = 'data:text/html;charset=utf-8,' + encodeURIComponent(playerDocument);
 
   function stopWaiting() {
     clearTimeout(timeout);
