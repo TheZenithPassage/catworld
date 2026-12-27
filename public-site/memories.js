@@ -48,18 +48,74 @@ function cover(id, loading) {
   return photo;
 }
 
-function instagramPlayer(permalink) {
+function mountInstagramPlayer(permalink, player, status) {
   const frame = element('iframe', 'memory-player');
   frame.title = 'Reproductor de Instagram';
   frame.referrerPolicy = 'no-referrer';
-  frame.sandbox = 'allow-scripts allow-same-origin';
-  frame.allow = 'fullscreen';
+  frame.sandbox = 'allow-scripts';
+  frame.allow = 'fullscreen *';
+  frame.setAttribute('aria-hidden', 'true');
+
+  // Use the Embed button's blockquote pattern with the validated canonical link.
   // https://developers.facebook.com/documentation/instagram-platform/oembed#embed-js
-  // Meta documents embed.js, which generates its cross-origin player iframe.
-  // The direct /embed/ URL avoids that script in our page, but Meta does not
-  // document the URL as an API. Verify it with the first authorized live Reel.
-  frame.src = permalink + 'embed/';
-  return frame;
+  // Only this frame runs the Instagram library. Its sandbox keeps the guide out of reach.
+  frame.srcdoc = `<!doctype html>
+    <html lang="es-AR">
+    <meta charset="utf-8">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://www.instagram.com https://platform.instagram.com; style-src 'unsafe-inline'; frame-src https://www.instagram.com; base-uri 'none'; form-action 'none'">
+    <title>Reproductor de Instagram</title>
+    <style>
+      body { margin: 0; }
+      blockquote { margin: 0; }
+      iframe { display: block; width: 100% !important; min-width: 0 !important; max-width: 100%; margin: 0 !important; border: 0; }
+    </style>
+    <blockquote class="instagram-media" data-instgrm-permalink="${permalink}" data-instgrm-version="14"></blockquote>
+    <script>
+      document.addEventListener('load', ({ target }) => {
+        if (target instanceof HTMLIFrameElement && target.src.startsWith('https://www.instagram.com/')) {
+          parent.postMessage('instagram-frame-loaded', '*');
+        }
+      }, true);
+      const embed = document.createElement('script');
+      embed.src = 'https://www.instagram.com/embed.js';
+      embed.onload = () => window.instgrm?.Embeds?.process();
+      embed.onerror = () => parent.postMessage('instagram-script-error', '*');
+      document.head.append(embed);
+    </script>
+    </html>`;
+
+  function stopWaiting() {
+    clearTimeout(timeout);
+    window.removeEventListener('message', receivePlayerMessage);
+  }
+
+  function unmount() {
+    stopWaiting();
+    frame.remove();
+  }
+
+  function unavailable() {
+    unmount();
+    status.textContent = 'No se pudo cargar el reproductor de Instagram.';
+  }
+
+  function receivePlayerMessage(event) {
+    if (event.source !== frame.contentWindow || event.origin !== 'null') return;
+    if (event.data === 'instagram-frame-loaded') {
+      stopWaiting();
+      // The player frame loaded. Playback and post availability are still up to Instagram.
+      frame.removeAttribute('aria-hidden');
+      status.textContent = '';
+    } else if (event.data === 'instagram-script-error') {
+      unavailable();
+    }
+  }
+
+  const timeout = setTimeout(unavailable, 10000);
+  window.addEventListener('message', receivePlayerMessage);
+  player.append(frame);
+  return unmount;
 }
 
 function viewMemory(memory, section, trigger) {
@@ -82,30 +138,16 @@ function viewMemory(memory, section, trigger) {
   preview.append(cover(memory.id, 'eager'), external);
 
   const player = element('div', 'memory-video');
-  const status = element('p', 'memory-status', 'Cargando video de Instagram…');
+  const status = element('p', 'memory-status', 'Cargando el reproductor de Instagram…');
   status.setAttribute('role', 'status');
-  const frame = instagramPlayer(memory.permalink);
-  function unavailable() {
-    frame.remove();
-    status.textContent = 'El video no está disponible acá. Probá abrirlo en Instagram.';
-  }
-  const timeout = setTimeout(unavailable, 10000);
-  frame.onload = () => {
-    clearTimeout(timeout);
-    // A cross-origin load event does not establish that playback is available.
-    status.textContent = '';
-  };
-  frame.onerror = () => {
-    clearTimeout(timeout);
-    unavailable();
-  };
-  player.append(status, frame);
+  player.append(status);
+  const unmountPlayer = mountInstagramPlayer(memory.permalink, player, status);
 
   const body = element('div', 'memory-dialog-body');
   body.append(preview, player);
   dialog.append(top, body);
   dialog.onclose = () => {
-    clearTimeout(timeout);
+    unmountPlayer();
     dialog.remove();
     if (trigger.isConnected) trigger.focus({ preventScroll: true });
   };
