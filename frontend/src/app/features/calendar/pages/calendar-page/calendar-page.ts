@@ -38,6 +38,7 @@ import { Stay } from '../../../stays/models/stay.model';
 import { StayApiService } from '../../../stays/services/stay-api.service';
 import { stayForegroundReturns } from '../../../stays/services/stay-status-reads';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
+import type { CalendarStayMarker } from '../../../../shared/entity-detail/entity-reference';
 import {
   preparationRefreshDelay,
   UpcomingPreparationService,
@@ -202,7 +203,11 @@ export class CalendarPage implements OnDestroy {
   private readonly initialDay = this.readQueryDate('day');
   private readonly initialMonth = this.readInitialMonth();
   private readonly navigationInfo = this.router.currentNavigation()?.extras.info as
-    | { calendarReviewId?: string; focusCalendarPreparation?: boolean }
+    | {
+        calendarReviewId?: string;
+        focusCalendarPreparation?: boolean;
+        calendarStayMarker?: CalendarStayMarker;
+      }
     | undefined;
   private pendingDay = this.initialDay;
   readonly selectedDay = signal(this.initialDay);
@@ -212,7 +217,7 @@ export class CalendarPage implements OnDestroy {
   private stickyMonthObserver?: IntersectionObserver;
   private stickyMonthScroll?: AbortController;
   private stickyMonthElement: HTMLElement | undefined;
-  private pendingToday?: { date: string; interruption: AbortController };
+  private pendingDateReveal?: { date: string; eventId?: string; interruption: AbortController };
   private readonly mountedStayEventAccessibility = new Map<HTMLElement, { eventId: string }>();
   private readonly stayLabelObserver =
     typeof ResizeObserver === 'undefined'
@@ -446,7 +451,11 @@ export class CalendarPage implements OnDestroy {
       }
 
       const stayId = event.extendedProps['stayId'] ?? event.id;
-      this.openStay(stayId);
+      const marker =
+        !this.practice && !this.practiceAccess?.active()
+          ? { eventId: event.id, date: event.startStr.slice(0, 10) }
+          : undefined;
+      this.openStay(stayId, undefined, marker);
     },
     eventDidMount: ({ el, event }) => {
       if (this.practice) {
@@ -716,9 +725,11 @@ export class CalendarPage implements OnDestroy {
     afterEveryRender(() => {
       this.refreshMountedStayEventAccessibility();
       this.schedulePracticeReady();
-      this.revealToday();
+      this.revealPendingDate();
     });
     if (this.practice) return;
+    const marker = this.navigationInfo?.calendarStayMarker;
+    if (marker && !this.initialDay) this.requestDateReveal(marker.date, marker.eventId);
     stayForegroundReturns(inject(DOCUMENT))
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
@@ -762,7 +773,7 @@ export class CalendarPage implements OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.cancelTodayReveal();
+    this.cancelDateReveal();
     this.requestId++;
     this.request?.unsubscribe();
     this.stayRefresh?.unsubscribe();
@@ -998,40 +1009,53 @@ export class CalendarPage implements OnDestroy {
     const calendar = this.calendar()?.getApi();
     if (!calendar) return;
 
-    this.cancelTodayReveal();
-    if (action === 'today' && !this.practice) {
-      const interruption = new window.AbortController();
-      this.pendingToday = {
-        date: this.businessTime.currentLocalDateTime().slice(0, 10),
-        interruption,
-      };
-      // Respect any new interaction while the selected month is still loading.
-      for (const event of ['pointerdown', 'touchmove', 'wheel', 'keydown']) {
-        window.addEventListener(event, this.cancelTodayReveal, {
-          capture: true,
-          passive: true,
-          signal: interruption.signal,
-        });
-      }
-    }
+    this.cancelDateReveal();
+    if (action === 'today' && !this.practice)
+      this.requestDateReveal(this.businessTime.currentLocalDateTime().slice(0, 10));
     calendar[action]();
   }
 
-  private readonly cancelTodayReveal = (): void => {
-    this.pendingToday?.interruption.abort();
-    this.pendingToday = undefined;
+  private requestDateReveal(date: string, eventId?: string): void {
+    const interruption = new window.AbortController();
+    this.pendingDateReveal = { date, eventId, interruption };
+    // Respect any new interaction while the selected month is still loading.
+    for (const event of ['pointerdown', 'touchmove', 'wheel', 'keydown']) {
+      window.addEventListener(event, this.cancelDateReveal, {
+        capture: true,
+        passive: true,
+        signal: interruption.signal,
+      });
+    }
+  }
+
+  private readonly cancelDateReveal = (): void => {
+    this.pendingDateReveal?.interruption.abort();
+    this.pendingDateReveal = undefined;
   };
 
-  private revealToday(): void {
-    const pending = this.pendingToday;
-    if (!pending || this.loading()) return;
-    this.cancelTodayReveal();
+  private revealPendingDate(): void {
+    const pending = this.pendingDateReveal;
+    if (!pending || !this.viewInterval || this.loading()) return;
+    this.cancelDateReveal();
     if (this.error()) return;
 
     // Measure after FullCalendar renders the bookings, which can resize earlier weeks.
     const root = this.host.nativeElement;
     const cell = root.querySelector<HTMLElement>(`${ACTIVE_DAY_CELL}[data-date="${pending.date}"]`);
     const day = cell?.querySelector<HTMLElement>('.fc-daygrid-day-number');
+    if (pending.eventId) {
+      const marker = Array.from(this.mountedStayEventAccessibility).find(
+        ([element, details]) =>
+          details.eventId === pending.eventId &&
+          element.isConnected &&
+          (element.checkVisibility?.({ visibilityProperty: true }) ?? true),
+      )?.[0];
+      // Pricing may have changed what the filter displays. Keep the date as the next useful action.
+      const target = marker ?? day ?? root.querySelector<HTMLElement>('.calendar-today');
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      return;
+    }
     if (!cell || !day) return;
 
     const margin = window.getComputedStyle(cell);
@@ -1151,7 +1175,7 @@ export class CalendarPage implements OnDestroy {
     };
   }
 
-  openStay(stayId: string, day?: string): void {
+  openStay(stayId: string, day?: string, calendarStayMarker?: CalendarStayMarker): void {
     if (this.practice) {
       if (!this.practice.exploration || this.practiceStay()) return;
       this.practiceStay.set(stayId);
@@ -1162,7 +1186,12 @@ export class CalendarPage implements OnDestroy {
       return;
     }
     this.entityDetailDialog
-      .open({ entityType: 'stay', entityId: stayId, returnUrl: this.calendarReturnUrl(day) })
+      .open({
+        entityType: 'stay',
+        entityId: stayId,
+        returnUrl: this.calendarReturnUrl(day),
+        ...(calendarStayMarker ? { calendarStayMarker } : {}),
+      })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         this.loadStays();

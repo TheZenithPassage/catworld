@@ -700,6 +700,23 @@ describe('StayPricingPage', () => {
     expect(fixture.nativeElement.querySelector('app-stay-payments')).not.toBeNull();
   });
 
+  it('lets the calendar frame the original marker on an explicit return from pricing', () => {
+    const origin = '/calendar?month=2099-01&view=entry-exit-markers';
+    const calendarStayMarker = { eventId: 'stay-1-start-2099-01-02', date: '2099-01-02' };
+    router.getCurrentNavigation.mockReturnValue({
+      extras: { state: { stayPricingOrigin: origin }, info: { calendarStayMarker } },
+    });
+    const fixture = TestBed.createComponent(StayPricingPage);
+    fixture.detectChanges();
+
+    fixture.componentInstance.back();
+
+    expect(router.navigateByUrl).toHaveBeenCalledWith(origin, {
+      info: { calendarStayMarker },
+      scroll: 'manual',
+    });
+  });
+
   it.each([
     ['absent', null],
     ['network path', '//example.test/stays'],

@@ -758,12 +758,13 @@ describe('CalendarPage', () => {
     const router = TestBed.inject(Router);
     const before = router.url;
     component.calendarOptions().eventClick!({
-      event: { id: 'fallback', extendedProps: { stayId: 'stay-1' } },
+      event: { id: 'fallback', startStr: '2099-01-02', extendedProps: { stayId: 'stay-1' } },
     } as never);
     expect(entityDetailDialog.open).toHaveBeenCalledWith({
       entityType: 'stay',
       entityId: 'stay-1',
       returnUrl: expect.stringContaining('month=2099-01'),
+      calendarStayMarker: { eventId: 'fallback', date: '2099-01-02' },
     });
     expect(router.url).toBe(before);
     const updated = { ...stay, startAt: '2099-02-01T10:00:00', endAt: '2099-02-08T10:00:00' };
@@ -1354,6 +1355,7 @@ describe('CalendarPage', () => {
       entityType: 'stay',
       entityId: 'stay-1',
       returnUrl: monthOrigin,
+      calendarStayMarker: { eventId: 'stay-1', date: '2099-01-02' },
     });
 
     component.openDay('2099-01-02');
@@ -1368,6 +1370,46 @@ describe('CalendarPage', () => {
       returnUrl: dailyOrigin,
     });
   });
+
+  it.each(['visible', 'filtered', 'interrupted'] as const)(
+    'restores the direct pricing origin after the calendar loads (%s)',
+    async (outcome) => {
+      const harness = await RouterTestingHarness.create();
+      const response = new Subject<HttpResponse<Stay[]>>();
+      stayApiService.getStays.mockReturnValueOnce(response);
+      const date = '2099-01-02';
+      await TestBed.inject(Router).navigateByUrl('/calendar?month=2099-01', {
+        info: { calendarStayMarker: { eventId: `${stay.stayId}-${date}`, date } },
+      });
+      harness.detectChanges();
+
+      const root = harness.routeNativeElement!;
+      const next = root.querySelector<HTMLButtonElement>('[data-calendar-navigation="next"]')!;
+      const cell = root.querySelector<HTMLElement>(`[data-date="${date}"]`)!;
+      const dateButton = cell.querySelector<HTMLElement>('.fc-daygrid-day-number')!;
+      if (outcome === 'interrupted') {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+        next.focus();
+      }
+
+      response.next(
+        stayResponse(outcome === 'filtered' ? [{ ...stay, status: 'CANCELLED' }] : [stay]),
+      );
+      response.complete();
+      harness.detectChanges();
+      await harness.fixture.whenStable();
+      const marker = cell.querySelector<HTMLElement>('.fc-event');
+      expect(document.activeElement).toBe(
+        outcome === 'visible' ? marker : outcome === 'filtered' ? dateButton : next,
+      );
+      expect(materialDialog.open).not.toHaveBeenCalled();
+
+      next.focus();
+      (harness.routeDebugElement!.componentInstance as CalendarPage).loadStays();
+      harness.detectChanges();
+      expect(document.activeElement).toBe(next);
+    },
+  );
 
   it.each(['daily-labels', 'daily-counts', 'entry-exit-markers'] as const)(
     'opens the same day from the day number and cell background in %s',
@@ -1404,6 +1446,11 @@ describe('CalendarPage', () => {
           entityType: 'stay',
           entityId: 'stay-1',
           returnUrl: expect.not.stringContaining('day='),
+          calendarStayMarker: {
+            date: '2099-01-02',
+            eventId:
+              displayMode === 'daily-labels' ? 'stay-1-2099-01-02' : 'stay-1-start-2099-01-02',
+          },
         });
       }
     },

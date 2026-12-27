@@ -7,6 +7,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { PracticeReturn } from '../../../../core/practice/practice-return';
+import type { EntityReference } from '../../../../shared/entity-detail/entity-reference';
 import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { Guidance } from '../../../../shared/guidance/guidance';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
@@ -54,6 +55,9 @@ export class StayPricingPage {
   private verifyingRegistration = false;
   private readonly stayId = this.route.snapshot.paramMap.get('id');
   private readonly origin = this.captureOrigin();
+  private readonly originInfo = this.router.getCurrentNavigation()?.extras.info as
+    | Pick<EntityReference, 'calendarStayMarker'>
+    | undefined;
   private parked = false;
   private writing = false;
   private readonly statusReads = new StayStatusReads();
@@ -237,7 +241,16 @@ export class StayPricingPage {
       });
   }
   back(): void {
-    void (this.origin ? this.router.navigateByUrl(this.origin) : this.router.navigate(['/stays']));
+    if (this.origin && this.originInfo?.calendarStayMarker) {
+      void this.router.navigateByUrl(this.origin, {
+        info: { calendarStayMarker: this.originInfo.calendarStayMarker },
+        scroll: 'manual',
+      });
+    } else {
+      void (this.origin
+        ? this.router.navigateByUrl(this.origin)
+        : this.router.navigate(['/stays']));
+    }
   }
   formatAmount(value: string | null | undefined): string {
     return value == null

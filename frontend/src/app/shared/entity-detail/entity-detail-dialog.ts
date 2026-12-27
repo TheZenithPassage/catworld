@@ -628,7 +628,7 @@ export class EntityDetailDialog {
   }
   openStayPricing(): void {
     if (this.submitting()) return;
-    const stayId = this.reference().entityId;
+    const { entityId: stayId, calendarStayMarker } = this.reference();
     const returnUrl = this.returnUrl;
     const origin = returnUrl ?? this.router.url;
     const currentUrl = this.location.path();
@@ -644,6 +644,7 @@ export class EntityDetailDialog {
     this.dialogRef.close();
     void this.router.navigate(['/stays', stayId, 'pricing'], {
       state: { stayPricingOrigin: origin },
+      ...(calendarStayMarker ? { info: { calendarStayMarker } } : {}),
     });
   }
 }
