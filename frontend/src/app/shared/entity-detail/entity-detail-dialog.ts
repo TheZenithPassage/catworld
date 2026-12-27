@@ -488,6 +488,7 @@ export class EntityDetailDialog {
   }
   enterEdit(): void {
     this.editing.set(true);
+    this.focusContent();
     afterNextRender(
       {
         write: () => {
@@ -499,7 +500,9 @@ export class EntityDetailDialog {
     );
   }
   leaveEdit(): void {
+    if (!this.editing()) return;
     this.editing.set(false);
+    this.focusContent();
   }
   cancelEdit(): void {
     if (!this.submitting()) this.leaveCatDraft(() => this.leaveEdit());

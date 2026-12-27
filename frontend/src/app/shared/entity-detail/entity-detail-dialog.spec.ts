@@ -233,8 +233,11 @@ describe('EntityDetailDialog', () => {
     expect(fixture.nativeElement.textContent).toContain('Ada Lovelace');
 
     const root = fixture.nativeElement as HTMLElement;
-    root.querySelector<HTMLButtonElement>('.header-edit-button')!.click();
+    const edit = root.querySelector<HTMLButtonElement>('.header-edit-button')!;
+    edit.focus();
+    edit.click();
     fixture.detectChanges();
+    expect(root.contains(document.activeElement)).toBe(true);
     const editor = fixture.debugElement.query(By.directive(OwnerEditor))
       .componentInstance as OwnerEditor;
     const headerSave = root.querySelector<HTMLButtonElement>('.header-save-button')!;
@@ -252,6 +255,7 @@ describe('EntityDetailDialog', () => {
     editor.fullName.set('Ada Byron');
     const pending = new Subject<Owner>();
     api.updateOwner.mockReturnValueOnce(pending);
+    headerSave.focus();
     headerSave.click();
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     fixture.detectChanges();
@@ -268,6 +272,7 @@ describe('EntityDetailDialog', () => {
     expect(api.updateOwner).toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).toContain('Ada Byron');
     expect(fixture.debugElement.query(By.directive(OwnerEditor))).toBeNull();
+    expect(root.contains(document.activeElement)).toBe(true);
     expect(fixture.componentInstance.editing()).toBe(false);
     expect(emitted).toHaveBeenCalledWith({ entityType: 'owner', entityId: 'owner-1' });
   });
@@ -313,9 +318,12 @@ describe('EntityDetailDialog', () => {
     root.querySelector<HTMLButtonElement>('.header-edit-button')!.click();
     fixture.detectChanges();
     expect(buttons()).toHaveLength(0);
-    root.querySelector<HTMLButtonElement>('.header-cancel-button')!.click();
+    const cancel = root.querySelector<HTMLButtonElement>('.header-cancel-button')!;
+    cancel.focus();
+    cancel.click();
     fixture.detectChanges();
     expect(buttons()).toHaveLength(2);
+    expect(root.contains(document.activeElement)).toBe(true);
   });
 
   it('owns cancel and reference-change discard transitions and handles Stay explicitly', async () => {
