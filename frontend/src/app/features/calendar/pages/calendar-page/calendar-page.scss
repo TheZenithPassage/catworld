@@ -21,6 +21,11 @@
   gap: 0.6rem 1rem;
 }
 
+.calendar-date-controls,
+.calendar-work-actions {
+  display: contents;
+}
+
 .month-navigation,
 .month-heading,
 .header-actions,
@@ -276,6 +281,67 @@
   }
 }
 
+@container (37rem < width <= 59rem) {
+  .calendar-heading:has(.preparation) {
+    grid-template: 'date' 'work' / minmax(0, 1fr);
+    gap: 0.45rem;
+
+    .calendar-date-controls,
+    .calendar-work-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.45rem 0.75rem;
+    }
+
+    .calendar-date-controls {
+      grid-area: date;
+    }
+
+    .calendar-work-actions {
+      grid-area: work;
+      justify-content: space-between;
+    }
+
+    .month-title {
+      font-size: clamp(1.45rem, 5.6cqi, 2.25rem);
+    }
+
+    .header-actions {
+      gap: 0;
+    }
+
+    .preparation {
+      justify-content: start;
+      column-gap: 0;
+      text-align: start;
+    }
+  }
+
+  .calendar-heading:has(.preparation) + .calendar-controls {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: start;
+
+    .filter-disclosure {
+      justify-self: end;
+      row-gap: 0.1rem;
+    }
+
+    .view-controls,
+    .filter-button-group {
+      gap: 0;
+    }
+  }
+}
+
+@container (30rem < width <= 37rem) {
+  .calendar-heading:has(.preparation) .header-actions {
+    justify-content: start;
+    gap: 0;
+  }
+}
+
 @container (max-width: 30rem) {
   .booking-buttons {
     flex-basis: 100%;
@@ -337,7 +403,7 @@
   }
 
   .preparation {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, auto) auto;
     text-align: start;
 
     .preparation-scope {
