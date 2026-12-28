@@ -40,7 +40,7 @@ function list() {
     button.onclick = () => {
       $('#browse').close();
       filter = $('#products').value;
-      openCard(card);
+      navigate(card);
     };
     box.append(button);
   }
@@ -139,10 +139,15 @@ function render() {
   draw();
 }
 
+function navigate(next) {
+  const shared = next.versions.some(v => v.id === after?.id);
+  openCard(next, shared ? after.id : undefined, shared ? $('#reference').value : undefined);
+}
+
 function step(direction) {
   const items = available();
   const next = items[items.indexOf(question) + direction];
-  if (next) openCard(next);
+  if (next) navigate(next);
 }
 
 $('#prev').onclick = () => step(-1);

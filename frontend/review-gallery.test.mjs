@@ -64,7 +64,12 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
           {
             key: 'two',
             product: 'CatWorld',
-            versions: [version('x'), version('w', { desktop: images.desktop })],
+            versions: [
+              version('x'),
+              version('c'),
+              version('b'),
+              version('w', { desktop: images.desktop }),
+            ],
           },
         ],
       }),
@@ -114,6 +119,14 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
   await page.locator('#reference').selectOption('c');
   await page.keyboard.press('Escape');
   assert.match(current(), /ref=c/);
+  await click('#history');
+  await page.locator('#version').selectOption('c');
+  await page.locator('#reference').selectOption('b');
+  await page.keyboard.press('Escape');
+  await click('#next');
+  assert.match(current(), /card=two&version=c&ref=b/);
+  await click('#prev');
+  assert.match(current(), /card=one&version=c&ref=b/);
   for (const [width, height] of [
     [320, 640],
     [390, 844],

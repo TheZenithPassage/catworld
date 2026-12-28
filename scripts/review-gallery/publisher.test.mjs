@@ -85,6 +85,26 @@ test('a checkout outside the accepted lineage cannot replace the current revisio
   assert.equal(pending(root)[0].id, stale.id);
 });
 
+test('a publisher draining another run returns each caller its own durable outcome', t => {
+  const root = sandbox(t);
+  const a = batch('A');
+  enqueue(root, a);
+  publish(root);
+  const late = batch('B', a.id);
+  const c = batch('C', a.id);
+  enqueue(root, c);
+  publish(root);
+  const d = batch('D', c.id);
+  d.cards.push({ ...d.cards[0], key: 'demo-empty', base: null });
+  enqueue(root, late);
+  enqueue(root, d);
+  assert.deepEqual(publish(root, undefined, d.id), {state: 'done', added: 2});
+  assert.deepEqual(publish(root, undefined, late.id), {state: 'conflict', added: 0});
+  assert.deepEqual(publish(root, undefined, d.id), {state: 'done', added: 2});
+  const [first, second] = readIndex(root).cards;
+  assert.equal(first.versions[0].published, second.versions[0].published);
+});
+
 test('invalid image geometry cannot replace any published card', t => {
   const root = sandbox(t);
   const a = batch('A');

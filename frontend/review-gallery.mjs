@@ -214,14 +214,14 @@ export async function startGallery(page) {
             throw Error('Inconsistent gallery run');
           }
           publisher.enqueue(root, batch);
-          const result = publisher.publish(root, eligible);
+          const result = publisher.publish(root, eligible, batch.id);
           console.log(
-            'Gallery: %d updates, %d conflicts, %d ms capturing.',
+            'Gallery: %s, %d updates, %d ms capturing.',
+            result.state,
             result.added,
-            result.conflicts,
             Math.round(elapsed),
           );
-          if (result.conflicts && dedicated) throw Error('Check npm run gallery -- status');
+          if (result.state !== 'done' && dedicated) throw Error('Check npm run gallery -- status');
         } catch (error) {
           report(error);
         }

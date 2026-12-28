@@ -116,7 +116,6 @@ function stage(index, batch, root, eligible) {
     const version = {
       id, captured, context, scenario, images, title, caption,
       source: { head: source.head, dirty: Boolean(source.dirty), build: source.build, built: source.built },
-      published: new Date().toISOString(),
     };
     updates.push({ card: { key, product, versions: [version, ...versions] }, files });
   }
@@ -135,6 +134,8 @@ function stage(index, batch, root, eligible) {
         renameSync(path + '.next', path);
       }
     }
+    const published = new Date().toISOString();
+    for (const { card } of updates) card.versions[0].published = published;
     const keep = index.cards.filter(c => !updates.some(u => u.card.key === c.key));
     index.cards = [...updates.map(u => u.card), ...keep];
     const next = join(dir, 'index.next');
@@ -144,7 +145,7 @@ function stage(index, batch, root, eligible) {
   return { added: updates.length };
 }
 
-export function publish(root, eligible = () => true) {
+export function publish(root, eligible = () => true, requestedId) {
   return journal(root, db => {
     db.exec('BEGIN IMMEDIATE');
     const index = readIndex(root);
@@ -163,7 +164,16 @@ export function publish(root, eligible = () => true) {
         result.added += change.added;
       }
     }
+    // A different writer may have drained our batch between enqueue and this
+    // transaction. The dedicated command needs its receipt, not the queue totals.
+    const receipt = requestedId && db.prepare('SELECT state FROM jobs WHERE id=?').get(requestedId);
     db.exec('COMMIT');
+    if (requestedId) {
+      return {
+        state: receipt?.state ?? 'missing',
+        added: index.cards.filter(c => c.versions.some(v => v.id === requestedId)).length,
+      };
+    }
     return result;
   });
 }
