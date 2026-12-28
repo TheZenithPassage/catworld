@@ -201,6 +201,7 @@ function draw() {
     img.style.top = area.height / 2 - f.y * height + 'px';
   }
   $('#fit').textContent = Math.round(f.zoom * 100) + ' %';
+  $('#fit').setAttribute('aria-label', $('#fit').textContent + ' · Ajustar a la pantalla');
   $('#less').disabled = f.zoom <= 1;
   $('#more').disabled = f.zoom >= 8;
   stage.style.cursor = f.zoom > 1 ? 'grab' : 'default';
