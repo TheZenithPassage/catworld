@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import { origin, serveBuild, serveGuide, signIn } from './layout-fixtures.mjs';
+import { startGallery } from './review-gallery.mjs';
 
 // Only date-dependent journeys should freeze time. Pointer interactions use the browser clock.
 async function useJuneCalendar(page) {
@@ -89,6 +90,7 @@ test('Choose a family and define or defer the price from Stays by keyboard', asy
   context,
   page,
 }) => {
+  const gallery = await startGallery(page);
   const unexpected = new Set();
   await useJuneCalendar(page);
   await serveBuild(context, unexpected, { practiceEnabled: false });
@@ -116,6 +118,7 @@ test('Choose a family and define or defer the price from Stays by keyboard', asy
 
   const lookup = page.getByRole('combobox', { name: /Dueño/ });
   await expect(lookup).toHaveAccessibleDescription(/\S/);
+  await gallery?.capture('empty');
   await lookup.fill('Alma');
   await page.getByRole('option', { name: /Alma Ferrer/ }).click();
   const cats = page.getByRole('group', { name: /Gatos de Alma Ferrer/ });
@@ -124,6 +127,7 @@ test('Choose a family and define or defer the price from Stays by keyboard', asy
   await page.locator('[name="depositAmount"]').fill('50000');
   await expect(page.locator('.deposit-fields app-temporal-picker')).toBeVisible();
   await inspect(page, 'booking-with-family');
+  await gallery?.capture('deposit');
 
   await page.setViewportSize({ width: 390, height: 640 });
   const question = cats.getByRole('button', { name: /Ayuda/ });
@@ -172,6 +176,7 @@ test('Choose a family and define or defer the price from Stays by keyboard', asy
   await expect(define).toBeFocused();
   await expect(page.locator('[name="depositAmount"]')).toHaveValue('50000');
   expect([...unexpected]).toEqual([]);
+  gallery?.finish();
 });
 
 test('A visitor can enter the demo before reaching the reset controls', async ({

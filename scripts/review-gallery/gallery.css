@@ -1,0 +1,128 @@
+* { box-sizing: border-box }
+:root {
+  --bg: #fbfaf7; --paper: #fff; --ink: #292330; --soft: #655e6b; --line: #dfdce2;
+  --accent: #65316b; --on: #fff; --quiet: #f0e7f2; --mat: #e8e5e9; --dot: #d7d2db;
+  color-scheme: light dark;
+  font: 16px/1.4 system-ui, -apple-system, sans-serif;
+  color: var(--ink); background: var(--bg);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1821; --paper: #29242f; --ink: #faf6f7; --soft: #cec1d2; --line: #4a4150;
+    --accent: #eac1f2; --on: #34173c; --quiet: #403146; --mat: #141218; --dot: #302939;
+  }
+}
+[hidden] { display: none !important }
+body {
+  margin: 0 auto; max-width: 1920px;
+  padding: 0 clamp(12px,3vw,60px) max(env(safe-area-inset-bottom),12px);
+  height: 100vh; height: 100dvh;
+  display: flex; flex-direction: column;
+}
+header, nav, button, .summary, .tools, .switch, .zoom, form, .info {
+  display: flex; align-items: center; gap: 8px;
+}
+header {
+  justify-content: space-between; padding: 12px 0;
+  border-bottom: 1px solid var(--line); flex-wrap: wrap;
+}
+button, select {
+  font: inherit; color: inherit; background: transparent; border: 0; border-radius: 10px;
+  font-size: .88rem; font-weight: 600; min-height: 42px; padding: 0 12px;
+  cursor: pointer; justify-content: center; touch-action: manipulation;
+}
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+button:disabled { opacity: .46; cursor: default }
+button:not(:disabled):hover { background: var(--quiet); color: var(--accent) }
+button[aria-pressed=true], button[aria-pressed=true]:hover, #news, #copy {
+  color: var(--on); background: var(--accent);
+}
+svg { flex-shrink: 0; width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+#library { font-size: 1.14rem; letter-spacing: -.025em; padding-left: 4px }
+#library svg:first-child { fill: currentColor; stroke: none; width: 24px; height: 24px; color: var(--accent) }
+#counter, #fit { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: .86rem; text-align: center; min-width: 48px }
+nav button, .zoom button, form button { min-width: 42px; font-size: 1.35rem; padding: 0 6px }
+nav button { border: 1px solid var(--line); background: var(--paper) }
+main, #comparison { flex: 1; min-height: 0; display: flex; flex-direction: column }
+.summary { padding: clamp(14px,2.4vh,24px) 0; justify-content: space-between; gap: 18px }
+#flow { font-size: .78rem; font-weight: 700; color: var(--accent); letter-spacing: .035em }
+h1, h2, p { margin: 0 }
+h1 { font-size: clamp(1.3rem,2.1vw,2rem); line-height: 1.15; letter-spacing: -.035em; margin: 5px 0 }
+p, .info { color: var(--soft); overflow-wrap: anywhere }
+#notice { margin: auto; padding: 16px }
+.info { font-size: .83rem; flex-shrink: 0; flex-direction: column; align-items: end; gap: 0 }
+.info span { white-space: nowrap }
+#history { color: var(--accent); padding-inline: 5px; margin-right: -5px; text-decoration: underline; text-underline-offset: 4px }
+#comparison { gap: 12px; background: var(--bg) }
+.tools { justify-content: space-between; gap: 10px; flex-wrap: wrap }
+.switch, .zoom {
+  border-radius: 14px; padding: 3px; background: var(--paper); border: 1px solid var(--line); gap: 2px;
+}
+.switch button { flex: 1; white-space: nowrap }
+#fit { width: 60px; padding: 0 3px }
+#stage {
+  border-radius: 16px; flex: 1; min-height: 238px; display: flex; gap: 12px;
+  background: radial-gradient(var(--dot) 1px, transparent 1px) 0 0/14px 14px var(--mat);
+  border: 1px solid var(--line); padding: 16px; touch-action: none; user-select: none;
+}
+.pane { flex: 1; min-width: 0; position: relative; overflow: hidden; display: grid; place-items: center }
+.pane p { text-align: center; line-height: 1.55; padding: 16px; border-radius: 10px; background: var(--paper); max-width: 32ch }
+.pane img { position: absolute; transform-origin: 0 0; pointer-events: none; box-shadow: 0 3px 14px #1a092726; border-radius: 4px }
+.pair figure { flex: 1; min-width: 0; margin: 0; display: flex; flex-direction: column; gap: 8px }
+figcaption { font-size: .85rem; font-weight: 650; color: var(--soft); text-align: center }
+#comparison.expanded, #comparison:fullscreen { position: fixed; inset: 0; z-index: 1; padding: 8px; overflow: auto }
+dialog {
+  background: var(--paper); color: var(--ink); width: min(94vw,480px); border: 1px solid var(--line);
+  padding: 18px; border-radius: 20px; box-shadow: 0 20px 70px #100a1836;
+}
+dialog::backdrop { background: #180e236b }
+form { justify-content: space-between }
+h2 { font-size: 1.25rem }
+dialog label, dialog p { display: block; font-size: .92rem; margin-block: 14px; white-space: pre-line }
+select { display: block; width: 100%; margin-top: 6px; border: 1px solid var(--line); background: var(--paper); font-size: 1rem; text-overflow: ellipsis }
+#copy { width: 100% }
+#copied:empty { display: none }
+#list button { width: 100%; padding: 12px; flex-direction: column; align-items: start; text-align: left; gap: 4px }
+#list button[aria-current=true] { background: var(--quiet); color: var(--accent) }
+#list small { color: var(--soft); font-weight: 450; font-size: .8rem }
+@media (max-width: 899px) {
+  [data-side="both"] { display: none }
+  #devices { flex: 1 0 100% }
+  .tools { gap: 6px }
+  #sides { flex: 1 }
+  .summary { flex-direction: column; align-items: stretch; gap: 0; padding: 10px 0 4px }
+  .info { flex-direction: row; justify-content: space-between }
+  .info span { font-size: .8rem }
+  .switch button { padding: 0 6px }
+  #comparison { gap: 8px }
+  header { padding: 6px 0; gap: 2px }
+  #stage { padding: 6px; border-radius: 10px }
+  #caption { font-size: .94rem }
+  #news { padding-inline: 8px; font-size: .78rem }
+}
+@media (max-width: 410px) {
+  #news { font-size: .76rem; padding: 0 5px }
+  .zoom { gap: 0 }
+  .zoom button { min-width: 37px; padding: 0 3px }
+  #fit { width: 49px; font-size: .78rem }
+  .switch button { font-size: .84rem; gap: 4px; padding: 0 3px }
+  #devices svg { width: 15px }
+}
+@media (max-width: 358px) {
+  body { padding-inline: 8px }
+  #library { font-size: 1rem; gap: 4px; padding: 0 4px }
+  #library svg:last-child { display: none }
+  nav { gap: 2px }
+  #devices svg { display: none }
+  .zoom button { min-width: 33px }
+  .switch button { font-size: .79rem }
+}
+@media (max-height: 540px) and (min-width: 700px) {
+  header { padding: 2px 0 }
+  .summary { flex-direction: row; align-items: center; padding: 6px 0; gap: 10px }
+  .info { flex-direction: column }
+  h1 { font-size: 1.12rem; margin: 0 }
+  #devices { flex: 0 1 auto }
+  #sides { flex: 0 1 auto }
+  #stage { min-height: 160px; padding: 4px }
+}

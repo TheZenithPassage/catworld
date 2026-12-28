@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Galería de revisión</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/gallery.css">
+  <script src="/gallery.js" defer></script>
+</head>
+<body>
+  <header>
+    <button id="library" aria-haspopup="dialog" aria-label="Abrir galería de preguntas">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+      Galería
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <button id="news" hidden aria-label="Ver novedades">Nuevas</button>
+    <nav aria-label="Preguntas">
+      <button id="prev" aria-label="Pregunta anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+      <span id="counter"></span>
+      <button id="next" aria-label="Pregunta siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+    </nav>
+  </header>
+  <p id="notice" role="status">Abriendo la galería…</p>
+  <main hidden>
+    <section class="summary" aria-live="polite">
+      <div>
+        <span id="flow"></span>
+        <h1 id="title"></h1>
+        <p id="caption"></p>
+      </div>
+      <div class="info">
+        <span>Solo capturas</span>
+        <button id="history" aria-haspopup="dialog">Historial y detalles</button>
+      </div>
+    </section>
+    <div id="comparison">
+      <div class="tools">
+        <div class="switch" id="devices" role="group" aria-label="Dispositivo">
+          <button data-device="phone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>Móvil</button>
+          <button data-device="laptop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="M2 20h20"/></svg>Portátil</button>
+          <button data-device="desktop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M7 21h10"/></svg>Escritorio</button>
+        </div>
+        <div class="switch" id="sides" role="group" aria-label="Versión">
+          <button data-side="before">Antes</button>
+          <button data-side="after">Después</button>
+          <button data-side="both">Juntas</button>
+        </div>
+        <div class="zoom" role="group" aria-label="Ver detalle">
+          <button id="less" aria-label="Alejar">−</button>
+          <button id="fit" aria-label="Ajustar a la pantalla">100 %</button>
+          <button id="more" aria-label="Acercar">+</button>
+          <button id="expand" aria-label="Pantalla completa" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="stage" tabindex="0" role="group" aria-label="Capturas. Usá más y menos para ampliar y las flechas para desplazarte."></div>
+    </div>
+  </main>
+  <dialog id="browse" aria-labelledby="browseTitle">
+    <form method="dialog">
+      <h2 id="browseTitle">Preguntas</h2><button aria-label="Cerrar">×</button>
+    </form>
+    <label>Producto<select id="products"></select></label>
+    <div id="list"></div>
+  </dialog>
+  <dialog id="details" aria-labelledby="detailsTitle">
+    <form method="dialog">
+      <h2 id="detailsTitle">Historial y detalles</h2><button aria-label="Cerrar">×</button>
+    </form>
+    <label>Después<select id="version"></select></label>
+    <label>Antes<select id="reference"></select></label>
+    <p id="metadata"></p>
+    <p>La prueba usa datos ficticios. Todavía no hay una aplicación privada habilitada para probar este cambio.</p>
+    <button id="copy">Copiar enlace de la comparación</button>
+    <p id="copied" role="status"></p>
+  </dialog>
+</body>
+</html>

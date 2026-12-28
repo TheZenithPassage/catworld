@@ -10,6 +10,9 @@
     "test:ci": "node --test intake-site.test.mjs && ng test --watch=false",
     "test:layout": "node --test admin-layout.test.mjs",
     "test:design": "playwright test",
+    "gallery": "node review-gallery.mjs",
+    "gallery:capture": "playwright test --grep \"Choose a family and define\" --workers=1",
+    "gallery:test": "node --test ../scripts/review-gallery/publisher.test.mjs review-gallery.test.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
