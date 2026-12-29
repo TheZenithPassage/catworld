@@ -72,6 +72,7 @@ function showNotice(message) {
   $('#notice').textContent = message;
   $('main').hidden = Boolean(message);
   $('nav').hidden = Boolean(message);
+  if (message) document.dispatchEvent(new CustomEvent('gallery-selection', { detail: {} }));
 }
 
 function list() {
@@ -175,7 +176,7 @@ function render() {
   const previous = side === 'before' && !same;
   const historical = previous || after !== question.versions[0];
   document.dispatchEvent(new CustomEvent('gallery-selection', {
-    detail: { ...(previous ? before : after)?.source, historical },
+    detail: { ...(previous ? before : after)?.source, key: question.key, historical },
   }));
   const note = !before ? (only ? 'Primera captura' : 'Sin comparación') :
     same ? 'Sin cambios en ' + view.toLowerCase() : '';

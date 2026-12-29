@@ -2,6 +2,66 @@
 (() => {
   const panel = document.querySelector('#privateViews');
   if (!panel) return;
+  const intro = panel.querySelector('#viewsIntro');
+  const stay = panel.querySelector('#testStay');
+  const adminOrigin = ['http:', 'https:'].includes(stay?.protocol) ? stay.origin : undefined;
+  const otherLinks = [...panel.querySelectorAll('a:not([id])')];
+  const existing = new Map([
+    ['catworld-stay-deposit', stay],
+    [
+      'catworld-stay-empty',
+      otherLinks.find((link) => link.origin === adminOrigin && link.pathname === '/stays/new'),
+    ],
+    ['catworld-family-request', panel.querySelector('#testForm')],
+    [
+      'catworld-guide',
+      otherLinks.find((link) => link.protocol === 'https:' && link.origin !== adminOrigin && link.pathname === '/'),
+    ],
+  ]);
+  const calendar = ['/calendar', 'Calendario'];
+  const stays = ['/stays', 'Estadías'];
+  const intake = ['/cat-intake', 'Fichas recibidas'];
+  const destinations = new Map([
+    ['catworld-sign-in', ['/login', 'Iniciar sesión']],
+    ['catworld-quote-copy', ['/stays/quote', 'Cotizar']],
+    ['catworld-calendar', calendar],
+    ['catworld-filtered-calendar', calendar],
+    ['catworld-filtered-day', calendar],
+    ['catworld-day-retry', calendar],
+    ['catworld-stay-results', stays],
+    ['catworld-stay-dialog', stays],
+    ['catworld-outstanding-balance', ['/payments', 'Pagos']],
+    ['catworld-intake-inbox', intake],
+    ['catworld-intake-review', intake],
+    ['catworld-guide-editor-return', ['/web-publica', 'Editor de la web pública']],
+  ]);
+  const shortcut = document.createElement('a');
+  shortcut.target = '_blank';
+  shortcut.rel = 'noopener';
+  const originalPosition = document.createComment('Original shortcut position');
+  let highlighted;
+
+  function showDestination(key) {
+    if (highlighted) {
+      delete highlighted.dataset.previewDestination;
+      if (highlighted === shortcut) shortcut.remove();
+      else originalPosition.replaceWith(highlighted);
+    }
+    highlighted = existing.get(key);
+    const route = destinations.get(key);
+    if (highlighted) highlighted.before(originalPosition);
+    else if (route && adminOrigin) {
+      const [path, title] = route;
+      shortcut.href = new URL(path, adminOrigin).href;
+      shortcut.textContent = title;
+      highlighted = shortcut;
+    }
+    if (highlighted) {
+      highlighted.dataset.previewDestination = '';
+      intro.after(highlighted);
+    }
+  }
+
   const labels = { app: 'Servidor', frontend: 'Administración y ficha', site: 'Web pública' };
   const progress = {
     checking: 'Comprobando versiones…',
@@ -22,14 +82,14 @@
   const services = document.createElement('ul');
   const info = document.createElement('p');
   const action = document.createElement('p');
-  action.textContent = 'Tocá Actualizar CatWorld para comprobar la última versión disponible. Si hay una actualización, se instala.';
+  action.textContent = 'Comprueba la última versión e instala si hace falta.';
   action.hidden = true;
   const diagnostic = document.createElement('details');
   const heading = document.createElement('summary');
   heading.textContent = 'Datos técnicos';
   diagnostic.append(heading, services);
   block.append(button, status, info, action, diagnostic);
-  panel.querySelector('#viewsIntro').after(block);
+  intro.after(block);
 
   let timer, pending, selected, state;
   function showSource() {
@@ -40,17 +100,18 @@
     else if (selected.dirty)
       info.textContent = 'La captura incluye cambios locales que pueden faltar en la aplicación.';
     else if (state.outside?.includes(selected.head))
-      info.textContent = 'La versión de esta captura no estaba incluida en la última comprobación.';
+      info.textContent = 'La última comprobación no incluía la versión de esta captura.';
     else if (selected.head !== state.target)
-      info.textContent = 'La última versión comprobada puede verse distinta a la captura.';
+      info.textContent = 'La versión comprobada puede verse distinta.';
     else if (state.phase === 'ready')
-      info.textContent = 'La captura coincide con la última versión comprobada. Los datos pueden variar.';
+      info.textContent = 'La captura coincide con la versión comprobada.';
     else if (state.phase === 'current')
-      info.textContent = 'En la última comprobación, la versión instalada coincidía con la captura. Los datos pueden variar.';
+      info.textContent = 'La captura coincidía con la versión instalada.';
     else
-      info.textContent = 'La captura corresponde a la versión instalada. Los datos pueden variar.';
+      info.textContent = 'La captura corresponde a la versión instalada.';
   }
   document.addEventListener('gallery-selection', (event) => {
+    if (event.detail.key !== selected?.key) showDestination(event.detail.key);
     selected = event.detail;
     showSource();
   });
@@ -74,9 +135,9 @@
     else
       pieces.push(
         {
-          current: 'Al día en la última comprobación',
+          current: 'Estaba al día',
           done: 'Actualización lista',
-          ready: 'Actualización pendiente en la última comprobación',
+          ready: 'Había una actualización',
         }[phase] ?? 'Vistas de prueba',
       );
     if (!progress[phase] && at)
