@@ -85,7 +85,6 @@
           [attr.data-practice]="'stay-result-' + stay.id"
           role="button"
           tabindex="0"
-          [attr.aria-label]="getOpenDetailAriaLabel(stay)"
           (click)="openDetail(stay)"
           (keydown)="activateRow($event, stay)"
         >
@@ -99,7 +98,10 @@
             <strong>{{ getStayStatus(stay) }}</strong>
           </div>
           <p>{{ stay.ownerName }}</p>
-          <p>{{ formatDate(stay.startAt) }} — {{ formatDate(stay.endAt) }}</p>
+          <p>
+            {{ formatDate(stay.startAt) }} — {{ formatDate(stay.endAt) }}
+            <span class="cdk-visually-hidden">{{ detailAction(stay) }}</span>
+          </p>
         </div>
       }
       @for (stay of stays(); track stay.id) {
@@ -110,7 +112,6 @@
           [class.selected-row]="isSelectedStay(stay)"
           role="button"
           tabindex="0"
-          [attr.aria-label]="getOpenDetailAriaLabel(stay)"
           (click)="openDetail(stay)"
           (keydown)="activateRow($event, stay)"
         >
@@ -124,7 +125,10 @@
             <strong>{{ getStayStatus(stay) }}</strong>
           </div>
           <p>{{ stay.ownerName }}</p>
-          <p>{{ formatDate(stay.startAt) }} — {{ formatDate(stay.endAt) }}</p>
+          <p>
+            {{ formatDate(stay.startAt) }} — {{ formatDate(stay.endAt) }}
+            <span class="cdk-visually-hidden">{{ detailAction(stay) }}</span>
+          </p>
         </div>
       }
     </div>

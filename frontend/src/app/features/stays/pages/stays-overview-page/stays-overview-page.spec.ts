@@ -495,7 +495,7 @@ describe('StaysOverviewPage server paging', () => {
     const indicator = card.querySelector('.cw-transfer-icon') as HTMLElement;
     expect(indicator).not.toBeNull();
     expect(indicator.getAttribute('aria-hidden')).toBe('true');
-    expect(card.getAttribute('aria-label')).toContain(
+    expect(card.textContent).toContain(
       f.componentInstance.text().stays.operationalIndicators.transferAssistance,
     );
   });
@@ -560,7 +560,7 @@ describe('StaysOverviewPage server paging', () => {
 
     const contextual = f.nativeElement.querySelector('.contextual-selection') as HTMLElement;
     expect(contextual.querySelectorAll('.cw-transfer-icon')).toHaveLength(1);
-    expect(contextual.getAttribute('aria-label')).toContain(
+    expect(contextual.textContent).toContain(
       f.componentInstance.text().stays.operationalIndicators.transferAssistance,
     );
   });

@@ -843,7 +843,9 @@ test('Return to the chosen stay when a family has two reservations', async ({ pa
   const reservation = page.locator('#stay-luna');
   await expect(page.locator('#stay-mora')).toContainText('Mora');
   await expect(reservation).toContainText('Luna');
-  await expect(reservation).toHaveAccessibleName(/^Luna Reservada Ana Ruiz/);
+  await expect(reservation).toHaveAccessibleName(
+    /^Luna Reservada Ana Ruiz .*Abrir detalle de la estadía/,
+  );
   await inspect(page, 'stay-results');
   await reservation.press('Enter');
   const dialog = page.locator('app-entity-detail-dialog');
