@@ -85,19 +85,30 @@
   font-weight: 650;
 }
 
-.quote-footer {
-  padding-block-start: 1rem;
-  border-block-start: 1px solid var(--color-border);
-}
-
 .quote-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.5rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--color-border);
 }
 
-.quote-copy-status:not(:empty) {
-  padding-block-start: 0.5rem;
+.quote-copy-action {
+  display: grid;
+  grid-template-columns: minmax(0, 8.5rem) auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.quote-copy-action button {
+  min-block-size: 2.75rem;
+}
+
+.quote-copy-status {
+  font-size: 0.875rem;
+  line-height: 1.25;
   text-align: end;
 }

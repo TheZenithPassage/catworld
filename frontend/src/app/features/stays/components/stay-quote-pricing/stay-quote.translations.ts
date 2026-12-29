@@ -80,7 +80,7 @@ export const STAY_QUOTE_TRANSLATIONS = {
     back: 'Volver',
     copyQuote: 'Copiar cotización',
     quoteCopied: 'Cotización copiada.',
-    quoteCopyFailed: 'No se pudo copiar la cotización. Volvé a intentarlo.',
+    quoteCopyFailed: 'No se pudo copiar.',
     book: 'Continuar a la reserva',
   },
   en: {
@@ -164,7 +164,7 @@ export const STAY_QUOTE_TRANSLATIONS = {
     back: 'Back',
     copyQuote: 'Copy quote',
     quoteCopied: 'Quote copied.',
-    quoteCopyFailed: 'Couldn’t copy the quote. Try again.',
+    quoteCopyFailed: 'Couldn’t copy.',
     book: 'Continue to booking',
   },
 };

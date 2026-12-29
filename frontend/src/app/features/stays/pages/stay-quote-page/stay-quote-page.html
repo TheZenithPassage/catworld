@@ -123,10 +123,18 @@
       [initialShowBreakdown]="returningQuote?.showBreakdown ?? false"
     />
 
-    <div class="quote-footer">
-      <div class="quote-actions">
-        <app-context-help topic="quote" />
-        <button mat-button type="button" (click)="goBack()">{{ labels.back }}</button>
+    <div class="quote-actions">
+      <app-context-help topic="quote" />
+      <button mat-button type="button" (click)="goBack()">{{ labels.back }}</button>
+      <div class="quote-copy-action">
+        @let message = copyFeedback();
+        <p
+          class="quote-copy-status"
+          role="status"
+          [class.quote-warning]="message === 'quoteCopyFailed'"
+        >
+          {{ message ? labels[message] : '' }}
+        </p>
         <button
           mat-stroked-button
           type="button"
@@ -136,26 +144,18 @@
         >
           {{ labels.copyQuote }}
         </button>
-        <button
-          mat-flat-button
-          type="button"
-          cwHelp="quote"
-          id="quote-book"
-          data-practice="quote-book"
-          [disabled]="navigating()"
-          (click)="toBooking()"
-        >
-          {{ labels.book }}
-        </button>
       </div>
-      @let message = copyFeedback();
-      <p
-        class="quote-copy-status"
-        role="status"
-        [class.quote-warning]="message === 'quoteCopyFailed'"
+      <button
+        mat-flat-button
+        type="button"
+        cwHelp="quote"
+        id="quote-book"
+        data-practice="quote-book"
+        [disabled]="navigating()"
+        (click)="toBooking()"
       >
-        {{ message ? labels[message] : '' }}
-      </p>
+        {{ labels.book }}
+      </button>
     </div>
   </div>
 </section>
