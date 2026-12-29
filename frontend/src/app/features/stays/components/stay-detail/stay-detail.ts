@@ -101,6 +101,7 @@ export class StayDetail {
   private readonly document = inject(DOCUMENT);
   private statusRefreshTimer?: ReturnType<typeof setTimeout>;
   private readonly statusReads = new StayStatusReads();
+  private readonly pricingChecking = signal(false);
   private detailGeneration = 0;
   private operationalGeneration = 0;
   private pricingGeneration = 0;
@@ -171,6 +172,7 @@ export class StayDetail {
     );
   });
   protected readonly balance = computed(() => {
+    if (this.pricingChecking()) return null;
     const pricing = this.pricingStay();
     if (!this.pricingAvailable() || !pricing) return null;
     if (pricing.pricePending) return this.text().stays.pricing.pricePending;
@@ -263,6 +265,7 @@ export class StayDetail {
     clearTimeout(this.statusRefreshTimer);
     this.pricingGeneration++;
     this.pricingStay.set(null);
+    this.pricingChecking.set(false);
     this.pricingError.set(false);
     const generation = ++this.detailGeneration;
     const refreshing = this.loadedEntityId === id && this.detail() !== null;
@@ -329,19 +332,25 @@ export class StayDetail {
   }
   private loadPricingGate(id: string, background = false): void {
     const generation = ++this.pricingGeneration;
-    this.pricingStay.set(null);
+    // Keep an available pricing entry point mounted while confirming the displayed balance.
+    this.pricingChecking.set(true);
     this.pricingError.set(false);
     this.api
       .getStayById(id, background)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (stay) => {
-          if (generation === this.pricingGeneration && id === this.entityId())
+          if (generation === this.pricingGeneration && id === this.entityId()) {
             this.pricingStay.set(stay);
+            this.pricingChecking.set(false);
+          }
         },
         error: () => {
-          if (generation === this.pricingGeneration && id === this.entityId())
+          if (generation === this.pricingGeneration && id === this.entityId()) {
+            this.pricingStay.set(null);
+            this.pricingChecking.set(false);
             this.pricingError.set(true);
+          }
         },
       });
   }
@@ -358,12 +367,12 @@ export class StayDetail {
   }
   canDelete(detail: StayDetailResponse): boolean {
     const stay = this.pricingStay();
-    return stay?.stayId === detail.stayId && stay.canDelete === true;
+    return !this.pricingChecking() && stay?.stayId === detail.stayId && stay.canDelete === true;
   }
   confirmPermanentDeletion(detail: StayDetailResponse): void {
     if (this.deleting() || this.cancellationContextLoading()) return;
     const stay = this.pricingStay();
-    if (stay?.stayId !== detail.stayId || stay.canDelete !== true) return;
+    if (!stay || !this.canDelete(detail)) return;
     const subject = `${stay.cats.map((cat) => cat.name).join(', ')} — ${stay.ownerName} — ${this.date(stay.startAt)} – ${this.date(stay.endAt)}`;
     const confirmation = this.dialog.open<
       PermanentDeletionConfirmationDialog,
@@ -406,7 +415,7 @@ export class StayDetail {
   }
   cancelStay(detail: StayDetailResponse): void {
     if (!detail.canCancel || this.cancellationContextLoading() || this.deleting()) return;
-    const completeStay = this.pricingStay();
+    const completeStay = this.pricingChecking() ? null : this.pricingStay();
     if (completeStay?.stayId === detail.stayId) {
       this.cancellationContextError.set(false);
       this.openCancellationDialog(detail, completeStay);
@@ -430,6 +439,7 @@ export class StayDetail {
           this.pricingGeneration++;
           this.pricingError.set(false);
           this.pricingStay.set(stay);
+          this.pricingChecking.set(false);
         }
         this.cancellationContextLoading.set(false);
         this.openCancellationDialog(detail, stay);

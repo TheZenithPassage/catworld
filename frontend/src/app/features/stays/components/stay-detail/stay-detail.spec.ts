@@ -376,11 +376,14 @@ describe('StayDetail scheduled dates and recorded movements', () => {
     fixture.detectChanges();
     const balance = () => root.querySelector('.stay-balance dd')?.textContent;
     expect(balance()).toContain('60.000');
+    const pricingAction = button(root, 'Precio y pagos')!;
+    pricingAction.focus();
 
     window.dispatchEvent(new Event('focus'));
     const earlier = http.expectOne(url);
     respondWithStay('CHECKED_OUT', movements, undefined, false);
     expect(balance()).toBeUndefined();
+    expect(document.activeElement).toBe(pricingAction);
 
     window.dispatchEvent(new Event('blur'));
     window.dispatchEvent(new Event('focus'));
@@ -391,6 +394,7 @@ describe('StayDetail scheduled dates and recorded movements', () => {
     earlier.flush(price);
     fixture.detectChanges();
     expect(balance()).toContain('30.000');
+    expect(document.activeElement).toBe(pricingAction);
   });
 
   it('keeps the refreshed balance when an earlier cancellation lookup finishes', () => {
