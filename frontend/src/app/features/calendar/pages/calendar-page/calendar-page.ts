@@ -684,6 +684,17 @@ export class CalendarPage implements OnDestroy {
           () => this.dailyAggregates().find((aggregate) => aggregate.date === date)?.count ?? 0,
         ),
         stays: computed(() => getCalendarDailyStays(this.filteredStays(), date)),
+        staysHiddenByFilters: computed(() => {
+          const allStays = this.stays();
+          const visibleStays = this.filteredStays();
+          if (allStays.length === visibleStays.length) return false;
+
+          const visibleIds = new Set(visibleStays.map(({ stayId }) => stayId));
+          const hiddenStays = allStays.filter(({ stayId }) => !visibleIds.has(stayId));
+          return Object.values(getCalendarDailyStays(hiddenStays, date)).some(
+            (movements) => movements.length > 0,
+          );
+        }),
         staysLoadState: this.staysLoadState.asReadonly(),
         retryStays: () => this.refreshCalendar(),
         openStay: (stayId: string) => this.openStay(stayId, date),

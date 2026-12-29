@@ -44,6 +44,7 @@ export interface CalendarDailySummaryData {
   reviewId?: string;
   count: Signal<number>;
   stays: Signal<Record<CalendarDailyMovementKind, CalendarDailyMovement[]>>;
+  staysHiddenByFilters: Signal<boolean>;
   staysLoadState: Signal<CalendarStaysLoadState>;
   retryStays(): void;
   openStay(stayId: string): void;

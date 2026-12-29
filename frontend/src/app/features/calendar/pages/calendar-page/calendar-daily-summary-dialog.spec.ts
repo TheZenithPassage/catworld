@@ -87,6 +87,7 @@ describe('CalendarDailySummaryDialog', () => {
     date,
     returnUrl,
     count: signal(4),
+    staysHiddenByFilters: signal(false),
     stays: signal(
       getCalendarDailyStays(
         [
@@ -124,6 +125,7 @@ describe('CalendarDailySummaryDialog', () => {
     vi.clearAllMocks();
     localStorage.clear();
     data.count.set(4);
+    data.staysHiddenByFilters.set(false);
     data.stays.set(initialStays);
     data.staysLoadState.set('ready');
     await TestBed.configureTestingModule({
@@ -237,5 +239,44 @@ describe('CalendarDailySummaryDialog', () => {
     expect(retryStays).toHaveBeenCalledTimes(2);
     expect(element.querySelector('.daily-summary-total')).toBeNull();
     expect(element.textContent).not.toContain(calendar.dailySummary.empty);
+  });
+
+  it('explains partial and empty filtered results only after a successful read', () => {
+    const element = fixture.nativeElement as HTMLElement;
+    const calendar = fixture.componentInstance.text().calendar;
+    const partial = calendar.dailySummary.partiallyFiltered;
+    const all = calendar.dailySummary.emptyFiltered;
+
+    data.staysHiddenByFilters.set(true);
+    fixture.detectChanges();
+    expect(element.querySelector('[role="status"]')?.textContent).toContain(partial);
+    expect(element.querySelector('.daily-summary-total')).not.toBeNull();
+    expect(element.querySelectorAll('.daily-summary-participant')).toHaveLength(4);
+    expect(element.textContent).not.toContain('Other');
+
+    data.staysLoadState.set('error');
+    fixture.detectChanges();
+    expect(element.textContent).toContain(calendar.dailySummary.stale);
+    expect(element.textContent).not.toContain(partial);
+
+    data.stays.set(getCalendarDailyStays([], date));
+    data.count.set(0);
+    data.staysLoadState.set('loading');
+    fixture.detectChanges();
+    expect(element.textContent).toContain(calendar.loading);
+    expect(element.textContent).not.toContain(all);
+
+    data.staysLoadState.set('error');
+    fixture.detectChanges();
+    expect(element.textContent).toContain(calendar.dailySummary.unverified);
+    expect(element.textContent).not.toContain(all);
+
+    data.staysLoadState.set('ready');
+    fixture.detectChanges();
+    expect(element.querySelector('.daily-summary-body [role="status"]')?.textContent).toContain(
+      all,
+    );
+    expect(element.textContent).not.toContain(calendar.dailySummary.empty);
+    expect(element.querySelector('.daily-summary-total')).toBeNull();
   });
 });

@@ -74,6 +74,8 @@ export interface CalendarTranslations {
     totalSingular: string;
     totalPlural: string;
     empty: string;
+    emptyFiltered: string;
+    partiallyFiltered: string;
     stale: string;
     unverified: string;
     retryCalendar: string;
@@ -168,6 +170,9 @@ export const CALENDAR_TRANSLATIONS = {
       totalSingular: 'Total: {{count}} gato',
       totalPlural: 'Total: {{count}} gatos',
       empty: 'No hay estadías para mostrar este día.',
+      emptyFiltered:
+        'Los filtros ocultan las estadías de este día. Revisá Filtros en el calendario.',
+      partiallyFiltered: 'Los filtros ocultan algunas estadías. Revisá Filtros en el calendario.',
       stale: 'No pudimos actualizar el calendario. Los datos pueden estar desactualizados.',
       unverified: 'No pudimos comprobar las estadías de este día.',
       retryCalendar: 'Reintentar calendario',
@@ -260,6 +265,8 @@ export const CALENDAR_TRANSLATIONS = {
       totalSingular: 'Total: {{count}} cat',
       totalPlural: 'Total: {{count}} cats',
       empty: 'No stays to show for this day.',
+      emptyFiltered: 'Filters hide all stays for this day. Check Filters in the calendar.',
+      partiallyFiltered: 'Filters hide some stays. Check Filters in the calendar.',
       stale: 'We couldn’t refresh the calendar. The data may be out of date.',
       unverified: 'We couldn’t check the stays for this day.',
       retryCalendar: 'Retry calendar',

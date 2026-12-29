@@ -1,3 +1,7 @@
+@let count = data.count();
+@let loadState = data.staysLoadState();
+@let staysHiddenByFilters = loadState === 'ready' && data.staysHiddenByFilters();
+
 <header class="daily-summary-header">
   <div class="daily-summary-heading">
     <p>{{ text().calendar.dailySummary.title }}</p>
@@ -16,23 +20,26 @@
     {{ formattedDate() }}
   </h2>
   <div role="status">
-    @if (data.count() || data.staysLoadState() === 'ready') {
+    @if (count || (loadState === 'ready' && !staysHiddenByFilters)) {
       <p class="daily-summary-total">{{ totalLabel() }}</p>
     }
-    @switch (data.staysLoadState()) {
+    @if (count && staysHiddenByFilters) {
+      <p class="daily-summary-message">{{ text().calendar.dailySummary.partiallyFiltered }}</p>
+    }
+    @switch (loadState) {
       @case ('loading') {
-        <p class="daily-summary-refresh-message">{{ text().calendar.loading }}</p>
+        <p class="daily-summary-message">{{ text().calendar.loading }}</p>
       }
       @case ('error') {
-        @if (data.count()) {
-          <p id="calendar-day-refresh-status" class="daily-summary-refresh-message">
+        @if (count) {
+          <p id="calendar-day-refresh-status" class="daily-summary-message">
             {{ text().calendar.dailySummary.stale }}
           </p>
         }
       }
     }
   </div>
-  @if (data.count() && data.staysLoadState() === 'error') {
+  @if (count && loadState === 'error') {
     <button
       mat-stroked-button
       type="button"
@@ -46,16 +53,23 @@
 </header>
 
 <mat-dialog-content class="daily-summary-body">
-  @if (!data.count()) {
-    @if (data.staysLoadState() === 'error') {
+  @if (!count) {
+    @if (loadState === 'error') {
       <app-ui-state
         kind="error"
         [message]="text().calendar.dailySummary.unverified"
         [actionLabel]="text().calendar.dailySummary.retryCalendar"
         (actionTriggered)="dayTitle.focus(); data.retryStays()"
       />
-    } @else if (data.staysLoadState() === 'ready') {
-      <app-ui-state kind="empty" [message]="text().calendar.dailySummary.empty" />
+    } @else if (loadState === 'ready') {
+      <app-ui-state
+        kind="empty"
+        [message]="
+          staysHiddenByFilters
+            ? text().calendar.dailySummary.emptyFiltered
+            : text().calendar.dailySummary.empty
+        "
+      />
     }
   }
   @for (kind of movementKinds; track kind) {
@@ -106,7 +120,7 @@
       }
     }
   }
-  @if (preparationError() && data.staysLoadState() === 'ready') {
+  @if (preparationError() && loadState === 'ready') {
     <app-ui-state
       kind="error"
       [message]="text().calendar.dailySummary.preparationError"
