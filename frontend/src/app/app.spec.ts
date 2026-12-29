@@ -336,14 +336,13 @@ describe('App', () => {
 
     expect(fixture.nativeElement.querySelector('.sidebar')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('main.public-main')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.sign-in-entrance')).toBeNull();
-
-    fixture.nativeElement.querySelector('[aria-busy="true"]').removeAttribute('aria-busy');
     expect(fixture.nativeElement.querySelector('.sidebar.sign-in-entrance')).toBeNull();
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(fixture.nativeElement.querySelector('main.sign-in-entrance')).not.toBeNull();
-    });
+    const main = fixture.nativeElement.querySelector('main.sign-in-entrance');
+    expect(main?.querySelector('[aria-busy="true"]')).not.toBeNull();
+
+    main.querySelector('[aria-busy="true"]').removeAttribute('aria-busy');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('main.sign-in-entrance')).toBe(main);
 
     await router.navigateByUrl('/calendar');
     fixture.detectChanges();

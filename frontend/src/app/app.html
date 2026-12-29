@@ -187,7 +187,7 @@
       (actionTriggered)="logout()"
     />
   }
-  <router-outlet #outlet />
+  <router-outlet />
 </main>
 @defer (when practising()) {
   @if (authenticatedShell() && access?.journey(); as start) {

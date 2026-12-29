@@ -1,20 +1,9 @@
 import { GuideLayer } from './shared/guidance/guide-layer';
-import type { Guidance } from './shared/guidance/guidance';
 import { PracticeJourney } from './shared/practice/practice-journey';
 import { PracticeAccess } from './core/practice/practice-access';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
-import {
-  afterRenderEffect,
-  Component,
-  computed,
-  effect,
-  ElementRef,
-  inject,
-  Injector,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -74,11 +63,9 @@ interface ShellNavigationItem {
 export class App {
   protected readonly authSessionService = inject(AuthSessionService);
   private readonly router = inject(Router);
-  private readonly injector = inject(Injector);
   private readonly i18nService = inject(I18nService);
   private readonly themeService = inject(ThemeService);
   private readonly runtimeConfig = inject(RuntimeConfigService);
-  private readonly guidance = signal<Guidance | undefined>(undefined);
   private readonly document = inject(DOCUMENT);
   private readonly reducedMotion = this.document.defaultView?.matchMedia?.(
     '(prefers-reduced-motion: reduce)',
@@ -99,9 +86,7 @@ export class App {
   readonly authenticatedShell = computed(
     () => this.navigationCompleted() && !!this.authenticated() && !this.loginRoute(),
   );
-  private readonly signInEntrance = signal(false);
-  private readonly signInContentReady = signal(false);
-  protected readonly signingIn = computed(() => this.signInEntrance() && this.signInContentReady());
+  protected readonly signingIn = signal(false);
   protected readonly signingOut = signal(false);
   protected readonly initialNavigationFailed = signal(false);
   protected readonly restoringSession = computed(
@@ -225,9 +210,6 @@ export class App {
   });
 
   private readonly navigation = viewChild<ElementRef<HTMLElement>>('navigation');
-  private readonly outlet = viewChild<RouterOutlet, ElementRef<HTMLElement>>('outlet', {
-    read: ElementRef,
-  });
   private readonly mobileNavigationSizing =
     viewChild<ElementRef<HTMLElement>>('mobileNavigationSizing');
   private readonly availableRows = signal(Infinity);
@@ -251,34 +233,8 @@ export class App {
     const document = this.document;
     const browserWindow = document.defaultView;
 
-    afterRenderEffect({
-      read: (onCleanup) => {
-        if (!this.signInEntrance()) return;
-        const guidance = this.guidance();
-        if (this.privateHidden() || guidance?.presentation()?.automatic) {
-          this.signInEntrance.set(false);
-          return;
-        }
-        if (!guidance || this.signInContentReady()) return;
-        const page = this.outlet()?.nativeElement.nextElementSibling;
-        if (!page) return;
-
-        // The route renders and stays usable while its initial loading state resolves.
-        const present = () => {
-          if (!page.querySelector('[aria-busy="true"], .ui-state--loading')) {
-            this.signInContentReady.set(true);
-          }
-        };
-        const observer = new MutationObserver(present);
-        observer.observe(page, {
-          attributes: true,
-          attributeFilter: ['aria-busy'],
-          childList: true,
-          subtree: true,
-        });
-        onCleanup(() => observer.disconnect());
-        present();
-      },
+    effect(() => {
+      if (this.privateHidden()) this.signingIn.set(false);
     });
 
     if (this.reducedMotion?.addEventListener) {
@@ -288,7 +244,7 @@ export class App {
           takeUntilDestroyed(),
         )
         .subscribe(() => {
-          this.signInEntrance.set(false);
+          this.signingIn.set(false);
           this.signingOut.set(false);
         });
     }
@@ -352,21 +308,16 @@ export class App {
         }
         const isLogin = isLoginRoute(event.urlAfterRedirects);
         const opensPractice = event.urlAfterRedirects.split(/[?#]/, 1)[0] === '/practice';
-        this.signInContentReady.set(false);
-        // Practice already introduces its first surface when the welcome is ready.
-        const canIntroduceWorkspace =
+        // Introduce the usable workspace on its first render. Reads can finish
+        // separately without replaying the entrance over controls already in use.
+        // Practice introduces its own welcome.
+        this.signingIn.set(
           this.loginRoute() &&
-          !isLogin &&
-          !opensPractice &&
-          !!this.authenticated() &&
-          !this.reducedMotion?.matches;
-        this.signInEntrance.set(canIntroduceWorkspace);
-        if (canIntroduceWorkspace && !this.guidance()) {
-          // Leave guidance deferred until the first session entrance needs its decision.
-          void import('./shared/guidance/guidance')
-            .then(({ Guidance }) => this.guidance.set(this.injector.get(Guidance)))
-            .catch(() => this.signInEntrance.set(false));
-        }
+            !isLogin &&
+            !opensPractice &&
+            !!this.authenticated() &&
+            !this.reducedMotion?.matches,
+        );
         if (!isLogin) this.signingOut.set(false);
         this.loginRoute.set(isLogin);
         this.navigationCompleted.set(true);
