@@ -92,6 +92,7 @@ export function discardConflict(root, id) {
 
 function stage(index, batch, root, eligible) {
   const updates = [];
+  const conflicts = [];
   const { id, captured, source } = batch;
   for (const card of batch.cards) {
     const { key, product, title, caption, context, scenario } = card;
@@ -121,7 +122,8 @@ function stage(index, batch, root, eligible) {
     }
     if (unchanged) continue;
     if ((last?.id ?? null) !== card.base || (last && !eligible(last.source, source))) {
-      return { conflict: key };
+      conflicts.push(key);
+      continue;
     }
     const version = {
       id, captured, context, scenario, images, equivalent, title, caption,
@@ -152,7 +154,7 @@ function stage(index, batch, root, eligible) {
     writeFileSync(next, JSON.stringify(index), { flush: true });
     renameSync(next, join(dir, 'index.json'));
   }
-  return { added: updates.length };
+  return { added: updates.length, conflicts };
 }
 
 export function publish(root, eligible = () => true, requestedId) {
@@ -166,12 +168,12 @@ export function publish(root, eligible = () => true, requestedId) {
       const batch = JSON.parse(db.prepare('SELECT payload FROM jobs WHERE id=?').get(id).payload);
       validate(batch);
       const change = stage(index, batch, root, eligible);
-      if (change.conflict) {
-        conflicts.run(change.conflict, id);
+      result.added += change.added;
+      if (change.conflicts.length) {
+        conflicts.run(change.conflicts.join(', '), id);
         result.conflicts++;
       } else {
         delivered.run(id);
-        result.added += change.added;
       }
     }
     // A different writer may have drained our batch between enqueue and this

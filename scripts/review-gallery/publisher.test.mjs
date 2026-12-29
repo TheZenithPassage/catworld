@@ -130,11 +130,63 @@ test('a publisher draining another run returns each caller its own durable outco
   assert.equal(first.versions[0].published, second.versions[0].published);
 });
 
-test('invalid image geometry cannot replace any published card', t => {
+test('one run publishes independent cards and keeps all conflicting comparisons pending', t => {
+  const root = sandbox(t);
+  const first = batch('A');
+  first.cards.push({ ...first.cards[0], key: 'demo-week' });
+  const otherBranch = batch('B');
+  otherBranch.cards[0].key = 'demo-month';
+  otherBranch.source.head = 'b'.repeat(40);
+  enqueue(root, first);
+  enqueue(root, otherBranch);
+  publish(root);
+  const before = readIndex(root);
+
+  const mixed = batch('C', first.id);
+  mixed.cards.push(
+    { ...mixed.cards[0], key: 'demo-month', base: otherBranch.id },
+    { ...mixed.cards[0], key: 'demo-week', base: null },
+    { ...mixed.cards[0], key: 'demo-empty', base: null },
+  );
+  const sameLineage = (previous, current) => previous.head === current.head;
+  enqueue(root, mixed);
+  assert.deepEqual(publish(root, sameLineage), { added: 2, conflicts: 1 });
+
+  const after = readIndex(root);
+  const [deposit, empty] = after.cards;
+  assert.equal(deposit.key, 'demo-deposit');
+  assert.equal(empty.key, 'demo-empty');
+  assert.deepEqual(deposit.versions.map(v => v.id), [mixed.id, first.id]);
+  assert.deepEqual(empty.versions.map(v => v.id), [mixed.id]);
+  assert.equal(deposit.versions[0].published, empty.versions[0].published);
+  assert.deepEqual(Object.keys(deposit.versions[0].images), Object.keys(sizes));
+  assert.deepEqual(empty.versions[0].images, deposit.versions[0].images);
+  assert.deepEqual(after.cards.slice(2), before.cards.filter(c => c.key !== deposit.key));
+  assert.deepEqual(pending(root).map(row => ({ ...row })), [
+    { id: mixed.id, state: 'conflict', note: 'demo-month, demo-week' },
+  ]);
+
+  enqueue(root, mixed);
+  assert.deepEqual(publish(root, sameLineage), { added: 0, conflicts: 0 });
+  assert.deepEqual(publish(root, sameLineage, mixed.id), { state: 'conflict', added: 2 });
+  assert.deepEqual(readIndex(root), after);
+  assert.equal(readdirSync(join(root, 'public/media')).length, 9);
+});
+
+test('one invalid image prevents every card in the run from being published', t => {
   const root = sandbox(t);
   const a = batch('A');
-  a.cards[0].images.phone = a.cards[0].images.desktop;
-  assert.throws(() => enqueue(root, a));
+  enqueue(root, a);
+  publish(root);
+  const previous = readIndex(root);
+  const invalid = batch('B', a.id);
+  const { images } = invalid.cards[0];
+  invalid.cards.push({
+    ...invalid.cards[0], key: 'demo-empty', base: null,
+    images: { ...images, phone: images.desktop },
+  });
+  assert.throws(() => enqueue(root, invalid), /Invalid PNG or viewport/);
   assert.equal(pending(root)[0].state, 'failed');
-  assert.equal(readIndex(root).cards.length, 0);
+  assert.deepEqual(publish(root, undefined, invalid.id), { state: 'failed', added: 0 });
+  assert.deepEqual(readIndex(root), previous);
 });

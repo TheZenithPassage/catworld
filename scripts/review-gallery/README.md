@@ -62,10 +62,12 @@ for experiments. Keep the normal data folder outside any checkout or shared dire
   links retain the chosen versions. Reopening the root shows the latest question.
 - The default private directory is `~/.local/share/private-review-gallery`. The publisher
   keeps its enrollment and SQLite intake/receipts outside `public`. The journal serializes
-  publishers. It checks the expected version, Git ancestry and build time, writes media by
-  digest and replaces one complete index. A stopped writer releases the lock. A retry
-  recognizes a batch that was already published. A failed journey never publishes a
-  partial comparison. Rerun the journey after a failure before durable intake.
+  publishers. After validating the entire batch, it checks each card's expected version,
+  Git ancestry and build time, writes media by digest and replaces the index once for
+  all valid updates in the run. A conflicting card keeps its current version and history.
+  The run reports its published count and lists the pending card keys in its conflict note.
+  A stopped writer releases the lock. A retry recognizes each already published card.
+  The entire run must pass its test, capture and validation before any card is published.
 - Run `npm run gallery -- status` for pending IDs. Use `npm run gallery -- retry` for
   ready work after an interruption. If a batch conflicts or failed capture validation,
   inspect the checkout and re-run the intended journey against the current reference.
