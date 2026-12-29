@@ -34,6 +34,7 @@ import java.util.function.Supplier;
 @Component
 public class StaffSessions {
     public static final String PATH = "/api/auth/session";
+    public static final String PASSWORD_PATH = PATH + "/password";
     public static final String ACCOUNT_HEADER = "X-CatWorld-Account";
     public static final String CSRF_HEADER = "X-CSRF-TOKEN";
     public static final String BACKGROUND_HEADER = "X-CatWorld-Background";

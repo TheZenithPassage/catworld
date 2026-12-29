@@ -54,4 +54,18 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
             @Param("id") UUID id,
             @Param("enabled") boolean enabled,
             @Param("updatedAt") Instant updatedAt);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update UserAccount account
+            set account.passwordHash = :newHash, account.updatedAt = :updatedAt
+            where account.id = :id and account.enabled = true
+                and account.passwordHash = :verifiedHash and account.updatedAt = :verifiedAt
+            """)
+    int replaceVerifiedPassword(
+            @Param("id") UUID id,
+            @Param("verifiedHash") String verifiedHash,
+            @Param("verifiedAt") Instant verifiedAt,
+            @Param("newHash") String newHash,
+            @Param("updatedAt") Instant updatedAt);
 }

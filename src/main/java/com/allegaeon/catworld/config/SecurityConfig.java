@@ -101,7 +101,7 @@ public class SecurityConfig {
                         auth.requestMatchers(HttpMethod.GET, StaffSessions.PATH).permitAll()
                                 .requestMatchers(HttpMethod.POST, StaffSessions.PATH).permitAll();
                     } else {
-                        auth.requestMatchers(StaffSessions.PATH).denyAll();
+                        auth.requestMatchers(StaffSessions.PATH, StaffSessions.PASSWORD_PATH).denyAll();
                     }
                     auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()

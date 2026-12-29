@@ -1,7 +1,10 @@
 import { Component, computed, inject } from '@angular/core';
 import { MatButton } from '@angular/material/button';
+import { RouterLink } from '@angular/router';
 import { AuthSessionService } from '../auth/auth-session.service';
+import { RuntimeConfigService } from '../config/runtime-config.service';
 import { I18nService } from '../i18n/i18n.service';
+import { PracticeAccess } from '../practice/practice-access';
 import { HelpPreferences } from '../../shared/guidance/guidance';
 import { ReadingFont, ReadingPreferencesService, ReadingSize } from './reading-preferences.service';
 
@@ -19,6 +22,7 @@ const COPY = {
     serif: 'Con serifas',
     reset: 'Restablecer lectura',
     context: 'Mostrar ayuda contextual',
+    password: 'Cambiar mi contraseña',
   },
   en: {
     page: 'Settings',
@@ -33,13 +37,14 @@ const COPY = {
     serif: 'Serif',
     reset: 'Reset reading preferences',
     context: 'Show contextual help',
+    password: 'Change my password',
   },
 };
 
 @Component({
   selector: 'app-reading-preferences',
   standalone: true,
-  imports: [MatButton],
+  imports: [MatButton, RouterLink],
   template: `
     <h1>{{ text().page }}</h1>
     <section class="reading-preferences" [attr.aria-label]="text().title">
@@ -64,6 +69,11 @@ const COPY = {
       <input type="checkbox" [checked]="showContext()" (change)="setContext($event)" />
       {{ text().context }}
     </label>
+    @if (showPasswordChange()) {
+      <a class="password-link" mat-stroked-button routerLink="/settings/password">{{
+        text().password
+      }}</a>
+    }
   `,
   styles: [
     `
@@ -106,6 +116,13 @@ const COPY = {
         margin-block-start: 1rem;
         min-block-size: 2.75rem;
       }
+      .password-link {
+        margin-block-start: 1rem;
+        max-inline-size: 100%;
+        block-size: auto;
+        min-block-size: 2.75rem;
+        white-space: normal;
+      }
       @media (max-width: 440px) {
         button {
           inline-size: 100%;
@@ -119,8 +136,13 @@ export class ReadingPreferencesComponent {
   private readonly i18n = inject(I18nService);
   private readonly auth = inject(AuthSessionService);
   private readonly help = inject(HelpPreferences);
+  private readonly runtime = inject(RuntimeConfigService);
+  private readonly practice = inject(PracticeAccess);
   private readonly user = computed(() => this.auth.authenticated()?.username ?? '');
   protected readonly showContext = computed(() => !this.help.contextHidden(this.user()));
+  protected readonly showPasswordChange = computed(
+    () => !this.runtime.demoMode() && !this.practice.active(),
+  );
   protected readonly text = computed(() => COPY[this.i18n.language()]);
   protected setSize(event: Event): void {
     this.preferences.setSize((event.target as HTMLSelectElement).value as ReadingSize);

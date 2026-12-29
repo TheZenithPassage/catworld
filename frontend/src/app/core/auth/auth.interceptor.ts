@@ -7,7 +7,7 @@ import { catchError, EMPTY, filter, from, switchMap, throwError } from 'rxjs';
 import { API_BASE_URL } from '../config/api.config';
 import { I18nService } from '../i18n/i18n.service';
 import { ACCOUNT_DELETION_FORBIDDEN_REASON } from './auth-redirect-reason';
-import { DEMO_LOGIN_URL, STAFF_SESSION_URL } from './auth-api.service';
+import { DEMO_LOGIN_URL, STAFF_PASSWORD_URL, STAFF_SESSION_URL } from './auth-api.service';
 import { AuthSessionService } from './auth-session.service';
 import {
   CSRF_HEADER,
@@ -19,11 +19,19 @@ import { BACKGROUND_HEADER, BACKGROUND_READ } from './background-read';
 import { DEMO_RESET_URL, DEMO_STATUS_URL } from './demo-api.service';
 
 const ACCOUNT_MANAGEMENT_URL = `${API_BASE_URL}/users`;
-const PUBLIC_URLS = [DEMO_LOGIN_URL, STAFF_SESSION_URL, DEMO_STATUS_URL, DEMO_RESET_URL];
+// Session operations attach their own headers and reconcile after releasing the session lock.
+const AUTH_MANAGED_URLS = [
+  DEMO_LOGIN_URL,
+  STAFF_SESSION_URL,
+  STAFF_PASSWORD_URL,
+  DEMO_STATUS_URL,
+  DEMO_RESET_URL,
+];
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const path = request.url.split(/[?#]/, 1)[0];
-  if (!path.startsWith(`${API_BASE_URL}/`) || PUBLIC_URLS.includes(path)) return next(request);
+  if (!path.startsWith(`${API_BASE_URL}/`) || AUTH_MANAGED_URLS.includes(path))
+    return next(request);
 
   const auth = inject(AuthSessionService);
   const session = auth.authenticated();

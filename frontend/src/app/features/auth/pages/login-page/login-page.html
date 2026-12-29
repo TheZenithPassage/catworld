@@ -29,6 +29,19 @@
         <h2>{{ heading() }}</h2>
       </header>
 
+      @if (
+        !demoMode() && !existingSession() && !accountChanged() && passwordChangeNotice();
+        as notice
+      ) {
+        <p role="status">
+          {{
+            notice === 'confirmed'
+              ? text().auth.login.passwordChanged
+              : text().auth.login.passwordChangeUnconfirmed
+          }}
+        </p>
+      }
+
       @if (demoMode()) {
         <p id="demo-shared-data" class="demo-intro">{{ text().auth.demo.sharedData }}</p>
         @if (demoStatusFailed()) {

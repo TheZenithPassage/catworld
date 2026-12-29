@@ -45,6 +45,8 @@ export interface AuthTranslations {
     reloadRequired: string;
   };
   login: {
+    passwordChanged: string;
+    passwordChangeUnconfirmed: string;
     logoAlt: string;
     title: string;
     username: string;
@@ -135,6 +137,8 @@ export const AUTH_TRANSLATIONS = {
       reloadRequired: 'Se restablecieron los datos de la demo. ¿Querés recargar para continuar?',
     },
     login: {
+      passwordChanged: 'Cambiaste tu contraseña. Volvé a ingresar con la nueva.',
+      passwordChangeUnconfirmed: 'No pudimos confirmar el cambio. Probá ingresar con la contraseña nueva.',
       logoAlt: 'Logo de CatWorld',
       title: 'Iniciar sesión',
       username: 'Usuario',
@@ -223,6 +227,8 @@ export const AUTH_TRANSLATIONS = {
       reloadRequired: 'The demo data has been reset. Reload to continue?',
     },
     login: {
+      passwordChanged: 'Your password has changed. Sign in with the new password.',
+      passwordChangeUnconfirmed: 'We couldn’t confirm the change. Try signing in with the new password.',
       logoAlt: 'CatWorld logo',
       title: 'Sign in',
       username: 'Username',

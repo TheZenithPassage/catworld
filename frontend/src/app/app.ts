@@ -378,7 +378,14 @@ export class App {
       dialog.closeAll();
       const returnUrl = this.router.currentNavigation()?.finalUrl?.toString() ?? this.router.url;
       if (!isLoginRoute(returnUrl)) {
-        void this.router.navigate(['/login'], { queryParams: { returnUrl }, replaceUrl: true });
+        const destination =
+          this.authSessionService.passwordChangeNotice() && returnUrl === '/settings/password'
+            ? '/settings'
+            : returnUrl;
+        void this.router.navigate(['/login'], {
+          queryParams: { returnUrl: destination },
+          replaceUrl: true,
+        });
       }
     });
 

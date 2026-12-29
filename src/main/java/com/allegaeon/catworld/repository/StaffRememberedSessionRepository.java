@@ -21,4 +21,8 @@ public interface StaffRememberedSessionRepository extends JpaRepository<StaffRem
     @Modifying
     @Query("delete from StaffRememberedSession session where session.tokenHash = :tokenHash")
     void revoke(String tokenHash);
+
+    @Modifying
+    @Query("delete from StaffRememberedSession session where session.account.id = :accountId")
+    void revokeForAccount(UUID accountId);
 }

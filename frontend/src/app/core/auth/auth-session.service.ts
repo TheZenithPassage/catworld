@@ -10,6 +10,7 @@ import {
   basicAuthorization,
   DEMO_AUTHORIZATION,
   LoginRequest,
+  PasswordChangeRequest,
   SESSION_ALREADY_ACTIVE,
   StaffLoginRequest,
   StaffSessionResponse,
@@ -44,6 +45,8 @@ export class AuthSessionService {
   private readonly expired = new Subject<void>();
   private readonly resumed = new Subject<void>();
   private readonly passwordPause = new StaffPasswordPause();
+  private readonly passwordChangeResult = signal<'confirmed' | 'unconfirmed' | null>(null);
+  private pendingPasswordChangeCheck: AuthSession | null = null;
   private expectedTabAccount: string | null | undefined;
   private csrfToken: string | null = null;
   private accountRevision: string | null = null;
@@ -58,6 +61,7 @@ export class AuthSessionService {
   };
 
   readonly authenticated = this.session.asReadonly();
+  readonly passwordChangeNotice = this.passwordChangeResult.asReadonly();
   readonly restoreState = this.restoring.asReadonly();
   readonly logoutState = this.closing.asReadonly();
   readonly sessionLost = this.lost.asObservable();
@@ -184,6 +188,8 @@ export class AuthSessionService {
   }
 
   login(user: AuthUser, csrfToken: string, response?: StaffSessionResponse): void {
+    this.passwordChangeResult.set(null);
+    this.pendingPasswordChangeCheck = null;
     this.rememberAccount(user.accountId);
     this.signOut.begin();
     this.accountRevision = response?.accountRevision ?? null;
@@ -194,6 +200,46 @@ export class AuthSessionService {
     this.accountChanged.set(false);
     this.existingSession.set(false);
     this.restoring.set('ready');
+  }
+
+  async changePassword(request: PasswordChangeRequest): Promise<void> {
+    const current = this.session();
+    if (!current || current.demoGeneration || this.idle.locked() || this.closing() === 'pending') {
+      throw new HttpErrorResponse({ status: 401 });
+    }
+    try {
+      await this.withSessionLock(async () => {
+        if (this.session() !== current) return;
+        if (!this.csrfToken || this.idle.locked() || this.closing() === 'pending') {
+          throw new HttpErrorResponse({ status: 401 });
+        }
+        await firstValueFrom(this.api.changePassword(request, current.accountId, this.csrfToken));
+        if (this.session() !== current) return;
+        this.passwordChangeResult.set('confirmed');
+        this.signOut.announce();
+        this.completeSignOut(current.accountId, null);
+        this.lost.next();
+      });
+    } catch (error) {
+      if (
+        this.session() === current &&
+        error instanceof HttpErrorResponse &&
+        error.status === 429 &&
+        this.passwordPause.start(current.username, error.headers.get('Retry-After'))
+      ) {
+        throw new StaffPasswordPaused();
+      }
+      if (this.session() === current && error instanceof HttpErrorResponse) {
+        if (error.status === 0 || error.status >= 500) {
+          // A lost response can follow a committed change. Check without repeating the write.
+          this.pendingPasswordChangeCheck = current;
+          void this.revalidate();
+        } else if ([401, 403, 409].includes(error.status)) {
+          void this.revalidate();
+        }
+      }
+      throw error;
+    }
   }
 
   recordActivity(): void {
@@ -381,6 +427,7 @@ export class AuthSessionService {
   }
 
   private resetLocalSession(): void {
+    this.pendingPasswordChangeCheck = null;
     this.clearSession();
     this.needsSignIn.set(false);
     this.accountChanged.set(false);
@@ -391,6 +438,7 @@ export class AuthSessionService {
 
   loseSession(current: AuthSession, observedAccount?: string | null): void {
     if (this.session() !== current) return;
+    this.pendingPasswordChangeCheck = null;
     this.clearSession();
     this.needsSignIn.set(true);
     this.accountChanged.set(!!observedAccount && observedAccount !== current.accountId);
@@ -492,6 +540,10 @@ export class AuthSessionService {
   private verifyCurrent(current: AuthSession, response: StaffSessionResponse): void {
     if (this.session() !== current) return;
     const user = response.user;
+    // A read after a transport failure can arrive before the password write commits.
+    if (this.pendingPasswordChangeCheck === current && !user) {
+      this.passwordChangeResult.set('unconfirmed');
+    }
     if (
       response.accessRevoked ||
       this.signOut.occurred() ||

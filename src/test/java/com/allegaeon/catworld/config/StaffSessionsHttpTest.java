@@ -56,6 +56,7 @@ class StaffSessionsHttpTest {
     private static final String COOKIE_NAME = "STAFF_SESSION_TEST";
     private static final String REMEMBER_COOKIE = COOKIE_NAME + "_REMEMBER";
     private static final String SESSION = StaffSessions.PATH;
+    private static final String CHANGE_PASSWORD = StaffSessions.PASSWORD_PATH;
     private static final String ACCOUNT = StaffSessions.ACCOUNT_HEADER;
     private static final String CSRF = StaffSessions.CSRF_HEADER;
     private static final String PASSWORD = "fixture-password";
@@ -482,6 +483,76 @@ class StaffSessionsHttpTest {
     }
 
     @Test
+    void changingOwnPasswordRequiresCurrentProofAndRevokesOnlyThatAccountsAccess() throws Exception {
+        var staff = createAccount(UserRole.STAFF);
+        var original = openSession(staff, true);
+        var remembered = openSession(staff, true);
+        var ordinary = openSession(staff);
+        var other = openSession(createAccount(UserRole.STAFF), true);
+        var cookies = original.cookie() + "; " + original.rememberCookie();
+        var newPassword = "  después cuidamos a la gata  ";
+        var correct = passwordChange(PASSWORD, newPassword, newPassword);
+
+        assertError(401, "Unauthorized", send("POST", CHANGE_PASSWORD, null, correct, "Authorization", basic(staff)));
+        assertError(401, "Unauthorized", send("POST", CHANGE_PASSWORD, cookies, correct, ACCOUNT, other.id(),
+                CSRF, original.csrf()));
+        assertError(403, "CSRF_INVALID", send("POST", CHANGE_PASSWORD, cookies, correct, ACCOUNT, original.id()));
+        var invalidNew = send("POST", CHANGE_PASSWORD, cookies, passwordChange(PASSWORD, "short", "short"),
+                ACCOUNT, original.id(), CSRF, original.csrf());
+        assertEquals(400, invalidNew.statusCode());
+        assertEquals("PASSWORD_TOO_SHORT", JsonPath.read(invalidNew.body(), "$.password"));
+        var mismatch = send("POST", CHANGE_PASSWORD, cookies, passwordChange(PASSWORD, newPassword, "different"),
+                ACCOUNT, original.id(), CSRF, original.csrf());
+        assertEquals(400, mismatch.statusCode());
+        assertEquals("PASSWORDS_DO_NOT_MATCH", JsonPath.read(mismatch.body(), "$.confirmation"));
+        var wrong = send("POST", CHANGE_PASSWORD, cookies, passwordChange("wrong", newPassword, newPassword),
+                ACCOUNT, original.id(), CSRF, original.csrf());
+        assertEquals(400, wrong.statusCode());
+        assertEquals("CURRENT_PASSWORD_INCORRECT", JsonPath.read(wrong.body(), "$.currentPassword"));
+        assertEquals(staff.getPasswordHash(), accounts.findById(staff.getId()).orElseThrow().getPasswordHash());
+        assertEquals(ordinary.id(), accountId(send("GET", SESSION, ordinary.cookie(), null)));
+
+        var changed = send("POST", CHANGE_PASSWORD, cookies, correct, ACCOUNT, original.id(), CSRF, original.csrf());
+        assertEquals(204, changed.statusCode(), changed.body());
+        assertTrue(cookieHeader(changed, REMEMBER_COOKIE).contains("Max-Age=0"));
+        assertNull(JsonPath.read(send("GET", SESSION, original.cookie(), null).body(), "$.user"));
+        assertNull(JsonPath.read(send("GET", SESSION, remembered.rememberCookie(), null).body(), "$.user"));
+        assertTrue(accessRevoked(send("GET", SESSION, ordinary.cookie(), null)));
+        assertEquals(other.id(), accountId(send("GET", SESSION, other.rememberCookie(), null)));
+
+        var anonymous = send("GET", SESSION, null, null);
+        var anonymousCookie = cookieValue(sessionCookie(anonymous));
+        assertError(401, "Unauthorized", send("POST", SESSION, anonymousCookie, login(staff, PASSWORD),
+                CSRF, csrf(anonymous)));
+        var reopened = send("POST", SESSION, anonymousCookie, login(staff, newPassword), CSRF, csrf(anonymous));
+        assertEquals(200, reopened.statusCode(), reopened.body());
+        assertEquals(staff.getId().toString(), accountId(reopened));
+    }
+
+    @Test
+    void passwordChangeAndSignInShareTheSameAttemptPause() throws Exception {
+        var staff = createAccount(UserRole.STAFF);
+        var original = openSession(staff);
+        var anonymous = send("GET", SESSION, null, null);
+        var anonymousCookie = cookieValue(sessionCookie(anonymous));
+        for (int attempt = 0; attempt < 4; attempt++) {
+            assertError(401, "Unauthorized", send("POST", SESSION, anonymousCookie, login(staff, "wrong"),
+                    CSRF, csrf(anonymous)));
+        }
+
+        var newPassword = "cuidado de gata tranquila";
+        var wrong = send("POST", CHANGE_PASSWORD, original.cookie(), passwordChange("wrong", newPassword, newPassword),
+                ACCOUNT, original.id(), CSRF, original.csrf());
+        assertThrottled("300", wrong);
+        clock.advance(Duration.ofSeconds(30));
+        var paused = send("POST", CHANGE_PASSWORD, original.cookie(), passwordChange(PASSWORD, newPassword, newPassword),
+                ACCOUNT, original.id(), CSRF, original.csrf());
+        assertThrottled("270", paused);
+        assertEquals(staff.getPasswordHash(), accounts.findById(staff.getId()).orElseThrow().getPasswordHash());
+        assertEquals(original.id(), accountId(send("GET", SESSION, original.cookie(), null)));
+    }
+
+    @Test
     void basicRemainsStatelessAndIntakeAndPracticeKeepTheirGuards() throws Exception {
         var admin = createAccount(UserRole.ADMIN);
         var basicRequest = send("GET", "/api/owners", null, null, "Authorization", basic(admin));
@@ -565,6 +636,12 @@ class StaffSessionsHttpTest {
         return """
                 {"username":"%s","password":"%s","rememberMe":%s}
                 """.formatted(username, password, remember);
+    }
+
+    private static String passwordChange(String current, String password, String confirmation) {
+        return """
+                {"currentPassword":"%s","password":"%s","confirmation":"%s"}
+                """.formatted(current, password, confirmation);
     }
 
     private static String basic(UserAccount account) {

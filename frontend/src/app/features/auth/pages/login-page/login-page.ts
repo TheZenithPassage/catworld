@@ -101,6 +101,7 @@ export class LoginPage implements OnInit {
   readonly needsSignIn = this.authSessionService.needsSignIn;
   readonly accountChanged = this.authSessionService.accountChanged;
   readonly existingSession = this.authSessionService.existingSession;
+  readonly passwordChangeNotice = this.authSessionService.passwordChangeNotice;
   readonly unconfirmedSignOut = computed(
     () => this.logoutState() === 'failed' && !this.authSessionService.authenticated(),
   );

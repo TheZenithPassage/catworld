@@ -6,6 +6,7 @@ import { authGuard } from './core/auth/auth.guard';
 import { AuthSessionService } from './core/auth/auth-session.service';
 import { adminGuard } from './core/auth/admin.guard';
 import { RuntimeConfigService } from './core/config/runtime-config.service';
+import { PracticeAccess } from './core/practice/practice-access';
 import type { PublicSiteEditor } from './features/public-site/public-site-editor';
 
 export const confirmCatDraftNavigation: CanDeactivateFn<unknown> = (
@@ -42,6 +43,19 @@ export const routes: Routes = [
   {
     path: 'login',
     component: LoginPage,
+  },
+  {
+    path: 'settings/password',
+    canActivate: [
+      authGuard,
+      () =>
+        (!inject(RuntimeConfigService).demoMode() && !inject(PracticeAccess).active()) ||
+        inject(Router).createUrlTree(['/settings']),
+    ],
+    loadComponent: () =>
+      import('./features/auth/pages/change-password-page/change-password-page').then(
+        (m) => m.ChangePasswordPage,
+      ),
   },
   {
     path: 'settings',

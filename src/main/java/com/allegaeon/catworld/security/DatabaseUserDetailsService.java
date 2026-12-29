@@ -74,7 +74,7 @@ public class DatabaseUserDetailsService implements UserDetailsService {
                 account.isEnabled() && version.equals(versionOf(account)));
     }
 
-    private static String versionOf(UserAccount account) {
+    static String versionOf(UserAccount account) {
         return SessionDigest.sha256(String.join("\u0000", account.getId().toString(), account.getUsername(),
                 account.getRole().name(), account.getUpdatedAt().toString(), account.getPasswordHash()));
     }

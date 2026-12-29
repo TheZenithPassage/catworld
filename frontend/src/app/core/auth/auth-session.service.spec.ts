@@ -30,6 +30,83 @@ describe('Staff sessions', () => {
     localStorage.removeItem('catworld.auth.last-sign-out');
   });
 
+  it('signs out only the session that received confirmation of a password change', async () => {
+    auth.login(admin, 'active');
+    const request = {
+      currentPassword: 'fixture-password',
+      password: 'a different password',
+      confirmation: 'a different password',
+    };
+    const failed = auth.changePassword(request).catch((error: unknown) => error);
+    backend
+      .expectOne({ method: 'POST', url: `${STAFF_SESSION_URL}/password` })
+      .flush(
+        { currentPassword: 'CURRENT_PASSWORD_INCORRECT' },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    expect(await failed).toMatchObject({ status: 400 });
+    expect(auth.authenticated()?.accountId).toBe(admin.accountId);
+    expect(auth.passwordChangeNotice()).toBeNull();
+
+    const stale = auth.changePassword(request);
+    auth.login(staff, 'other');
+    backend.expectOne({ method: 'POST', url: `${STAFF_SESSION_URL}/password` }).flush(null, {
+      status: 204,
+      statusText: 'No Content',
+    });
+    await stale;
+    expect(auth.authenticated()?.accountId).toBe(staff.accountId);
+
+    const lost = firstValueFrom(auth.sessionLost);
+    const confirmed = auth.changePassword(request);
+    backend.expectOne({ method: 'POST', url: `${STAFF_SESSION_URL}/password` }).flush(null, {
+      status: 204,
+      statusText: 'No Content',
+    });
+    await confirmed;
+    await lost;
+    expect(auth.authenticated()).toBeNull();
+    expect(auth.passwordChangeNotice()).toBe('confirmed');
+    auth.login(staff, 'fresh');
+    expect(auth.passwordChangeNotice()).toBeNull();
+  });
+
+  it('retains an uncertain result across sign-in after the server confirms the old session ended', async () => {
+    auth.login(admin, 'active');
+    const lost = firstValueFrom(auth.sessionLost);
+    const change = auth
+      .changePassword({
+        currentPassword: 'fixture-password',
+        password: 'a different password',
+        confirmation: 'a different password',
+      })
+      .catch((error: unknown) => error);
+    const write = backend.expectOne({ method: 'POST', url: `${STAFF_SESSION_URL}/password` });
+    expect(write.request.headers.get('X-CatWorld-Account')).toBe(admin.accountId);
+    expect(write.request.headers.get('X-CSRF-TOKEN')).toBe('active');
+    write.error(new ProgressEvent('network error'));
+    expect(await change).toMatchObject({ status: 0 });
+    const firstCheck = auth.revalidate();
+    backend.expectOne({ method: 'GET', url: STAFF_SESSION_URL }).flush({
+      user: admin,
+      csrfToken: 'active',
+    });
+    await firstCheck;
+    expect(auth.authenticated()?.accountId).toBe(admin.accountId);
+    expect(auth.passwordChangeNotice()).toBeNull();
+
+    const laterCheck = auth.revalidate();
+    backend.expectOne({ method: 'GET', url: STAFF_SESSION_URL }).flush({
+      user: null,
+      csrfToken: 'guest',
+      accessRevoked: true,
+    });
+    await laterCheck;
+    await lost;
+    expect(auth.authenticated()).toBeNull();
+    expect(auth.passwordChangeNotice()).toBe('unconfirmed');
+  });
+
   it('uses the staff credential response to pause the attempted username only', async () => {
     vi.useFakeTimers();
     try {

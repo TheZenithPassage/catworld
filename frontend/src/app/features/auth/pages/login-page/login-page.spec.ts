@@ -49,6 +49,7 @@ describe('LoginPage', () => {
     needsSignIn: signal(false),
     accountChanged: signal(false),
     existingSession: signal(false),
+    passwordChangeNotice: signal(null),
     ensureRestored: vi.fn(),
     retryRestore: vi.fn(),
     acceptChangedAccount: vi.fn(),

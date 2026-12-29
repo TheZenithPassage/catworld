@@ -10,12 +10,14 @@ import {
   DEMO_AUTHORIZATION,
   DEMO_GENERATION_HEADER,
   LoginRequest,
+  PasswordChangeRequest,
   STAFF_ACCOUNT_HEADER,
   StaffLoginRequest,
   StaffSessionResponse,
 } from './auth.model';
 
 export const STAFF_SESSION_URL = `${API_BASE_URL}/auth/session`;
+export const STAFF_PASSWORD_URL = `${STAFF_SESSION_URL}/password`;
 export const DEMO_LOGIN_URL = `${API_BASE_URL}/auth/login`;
 const SESSION_TIMEOUT_MS = 10_000;
 
@@ -46,6 +48,17 @@ export class AuthApiService {
 
   deleteSession(accountId: string, csrfToken: string): Observable<void> {
     return this.http.delete<void>(STAFF_SESSION_URL, {
+      headers: { [STAFF_ACCOUNT_HEADER]: accountId, [CSRF_HEADER]: csrfToken },
+      timeout: SESSION_TIMEOUT_MS,
+    });
+  }
+
+  changePassword(
+    request: PasswordChangeRequest,
+    accountId: string,
+    csrfToken: string,
+  ): Observable<void> {
+    return this.http.post<void>(STAFF_PASSWORD_URL, request, {
       headers: { [STAFF_ACCOUNT_HEADER]: accountId, [CSRF_HEADER]: csrfToken },
       timeout: SESSION_TIMEOUT_MS,
     });

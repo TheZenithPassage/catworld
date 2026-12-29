@@ -30,6 +30,7 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
     private static final RequestMatcher SIGN_IN = PATH.matcher(HttpMethod.POST, StaffSessions.PATH);
     private static final RequestMatcher ACTIVITY = PATH.matcher(HttpMethod.PUT, StaffSessions.PATH);
     private static final RequestMatcher SIGN_OUT = PATH.matcher(HttpMethod.DELETE, StaffSessions.PATH);
+    private static final RequestMatcher CHANGE_PASSWORD = PATH.matcher(HttpMethod.POST, StaffSessions.PASSWORD_PATH);
     private static final String ACCESS_REVOKED = StaffSessionRequestFilter.class.getName() + ".ACCESS_REVOKED";
 
     private final StaffSessions sessions;
@@ -52,11 +53,12 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
         boolean signIn = SIGN_IN.matches(request);
         boolean activity = ACTIVITY.matches(request);
         boolean signOut = SIGN_OUT.matches(request);
+        boolean changePassword = CHANGE_PASSWORD.matches(request);
         boolean hasSession = accountId != null || sessions.hasCookie(request);
 
         // Basic clients and browser sessions use distinct credentials and authorization paths.
         if (request.getHeader(HttpHeaders.AUTHORIZATION) != null
-                && (status || signIn || activity || signOut || hasSession || !expectedAccount.isEmpty())) {
+                && (status || signIn || activity || signOut || changePassword || hasSession || !expectedAccount.isEmpty())) {
             unauthorized(response);
             return;
         }
@@ -64,7 +66,7 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
             filterSignIn(request, response, chain);
             return;
         }
-        if (!status && (hasSession || activity || signOut || !expectedAccount.isEmpty())
+        if (!status && (hasSession || activity || signOut || changePassword || !expectedAccount.isEmpty())
                 && (accountId == null || !expectedAccount.equals(List.of(accountId.toString())))) {
             unauthorized(response);
             return;

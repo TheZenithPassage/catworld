@@ -22,6 +22,12 @@ export interface StaffLoginRequest extends LoginRequest {
   rememberMe: boolean;
 }
 
+export interface PasswordChangeRequest {
+  currentPassword: string;
+  password: string;
+  confirmation: string;
+}
+
 export interface StaffSessionResponse {
   user: AuthUser | null;
   csrfToken: string;
