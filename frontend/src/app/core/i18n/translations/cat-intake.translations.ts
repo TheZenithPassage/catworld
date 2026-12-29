@@ -90,6 +90,8 @@ export const CAT_INTAKE_TRANSLATIONS = {
       retiredOption:
         'Se eliminó la opción del catálogo. Podés conservar el valor como texto o elegir una opción disponible al ajustar los cambios.',
       conflict: 'Este dato cambió en CatWorld después de generar el enlace.',
+      pendingFieldDecision: 'Antes de aprobar, elegí qué guardar en los datos que cambiaron.',
+      reviewFieldDecision: (field: string) => `Revisar «${field}»`,
       decision: 'Qué guardar',
       choose: 'Elegí una opción',
       keepCurrent: 'Conservar el actual',
@@ -223,6 +225,8 @@ export const CAT_INTAKE_TRANSLATIONS = {
       retiredOption:
         'This catalog option was deleted. You can keep the value as plain text or choose an available option when adjusting changes.',
       conflict: 'This value changed in CatWorld after the link was generated.',
+      pendingFieldDecision: 'Before approving, choose what to save for the fields that changed.',
+      reviewFieldDecision: (field: string) => `Review “${field}”`,
       decision: 'What to save',
       choose: 'Choose an option',
       keepCurrent: 'Keep current value',

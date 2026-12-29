@@ -159,6 +159,14 @@
   container-type: inline-size;
 }
 
+.review-field--long {
+  grid-column: 1 / -1;
+
+  .control {
+    max-width: 42rem;
+  }
+}
+
 .review-field:has([data-catalog-issue]) {
   display: flow-root;
 }
@@ -191,7 +199,13 @@
 }
 
 @container (min-width: 15rem) {
-  .comparison {
+  .review-field:not(.review-field--long) .comparison {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 36rem) {
+  .review-field--long .comparison {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -223,8 +237,15 @@
 
 .action-error,
 .empty-approval,
+.pending-decision p,
 .dismiss-confirmation p {
   margin: 0;
+}
+
+.pending-decision {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
 }
 
 .review-actions {

@@ -180,6 +180,7 @@
                   [attr.data-practice]="'family-review-field:' + row.field.key"
                   [attr.aria-label]="fieldLabel(row.field.key)"
                   [class.conflicting]="row.conflict"
+                  [class.review-field--long]="row.field.kind === 'textarea'"
                 >
                   <h4>{{ fieldLabel(row.field.key) }}</h4>
                   @if (detail.catId) {
@@ -537,6 +538,14 @@
                 }
               </div>
             }
+            @if (firstUnresolvedField(); as field) {
+              <div class="pending-decision">
+                <p>{{ copy().pendingFieldDecision }}</p>
+                <button mat-stroked-button type="button" (click)="focusFieldDecision(field)">
+                  {{ copy().reviewFieldDecision(fieldLabel(field)) }}
+                </button>
+              </div>
+            }
             <div class="review-actions">
               <p id="review-decision-subject" class="review-subject">{{ reviewSubject() }}</p>
               <button
@@ -554,6 +563,7 @@
                       : copy().register
                 }}
               </button>
+              <button mat-button type="button" (click)="leave()">{{ backLabel() }}</button>
               @if (!confirmingDismiss()) {
                 <button
                   mat-button
