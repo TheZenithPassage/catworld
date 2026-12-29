@@ -329,7 +329,7 @@ export class NightlyRateManagementPage {
     const entries = Object.fromEntries(this.keys.map((key) => [key, this.rate(key) ?? '']));
     this.newPeriod.set({ effectiveFrom: '', entries });
     this.actionError.set(null);
-    setTimeout(() => document.getElementById('nightly-rate-effective-from')?.focus());
+    this.focusPeriodDate();
   }
 
   setEffectiveFrom(effectiveFrom: string): void {
@@ -354,7 +354,17 @@ export class NightlyRateManagementPage {
     if (!draft || !this.isAdmin() || this.periodPending()) return;
     const { effectiveFrom, entries } = draft;
     this.periodAttempted.set(true);
-    if (this.periodValidationError() || Object.keys(this.newPeriodRateErrors()).length) return;
+    const periodError = this.periodValidationError();
+    if (periodError) {
+      if (periodError === 'atLeastOneRate') this.focusNewPeriodRate(this.keys[0]);
+      else this.focusPeriodDate();
+      return;
+    }
+    const invalidRate = this.keys.find((key) => this.newPeriodRateErrors()[key]);
+    if (invalidRate) {
+      this.focusNewPeriodRate(invalidRate);
+      return;
+    }
 
     const rates = Object.fromEntries(this.keys.map((key) => [key, entries[key] || null])) as Record<
       NightlyReferenceRateKey,
@@ -376,11 +386,26 @@ export class NightlyRateManagementPage {
         error: (error: unknown) => {
           if (error instanceof HttpErrorResponse && error.status === 409) {
             this.conflictingDate.set(effectiveFrom);
+            this.focusPeriodDate();
           } else {
             this.handleMutationError(error);
           }
         },
       });
+  }
+
+  private focusPeriodDate(): void {
+    setTimeout(() => {
+      document
+        .getElementById('nightly-rate-effective-from')
+        ?.closest('app-temporal-picker')
+        ?.querySelector<HTMLInputElement>('input[data-part]')
+        ?.focus();
+    });
+  }
+
+  private focusNewPeriodRate(key: NightlyReferenceRateKey): void {
+    setTimeout(() => document.getElementById(`newRate-${key}`)?.focus());
   }
 
   entry(key: NightlyReferenceRateKey): string {

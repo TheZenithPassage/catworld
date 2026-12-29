@@ -74,10 +74,13 @@
                 [ngModel]="draft.effectiveFrom"
                 (ngModelChange)="setEffectiveFrom($event)"
                 [disabled]="periodPending()"
+                [aria-describedby]="
+                  periodError() && periodError() !== 'atLeastOneRate' ? 'period-error' : undefined
+                "
               />
             </mat-form-field>
             @if (periodError(); as error) {
-              <p class="field-error" role="alert">{{ periodCopy[error] }}</p>
+              <p id="period-error" class="field-error" role="alert">{{ periodCopy[error] }}</p>
             }
             <div class="rate-grid">
               @for (key of keys; track key) {
@@ -93,6 +96,11 @@
                       [ngModel]="draft.entries[key] ?? ''"
                       (ngModelChange)="setNewPeriodRate(key, $event)"
                       [disabled]="periodPending()"
+                      [attr.aria-describedby]="
+                        key === keys[0] && periodError() === 'atLeastOneRate'
+                          ? 'period-error'
+                          : null
+                      "
                     />
                     @if (newPeriodRateErrors()[key]; as error) {
                       <mat-hint class="new-rate-error" role="alert">{{

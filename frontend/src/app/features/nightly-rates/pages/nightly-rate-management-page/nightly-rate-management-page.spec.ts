@@ -128,6 +128,25 @@ describe('NightlyRateManagementPage', () => {
     expect(root.textContent).toContain('Clear rate');
   });
 
+  it('returns to the first invalid field when a new period cannot be saved', async () => {
+    await create();
+    component.startPeriod();
+    fixture.detectChanges();
+    component.savePeriod();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(document.activeElement?.getAttribute('data-part')).toBe('day');
+    expect(document.activeElement?.getAttribute('aria-describedby')).toBe('period-error');
+
+    component.setEffectiveFrom('2027-01-01');
+    component.setNewPeriodRate('ONE_CAT', 'bad');
+    component.savePeriod();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(document.activeElement?.id).toBe('newRate-ONE_CAT');
+    expect(api.createPeriod).not.toHaveBeenCalled();
+  });
+
   it('creates a future period with the edited rates and selects it on refresh', async () => {
     await create();
     const effectiveFrom = '2027-01-01';
