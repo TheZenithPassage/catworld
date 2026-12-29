@@ -139,6 +139,8 @@ export interface StaysTranslations {
     registrationOutcomeUnknown: string;
     verifyRegistration: string;
     findUnconfirmedRegistration: (amount: string, date: string, note: string | null) => string;
+    leaveUnconfirmedRegistration: string;
+    leaveWithoutChecking: string;
     retryRemoval: string;
     submitting: string;
     dialogTitles: { register: string; edit: string; annul: string };
@@ -491,6 +493,8 @@ export const STAYS_TRANSLATIONS = {
       verifyRegistration: 'Ver pagos registrados',
       findUnconfirmedRegistration: (amount, date, note) =>
         `Buscá el pago de ${amount} del ${date}${note ? ` con la nota «${note}»` : ''} en el historial actualizado antes de volver a registrarlo.`,
+      leaveUnconfirmedRegistration: '¿Salir sin comprobar el pago?',
+      leaveWithoutChecking: 'Salir sin comprobar',
       retryRemoval: 'Reintentar eliminación',
       submitting: 'Guardando...',
       dialogTitles: {
@@ -866,6 +870,8 @@ export const STAYS_TRANSLATIONS = {
       verifyRegistration: 'View recorded payments',
       findUnconfirmedRegistration: (amount, date, note) =>
         `Check the updated history for the ${amount} payment dated ${date}${note ? ` with the note “${note}”` : ''} before recording it again.`,
+      leaveUnconfirmedRegistration: 'Leave without checking the payment?',
+      leaveWithoutChecking: 'Leave without checking',
       retryRemoval: 'Retry removal',
       submitting: 'Saving...',
       dialogTitles: {

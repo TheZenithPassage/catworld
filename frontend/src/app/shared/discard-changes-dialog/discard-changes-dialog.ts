@@ -12,9 +12,11 @@ import {
 import { I18nService } from '../../core/i18n/i18n.service';
 
 interface DiscardChangesContext {
-  subject: string;
+  subject?: string;
   title: string;
   message: string;
+  stayLabel?: string;
+  leaveLabel?: string;
 }
 
 @Component({
@@ -25,17 +27,17 @@ interface DiscardChangesContext {
       {{ context?.title ?? text().title }}
     </h2>
     <mat-dialog-content [class.discard-with-context]="context">
-      @if (context) {
-        <p class="discard-subject">{{ context.subject }}</p>
+      @if (context?.subject; as subject) {
+        <p class="discard-subject">{{ subject }}</p>
       }
       {{ context?.message ?? text().message }}
     </mat-dialog-content>
     <mat-dialog-actions align="end" [class.discard-with-context]="context">
       <button class="keep-editing" mat-flat-button type="button" [mat-dialog-close]="false">
-        {{ text().keepEditing }}
+        {{ context?.stayLabel ?? text().keepEditing }}
       </button>
       <button class="discard-changes" mat-button type="button" [mat-dialog-close]="true">
-        {{ text().discard }}
+        {{ context?.leaveLabel ?? text().discard }}
       </button>
     </mat-dialog-actions>
   `,

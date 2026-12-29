@@ -76,6 +76,7 @@ export class StayPayments {
   readonly refresh = input<Signal<'loading' | 'failed' | null>>();
   readonly confirmation = computed(() => this.refresh()?.() ?? null);
   readonly retryConfirmation = output<void>();
+  readonly verifyRegistration = output<void>();
   readonly stayChange = output<Stay>();
   readonly mutationLockChange = output<boolean>();
   readonly writeStateChange = output<boolean>();
@@ -88,7 +89,16 @@ export class StayPayments {
   readonly error = createLanguageResetError(this.i18n.language);
   readonly removalPayment = signal<StayPayment | null>(null);
   readonly removalReason = signal('');
-  readonly unconfirmedRegistration = signal<PaymentRegistrationRequest | null>(null);
+  private readonly unconfirmedRegistration = signal<PaymentRegistrationRequest | null>(null);
+  readonly unconfirmedRegistrationMessage = computed(() => {
+    const registration = this.unconfirmedRegistration();
+    if (!registration) return null;
+    return this.text().stays.payments.findUnconfirmedRegistration(
+      this.formatAmount(registration.amount),
+      this.formatPaymentDate(registration.paymentDate),
+      registration.note,
+    );
+  });
   readonly registrationSaved = signal<{
     stayId: string;
     balance: string | null;
@@ -316,7 +326,7 @@ export class StayPayments {
         const verification = result && 'verifyRegistration' in result;
         if (verification) {
           this.unconfirmedRegistration.set(result.verifyRegistration);
-          this.retryConfirmation.emit();
+          this.verifyRegistration.emit();
         } else if (result) {
           if (mode === 'register') {
             this.registrationSaved.set({

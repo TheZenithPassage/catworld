@@ -150,6 +150,7 @@
         [externalMutationLocked]="correctionOpen()"
         [refresh]="refreshPhase"
         (retryConfirmation)="retryRefresh()"
+        (verifyRegistration)="verifyPaymentRegistration()"
         (mutationLockChange)="paymentMutationLocked.set($event)"
         (writeStateChange)="onWriteStateChanged($event)"
         (stayChange)="onStayChanged($event)"
