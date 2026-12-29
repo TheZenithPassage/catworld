@@ -622,13 +622,21 @@
       <h3 #queueHeading cwHelp="proposal" tabindex="-1">{{ copy().pending }}</h3>
       <app-context-help topic="proposal" practiceTask="task:review-cats" />
     </div>
+    @if (refreshFailed()) {
+      <p role="alert">{{ groups().length ? copy().refreshFailed : copy().refreshEmptyFailed }}</p>
+      <button #refreshRetry mat-button type="button" (click)="refreshQueue()">
+        {{ copy().retry }}
+      </button>
+    }
     @if (loading()) {
       <p role="status">{{ copy().loading }}</p>
     } @else if (listFailed()) {
       <p role="alert">{{ copy().loadFailed }}</p>
       <button mat-button type="button" (click)="loadPending()">{{ copy().retry }}</button>
     } @else if (groups().length === 0) {
-      <p>{{ copy().empty }}</p>
+      @if (!refreshFailed()) {
+        <p>{{ copy().empty }}</p>
+      }
     } @else {
       @for (group of groups(); track group.ownerId) {
         <section class="owner-group">

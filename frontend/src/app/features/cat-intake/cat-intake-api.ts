@@ -41,8 +41,10 @@ export class CatIntakeApi {
     return this.http.delete<void>(`${this.baseUrl}/invitations/${invitationId}`);
   }
 
-  listReview() {
-    return this.http.get<CatIntakeReviewItem[]>(`${this.baseUrl}/review`);
+  listReview(background = false) {
+    return this.http.get<CatIntakeReviewItem[]>(`${this.baseUrl}/review`, {
+      context: backgroundReadContext(background),
+    });
   }
 
   getReview(id: string) {

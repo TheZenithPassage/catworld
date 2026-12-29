@@ -12,6 +12,7 @@ import { vi } from 'vitest';
 
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { PracticeAccess } from '../../core/practice/practice-access';
 import {
   CatProfileOptions,
   CatProfileOptionsService,
@@ -71,11 +72,20 @@ describe('CatIntakeReview', () => {
   const varieties = signal(initialVarieties);
   const details = { open: vi.fn(() => EMPTY) };
   const publish = vi.fn();
+  const sessionLocked = signal(false);
+  const sessionResumed = new Subject<void>();
+  const practice = {
+    current: 'ordinary' as PracticeAccess['current'],
+    active: () => practice.current !== 'ordinary',
+    enabled: () => false,
+  };
   const refreshOptions = vi.fn<CatProfileOptionsService['refreshOptions']>();
   const refreshVarieties = vi.fn<CatProfileOptionsService['refreshVarieties']>();
 
   beforeEach(async () => {
     vi.resetAllMocks();
+    sessionLocked.set(false);
+    practice.current = 'ordinary';
     catalog.set(initialCatalog);
     varieties.set(initialVarieties);
     const refresh: CatProfileOptionsService['refreshOptions'] = (onResult) => {
@@ -116,7 +126,11 @@ describe('CatIntakeReview', () => {
             publish,
           },
         },
-        { provide: AuthSessionService, useValue: { hasRole: () => true } },
+        {
+          provide: AuthSessionService,
+          useValue: { hasRole: () => true, idle: { locked: sessionLocked }, sessionResumed },
+        },
+        { provide: PracticeAccess, useValue: practice },
         { provide: EntityDetailDialogService, useValue: details },
       ],
     }).compileComponents();
@@ -128,6 +142,87 @@ describe('CatIntakeReview', () => {
   afterEach(() => {
     fixture.destroy();
     vi.unstubAllGlobals();
+  });
+
+  function returnToTab(): void {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    window.dispatchEvent(new Event('blur'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+    visibility.mockRestore();
+  }
+
+  it.each([false, true])(
+    'checks an empty queue on return without extending the session (locked: %s)',
+    (locked) => {
+      const page = fixture.componentInstance;
+      const root = fixture.nativeElement as HTMLElement;
+      api.listReview.mockReturnValue(of([]));
+      page.loadPending();
+      fixture.detectChanges();
+      expect(root.textContent).toContain(page.copy().empty);
+      const heading = root.querySelector('h3')!;
+      heading.focus();
+
+      api.listReview.mockClear();
+      api.listReview.mockReturnValue(of([item]));
+      sessionLocked.set(locked);
+      returnToTab();
+      if (locked) {
+        expect(api.listReview).not.toHaveBeenCalled();
+        sessionLocked.set(false);
+        const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        sessionResumed.next();
+        visibility.mockRestore();
+      }
+      fixture.detectChanges();
+
+      expect(api.listReview).toHaveBeenCalledExactlyOnceWith(true);
+      expect(root.querySelector('[data-review-item]')?.textContent).toContain(item.catName);
+      expect(document.activeElement).toBe(heading);
+    },
+  );
+
+  it('keeps previous results during a failed refresh and recovers focus when a proposal disappears', async () => {
+    const root = fixture.nativeElement as HTMLElement;
+    const proposal = (id: string) =>
+      root.querySelector<HTMLButtonElement>(`[data-review-item="${id}"]`)!;
+    const first = proposal(item.id);
+    const response = new Subject<(typeof item)[]>();
+    api.listReview.mockReturnValue(response);
+    first.focus();
+    returnToTab();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(first);
+    expect(proposal(item.id)).toBe(first);
+
+    response.error(new HttpErrorResponse({ status: 503 }));
+    fixture.detectChanges();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+      fixture.componentInstance.copy().refreshFailed,
+    );
+    expect(document.activeElement).toBe(first);
+    expect(proposal(item.id)).toBe(first);
+
+    const next = { ...item, id: 'proposal-2', catName: 'Nube' };
+    api.listReview.mockReturnValue(of([next]));
+    returnToTab();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    expect(document.activeElement).toBe(proposal(next.id));
+  });
+
+  it('does not refresh the practice queue on a foreground return', () => {
+    practice.current = { handle: 'practice', accountId: 'operator' };
+    api.listReview.mockClear();
+
+    returnToTab();
+
+    expect(api.listReview).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.pending()).toEqual([item]);
   });
 
   it('opens a linked proposal directly and clears the link when returning to the queue', async () => {
