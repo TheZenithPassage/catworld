@@ -48,6 +48,13 @@ export const gallerySteps = {
     path: '/calendar',
     ready: '#calendar-applied-filters:not(:empty)',
   },
+  'day-retry': {
+    title: 'Reintentar la consulta del día',
+    area: 'Calendario',
+    caption: '¿Se entiende que faltan datos y cómo volver a consultarlos sin cerrar el día?',
+    path: '/calendar',
+    ready: '.daily-summary-body app-ui-state[kind="error"] button',
+  },
   'quote-copy': {
     title: 'Copiar cotización',
     area: 'Cotizar',

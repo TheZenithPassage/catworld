@@ -685,7 +685,7 @@ export class CalendarPage implements OnDestroy {
         ),
         stays: computed(() => getCalendarDailyStays(this.filteredStays(), date)),
         staysLoadState: this.staysLoadState.asReadonly(),
-        retryStays: () => this.loadStays(),
+        retryStays: () => this.refreshCalendar(),
         openStay: (stayId: string) => this.openStay(stayId, date),
         onPreparationUpdated: () => this.loadPreparationCount(),
       },
@@ -745,15 +745,13 @@ export class CalendarPage implements OnDestroy {
     stayForegroundReturns(inject(DOCUMENT))
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
-        if ((this.practiceAccess?.current ?? 'ordinary') === 'ordinary') this.loadStays();
+        if ((this.practiceAccess?.current ?? 'ordinary') === 'ordinary') this.refreshCalendar();
       });
     inject(AuthSessionService)
       .sessionResumed.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         if ((this.practiceAccess?.current ?? 'ordinary') !== 'ordinary') return;
-        this.loadStays(true);
-        this.loadPreparationCount(true);
-        this.dayDialog?.componentInstance?.loadPreparation(true);
+        this.refreshCalendar(true);
       });
     afterNextRender(() => {
       this.loadPreparationCount();
@@ -1104,6 +1102,12 @@ export class CalendarPage implements OnDestroy {
     this.loadStays();
   }
 
+  refreshCalendar(background = false): void {
+    this.loadStays(background);
+    this.loadPreparationCount(background);
+    this.dayDialog?.componentInstance?.loadPreparation(background);
+  }
+
   loadStays(background = false): void {
     const interval = this.viewInterval;
     if (!interval) return;
@@ -1200,11 +1204,7 @@ export class CalendarPage implements OnDestroy {
         ...(calendarStayMarker ? { calendarStayMarker } : {}),
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
-        this.loadStays();
-        this.loadPreparationCount();
-        this.dayDialog?.componentInstance?.loadPreparation();
-      });
+      .subscribe(() => this.refreshCalendar());
   }
 
   isStatusVisible(status: StayStatus): boolean {

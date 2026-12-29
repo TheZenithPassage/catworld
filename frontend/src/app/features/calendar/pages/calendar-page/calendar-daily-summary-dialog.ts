@@ -26,6 +26,7 @@ import { Subscription, timer } from 'rxjs';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
+import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import {
   preparationRefreshDelay,
   PreparationVaccineWarning,
@@ -58,6 +59,7 @@ export interface CalendarDailySummaryData {
     MatDialogClose,
     MatDialogContent,
     RouterLink,
+    UiStateComponent,
   ],
   templateUrl: './calendar-daily-summary-dialog.html',
   styleUrl: './calendar-daily-summary-dialog.scss',

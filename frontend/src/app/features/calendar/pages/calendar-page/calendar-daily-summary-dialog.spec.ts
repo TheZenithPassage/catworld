@@ -231,7 +231,10 @@ describe('CalendarDailySummaryDialog', () => {
 
     data.staysLoadState.set('error');
     fixture.detectChanges();
-    expect(status.textContent).toContain(calendar.errorLoading);
+    const alert = element.querySelector<HTMLElement>('.daily-summary-body [role="alert"]')!;
+    expect(alert.textContent).toContain(calendar.dailySummary.unverified);
+    alert.querySelector('button')!.click();
+    expect(retryStays).toHaveBeenCalledTimes(2);
     expect(element.querySelector('.daily-summary-total')).toBeNull();
     expect(element.textContent).not.toContain(calendar.dailySummary.empty);
   });

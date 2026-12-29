@@ -131,6 +131,87 @@ test('Sign in, navigate and start a reservation', async ({ context, page }) => {
   expect([...unexpected]).toEqual([]);
 });
 
+test('Recheck an open calendar day after a failed refresh on the phone', async ({
+  context,
+  page,
+}) => {
+  const unexpected = new Set();
+  await useJuneCalendar(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await serveBuild(context, unexpected, { practiceEnabled: false, stays: [] });
+  await page.goto('/login');
+  await signIn(page);
+  await page.waitForURL(/\/calendar(?:\?|$)/);
+  await page.goto('/calendar?month=2026-06&day=2026-06-18&view=daily-counts&statuses=1010');
+  const day = page.getByRole('dialog');
+  const empty = day.getByText('No hay estadías para mostrar este día.');
+  await expect(empty).toBeVisible();
+  const original = page.url();
+  const calls = [];
+  let dayChecks = 0;
+  const stay = {
+    stayId: 'new',
+    status: 'RESERVED',
+    cancelledAt: null,
+    startAt: '2026-06-18T10:00:00',
+    endAt: '2026-06-20T10:00:00',
+    ownerId: 'ana',
+    ownerName: 'Ana Ruiz',
+    cats: [{ catId: 'luna-cat', name: 'Luna' }],
+  };
+  await page.route(
+    (url) => url.origin === origin && url.pathname === '/api/stays',
+    (route) => {
+      calls.push(route.request().url());
+      if (calls.length === 1) return route.fulfill({ status: 503, body: '' });
+      return route.fulfill({ json: [stay] });
+    },
+  );
+  await page.route('/api/operations/preparation?date=2026-06-18', (route) => {
+    if (++dayChecks === 1) return route.fulfill({ status: 503, body: '' });
+    return route.fulfill({
+      json: [
+        {
+          id: stay.stayId,
+          startAt: stay.startAt,
+          endAt: stay.endAt,
+          owner: { id: stay.ownerId, fullName: stay.ownerName },
+          cats: [
+            {
+              id: 'luna-cat',
+              name: 'Luna',
+              vaccineWarnings: [],
+              pendingReviews: [{ id: 'review-luna', submittedAt: '2026-06-15T10:30:00' }],
+            },
+          ],
+          canInvite: true,
+        },
+      ],
+    });
+  });
+  await page.evaluate(() => {
+    for (const value of ['hidden', 'visible']) {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+    delete document.visibilityState;
+  });
+  const retry = day.getByRole('button', { name: 'Reintentar calendario' });
+  await expect(retry).toBeInViewport({ ratio: 0.98 });
+  await expect(empty).toHaveCount(0);
+  await expect(day.getByRole('button', { name: /Reintentar/ })).toHaveCount(1);
+  await inspect(page, 'day-retry');
+  await retry.press('Enter');
+  await expect(day.getByRole('button', { name: /Luna · Ana Ruiz/ })).toBeVisible();
+  await expect(day.getByRole('link', { name: /Luna · Ana Ruiz/ })).toBeVisible();
+  expect(dayChecks).toBe(2);
+  await expect(retry).toHaveCount(0);
+  expect(calls).toHaveLength(2);
+  expect(calls[1]).toBe(calls[0]);
+  expect(page.url()).toBe(original);
+  expect([...unexpected]).toEqual([]);
+});
+
 test('Choose a family and define or defer the price from Stays by keyboard', async ({
   context,
   page,

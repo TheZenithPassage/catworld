@@ -101,7 +101,13 @@ html[data-theme='dark'] .calendar-day-backdrop {
   }
 
   .daily-summary-retry {
+    width: 100%;
     margin-block-start: 0.45rem;
+  }
+
+  #calendar-day-refresh-status {
+    color: var(--color-danger);
+    font-weight: 650;
   }
 
   mat-dialog-content.daily-summary-body {
@@ -110,6 +116,16 @@ html[data-theme='dark'] .calendar-day-backdrop {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior-y: contain;
+
+    &:has(> app-ui-state:only-child) {
+      display: grid;
+      align-content: safe center;
+      justify-items: center;
+    }
+
+    > app-ui-state[kind='error'] {
+      width: 100%;
+    }
   }
 
   mat-dialog-actions {

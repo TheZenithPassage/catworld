@@ -207,7 +207,7 @@
       kind="error"
       [message]="text().calendar.errorLoading"
       [actionLabel]="text().calendar.actions.retry"
-      (actionTriggered)="loadStays()"
+      (actionTriggered)="refreshCalendar()"
     ></app-ui-state>
   } @else if (!loading()) {
     @if (!practice && stays().length === 0) {
