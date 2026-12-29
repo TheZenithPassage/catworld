@@ -120,6 +120,7 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
     el.scrollTop = 90;
   });
   await click('[data-side=before]');
+  assert.equal(await page.evaluate(() => window.selectedCapture.key), 'one');
   assert.equal(await page.evaluate(() => window.selectedCapture.historical), true);
   assert.equal(await page.evaluate(() => window.selectedCapture.head), 'a'.repeat(40));
   assert.equal(await page.locator('#viewport').evaluate((el) => el.scrollTop), 90);
@@ -317,14 +318,50 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(5000);
   let jobs = 0;
-  let state = { phase: 'ready', target: 'a'.repeat(40) };
-  await page.route('**/*', (route) => {
-    const path = new URL(route.request().url()).pathname;
+  const checked = 'a'.repeat(40);
+  const head = 'b'.repeat(40);
+  let candidate = checked;
+  let state = { phase: 'ready', target: checked };
+  const admin = 'https://admin.example.test';
+  const web = 'https://web.example.test';
+  const form = 'https://form.example.test/invitation';
+  await page.context().route('**/*', (route) => {
+    const { origin, pathname: path } = new URL(route.request().url());
 
+    if (origin === admin && path === '/stays/quote') {
+      assert.equal(route.request().method(), 'GET');
+      return route.fulfill({ contentType: 'text/html', body: '<h1>Cotizar</h1>' });
+    }
+    assert.equal(origin, 'https://gallery.example.test');
     if (path === '/')
       return route.fulfill({
         contentType: 'text/html; charset=utf-8',
-        body: '<button id="openViews" onclick="document.querySelector(\'dialog\').showModal()">Abrir CatWorld</button><dialog id="privateViews"><p id="viewsIntro"></p></dialog><script src="/update.js"></script>',
+        body: `
+          <link rel="stylesheet" href="/gallery.css">
+          <style>
+            #privateViews { width: min(350px, 90vw); padding: 18px; }
+            #privateViews a { display: block; padding: 12px; border: 1px solid var(--line); }
+            #privateViews #testStay { background: var(--accent); color: var(--on); }
+          </style>
+          <link rel="stylesheet" href="/update.css">
+          <button id="openViews" onclick="document.querySelector('dialog').showModal()">Abrir CatWorld</button>
+          <dialog id="privateViews">
+            <form method="dialog"><button>Cerrar</button></form>
+            <p id="viewsIntro">Estas vistas se abren en otra pestaña.</p>
+            <a id="testStay" href="${admin}/stays/new?example=stay" target="_blank">Crear estadía para Frida</a>
+            <a href="${admin}/stays/new" target="_blank">Crear estadía desde cero</a>
+            <a href="${admin}/" target="_blank">Administración</a>
+            <a id="testForm" href="${form}" target="_blank">Ficha para la familia</a>
+            <p id="formExpired" hidden>La ficha venció.</p>
+            <a href="${web}/" target="_blank">Web pública</a>
+            <p class="checked">Estado anterior</p>
+          </dialog>
+          <script src="/update.js"></script>`,
+      });
+    if (path === '/gallery.css' || path === '/update.css')
+      return route.fulfill({
+        contentType: 'text/css; charset=utf-8',
+        path: '../scripts/review-gallery' + path,
       });
     if (path === '/update.js')
       return route.fulfill({
@@ -335,43 +372,121 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
     if (route.request().method() === 'POST') {
       assert.equal(route.request().headers()['x-catworld-action'], 'update');
       jobs++;
-      state = { ...state, phase: 'building', service: 'frontend' };
+      state = { phase: 'building', service: 'frontend', target: candidate };
     }
     return route.fulfill({ json: state });
   });
   await page.goto('https://gallery.example.test/');
   await page.locator('#openViews').click();
   const status = page.getByRole('status');
-  await status.filter({ hasText: /Disponible para actualizar/ }).waitFor();
+  const start = page.getByRole('button', { name: 'Actualizar CatWorld' });
+  await page.waitForFunction(
+    () => document.querySelector('.preview-update').dataset.phase === 'ready',
+  );
   assert.doesNotMatch(await page.locator('#privateViews').innerText(), /aaaaaaaa/);
   const select = (detail) =>
     page.evaluate((detail) => {
       document.dispatchEvent(new CustomEvent('gallery-selection', { detail }));
       return document.querySelector('#privateViews').innerText;
     }, detail);
-  const head = 'b'.repeat(40);
-  assert.match(await select({ head }), /puede verse distinta/);
+  assert.match(
+    await select({ head, key: 'catworld-quote-copy', path: 'https://outside.example.test' }),
+    /versión comprobada puede verse distinta/,
+  );
+  const primary = page.locator('#privateViews a[data-preview-destination]');
+  const frida = page.locator('#testStay');
+  assert.equal(await primary.innerText(), 'Cotizar');
+  assert.equal(await primary.getAttribute('href'), admin + '/stays/quote');
+  assert.equal(
+    await page.locator('#privateViews a').first().getAttribute('href'),
+    admin + '/stays/quote',
+  );
+  assert.ok((await primary.boundingBox()).y < (await start.boundingBox()).y);
+  assert.notEqual(
+    await primary.evaluate((link) => getComputedStyle(link).backgroundColor),
+    await frida.evaluate((link) => getComputedStyle(link).backgroundColor),
+  );
+  const popupPromise = page.waitForEvent('popup');
+  await primary.click();
+  const popup = await popupPromise;
+  await popup.getByRole('heading', { name: 'Cotizar' }).waitFor();
+  assert.equal(popup.url(), admin + '/stays/quote');
+  await popup.close();
+  assert.equal(jobs, 0);
+
+  for (const [key, name, url] of [
+    ['catworld-filtered-day', 'Calendario', admin + '/calendar'],
+    ['catworld-stay-dialog', 'Estadías', admin + '/stays'],
+    ['catworld-outstanding-balance', 'Pagos', admin + '/payments'],
+    ['catworld-intake-review', 'Fichas recibidas', admin + '/cat-intake'],
+    ['catworld-guide-editor-return', 'Editor de la web pública', admin + '/web-publica'],
+    ['catworld-guide', 'Web pública', web + '/'],
+    ['catworld-stay-empty', 'Crear estadía desde cero', admin + '/stays/new'],
+    ['catworld-stay-deposit', 'Crear estadía para Frida', admin + '/stays/new?example=stay'],
+    ['catworld-family-request', 'Ficha para la familia', form],
+  ]) {
+    await select({ head, key });
+    assert.equal(await primary.innerText(), name);
+    assert.equal(await primary.getAttribute('href'), url);
+    assert.equal(await page.getByRole('link', { name, exact: true }).count(), 1);
+  }
+  await page.evaluate(() => {
+    document.querySelector('#testForm').hidden = true;
+    document.querySelector('#formExpired').hidden = false;
+  });
+  assert.equal(await primary.isVisible(), false);
+  assert.equal(await page.getByText('La ficha venció.').isVisible(), true);
+  for (const key of ['catworld-practice-phone', '__proto__', 'https://outside.example.test']) {
+    await select({ head, key });
+    assert.equal(await primary.count(), 0);
+    assert.equal(await page.getByRole('link').count(), 4);
+  }
   await page.keyboard.press('Escape');
   state.outside = [head];
+  // The candidate advances independently of the locally stored status.
+  candidate = head;
   await page.locator('#openViews').click();
-  await page
-    .getByText('La actualización disponible todavía no incluye la versión de esta captura.')
-    .waitFor();
+  const outside = 'La última comprobación no incluía la versión de esta captura.';
+  await page.getByText(outside, { exact: false }).waitFor();
+  assert.match(await status.innerText(), /Se detectaron cambios/);
+  await page.getByText('Datos técnicos').click();
+  await page.getByText('Última versión comprobada · aaaaaaaa').waitFor();
+  await page.getByText('Busca la última versión e instala solo los cambios pendientes.').waitFor();
   assert.match(await select({ head, historical: true }), /captura anterior/);
   assert.match(await select({ head, dirty: true }), /cambios locales/);
-  assert.match(await select({ head: state.target }), /corresponde a la actualización disponible/);
+  assert.match(await select({ head: checked }), /coincide con la versión comprobada/);
+  await page.keyboard.press('Escape');
+  state.phase = 'current';
+  await page.locator('#openViews').click();
+  await status.filter({ hasText: /Estaba al día/ }).waitFor();
+  assert.match(await select({ head: checked }), /coincide con la versión comprobada/);
+  assert.ok((await select({ head })).includes(outside));
   assert.equal(jobs, 0);
-  const start = page.getByRole('button', { name: 'Actualizar CatWorld' });
   await start.click();
   await status.filter({ hasText: /Preparando/ }).waitFor();
   assert.equal(await start.isDisabled(), true);
-  state = { ...state, phase: 'done' };
+  // An unchanged service can still be serving an earlier revision.
+  await select({ head, key: 'catworld-guide' });
+  state = {
+    ...state,
+    phase: 'done',
+    active: {
+      frontend: { revision: head, ok: true },
+      site: { revision: checked, ok: true },
+    },
+  };
 
   await status.filter({ hasText: /Actualización lista/ }).waitFor();
   assert.match(
     await page.locator('#privateViews').innerText(),
-    /corresponde a la versión instalada/,
+    /coincide con la versión comprobada/,
   );
+  assert.doesNotMatch(await select({}), /captura|versión comprobada puede verse distinta/);
+  assert.equal(await primary.count(), 0);
+  await page.getByText('Datos técnicos').click();
+  await page.getByText('Última versión comprobada · bbbbbbbb').waitFor();
+  await page.getByText('Administración y ficha · bbbbbbbb · disponible').waitFor();
+  await page.getByText('Web pública · aaaaaaaa · disponible').waitFor();
   assert.equal(jobs, 1);
   assert.equal(await start.isEnabled(), true);
 });

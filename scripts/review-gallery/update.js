@@ -2,6 +2,66 @@
 (() => {
   const panel = document.querySelector('#privateViews');
   if (!panel) return;
+  const intro = panel.querySelector('#viewsIntro');
+  const stay = panel.querySelector('#testStay');
+  const adminOrigin = ['http:', 'https:'].includes(stay?.protocol) ? stay.origin : undefined;
+  const otherLinks = [...panel.querySelectorAll('a:not([id])')];
+  const existing = new Map([
+    ['catworld-stay-deposit', stay],
+    [
+      'catworld-stay-empty',
+      otherLinks.find((link) => link.origin === adminOrigin && link.pathname === '/stays/new'),
+    ],
+    ['catworld-family-request', panel.querySelector('#testForm')],
+    [
+      'catworld-guide',
+      otherLinks.find((link) => link.protocol === 'https:' && link.origin !== adminOrigin && link.pathname === '/'),
+    ],
+  ]);
+  const calendar = ['/calendar', 'Calendario'];
+  const stays = ['/stays', 'Estadías'];
+  const intake = ['/cat-intake', 'Fichas recibidas'];
+  const destinations = new Map([
+    ['catworld-sign-in', ['/login', 'Iniciar sesión']],
+    ['catworld-quote-copy', ['/stays/quote', 'Cotizar']],
+    ['catworld-calendar', calendar],
+    ['catworld-filtered-calendar', calendar],
+    ['catworld-filtered-day', calendar],
+    ['catworld-day-retry', calendar],
+    ['catworld-stay-results', stays],
+    ['catworld-stay-dialog', stays],
+    ['catworld-outstanding-balance', ['/payments', 'Pagos']],
+    ['catworld-intake-inbox', intake],
+    ['catworld-intake-review', intake],
+    ['catworld-guide-editor-return', ['/web-publica', 'Editor de la web pública']],
+  ]);
+  const shortcut = document.createElement('a');
+  shortcut.target = '_blank';
+  shortcut.rel = 'noopener noreferrer';
+  const originalPosition = document.createComment('Original shortcut position');
+  let highlighted;
+
+  function showDestination(key) {
+    if (highlighted) {
+      delete highlighted.dataset.previewDestination;
+      if (highlighted === shortcut) shortcut.remove();
+      else originalPosition.replaceWith(highlighted);
+    }
+    highlighted = existing.get(key);
+    const route = destinations.get(key);
+    if (highlighted) highlighted.before(originalPosition);
+    else if (route && adminOrigin) {
+      const [path, title] = route;
+      shortcut.href = new URL(path, adminOrigin).href;
+      shortcut.textContent = title;
+      highlighted = shortcut;
+    }
+    if (highlighted) {
+      highlighted.dataset.previewDestination = '';
+      intro.after(highlighted);
+    }
+  }
+
   const labels = { app: 'Servidor', frontend: 'Administración y ficha', site: 'Web pública' };
   const progress = {
     checking: 'Comprobando versiones…',
@@ -21,31 +81,33 @@
   status.setAttribute('role', 'status');
   const services = document.createElement('ul');
   const info = document.createElement('p');
+  const action = document.createElement('p');
+  action.textContent = 'Busca la última versión e instala solo los cambios pendientes.';
+  action.hidden = true;
   const diagnostic = document.createElement('details');
   const heading = document.createElement('summary');
   heading.textContent = 'Datos técnicos';
   diagnostic.append(heading, services);
-  block.append(button, status, info, diagnostic);
-  panel.querySelector('#viewsIntro').after(block);
+  block.append(button, status, info, action, diagnostic);
+  intro.after(block);
 
   let timer, pending, selected, state;
   function showSource() {
     info.textContent = '';
-    if (!selected || !state?.target || !['ready', 'current', 'done'].includes(state.phase)) return;
+    if (!selected?.head || !state?.target || !['ready', 'current', 'done'].includes(state.phase)) return;
     if (selected.historical)
-      info.textContent = 'Estás viendo una captura anterior. Actualizar instala la última versión disponible.';
+      info.textContent = 'Estás viendo una captura anterior.';
     else if (selected.dirty)
       info.textContent = 'La captura incluye cambios locales que pueden faltar en la aplicación.';
     else if (state.outside?.includes(selected.head))
-      info.textContent = 'La actualización disponible todavía no incluye la versión de esta captura.';
+      info.textContent = 'La última comprobación no incluía la versión de esta captura.';
     else if (selected.head !== state.target)
-      info.textContent = 'La versión para probar puede verse distinta a la captura.';
+      info.textContent = 'La versión comprobada puede verse distinta.';
     else
-      info.textContent = state.phase === 'ready'
-        ? 'La captura corresponde a la actualización disponible. Los datos pueden variar.'
-        : 'La captura corresponde a la versión instalada. Los datos pueden variar.';
+      info.textContent = 'La captura coincide con la versión comprobada.';
   }
   document.addEventListener('gallery-selection', (event) => {
+    if (event.detail.key !== selected?.key) showDestination(event.detail.key);
     selected = event.detail;
     showSource();
   });
@@ -68,15 +130,17 @@
       pieces.push('Actualización interrumpida. Volvé a comprobar.');
     else
       pieces.push(
-        { current: 'Al día', done: 'Actualización lista', ready: 'Disponible para actualizar' }[
-          phase
-        ] ?? 'Vistas de prueba',
+        {
+          current: 'Estaba al día',
+          done: 'Actualización lista',
+          ready: 'Se detectaron cambios',
+        }[phase] ?? 'Vistas de prueba',
       );
     if (!progress[phase] && at)
       pieces.push(new Date(at).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }));
     status.textContent = pieces.join(' · ');
     const revision = document.createElement('li');
-    revision.textContent = target ? 'Versión disponible · ' + target.slice(0, 8) : '';
+    revision.textContent = target ? 'Última versión comprobada · ' + target.slice(0, 8) : '';
     services.replaceChildren(
       revision,
       ...Object.entries(labels).map(([key, title]) => {
@@ -91,6 +155,7 @@
       }),
     );
     button.disabled = Boolean(progress[phase]);
+    action.hidden = button.disabled;
     block.dataset.phase = phase;
     if (button.disabled && panel.open && !document.hidden) timer = setTimeout(() => check(), 2500);
   }
@@ -102,6 +167,7 @@
     if (start || !progress[state?.phase]) {
       state = undefined;
       showSource();
+      action.hidden = true;
       services.replaceChildren();
       status.textContent = start ? progress.checking : 'Consultando el estado…';
     }

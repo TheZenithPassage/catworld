@@ -3,6 +3,17 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+#privateViews a#testStay:not([data-preview-destination]) {
+  color: var(--accent);
+  background: var(--paper);
+  border-color: var(--line);
+}
+#privateViews a[data-preview-destination],
+#privateViews a#testStay[data-preview-destination] {
+  color: var(--on);
+  background: var(--accent);
+  border-color: var(--accent);
+}
 #privateViews .preview-update {
   margin-block: 1rem;
   padding-block: 0.9rem;
