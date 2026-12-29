@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   input,
@@ -9,8 +10,10 @@ import {
   signal,
   type Signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef, MatDialogState } from '@angular/material/dialog';
+import { tap, type Observable } from 'rxjs';
 
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
@@ -61,9 +64,11 @@ export class StayPayments {
   private readonly authSession = inject(AuthSessionService);
   private readonly api = inject(StayApiService);
   private readonly dialog = inject(MatDialog);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly i18n = inject(I18nService);
   private readonly businessTime = inject(BusinessTimeService);
   private readonly practice = inject(PracticeAccess, { optional: true });
+  private paymentAction?: MatDialogRef<PaymentActionDialog, PaymentActionDialogResult>;
 
   readonly stayRecord = input.required<Signal<Stay>>();
   readonly stay = computed(() => this.stayRecord()());
@@ -279,29 +284,34 @@ export class StayPayments {
     const selector = payment
       ? `[data-payment-id="${payment.paymentId}"][data-payment-action="${mode}"]`
       : '[data-payment-action="register"]';
-    this.dialog
-      .open<PaymentActionDialog, PaymentActionDialogData, PaymentActionDialogResult>(
-        PaymentActionDialog,
-        {
-          data: {
-            stay: this.stay(),
-            mode,
-            payment,
-            currentStay: this.stay,
-            availability: this.availability,
-            practice: typeof this.practice?.current === 'object',
-            retryAvailability: () => this.retryConfirmation.emit(),
-            writeStateChange: (writing: boolean) => this.writeStateChange.emit(writing),
-          },
-          panelClass: mode === 'annul' ? [] : 'cw-full-dialog',
-          width: '36rem',
-          maxWidth: 'calc(100vw - 2rem)',
-          autoFocus: 'first-tabbable',
-          restoreFocus: false,
-        },
-      )
+    const action = this.dialog.open<
+      PaymentActionDialog,
+      PaymentActionDialogData,
+      PaymentActionDialogResult
+    >(PaymentActionDialog, {
+      data: {
+        stay: this.stay(),
+        mode,
+        payment,
+        currentStay: this.stay,
+        availability: this.availability,
+        practice: typeof this.practice?.current === 'object',
+        retryAvailability: () => this.retryConfirmation.emit(),
+        writeStateChange: (writing: boolean) => this.writeStateChange.emit(writing),
+      },
+      panelClass: mode === 'annul' ? [] : 'cw-full-dialog',
+      width: '36rem',
+      maxWidth: 'calc(100vw - 2rem)',
+      autoFocus: 'first-tabbable',
+      closeOnNavigation: false,
+      restoreFocus: false,
+    });
+    this.paymentAction = action;
+    action
       .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
+        this.paymentAction = undefined;
         this.actionDialogOpen.set(false);
         const verification = result && 'verifyRegistration' in result;
         if (verification) {
@@ -322,6 +332,26 @@ export class StayPayments {
         if (!verification)
           this.restoreActionFocus(selector, payment?.paymentId, mode === 'register');
       });
+  }
+
+  confirmNavigation(): boolean | Observable<boolean> {
+    const action = this.paymentAction;
+    if (!action) return true;
+    if (action.getState() !== MatDialogState.OPEN)
+      return !action.componentInstance.unconfirmedRegistration();
+
+    const decision = action.componentInstance.canDismiss();
+    if (decision === true) action.close();
+    if (typeof decision === 'boolean') return decision;
+    return decision.pipe(
+      tap((discard) => {
+        if (discard) action.close();
+      }),
+    );
+  }
+
+  closePaymentAction(): void {
+    if (this.paymentAction?.getState() === MatDialogState.OPEN) this.paymentAction.close();
   }
 
   private removalConfirmationBlock(payment: StayPayment): DeletionConfirmationBlock | null {

@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
+import { defaultIfEmpty, shareReplay, tap, type Observable } from 'rxjs';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { PracticeReturn } from '../../../../core/practice/practice-return';
@@ -159,6 +160,30 @@ export class StayPricingPage {
     const finished = this.writing && !writing;
     this.writing = writing;
     if (finished && this.refreshPhase() === 'loading') this.refreshStay();
+  }
+
+  confirmPaymentNavigation(destination: string): boolean | Observable<boolean> {
+    if (!this.authSession.authenticated()) {
+      this.payments()?.closePaymentAction();
+      return true;
+    }
+    // An idle lock keeps the draft in place for the returning account.
+    if (this.authSession.idle.locked()) return false;
+
+    const decision = this.payments()?.confirmNavigation() ?? true;
+    if (typeof decision === 'boolean') return decision;
+
+    const navigation = this.router.currentNavigation();
+    return decision.pipe(
+      defaultIfEmpty(false),
+      tap((discard) => {
+        if (discard && navigation && this.router.currentNavigation()?.id !== navigation.id) {
+          // A second Back action can supersede the guard while the confirmation remains open.
+          void this.router.navigateByUrl(destination, navigation.extras);
+        }
+      }),
+      shareReplay(1),
+    );
   }
 
   private refreshStay(reason: 'foreground' | 'status' | 'resume' = 'foreground'): void {
