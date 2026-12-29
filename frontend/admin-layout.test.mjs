@@ -11,6 +11,152 @@ const engine = browserName === 'webkit' ? webkit : browserName === 'firefox' ? f
 const calendarPath = '/calendar';
 const bookingPath = '/stays/new';
 
+test(
+  'Password forms keep labels and actions readable on phones',
+  { timeout: 60_000 },
+  async (t) => {
+    const browser = await launchLayoutBrowser(t);
+    for (const path of ['/login/recover', '/login/reset-password#fixture', '/settings/password']) {
+      const context = await browser.newContext({
+        baseURL: origin,
+        viewport: { width: 390, height: 844 },
+        reducedMotion: 'reduce',
+        locale: 'es-AR',
+        serviceWorkers: 'block',
+      });
+      await serveBuild(context, new Set(), { practiceEnabled: false });
+      if (path === '/settings/password') {
+        await context.route('**/api/auth/session', (route) =>
+          route.fulfill({
+            json: {
+              user: { accountId: 'fixture', username: 'sample', role: 'ADMIN' },
+              csrfToken: 'fixture',
+            },
+          }),
+        );
+      }
+      const page = await context.newPage();
+      await page.goto(path);
+      const form = page.locator('form');
+      await form.locator('button[type="submit"]').waitFor();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      for (const width of [195, 320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('about:blank');
+        await page.goto(path);
+        await form.locator('button[type="submit"]').waitFor();
+        await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
+        for (const state of ['initial', 'error', 'corrected']) {
+          if (state === 'error') await form.locator('button[type="submit"]').click();
+          if (state === 'corrected') {
+            for (const input of await form
+              .locator('input:not([type="hidden"]):not([hidden])')
+              .all()) {
+              await input.fill('synthetic sample value');
+            }
+          }
+          await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
+          const layout = await form.evaluate((element) => {
+            const formBox = element.getBoundingClientRect();
+            const labels = [...element.querySelectorAll('mat-label')].map((label) => {
+              const range = document.createRange();
+              range.selectNodeContents(label);
+              const text = range.getBoundingClientRect();
+              const field = label.closest('mat-form-field');
+              const fieldBox = field.getBoundingClientRect();
+              const suffix = field.querySelector('[matIconSuffix]')?.getBoundingClientRect();
+              const floating = label.closest('.mdc-floating-label').getBoundingClientRect();
+              return {
+                text: label.textContent.trim(),
+                right: text.right,
+                bottom: text.bottom,
+                fieldRight: fieldBox.right,
+                labelRight: floating.right,
+                suffixTop: suffix?.top,
+                suffixLeft: suffix?.left,
+              };
+            });
+            const actions = [...element.querySelectorAll('button[type="submit"], a')].map(
+              (action) => {
+                const box = action.getBoundingClientRect();
+                return {
+                  left: box.left,
+                  right: box.right,
+                  top: box.top,
+                  height: box.height,
+                  scrollWidth: action.scrollWidth,
+                  clientWidth: action.clientWidth,
+                };
+              },
+            );
+            const feedback = [...element.querySelectorAll('mat-error, mat-hint')].map((message) => {
+              const box = message.getBoundingClientRect();
+              return {
+                bottom: box.bottom,
+                fieldBottom: message.closest('mat-form-field').getBoundingClientRect().bottom,
+                scrollWidth: message.scrollWidth,
+                clientWidth: message.clientWidth,
+              };
+            });
+            return {
+              left: formBox.left,
+              right: formBox.right,
+              labels,
+              actions,
+              feedback,
+              errors: element.querySelectorAll('mat-error').length,
+            };
+          });
+          if (state === 'error')
+            assert.ok(layout.errors > 0, `${path}: expected validation feedback`);
+          if (state === 'corrected')
+            assert.equal(layout.errors, 0, `${path}: correction cleared feedback`);
+          for (const label of layout.labels) {
+            assert.ok(
+              label.right <= Math.min(label.fieldRight, label.labelRight) + 1,
+              `${path} ${width}px ${state}: clipped label ${label.text}`,
+            );
+            if (label.suffixTop !== undefined)
+              assert.ok(
+                label.bottom <= label.suffixTop + 1 || label.right <= label.suffixLeft + 1,
+                `${path} ${width}px ${state}: label overlaps the password control: ${JSON.stringify(label)}`,
+              );
+          }
+          for (const action of layout.actions)
+            assert.ok(
+              action.left >= layout.left - 1 &&
+                action.right <= layout.right + 1 &&
+                action.height >= 44 &&
+                action.scrollWidth <= action.clientWidth + 1,
+              `${path} ${width}px ${state}: action does not fit its form`,
+            );
+          if (layout.actions.length === 2) {
+            const [first, second] = layout.actions;
+            assert.ok(
+              Math.abs(first.right - first.left - (second.right - second.left)) <= 1,
+              `${path} ${width}px ${state}: paired actions have unequal widths`,
+            );
+            if (Math.abs(first.top - second.top) > 1) {
+              assert.ok(
+                Math.abs(first.left - layout.left) <= 1 &&
+                  Math.abs(first.right - layout.right) <= 1,
+                `${path} ${width}px ${state}: wrapped actions do not fill the form`,
+              );
+            }
+          }
+          for (const message of layout.feedback)
+            assert.ok(
+              message.bottom <= message.fieldBottom + 1 &&
+                message.scrollWidth <= message.clientWidth + 1,
+              `${path} ${width}px ${state}: feedback is clipped`,
+            );
+        }
+      }
+      await context.close();
+    }
+  },
+);
+
 test('Navigation, stays and catalog actions reflow', { timeout: 60_000 }, async (t) => {
   const browser = await launchLayoutBrowser(t);
   const context = await browser.newContext({
