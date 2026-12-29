@@ -6,6 +6,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { EMPTY, Observable, Subject } from 'rxjs';
 import { vi } from 'vitest';
 
+import { BACKGROUND_READ } from '../../../../core/auth/background-read';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import type { UpcomingStay } from '../../services/upcoming-preparation.service';
@@ -180,7 +181,9 @@ describe('ArrivalsPage', () => {
       http.expectNone((req) => req.url === '/api/operations/preparation');
       visibility.mockReturnValue('visible');
       document.dispatchEvent(new Event('visibilitychange'));
-      expectPreparation().flush([]);
+      const refresh = expectPreparation();
+      expect(refresh.request.context.get(BACKGROUND_READ)).toBe(true);
+      refresh.flush([]);
     } finally {
       visibility.mockRestore();
     }

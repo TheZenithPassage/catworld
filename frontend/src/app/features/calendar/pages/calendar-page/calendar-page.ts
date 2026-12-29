@@ -36,7 +36,7 @@ import enGbLocale from '@fullcalendar/core/locales/en-gb';
 
 import { Stay } from '../../../stays/models/stay.model';
 import { StayApiService } from '../../../stays/services/stay-api.service';
-import { stayForegroundReturns } from '../../../stays/services/stay-status-reads';
+import { foregroundReturns } from '../../../../shared/foreground-returns';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import type { CalendarStayMarker } from '../../../../shared/entity-detail/entity-reference';
 import {
@@ -742,10 +742,10 @@ export class CalendarPage implements OnDestroy {
     if (this.practice) return;
     const marker = this.navigationInfo?.calendarStayMarker;
     if (marker && !this.initialDay) this.requestDateReveal(marker.date, marker.eventId);
-    stayForegroundReturns(inject(DOCUMENT))
+    foregroundReturns(inject(DOCUMENT))
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
-        if ((this.practiceAccess?.current ?? 'ordinary') === 'ordinary') this.refreshCalendar();
+        if ((this.practiceAccess?.current ?? 'ordinary') === 'ordinary') this.refreshCalendar(true);
       });
     inject(AuthSessionService)
       .sessionResumed.pipe(takeUntilDestroyed(this.destroyRef))

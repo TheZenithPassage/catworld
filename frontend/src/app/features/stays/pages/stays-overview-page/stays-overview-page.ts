@@ -36,7 +36,7 @@ import { StayStatusFilters } from '../../components/stay-status-filters/stay-sta
 import { StaySearchFiltersComponent } from '../../components/stay-search-filters/stay-search-filters';
 import { Stay, StayOverviewItem, StayOverviewStatus } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { stayForegroundReturns } from '../../services/stay-status-reads';
+import { foregroundReturns } from '../../../../shared/foreground-returns';
 import { StayStatusVisibilityPreferencesService } from '../../services/stay-status-visibility-preferences.service';
 import {
   getDefaultStaySearchFilters,
@@ -229,7 +229,7 @@ export class StaysOverviewPage {
       this.draftSearchFilters.set(this.searchFilters());
       this.loadStays(this.page());
     });
-    stayForegroundReturns(this.document)
+    foregroundReturns(this.document)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         if ((practice?.current ?? 'ordinary') === 'ordinary')
@@ -269,7 +269,7 @@ export class StaysOverviewPage {
   loadStays(page = this.requestedPage, refresh?: StayListRefresh): void {
     if (this.destroyed) return;
     const keepResults = refresh !== undefined;
-    const passive = refresh === 'scheduled';
+    const passive = refresh === 'scheduled' || refresh === 'focus';
     this.requestedPage = page;
     clearTimeout(this.statusRefreshTimer);
     if (!keepResults) this.selectedStay.set(null);

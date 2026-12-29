@@ -1699,7 +1699,10 @@ describe('CalendarPage', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       expect(preparation.load).toHaveBeenCalledTimes(previousChecks + 1);
       expect(stayApiService.getStays).toHaveBeenCalledTimes(2);
-      expect(stayApiService.getStays.mock.calls[0]).toEqual(stayApiService.getStays.mock.calls[1]);
+      const [filters, background] = stayApiService.getStays.mock.calls[0];
+      expect(background).toBe(false);
+      expect(stayApiService.getStays).toHaveBeenLastCalledWith(filters, true);
+      expect(preparation.load.mock.calls.at(-1)?.[1]).toBe(true);
       expect(old.observed).toBe(false);
       expect(component.stays()).toEqual([completed]);
       expect(component.filteredStays()).toEqual([]);

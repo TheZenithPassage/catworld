@@ -185,6 +185,7 @@ describe('StayPricingPage', () => {
 
     window.dispatchEvent(new Event('focus'));
     fixture.detectChanges();
+    expect(api.getStayById).toHaveBeenLastCalledWith('stay-1', true);
     expect(action()?.textContent?.trim()).toBe(pricing.correctAgreement);
     const summary = host.querySelector('[data-practice="stay-payment-summary"]');
     expect(summary?.getAttribute('data-practice-balance')).toBe('129000');

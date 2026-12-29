@@ -82,7 +82,7 @@ import {
   VaccineConflictResponse,
 } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { stayForegroundReturns } from '../../services/stay-status-reads';
+import { foregroundReturns } from '../../../../shared/foreground-returns';
 import { stayCreationReturnUrl } from '../../utils/stay-return-url';
 import { BACKEND_STAY_STATUS } from '../../utils/stay-status.util';
 import { isValidWholeMoney } from '../../utils/stay-money.util';
@@ -346,7 +346,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
         this.parked = parked;
         this.quotePricing()?.setPreviewSuspended(parked);
       });
-    stayForegroundReturns(inject(DOCUMENT))
+    foregroundReturns(inject(DOCUMENT))
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         if (!this.parked && !this.practice() && !this.submitting() && !this.confirmingVaccines) {

@@ -25,7 +25,8 @@ import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { ScheduledStayDetail, StayApiService } from '../../services/stay-api.service';
-import { stayForegroundReturns, StayStatusReads } from '../../services/stay-status-reads';
+import { foregroundReturns } from '../../../../shared/foreground-returns';
+import { StayStatusReads } from '../../services/stay-status-reads';
 import { Stay } from '../../models/stay.model';
 import { stayConfirmationResult } from '../../utils/stay-confirmation';
 import { formatPesos } from '../../utils/stay-money.util';
@@ -194,7 +195,7 @@ export class StayDetail {
       this.invalidateOperational();
       this.deletionGeneration++;
     });
-    stayForegroundReturns(this.document)
+    foregroundReturns(this.document)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.refreshStatus());
     this.auth.sessionResumed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
@@ -292,25 +293,30 @@ export class StayDetail {
       },
     });
   }
-  private refreshStatus(background = false): void {
+  private refreshStatus(source: 'return' | 'timer' = 'return'): void {
     const activeId = this.entityId();
-    if (!background && this.loadedEntityId === activeId && !this.loading() && !this.error()) {
+    if (
+      source === 'return' &&
+      this.loadedEntityId === activeId &&
+      !this.loading() &&
+      !this.error()
+    ) {
       // The status read does not include payments made while this tab was away.
-      this.loadPricingGate(activeId);
+      this.loadPricingGate(activeId, true);
     }
     this.statusReads.afterCurrent((queued) => {
       const id = this.entityId();
       if (this.loading()) return;
       if (this.error()) {
-        this.load(id, background);
+        this.load(id, true);
         return;
       }
       if (this.loadedEntityId !== id) {
-        if (queued) this.load(id);
+        if (queued) this.load(id, true);
         return;
       }
 
-      this.statusReads.replace(this.api.getStayDetail(id, background), {
+      this.statusReads.replace(this.api.getStayDetail(id, true), {
         next: (detail) => {
           if (id === this.entityId()) this.applyDetail(detail);
         },
@@ -325,7 +331,7 @@ export class StayDetail {
     clearTimeout(this.statusRefreshTimer);
     if (detail.statusRefreshDelay !== undefined) {
       this.statusRefreshTimer = setTimeout(
-        () => this.refreshStatus(true),
+        () => this.refreshStatus('timer'),
         detail.statusRefreshDelay,
       );
     }

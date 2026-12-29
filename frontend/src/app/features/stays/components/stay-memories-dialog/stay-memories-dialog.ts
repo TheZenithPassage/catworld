@@ -34,7 +34,7 @@ import {
   DiscardChangesDialog,
   openDiscardChangesDialog,
 } from '../../../../shared/discard-changes-dialog/discard-changes-dialog';
-import { stayForegroundReturns } from '../../services/stay-status-reads';
+import { foregroundReturns } from '../../../../shared/foreground-returns';
 import {
   StayMemories,
   StayMemory,
@@ -219,7 +219,7 @@ export class StayMemoriesDialog {
       const handle = setInterval(() => this.read(true), POLL_DELAY);
       onCleanup(() => clearInterval(handle));
     });
-    stayForegroundReturns(this.document)
+    foregroundReturns(this.document)
       .pipe(takeUntilDestroyed())
       .subscribe(() => {
         if (

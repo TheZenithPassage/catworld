@@ -355,6 +355,7 @@ describe('StayDetail scheduled dates and recorded movements', () => {
 
     window.dispatchEvent(new Event('focus'));
     const previousPricing = http.expectOne(url);
+    expect(previousPricing.request.context.get(BACKGROUND_READ)).toBe(true);
     window.dispatchEvent(new Event('blur'));
     window.dispatchEvent(new Event('focus'));
     http.expectOne(url).flush(null, { status: 503, statusText: 'Unavailable' });

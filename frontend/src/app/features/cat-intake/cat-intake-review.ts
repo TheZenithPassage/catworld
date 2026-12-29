@@ -1,7 +1,9 @@
 import { SectionHelp } from '../../shared/guidance/section-help';
 import { HelpTarget } from '../../shared/guidance/guidance';
 import type { CatPhotoFrame } from '../cats/models/cat.model';
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { PracticeAccess } from '../../core/practice/practice-access';
 import {
   afterNextRender,
@@ -30,7 +32,7 @@ import {
   MatDialogTitle,
 } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
-import { distinctUntilChanged, finalize, map, Observable, Subscription } from 'rxjs';
+import { distinctUntilChanged, finalize, map, merge, Observable, Subscription } from 'rxjs';
 
 import { I18nService } from '../../core/i18n/i18n.service';
 import { CAT_INTAKE_TRANSLATIONS } from '../../core/i18n/translations/cat-intake.translations';
@@ -59,6 +61,7 @@ import {
   catLitterLabel,
   catOwnLitterDetail,
 } from '../cats/utils/cat-litter-label';
+import { foregroundReturns } from '../../shared/foreground-returns';
 import { calendarReturnUrl } from '../stays/utils/stay-return-url';
 import { CatIntakeApi } from './cat-intake-api';
 import { catIntakeFieldLabel } from './cat-intake-field-label';
@@ -157,6 +160,8 @@ import { ContextHelp } from '../../shared/guidance/context-help';
 })
 export class CatIntakeReview {
   private readonly api = inject(CatIntakeApi);
+  private readonly auth = inject(AuthSessionService);
+  private readonly document = inject(DOCUMENT);
   private readonly practice = inject(PracticeAccess, { optional: true });
   private readonly profileOptions = inject(CatProfileOptionsService);
   private readonly catalogTextConfirmation = inject(CatalogTextConfirmation);
@@ -177,11 +182,19 @@ export class CatIntakeReview {
   private readonly queueItems = viewChildren<unknown, ElementRef<HTMLButtonElement>>('queueItem', {
     read: ElementRef,
   });
+  private readonly refreshRetry = viewChild<unknown, ElementRef<HTMLButtonElement>>(
+    'refreshRetry',
+    {
+      read: ElementRef,
+    },
+  );
   private readonly dateEditors = viewChildren(TemporalPicker);
   private readonly queryParams = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
   private detailRequests = new Subscription();
+  private queueRequest?: Subscription;
+  private queueOrigin?: { id: string; ownerId?: string };
   private photoDialog?: MatDialogRef<unknown>;
   private adjustment?: AdjustmentSnapshot;
   private discardDialog?: ReturnType<typeof openDiscardChangesDialog>;
@@ -224,6 +237,7 @@ export class CatIntakeReview {
   });
   readonly loading = signal(true);
   readonly listFailed = signal(false);
+  readonly refreshFailed = signal(false);
   readonly selectedId = signal<string | null>(null);
   readonly detail = signal<CatIntakeReviewDetail | null>(null);
   readonly reviewSubject = computed(() => {
@@ -380,30 +394,74 @@ export class CatIntakeReview {
         else if (this.selectedId()) this.back();
       });
     if (!this.route.snapshot.queryParamMap.get('reviewId')) this.loadPending();
+    merge(foregroundReturns(this.document), this.auth.sessionResumed)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.refreshQueue());
   }
 
-  loadPending(previous?: { id: string; ownerId?: string }): void {
+  loadPending(previous?: { id: string; ownerId?: string }, background = false): void {
+    this.queueRequest?.unsubscribe();
+    this.queueOrigin = previous;
     this.loading.set(true);
     this.listFailed.set(false);
-    this.api
-      .listReview()
-      .pipe(takeUntilDestroyed(this.destroyRef))
+    this.refreshFailed.set(false);
+    this.queueRequest = this.api
+      .listReview(background)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.loading.set(false);
+          this.queueOrigin = undefined;
+        }),
+      )
       .subscribe({
         next: (items) => {
           this.pending.set(items);
-          this.loading.set(false);
           if (previous) this.focusQueue(previous);
         },
         error: () => {
           this.listFailed.set(true);
-          this.loading.set(false);
           if (previous) this.focusAfterRender(() => this.queueHeading()?.nativeElement);
         },
       });
   }
 
+  refreshQueue(): void {
+    if (
+      this.selectedId() ||
+      this.listFailed() ||
+      this.document.visibilityState !== 'visible' ||
+      (this.practice?.current ?? 'ordinary') !== 'ordinary' ||
+      this.auth.idle.locked()
+    )
+      return;
+
+    // A request sent before the tab was hidden may still return the old queue.
+    if (this.loading()) return this.loadPending(this.queueOrigin, true);
+    this.queueRequest?.unsubscribe();
+    this.queueRequest = this.api
+      .listReview(true)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (items) => {
+          const active = this.document.activeElement;
+          const focusedId = this.queueItems().find(({ nativeElement }) => nativeElement === active)
+            ?.nativeElement.dataset['reviewItem'];
+          const previous = this.pending().find((item) => item.id === focusedId);
+          this.pending.set(items);
+          this.refreshFailed.set(false);
+          if (previous) this.focusQueue(previous);
+          else if (active === this.refreshRetry()?.nativeElement) {
+            this.focusAfterRender(() => this.queueHeading()?.nativeElement);
+          }
+        },
+        error: () => this.refreshFailed.set(true),
+      });
+  }
+
   open(id: string, reason?: 'queue' | 'stale'): void {
     if (this.saving()) return;
+    this.queueRequest?.unsubscribe();
     this.clearDetail();
     this.selectedId.set(id);
     this.notice.set(reason === 'stale' ? 'stale' : null);

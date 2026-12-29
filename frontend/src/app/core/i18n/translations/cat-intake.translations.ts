@@ -36,6 +36,9 @@ export const CAT_INTAKE_TRANSLATIONS = {
       pending: 'Pendientes de revisión',
       empty: 'No hay fichas pendientes.',
       loadFailed: 'No se pudieron cargar las fichas.',
+      refreshFailed: 'No se pudieron actualizar las fichas. Se muestran los últimos resultados.',
+      refreshEmptyFailed:
+        'No se pudieron actualizar las fichas. La última consulta no encontró fichas pendientes.',
       detailFailed: 'No se pudo abrir la ficha.',
       unavailable: 'Esta ficha ya no está disponible para revisión.',
       approveFailed:
@@ -172,6 +175,9 @@ export const CAT_INTAKE_TRANSLATIONS = {
       pending: 'Pending review',
       empty: 'There are no forms awaiting review.',
       loadFailed: 'The submissions could not be loaded.',
+      refreshFailed: 'The submissions could not be refreshed. Showing the last results.',
+      refreshEmptyFailed:
+        'The submissions could not be refreshed. The last check found no forms awaiting review.',
       detailFailed: 'The submission could not be opened.',
       unavailable: 'This submission is no longer available to review.',
       approveFailed: 'We couldn’t approve the submission. Check the values to save and try again.',
