@@ -37,7 +37,7 @@
   ]);
   const shortcut = document.createElement('a');
   shortcut.target = '_blank';
-  shortcut.rel = 'noopener';
+  shortcut.rel = 'noopener noreferrer';
   const originalPosition = document.createComment('Original shortcut position');
   let highlighted;
 
@@ -82,7 +82,7 @@
   const services = document.createElement('ul');
   const info = document.createElement('p');
   const action = document.createElement('p');
-  action.textContent = 'Comprueba la última versión e instala si hace falta.';
+  action.textContent = 'Busca la última versión e instala solo los cambios pendientes.';
   action.hidden = true;
   const diagnostic = document.createElement('details');
   const heading = document.createElement('summary');
@@ -94,7 +94,7 @@
   let timer, pending, selected, state;
   function showSource() {
     info.textContent = '';
-    if (!selected || !state?.target || !['ready', 'current', 'done'].includes(state.phase)) return;
+    if (!selected?.head || !state?.target || !['ready', 'current', 'done'].includes(state.phase)) return;
     if (selected.historical)
       info.textContent = 'Estás viendo una captura anterior.';
     else if (selected.dirty)
@@ -103,12 +103,8 @@
       info.textContent = 'La última comprobación no incluía la versión de esta captura.';
     else if (selected.head !== state.target)
       info.textContent = 'La versión comprobada puede verse distinta.';
-    else if (state.phase === 'ready')
-      info.textContent = 'La captura coincide con la versión comprobada.';
-    else if (state.phase === 'current')
-      info.textContent = 'La captura coincidía con la versión instalada.';
     else
-      info.textContent = 'La captura corresponde a la versión instalada.';
+      info.textContent = 'La captura coincide con la versión comprobada.';
   }
   document.addEventListener('gallery-selection', (event) => {
     if (event.detail.key !== selected?.key) showDestination(event.detail.key);
@@ -137,7 +133,7 @@
         {
           current: 'Estaba al día',
           done: 'Actualización lista',
-          ready: 'Había una actualización',
+          ready: 'Se detectaron cambios',
         }[phase] ?? 'Vistas de prueba',
       );
     if (!progress[phase] && at)

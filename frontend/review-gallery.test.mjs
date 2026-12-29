@@ -440,10 +440,10 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   await page.locator('#openViews').click();
   const outside = 'La última comprobación no incluía la versión de esta captura.';
   await page.getByText(outside, { exact: false }).waitFor();
-  assert.match(await status.innerText(), /Había una actualización/);
+  assert.match(await status.innerText(), /Se detectaron cambios/);
   await page.getByText('Datos técnicos').click();
   await page.getByText('Última versión comprobada · aaaaaaaa').waitFor();
-  await page.getByText('Comprueba la última versión e instala si hace falta.').waitFor();
+  await page.getByText('Busca la última versión e instala solo los cambios pendientes.').waitFor();
   assert.match(await select({ head, historical: true }), /captura anterior/);
   assert.match(await select({ head, dirty: true }), /cambios locales/);
   assert.match(await select({ head: checked }), /coincide con la versión comprobada/);
@@ -451,22 +451,29 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   state.phase = 'current';
   await page.locator('#openViews').click();
   await status.filter({ hasText: /Estaba al día/ }).waitFor();
-  assert.match(await select({ head: checked }), /coincidía con la versión instalada/);
+  assert.match(await select({ head: checked }), /coincide con la versión comprobada/);
   assert.ok((await select({ head })).includes(outside));
   assert.equal(jobs, 0);
   await start.click();
   await status.filter({ hasText: /Preparando/ }).waitFor();
   assert.equal(await start.isDisabled(), true);
-  state = { ...state, phase: 'done', active: { frontend: { revision: head, ok: true } } };
+  // An unchanged service can still be serving an earlier revision.
+  await select({ head, key: 'catworld-guide' });
+  state = { ...state, phase: 'done', active: {
+    frontend: { revision: head, ok: true }, site: { revision: checked, ok: true },
+  } };
 
   await status.filter({ hasText: /Actualización lista/ }).waitFor();
   assert.match(
     await page.locator('#privateViews').innerText(),
-    /corresponde a la versión instalada/,
+    /coincide con la versión comprobada/,
   );
+  assert.doesNotMatch(await select({}), /captura|versión comprobada puede verse distinta/);
+  assert.equal(await primary.count(), 0);
   await page.getByText('Datos técnicos').click();
   await page.getByText('Última versión comprobada · bbbbbbbb').waitFor();
   await page.getByText('Administración y ficha · bbbbbbbb · disponible').waitFor();
+  await page.getByText('Web pública · aaaaaaaa · disponible').waitFor();
   assert.equal(jobs, 1);
   assert.equal(await start.isEnabled(), true);
 });
