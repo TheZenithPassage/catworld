@@ -43,6 +43,7 @@
                     type="button"
                     class="summary-link cw-inline-link"
                     [attr.data-practice-open-stay]="movement.stay.stayId"
+                    [attr.aria-label]="catNames(movement) + ' · ' + movement.stay.ownerName"
                     (click)="data.openStay(movement.stay.stayId)"
                   >
                     {{ catNames(movement) }}
