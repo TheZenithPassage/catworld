@@ -77,15 +77,16 @@ function showNotice(message) {
 function list() {
   const box = $('#list');
   const query = searchable($('#find').value.trim());
-  const items = productCards($('#products').value);
-  const count = items.filter(hasPair).length;
-  const shortcut = $('#compareChanges');
   const exit = comparing && filter === $('#products').value;
-  shortcut.hidden = Boolean(query) || (!exit && !count);
-  shortcut.textContent = exit ? 'Ver todas · ' + items.length :
-    'Comparar en ' + deviceNames[device] + ' · ' + count;
+  const all = productCards($('#products').value);
+  const pairs = all.filter(hasPair);
+  const shortcut = $('#compareChanges');
+  shortcut.hidden = !exit && (Boolean(query) || !pairs.length);
+  shortcut.textContent = exit ? 'Ver todas · ' + all.length :
+    'Comparar en ' + deviceNames[device] + ' · ' + pairs.length;
+  $('#browseTitle').textContent = exit ? 'Cambios en ' + deviceNames[device] : 'Capturas';
   box.replaceChildren();
-  for (const card of items) {
+  for (const card of exit ? pairs : all) {
     const current = card.versions[0];
     if (!searchable(current.title + ' ' + current.context.split(' · ')[0]).includes(query)) continue;
     const button = document.createElement('button');
@@ -105,7 +106,7 @@ function list() {
     button.onclick = () => {
       $('#browse').close();
       filter = $('#products').value;
-      comparing = false;
+      comparing = exit;
       navigate(card);
     };
     box.append(button);

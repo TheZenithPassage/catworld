@@ -214,6 +214,10 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
   assert.equal(await page.locator('#counter').innerText(), '1 de 2');
   await click('#next');
   assert.match(current(), /card=phone-pair&version=p&ref=o/);
+  await click('#library');
+  assert.equal(await page.locator('#list button').count(), 2);
+  await page.locator('#list button').last().click();
+  assert.equal(await page.locator('#counter').innerText(), '2 de 2');
   await click('[data-side=before]');
   await click('#prev');
   assert.match(current(), /card=one&version=e&ref=a&device=phone&side=before/);
