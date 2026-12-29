@@ -223,7 +223,7 @@ export interface StaysTranslations {
     title: string;
     create: string;
     statusFiltersAriaLabel: string;
-    openDetailAriaLabel: (cats: string, owner: string, start: string, end: string) => string;
+    openDetailAriaLabel: string;
     loading: string;
     retry: string;
     empty: string;
@@ -599,8 +599,7 @@ export const STAYS_TRANSLATIONS = {
       title: 'Estadías',
       create: 'Crear estadía',
       statusFiltersAriaLabel: 'Filtros de estado de estadías',
-      openDetailAriaLabel: (cats, owner, start, end) =>
-        `Abrir detalle de la estadía de ${cats}, de ${owner}, del ${start} al ${end}`,
+      openDetailAriaLabel: 'Abrir detalle de la estadía',
       loading: 'Cargando estadías...',
       retry: 'Reintentar',
       empty: 'Todavía no hay estadías registradas.',
@@ -974,8 +973,7 @@ export const STAYS_TRANSLATIONS = {
       title: 'Stays',
       create: 'Create stay',
       statusFiltersAriaLabel: 'Stay status filters',
-      openDetailAriaLabel: (cats, owner, start, end) =>
-        `Open stay details for ${cats}, owned by ${owner}, from ${start} to ${end}`,
+      openDetailAriaLabel: 'Open stay details',
       loading: 'Loading stays...',
       retry: 'Retry',
       empty: 'No stays have been recorded yet.',

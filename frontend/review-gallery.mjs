@@ -48,6 +48,14 @@ export const gallerySteps = {
     path: '/calendar',
     ready: '#calendar-applied-filters:not(:empty)',
   },
+  'quote-copy': {
+    title: 'Copiar cotización',
+    area: 'Cotizar',
+    caption: '¿Se ve el precio redondeado y la confirmación de copia junto al botón?',
+    path: '/stays/quote',
+    ready: '#quote-copy:not([disabled])',
+    frameFrom: '.quote-total-value',
+  },
   'stay-results': {
     title: 'Buscar una estadía',
     area: 'Estadías',

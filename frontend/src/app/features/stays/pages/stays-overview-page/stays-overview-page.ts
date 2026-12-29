@@ -374,13 +374,9 @@ export class StaysOverviewPage {
     return s.cats.map((c) => c.name).join(', ');
   }
   getOpenDetailAriaLabel(s: StayOverviewItem): string {
-    const identity = this.text().stays.overview.openDetailAriaLabel(
-      s.cats.map((cat) => cat.name).join(', '),
-      s.ownerName,
-      this.formatDate(s.startAt),
-      this.formatDate(s.endAt),
-    );
-    const label = `${identity}. ${this.getStayStatus(s)}.`;
+    const dates = `${this.formatDate(s.startAt)} — ${this.formatDate(s.endAt)}`;
+    const visible = `${this.getCatNames(s)} ${this.getStayStatus(s)} ${s.ownerName} ${dates}`;
+    const label = `${visible}. ${this.text().stays.overview.openDetailAriaLabel}.`;
 
     return this.hasTransferAssistance(s)
       ? `${label} ${this.text().stays.operationalIndicators.transferAssistance}.`
