@@ -77,6 +77,11 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
             ],
           },
           {
+            key: 'phone-pair',
+            product: 'CatWorld',
+            versions: [version('p'), version('o', { ...images, phone: original.phone })],
+          },
+          {
             key: 'missing-pair',
             product: 'CatWorld',
             versions: [
@@ -193,7 +198,39 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
   }
   await click('[data-side=both]');
   assert.equal(await image.count(), 2);
+  await page.setViewportSize({ width: 390, height: 720 });
+  await click('#library');
+  assert.match(await page.locator('#compareChanges').innerText(), /Comparar en móvil · 2/);
+  await click('#compareChanges');
+  assert.match(current(), /card=one&version=e&ref=a&device=phone&side=after/);
+  assert.equal(await page.locator('#counter').innerText(), '1 de 2');
+  await click('#next');
+  assert.match(current(), /card=phone-pair&version=p&ref=o/);
+  await click('[data-side=before]');
+  await click('#prev');
+  assert.match(current(), /card=one&version=e&ref=a&device=phone&side=before/);
+  await click('#library');
+  await click('#compareChanges');
+  assert.equal(await page.locator('#counter').innerText(), '1 de 4');
+  assert.match(current(), /card=one&version=e&ref=a&device=phone&side=before/);
   assert.deepEqual(errors, []);
+});
+
+test('capture noise never masks a sharp pixel or a broad color change', async (t) => {
+  const { roundingOnly } = await import('./review-gallery.mjs');
+  const browser = await chromium.launch({ channel: process.env.CATWORLD_LAYOUT_BROWSER });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 120, height: 100 } });
+  const capture = async (value, size) => {
+    await page.setContent(
+      `<body style="margin:0;background:#fff"><div style="width:${size}px;height:${size}px;background:rgb(${value},255,255)"></div></body>`,
+    );
+    return (await page.screenshot()).toString('base64');
+  };
+  const white = await capture(255, 120);
+  assert.equal(await page.evaluate(roundingOnly, [white, await capture(254, 1)]), true);
+  assert.equal(await page.evaluate(roundingOnly, [white, await capture(252, 1)]), false);
+  assert.equal(await page.evaluate(roundingOnly, [white, await capture(254, 100)]), false);
 });
 
 test('only approved synthetic checkpoints have a gallery destination', async () => {

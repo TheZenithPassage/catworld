@@ -26,6 +26,8 @@ async function inspect(page, name) {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const screenshot = test.info().outputPath(name + '.png');
     const gallery = await publication(page, name);
+    // These are resting states. The last click must not highlight a different action at each width.
+    if (gallery) await page.mouse.move(1, 1);
     const bytes = await page.screenshot({ path: screenshot, animations: 'disabled', scale: 'css' });
     await test.info().attach(name, { path: screenshot });
     const { violations, incomplete } = await new AxeBuilder({ page })

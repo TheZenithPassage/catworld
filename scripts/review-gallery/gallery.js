@@ -27,12 +27,14 @@ let side = ['before', 'after', 'both'].includes(from.get('side')) ? from.get('si
 let cards = [];
 let question, after, before, updates;
 let filter = '';
+let comparing = false;
 const references = new Map();
 const frames = new Map();
 const seen = key => {
   try { return localStorage.getItem('gallery.viewed.' + key); } catch { return null; }
 };
-const available = () => cards.filter(c => !filter || c.product === filter);
+const productCards = (product = filter) => cards.filter(c => !product || c.product === product);
+const available = () => comparing ? productCards().filter(hasPair) : productCards();
 const keyForFrame = () => question.key + '/' + device;
 
 function referencesFor(card, current, older) {
@@ -40,6 +42,13 @@ function referencesFor(card, current, older) {
   const last = references.has(card.key) ? references.get(card.key) : seen(card.key);
   const previous = comparable.find(v => v.id === last);
   return { comparable, previous, baseline: previous || comparable.at(-1) };
+}
+
+function hasPair(card) {
+  const [current, ...older] = card.versions;
+  const { baseline } = referencesFor(card, current, older);
+  return Boolean(current.images[device] && baseline?.images[device] &&
+    current.images[device] !== baseline.images[device]);
 }
 
 function changes(current, baseline) {
@@ -62,8 +71,14 @@ function showNotice(message) {
 function list() {
   const box = $('#list');
   const query = searchable($('#find').value.trim());
+  const items = productCards($('#products').value);
+  const count = items.filter(hasPair).length;
+  const shortcut = $('#compareChanges');
+  shortcut.hidden = Boolean(query) || (!comparing && !count);
+  shortcut.textContent = comparing ? 'Ver todas · ' + items.length :
+    'Comparar en ' + deviceNames[device] + ' · ' + count;
   box.replaceChildren();
-  for (const card of available()) {
+  for (const card of items) {
     const current = card.versions[0];
     if (!searchable(current.title + ' ' + current.context.split(' · ')[0]).includes(query)) continue;
     const button = document.createElement('button');
@@ -83,6 +98,7 @@ function list() {
     button.onclick = () => {
       $('#browse').close();
       filter = $('#products').value;
+      comparing = false;
       navigate(card);
     };
     box.append(button);
@@ -93,6 +109,8 @@ function list() {
 
 function navigation() {
   const items = available();
+  $('#libraryName').textContent = comparing ? 'Cambios' : 'Galería';
+  $('#library').setAttribute('aria-label', comparing ? 'Cambios. Abrir galería de capturas' : 'Abrir galería de capturas');
   const position = items.indexOf(question);
   $('#counter').textContent = (position + 1) + ' de ' + items.length;
   $('#prev').disabled = position <= 0;
@@ -229,6 +247,7 @@ function comparisonLink() {
 }
 
 function navigate(next) {
+  if (comparing) return openCard(next);
   const shared = next.versions.some(v => v.id === after?.id);
   openCard(next, shared ? after.id : undefined, shared ? $('#reference').value : undefined);
 }
@@ -248,7 +267,19 @@ $('#library').onclick = () => {
   $('#browse').showModal();
 };
 $('#find').oninput = list;
-$('#products').onchange = e => { filter = e.target.value; list(); };
+$('#products').onchange = list;
+$('#compareChanges').onclick = () => {
+  $('#browse').close();
+  if (comparing) {
+    comparing = false;
+    navigation();
+    return;
+  }
+  filter = $('#products').value;
+  comparing = true;
+  side = 'after';
+  openCard(available()[0]);
+};
 $('#browse').onclose = () => {
   if (question && !available().includes(question)) filter = '';
   if (question && !$('main').hidden) navigation();
@@ -258,8 +289,8 @@ $('#history').onclick = () => {
   $('#details').showModal();
   $('#details').scrollTop = 0;
 };
-$('#version').onchange = e => openCard(question, e.target.value);
-$('#reference').onchange = e => openCard(question, after.id, e.target.value);
+$('#version').onchange = e => { comparing = false; openCard(question, e.target.value); };
+$('#reference').onchange = e => { comparing = false; openCard(question, after.id, e.target.value); };
 $('#copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText(comparisonLink());
@@ -268,7 +299,12 @@ $('#copy').onclick = async () => {
     $('#copied').textContent = 'Podés copiar el enlace desde la barra del navegador.';
   }
 };
-for (const b of document.querySelectorAll('[data-device]')) b.onclick = () => { device = b.dataset.device; render(); };
+for (const b of document.querySelectorAll('[data-device]')) b.onclick = () => {
+  if (device !== b.dataset.device) comparing = false;
+  device = b.dataset.device;
+  navigation();
+  render();
+};
 for (const b of document.querySelectorAll('[data-side]')) b.onclick = () => { side = b.dataset.side; render(); };
 wide.onchange = render;
 portrait.onchange = render;
@@ -388,6 +424,7 @@ document.addEventListener('keydown', e => {
 
 function load(incoming, selection) {
   cards = incoming;
+  comparing = false;
   filter = '';
   $('#products').replaceChildren(new Option('Todos', ''), ...[...new Set(cards.map(c => c.product))].map(p => new Option(p, p)));
   $('#products').closest('label').hidden = $('#products').options.length <= 2;
