@@ -2009,6 +2009,10 @@ describe('EntityDetailDialog', () => {
     };
     const authoritative = { ...operationalStay, notes: 'authoritative update' };
     const pending = new Subject<Stay>();
+    const discard = vi
+      .fn()
+      .mockReturnValueOnce({ afterClosed: () => of(false) })
+      .mockReturnValueOnce({ afterClosed: () => of(true) });
     api.getOwnerDetail.mockReturnValue(
       of({ ...detail(owner), stays: { totalElements: 1, items: [relationshipStay] } }),
     );
@@ -2041,7 +2045,7 @@ describe('EntityDetailDialog', () => {
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: AuthSessionService, useValue: { hasRole: () => true, sessionResumed: EMPTY } },
         { provide: NightlyReferenceRateApiService, useValue: { getCurrentRates: () => of([]) } },
-        { provide: MatDialog, useValue: { open: vi.fn() } },
+        { provide: MatDialog, useValue: { open: discard } },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(EntityDetailDialog);
@@ -2064,6 +2068,11 @@ describe('EntityDetailDialog', () => {
       .componentInstance as StayEditor;
     editor.notes.set('discard me');
     root.querySelector<HTMLButtonElement>('.header-cancel-button')!.click();
+    fixture.detectChanges();
+    expect(editor.notes()).toBe('discard me');
+    expect(fixture.debugElement.query(By.directive(StayEditor))).not.toBeNull();
+
+    root.querySelector<HTMLButtonElement>('.cancel-edit')!.click();
     fixture.detectChanges();
     expect(fixture.debugElement.query(By.directive(StayEditor))).toBeNull();
 
@@ -2100,6 +2109,7 @@ describe('EntityDetailDialog', () => {
     expect(fixture.debugElement.query(By.directive(StayEditor))).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('authoritative update');
     expect(stayApi.getStayDetail).toHaveBeenCalledTimes(2);
+    expect(discard).toHaveBeenCalledTimes(2);
   });
 
   it.each([

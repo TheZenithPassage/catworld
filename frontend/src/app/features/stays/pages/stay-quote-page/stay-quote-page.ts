@@ -12,10 +12,12 @@ import { CREATION_FLOW_QUERY_PARAM } from '../../../../core/creation-flow/creati
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
+import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { StayQuotePricing } from '../../components/stay-quote-pricing/stay-quote-pricing';
 import { STAY_QUOTE_TRANSLATIONS } from '../../components/stay-quote-pricing/stay-quote.translations';
-import { StayQuoteBasis } from '../../models/stay-quote.model';
+import { StayQuoteBasis, StayQuoteDraft } from '../../models/stay-quote.model';
+import { formatPesos } from '../../utils/stay-money.util';
 
 import { ContextHelp } from '../../../../shared/guidance/context-help';
 
@@ -45,6 +47,11 @@ export class StayQuotePage {
   private readonly i18n = inject(I18nService);
   private readonly pricing = viewChild(StayQuotePricing);
   private readonly feedback = new FormFeedback();
+  private readonly clipboardResult = signal<{
+    quote: StayQuoteDraft;
+    message: 'quoteCopied' | 'quoteCopyFailed';
+  } | null>(null);
+  private copyingQuote = false;
 
   private readonly params = this.route.snapshot.queryParamMap;
   readonly returningQuote = this.creationFlow.consumeStayQuote();
@@ -132,6 +139,46 @@ export class StayQuotePage {
       transferWaived: this.hasTransfer() && this.transferWaived(),
     };
   });
+
+  protected readonly copyableQuote = computed(() => {
+    const basis = this.basis();
+    const pricing = this.pricing();
+    // The form can change before Angular passes the new basis to the pricing component.
+    const quote = basis && pricing?.basis() === basis ? pricing.draft() : null;
+    return quote?.preview.total != null ? quote : null;
+  });
+  protected readonly copyFeedback = computed(() => {
+    const result = this.clipboardResult();
+    return result && result.quote === this.copyableQuote() ? result.message : null;
+  });
+
+  protected async copyQuote(): Promise<void> {
+    const quote = this.copyableQuote();
+    const total = quote?.preview.total;
+    if (!quote || total == null || this.navigating() || this.copyingQuote) return;
+
+    const { request } = quote;
+    const labels = this.copy();
+    const dateLocale = this.i18n.dateLocale();
+    const locale = this.i18n.formattingLocale();
+    const text = [
+      `${labels.startDate}: ${formatLocalDate(request.startAt.slice(0, 10), dateLocale)}`,
+      `${labels.endDate}: ${formatLocalDate(request.endAt.slice(0, 10), dateLocale)}`,
+      `${labels.catCount}: ${new Intl.NumberFormat(locale).format(request.catCount)}`,
+      `${labels.total}: ${formatPesos(total, locale)}`,
+    ].join('\n');
+
+    this.copyingQuote = true;
+    this.clipboardResult.set(null);
+    try {
+      await navigator.clipboard.writeText(text);
+      this.clipboardResult.set({ quote, message: 'quoteCopied' });
+    } catch {
+      this.clipboardResult.set({ quote, message: 'quoteCopyFailed' });
+    } finally {
+      this.copyingQuote = false;
+    }
+  }
 
   changeTransfer(leg: 'arrival' | 'departure', required: boolean): void {
     const option = leg === 'arrival' ? this.arrivalTransfer : this.departureTransfer;

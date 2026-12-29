@@ -124,19 +124,40 @@
     />
 
     <div class="quote-actions">
-      <app-context-help topic="quote" />
       <button mat-button type="button" (click)="goBack()">{{ labels.back }}</button>
-      <button
-        mat-flat-button
-        type="button"
-        cwHelp="quote"
-        id="quote-book"
-        data-practice="quote-book"
-        [disabled]="navigating()"
-        (click)="toBooking()"
-      >
-        {{ labels.book }}
-      </button>
+      <div class="quote-copy-action">
+        @let message = copyFeedback();
+        <p
+          class="quote-copy-status"
+          role="status"
+          [class.quote-warning]="message === 'quoteCopyFailed'"
+        >
+          {{ message ? labels[message] : '' }}
+        </p>
+        <button
+          mat-stroked-button
+          type="button"
+          id="quote-copy"
+          [disabled]="!copyableQuote() || navigating()"
+          (click)="copyQuote()"
+        >
+          {{ labels.copyQuote }}
+        </button>
+      </div>
+      <div class="quote-book-action">
+        <app-context-help topic="quote" />
+        <button
+          mat-flat-button
+          type="button"
+          cwHelp="quote"
+          id="quote-book"
+          data-practice="quote-book"
+          [disabled]="navigating()"
+          (click)="toBooking()"
+        >
+          {{ labels.book }}
+        </button>
+      </div>
     </div>
   </div>
 </section>

@@ -8,6 +8,7 @@ import { adminGuard } from './core/auth/admin.guard';
 import { RuntimeConfigService } from './core/config/runtime-config.service';
 import { PracticeAccess } from './core/practice/practice-access';
 import type { PublicSiteEditor } from './features/public-site/public-site-editor';
+import type { StayPricingPage } from './features/stays/pages/stay-pricing-page/stay-pricing-page';
 
 export const confirmCatDraftNavigation: CanDeactivateFn<unknown> = (
   _component,
@@ -145,6 +146,10 @@ export const routes: Routes = [
   {
     path: 'stays/:id/pricing',
     canActivate: [authGuard],
+    canDeactivate: [
+      (component: StayPricingPage, _route, _current, next) =>
+        component.confirmPaymentNavigation(next.url),
+    ],
     loadComponent: () =>
       import('./features/stays/pages/stay-pricing-page/stay-pricing-page').then(
         (m) => m.StayPricingPage,

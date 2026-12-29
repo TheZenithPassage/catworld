@@ -107,7 +107,7 @@
         @let isArrival = type === 'ARRIVAL';
         @let scheduled = isArrival ? stay.startAt : stay.endAt;
         <div
-          class="detail-field"
+          class="detail-field detail-field-movement"
           [attr.data-practice]="isArrival ? 'stay-scheduled-arrival' : 'stay-scheduled-departure'"
         >
           <dt>
@@ -127,7 +127,7 @@
           </dd>
         </div>
         @if (isArrival ? movements?.arrival : movements?.departure; as actual) {
-          <div class="detail-field">
+          <div class="detail-field detail-field-movement">
             <dt>{{ isArrival ? movementLabels.actualArrival : movementLabels.actualDeparture }}</dt>
             <dd>
               <button
@@ -152,7 +152,7 @@
         <ng-container [ngTemplateOutlet]="durationFields" />
       </dl>
     }
-    <dl class="detail-fields">
+    <dl class="detail-fields stay-detail-fields">
       @if (!practice()) {
         <ng-container [ngTemplateOutlet]="durationFields" />
       }
@@ -162,10 +162,6 @@
       >
         <dt>{{ text().stays.detail.status }}</dt>
         <dd>{{ status(stay.status) }}</dd>
-      </div>
-      <div class="detail-field detail-field-notes">
-        <dt>{{ text().stays.detail.notes }}</dt>
-        <dd>{{ stay.notes || text().stays.emptyValue }}</dd>
       </div>
       <div class="detail-field">
         <dt>{{ text().stays.detail.owner }}</dt>
@@ -180,6 +176,16 @@
             {{ stay.owner.fullName }}<app-deceased-marker [deceased]="stay.owner.deceased" />
           </button>
         </dd>
+      </div>
+      @if (balance(); as amount) {
+        <div class="detail-field stay-balance">
+          <dt>{{ text().stays.detail.balance }}</dt>
+          <dd>{{ amount }}</dd>
+        </div>
+      }
+      <div class="detail-field detail-field-notes">
+        <dt>{{ text().stays.detail.notes }}</dt>
+        <dd>{{ stay.notes || text().stays.emptyValue }}</dd>
       </div>
     </dl>
     @if (cancellationContextError()) {

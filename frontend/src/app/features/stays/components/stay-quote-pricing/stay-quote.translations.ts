@@ -78,6 +78,9 @@ export const STAY_QUOTE_TRANSLATIONS = {
     invalidAmounts: 'Revisá los importes. El precio final tiene que ser de $0 o más.',
     retry: 'Volver a calcular',
     back: 'Volver',
+    copyQuote: 'Copiar cotización',
+    quoteCopied: 'Cotización copiada.',
+    quoteCopyFailed: 'No se pudo copiar.',
     book: 'Continuar a la reserva',
   },
   en: {
@@ -159,6 +162,9 @@ export const STAY_QUOTE_TRANSLATIONS = {
     invalidAmounts: 'Check the amounts and make sure the total is zero or more.',
     retry: 'Calculate again',
     back: 'Back',
+    copyQuote: 'Copy quote',
+    quoteCopied: 'Quote copied.',
+    quoteCopyFailed: 'Couldn’t copy.',
     book: 'Continue to booking',
   },
 };

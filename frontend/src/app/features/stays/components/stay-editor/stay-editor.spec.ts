@@ -128,6 +128,28 @@ describe('StayEditor', () => {
     expect(compiled.querySelector('button.cancel-edit')).not.toBeNull();
   });
 
+  it('keeps a transfer reselected with the same leg in the unsaved draft', () => {
+    const saved = { ...stay, arrivalTransferRequired: true, transferWaived: false };
+    stayApiService.updateStay.mockReturnValue(of(saved));
+    createComponent(saved);
+    expect(component.hasUnsavedChanges()).toBe(false);
+
+    component.onTransferChange('arrival', false);
+    component.onTransferChange('arrival', true);
+
+    expect(component.hasUnsavedChanges()).toBe(true);
+    component.submit();
+    expect(stayApiService.updateStay).toHaveBeenCalledExactlyOnceWith(
+      saved.stayId,
+      expect.objectContaining({
+        arrivalTransferRequired: true,
+        restartTransferSelection: true,
+        keepAgreedPrice: true,
+      }),
+    );
+    expect(component.hasUnsavedChanges()).toBe(false);
+  });
+
   it('keeps dates, transfers and notes stable during save and unlocks the draft after failure', async () => {
     const pending = new Subject<Stay>();
     stayApiService.updateStay.mockReturnValueOnce(pending).mockReturnValueOnce(of(stay));

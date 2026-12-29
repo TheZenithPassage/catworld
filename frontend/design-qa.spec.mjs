@@ -736,6 +736,68 @@ async function openAdminPage(page, path, unexpected) {
   await signIn(page);
 }
 
+test('Copy an adjusted quote without sharing the breakdown', async ({ page }) => {
+  const unexpected = new Set();
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text) => {
+          window.copiedQuote = text;
+        },
+      },
+    });
+  });
+  await page.route('/api/stays/quote-preview', async (route) => {
+    const request = route.request().postDataJSON();
+    const adjustment = request.adjustmentAmount ?? '0';
+    await route.fulfill({
+      json: {
+        version: 'sample',
+        numberOfNights: 3,
+        rateOptions: [{ effectiveFrom: '2026-01-01', nights: 3, nightlyRate: '53000' }],
+        rateTie: false,
+        selectedRateEffectiveFrom: '2026-01-01',
+        nightlyAmount: '53000',
+        accommodationAmount: '159000',
+        transferRate: '5000',
+        transferAmount: '0',
+        transferRateUnavailable: false,
+        litterMode: 'OMITTED',
+        litterAmount: '0',
+        litterEstimate: null,
+        adjustmentAmount: adjustment,
+        adjustmentReason: request.adjustmentReason ?? null,
+        subtotal: '159000',
+        total: (159000n + BigInt(adjustment)).toString(),
+        rounding: {
+          includesLitterEstimate: false,
+          lower: { total: '155000', adjustmentAmount: '-4000' },
+          upper: { total: '160000', adjustmentAmount: '1000' },
+        },
+      },
+    });
+  });
+  await openAdminPage(page, '/stays/quote?startAt=2026-12-15&endAt=2026-12-18', unexpected);
+  const copy = page.getByRole('button', { name: 'Copiar cotización', exact: true });
+  await expect(copy).toBeEnabled();
+  await page.getByRole('button', { name: 'Redondear', exact: true }).click();
+  await page.getByRole('button', { name: /160\.000/ }).click();
+  const total = page.locator('.quote-total-value strong');
+  await expect(total).toContainText('160.000');
+  await copy.click();
+  await expect(page.locator('.quote-copy-status')).toHaveText('Cotización copiada.');
+  expect(await page.evaluate(() => window.copiedQuote)).toBe(
+    [
+      'Fecha de ingreso: 15/12/2026',
+      'Fecha de salida: 18/12/2026',
+      'Cantidad de gatos: 1',
+      'Precio final: ' + (await total.innerText()).trim(),
+    ].join('\n'),
+  );
+  await inspect(page, 'quote-copy');
+  expect([...unexpected]).toEqual([]);
+});
+
 test('Return to the chosen stay when a family has two reservations', async ({ page }) => {
   const unexpected = new Set();
   const stay = {
@@ -763,12 +825,13 @@ test('Return to the chosen stay when a family has two reservations', async ({ pa
     route.fulfill({ json: { items: [later, stay], page: 0, totalElements: 2, totalPages: 1 } }),
   );
   await page.route('/api/stays/luna', (route) =>
-    route.fulfill({ json: { ...stay, payments: [] } }),
+    route.fulfill({ json: { ...stay, stayId: stay.id, payments: [] } }),
   );
   await page.route('/api/stays/luna/detail', (route) =>
     route.fulfill({
       json: {
         ...stay,
+        stayId: stay.id,
         owner: { id: stay.ownerId, fullName: stay.ownerName },
         cats: { items: [{ id: 'luna-cat', name: 'Luna' }], totalElements: 1 },
         canEdit: true,
@@ -780,11 +843,15 @@ test('Return to the chosen stay when a family has two reservations', async ({ pa
   const reservation = page.locator('#stay-luna');
   await expect(page.locator('#stay-mora')).toContainText('Mora');
   await expect(reservation).toContainText('Luna');
+  await expect(reservation).toHaveAccessibleName(
+    /^Luna Reservada Ana Ruiz .*Abrir detalle de la estadía/,
+  );
   await inspect(page, 'stay-results');
   await reservation.press('Enter');
   const dialog = page.locator('app-entity-detail-dialog');
   await expect(dialog).toContainText('Luna');
   await expect(dialog.locator('[data-practice="stay-nights"]')).toContainText('4');
+  await expect(dialog.locator('.stay-balance')).toHaveText(/Saldo pendiente.*130\.000/s);
   await inspect(page, 'stay-dialog');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();

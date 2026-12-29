@@ -48,6 +48,14 @@ export const gallerySteps = {
     path: '/calendar',
     ready: '#calendar-applied-filters:not(:empty)',
   },
+  'quote-copy': {
+    title: 'Copiar cotización',
+    area: 'Cotizar',
+    caption: '¿Se ve el precio redondeado y la confirmación de copia junto al botón?',
+    path: '/stays/quote',
+    ready: '#quote-copy:not([disabled])',
+    frameFrom: '.quote-total-value',
+  },
   'stay-results': {
     title: 'Buscar una estadía',
     area: 'Estadías',
@@ -186,7 +194,21 @@ function eligible(previous, current) {
 async function image(page, step, [width, height], existing) {
   const definition = gallerySteps[step];
   const deposit = step === 'deposit';
-  if (!existing) await page.setViewportSize({ width, height });
+  if (!existing) {
+    await page.setViewportSize({ width, height });
+    // The navigation switches markup after the CSS breakpoint changes.
+    await page.waitForFunction(
+      () => {
+        const sidebar = document.querySelector('.sidebar');
+        return (
+          !sidebar ||
+          Boolean(sidebar.querySelector('.app-brand')) === matchMedia('(min-width: 768px)').matches
+        );
+      },
+      undefined,
+      { timeout: 2000 },
+    );
+  }
   const ready = await page.evaluate(
     async ({ width, height, deposit, origin, definition, existing }) => {
       const settle = () =>

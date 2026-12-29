@@ -373,13 +373,8 @@ export class StaysOverviewPage {
   getCatNames(s: StayOverviewItem): string {
     return s.cats.map((c) => c.name).join(', ');
   }
-  getOpenDetailAriaLabel(s: StayOverviewItem): string {
-    const label = this.text().stays.overview.openDetailAriaLabel(
-      s.cats.map((cat) => cat.name).join(', '),
-      s.ownerName,
-      this.formatDate(s.startAt),
-      this.formatDate(s.endAt),
-    );
+  detailAction(s: StayOverviewItem): string {
+    const label = this.text().stays.overview.openDetailAriaLabel;
 
     return this.hasTransferAssistance(s)
       ? `${label}. ${this.text().stays.operationalIndicators.transferAssistance}.`

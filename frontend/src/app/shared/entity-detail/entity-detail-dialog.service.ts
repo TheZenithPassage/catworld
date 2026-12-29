@@ -58,6 +58,7 @@ export class EntityDetailDialogService {
           if (
             ref.getState() === MatDialogState.OPEN &&
             !ref.componentInstance.catEditor() &&
+            !ref.componentInstance.stayEditor() &&
             !ref.componentInstance.hasMemoriesDialog()
           ) {
             ref.componentInstance.closeImmediately();
@@ -92,7 +93,8 @@ export class EntityDetailDialogService {
         continue;
       const detail = ref.componentInstance;
       if (detail.hasMemoriesDialog()) return detail.confirmMemoryNavigation();
-      if (detail.catEditor()) return detail.confirmCatNavigation(destination);
+      if (detail.catEditor() || detail.stayEditor())
+        return detail.confirmDraftNavigation(destination);
     }
     return true;
   }

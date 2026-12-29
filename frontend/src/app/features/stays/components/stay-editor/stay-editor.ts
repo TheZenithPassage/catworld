@@ -199,6 +199,17 @@ export class StayEditor {
   }
   readonly stayLoaded = signal(false);
   readonly stay = signal<Stay | null>(null);
+  readonly hasUnsavedChanges = computed(() => {
+    const stay = this.stay();
+    if (!stay) return false;
+    const saved = this.savedFields(stay);
+    const draft = this.draftFields();
+    return (
+      this.restartsTransferSelection() ||
+      this.transferAssistanceActive() !== (saved.transfer.arrival || saved.transfer.departure) ||
+      STAY_EDIT_FIELDS.some((key) => !this.sameEditValue(saved[key], draft[key]))
+    );
+  });
   readonly canEditStay = computed(() => {
     const current = this.latestStay() ?? this.stay();
     return current !== null && canModifyStay(current, this.businessTime.currentLocalDateTime());

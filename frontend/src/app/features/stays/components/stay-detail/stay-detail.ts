@@ -28,6 +28,7 @@ import { ScheduledStayDetail, StayApiService } from '../../services/stay-api.ser
 import { stayForegroundReturns, StayStatusReads } from '../../services/stay-status-reads';
 import { Stay } from '../../models/stay.model';
 import { stayConfirmationResult } from '../../utils/stay-confirmation';
+import { formatPesos } from '../../utils/stay-money.util';
 import type { StayMovementType } from '../../models/stay-movement.model';
 import { StayEditor } from '../stay-editor/stay-editor';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
@@ -100,6 +101,7 @@ export class StayDetail {
   private readonly document = inject(DOCUMENT);
   private statusRefreshTimer?: ReturnType<typeof setTimeout>;
   private readonly statusReads = new StayStatusReads();
+  private readonly pricingChecking = signal(false);
   private detailGeneration = 0;
   private operationalGeneration = 0;
   private pricingGeneration = 0;
@@ -168,6 +170,15 @@ export class StayDetail {
       pricing?.stayId === this.entityId() &&
       (pricing.agreedAmount !== null || pricing.pricePending)
     );
+  });
+  protected readonly balance = computed(() => {
+    if (this.pricingChecking()) return null;
+    const pricing = this.pricingStay();
+    if (!this.pricingAvailable() || !pricing) return null;
+    if (pricing.pricePending) return this.text().stays.pricing.pricePending;
+    return pricing.remainingAmount == null
+      ? null
+      : formatPesos(pricing.remainingAmount, this.i18n.formattingLocale());
   });
   readonly deletionError = createLanguageResetError(this.i18n.language);
   readonly movementTypes = ['ARRIVAL', 'DEPARTURE'] as const;
@@ -254,6 +265,7 @@ export class StayDetail {
     clearTimeout(this.statusRefreshTimer);
     this.pricingGeneration++;
     this.pricingStay.set(null);
+    this.pricingChecking.set(false);
     this.pricingError.set(false);
     const generation = ++this.detailGeneration;
     const refreshing = this.loadedEntityId === id && this.detail() !== null;
@@ -281,6 +293,11 @@ export class StayDetail {
     });
   }
   private refreshStatus(background = false): void {
+    const activeId = this.entityId();
+    if (!background && this.loadedEntityId === activeId && !this.loading() && !this.error()) {
+      // The status read does not include payments made while this tab was away.
+      this.loadPricingGate(activeId);
+    }
     this.statusReads.afterCurrent((queued) => {
       const id = this.entityId();
       if (this.loading()) return;
@@ -315,17 +332,27 @@ export class StayDetail {
   }
   private loadPricingGate(id: string, background = false): void {
     const generation = ++this.pricingGeneration;
-    this.pricingStay.set(null);
-    this.api.getStayById(id, background).subscribe({
-      next: (stay) => {
-        if (generation === this.pricingGeneration && id === this.entityId())
-          this.pricingStay.set(stay);
-      },
-      error: () => {
-        if (generation === this.pricingGeneration && id === this.entityId())
-          this.pricingError.set(true);
-      },
-    });
+    // Keep an available pricing entry point mounted while confirming the displayed balance.
+    this.pricingChecking.set(true);
+    this.pricingError.set(false);
+    this.api
+      .getStayById(id, background)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (stay) => {
+          if (generation === this.pricingGeneration && id === this.entityId()) {
+            this.pricingStay.set(stay);
+            this.pricingChecking.set(false);
+          }
+        },
+        error: () => {
+          if (generation === this.pricingGeneration && id === this.entityId()) {
+            this.pricingStay.set(null);
+            this.pricingChecking.set(false);
+            this.pricingError.set(true);
+          }
+        },
+      });
   }
   openMovementDetails(type: StayMovementType, template: TemplateRef<unknown>): void {
     this.selectedLeg.set(type);
@@ -340,12 +367,12 @@ export class StayDetail {
   }
   canDelete(detail: StayDetailResponse): boolean {
     const stay = this.pricingStay();
-    return stay?.stayId === detail.stayId && stay.canDelete === true;
+    return !this.pricingChecking() && stay?.stayId === detail.stayId && stay.canDelete === true;
   }
   confirmPermanentDeletion(detail: StayDetailResponse): void {
     if (this.deleting() || this.cancellationContextLoading()) return;
     const stay = this.pricingStay();
-    if (stay?.stayId !== detail.stayId || stay.canDelete !== true) return;
+    if (!stay || !this.canDelete(detail)) return;
     const subject = `${stay.cats.map((cat) => cat.name).join(', ')} — ${stay.ownerName} — ${this.date(stay.startAt)} – ${this.date(stay.endAt)}`;
     const confirmation = this.dialog.open<
       PermanentDeletionConfirmationDialog,
@@ -388,7 +415,7 @@ export class StayDetail {
   }
   cancelStay(detail: StayDetailResponse): void {
     if (!detail.canCancel || this.cancellationContextLoading() || this.deleting()) return;
-    const completeStay = this.pricingStay();
+    const completeStay = this.pricingChecking() ? null : this.pricingStay();
     if (completeStay?.stayId === detail.stayId) {
       this.cancellationContextError.set(false);
       this.openCancellationDialog(detail, completeStay);
@@ -396,6 +423,7 @@ export class StayDetail {
     }
 
     const generation = ++this.cancellationContextGeneration;
+    const pricingGeneration = this.pricingGeneration;
     const stayId = detail.stayId;
     this.cancellationContextLoading.set(true);
     this.cancellationContextError.set(false);
@@ -407,9 +435,12 @@ export class StayDetail {
           stay.stayId !== stayId
         )
           return;
-        this.pricingGeneration++;
-        this.pricingError.set(false);
-        this.pricingStay.set(stay);
+        if (pricingGeneration === this.pricingGeneration) {
+          this.pricingGeneration++;
+          this.pricingError.set(false);
+          this.pricingStay.set(stay);
+          this.pricingChecking.set(false);
+        }
         this.cancellationContextLoading.set(false);
         this.openCancellationDialog(detail, stay);
       },

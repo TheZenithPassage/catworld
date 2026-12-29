@@ -193,7 +193,7 @@
         {{ text().stays.payments.verifyRegistration }}
       </button>
     } @else {
-      <button mat-button type="button" [disabled]="submitting()" [mat-dialog-close]="undefined">
+      <button mat-button type="button" [disabled]="submitting()" (click)="dismiss()">
         {{ text().stays.payments.cancel }}
       </button>
       <button

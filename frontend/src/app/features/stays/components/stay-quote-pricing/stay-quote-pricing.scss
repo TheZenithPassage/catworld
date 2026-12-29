@@ -52,6 +52,16 @@
   gap: 0.25rem;
 }
 
+.quote-adjustment-actions {
+  display: grid;
+  justify-items: start;
+}
+
+.quote-adjustment-actions > .quote-options {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .quote-options:has(mat-hint.quote-warning) {
   align-items: flex-start;
 }

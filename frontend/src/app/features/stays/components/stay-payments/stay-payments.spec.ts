@@ -106,6 +106,7 @@ describe('StayPayments', () => {
       PaymentActionDialog,
       expect.objectContaining({
         data: expect.objectContaining({ stay, mode: 'register', payment: undefined }),
+        closeOnNavigation: false,
       }),
     );
     expect(host.querySelector('form')).toBeNull();

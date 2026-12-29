@@ -282,31 +282,37 @@
           </dl>
         }
 
-        <div class="quote-options">
-          <button
-            mat-stroked-button
-            type="button"
-            (click)="openRounding()"
-            data-practice="quote-open-rounding"
-            aria-controls="quote-rounding-options"
-            [attr.aria-expanded]="showRounding()"
-          >
-            {{ labels.rounding }}
-          </button>
-          @if (!firstPrice() && !showCustomTotal()) {
+        <div class="quote-adjustment-actions">
+          @if (!firstPrice()) {
+            <app-context-help
+              topic="quoteAdjustment"
+              practiceTask="task:adjust-price"
+              [showTitle]="true"
+            />
+          }
+          <div class="quote-options">
             <button
               mat-stroked-button
               type="button"
-              id="quote-custom-total"
-              data-practice="quote-custom-total"
-              (click)="showCustomTotal.set(true)"
+              (click)="openRounding()"
+              data-practice="quote-open-rounding"
+              aria-controls="quote-rounding-options"
+              [attr.aria-expanded]="showRounding()"
             >
-              {{ labels.customTotal }}
+              {{ labels.rounding }}
             </button>
-          }
-          @if (!firstPrice()) {
-            <app-context-help topic="quoteAdjustment" practiceTask="task:adjust-price" />
-          }
+            @if (!firstPrice() && !showCustomTotal()) {
+              <button
+                mat-stroked-button
+                type="button"
+                id="quote-custom-total"
+                data-practice="quote-custom-total"
+                (click)="showCustomTotal.set(true)"
+              >
+                {{ labels.customTotal }}
+              </button>
+            }
+          </div>
         </div>
         @if (showRounding()) {
           @if (shown.rounding?.includesLitterEstimate) {
