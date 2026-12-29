@@ -3,10 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { EMPTY } from 'rxjs';
+import { EMPTY, Subject } from 'rxjs';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { BACKGROUND_READ } from '../../../../core/auth/background-read';
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import {
   OperationsTask,
@@ -53,9 +54,11 @@ describe('OperationsTasksPage', () => {
   let host: HTMLElement;
   let overlay: HTMLElement;
   let openDetail: ReturnType<typeof vi.fn>;
+  let resumed: Subject<void>;
 
   beforeEach(async () => {
     openDetail = vi.fn(() => EMPTY);
+    resumed = new Subject<void>();
     await TestBed.configureTestingModule({
       imports: [OperationsTasksPage],
       providers: [
@@ -63,6 +66,7 @@ describe('OperationsTasksPage', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: EntityDetailDialogService, useValue: { open: openDetail } },
+        { provide: AuthSessionService, useValue: { sessionResumed: resumed } },
       ],
     }).compileComponents();
     TestBed.inject(I18nService).language.set('en');
@@ -485,6 +489,26 @@ describe('OperationsTasksPage', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     expectList([{ ...task, description: 'Changed in another session' }]);
     expect(host.textContent).toContain('Changed in another session');
+  });
+
+  it('updates tasks on window focus and session resume with background reads', () => {
+    expectList([{ ...task, stayId: null }]);
+    selectTab('Today');
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+    const focused = http.expectOne({ method: 'GET', url });
+    expect(focused.request.context.get(BACKGROUND_READ)).toBe(true);
+    focused.flush([{ ...task, stayId: null, bucket: 'RESOLVED', revision: 1 }]);
+    fixture.detectChanges();
+    expect(host.textContent).not.toContain(task.description);
+    expect(activeTab()).toBe('Today');
+
+    resumed.next();
+    const unlocked = http.expectOne({ method: 'GET', url });
+    expect(unlocked.request.context.get(BACKGROUND_READ)).toBe(true);
+    unlocked.flush([{ ...task, stayId: null, description: 'Updated after unlock' }]);
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Updated after unlock');
   });
 
   async function openTaskDialog(): Promise<HTMLElement> {

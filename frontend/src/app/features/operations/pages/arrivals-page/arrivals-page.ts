@@ -19,7 +19,7 @@ import { MatSuffix, MatFormField, MatLabel } from '@angular/material/form-field'
 import { MatInput } from '@angular/material/input';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { filter, fromEvent, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -27,6 +27,7 @@ import { CAT_INTAKE_TRANSLATIONS } from '../../../../core/i18n/translations/cat-
 import { OPERATIONS_ARRIVALS_TRANSLATIONS } from '../../../../core/i18n/translations/operations-arrivals.translations';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
+import { foregroundReturns } from '../../../../shared/foreground-returns';
 import type { EntityType } from '../../../../shared/entity-detail/entity-reference';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import {
@@ -112,15 +113,12 @@ export class ArrivalsPage {
   constructor() {
     this.loadPreparation();
     this.destroyRef.onDestroy(() => clearTimeout(this.refreshTimer));
-    fromEvent(this.document, 'visibilitychange')
-      .pipe(
-        filter(() => this.document.visibilityState === 'visible'),
-        takeUntilDestroyed(this.destroyRef),
-      )
+    foregroundReturns(this.document)
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.loadPreparation(false, true));
     inject(AuthSessionService)
       .sessionResumed.pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.loadPreparation(true, true));
+      .subscribe(() => this.loadPreparation(false, true));
   }
 
   loadPreparation(showLoading = true, background = false): void {
