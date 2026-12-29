@@ -190,6 +190,10 @@
 #calendar-applied-filters {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+
+  &:empty {
+    position: absolute;
+  }
 }
 
 .filter-chevron {

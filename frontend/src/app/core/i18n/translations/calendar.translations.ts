@@ -24,7 +24,8 @@ export interface CalendarTranslations {
   filters: {
     title: string;
     noVisibleStatuses: string;
-    noneApplied: string;
+    hiddenStatuses: (statuses: string) => string;
+    includesCancelled: string;
   };
   displayModes: {
     title: string;
@@ -114,7 +115,8 @@ export const CALENDAR_TRANSLATIONS = {
     filters: {
       title: 'Filtros',
       noVisibleStatuses: 'Ningún estado visible',
-      noneApplied: 'Sin filtros aplicados',
+      hiddenStatuses: (statuses) => `Estados ocultos: ${statuses}`,
+      includesCancelled: 'Incluye canceladas',
     },
     displayModes: {
       title: 'Vista del calendario',
@@ -202,7 +204,8 @@ export const CALENDAR_TRANSLATIONS = {
     filters: {
       title: 'Filters',
       noVisibleStatuses: 'No visible statuses',
-      noneApplied: 'No filters applied',
+      hiddenStatuses: (statuses) => `Hidden statuses: ${statuses}`,
+      includesCancelled: 'Includes cancelled stays',
     },
     displayModes: {
       title: 'Calendar view',

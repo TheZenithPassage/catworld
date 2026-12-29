@@ -244,33 +244,41 @@ describe('CalendarPage', () => {
     expect(target?.example).toContain('December');
   });
 
-  it('uses Material status filters and preserves status visibility changes', () => {
+  it('names hidden statuses in the collapsed filters and preserves visibility changes', () => {
     createComponent();
 
     const compiled = fixture.nativeElement as HTMLElement;
     const statusFilters = compiled.querySelectorAll('mat-checkbox.status-filter');
-    const reservedInput = statusFilters[0].querySelector('input') as HTMLInputElement;
+    const completedInput = compiled.querySelector<HTMLInputElement>(
+      '[data-stay-status="checked-out"] input',
+    )!;
     const summary = compiled.querySelector('#calendar-applied-filters')!;
 
     expect(statusFilters).toHaveLength(4);
-    expect(summary.textContent).toContain('Reservada');
-    expect(summary.textContent).not.toContain('Cancelada');
+    expect(compiled.querySelector<HTMLElement>('#calendar-filters')?.hidden).toBe(true);
+    expect(summary.textContent).toBe('');
 
-    reservedInput.click();
+    completedInput.click();
     fixture.detectChanges();
 
-    expect(component.isStatusVisible('reserved')).toBe(false);
-    expect(summary.textContent).not.toContain('Reservada');
-    component.applyFilters();
+    expect(component.isStatusVisible('checked-out')).toBe(false);
+    expect(summary.textContent).toBe('Estados ocultos: Finalizada y Cancelada');
+    component.clearFilters();
     fixture.detectChanges();
     expect(
       JSON.parse(localStorage.getItem('catworld.calendar.preferences') ?? '{}').statusVisibility,
-    ).toEqual(expect.objectContaining({ reserved: false }));
+    ).toEqual(expect.objectContaining({ 'checked-out': false }));
 
+    component.setStatusVisibility('checked-out', true);
     component.setStatusVisibility('cancelled', true);
     fixture.detectChanges();
-    expect(summary.textContent).toContain('Cancelada');
-    expect(summary.textContent).not.toContain('Reservada');
+    expect(summary.textContent).toBe('Incluye canceladas');
+
+    for (const { status } of component.statusFilterOptions) {
+      component.setStatusVisibility(status, false);
+    }
+    fixture.detectChanges();
+    expect(summary.textContent).toBe('Ningún estado visible');
   });
 
   it('highlights keyboard-focused status filters independently of hover', () => {

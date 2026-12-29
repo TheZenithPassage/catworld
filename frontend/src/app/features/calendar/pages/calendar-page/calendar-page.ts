@@ -350,9 +350,18 @@ export class CalendarPage implements OnDestroy {
     const stays = translations.stays.filters;
     const copy = translations.calendar.filters;
     const locale = this.i18nService.dateLocale();
-    const statuses = this.statusFilterOptions
-      .filter(({ status }) => this.isStatusVisible(status))
-      .map(({ status }) => translations.stays.status[status]);
+    const hiddenStatuses = this.statusFilterOptions.filter(
+      ({ status }) => !this.isStatusVisible(status),
+    );
+    let statusSummary = '';
+    if (hiddenStatuses.length === this.statusFilterOptions.length) {
+      statusSummary = copy.noVisibleStatuses;
+    } else if (hiddenStatuses.some(({ status }) => status !== 'cancelled')) {
+      const labels = hiddenStatuses.map(({ status }) => translations.stays.status[status]);
+      statusSummary = copy.hiddenStatuses(new Intl.ListFormat(locale).format(labels));
+    } else if (hiddenStatuses.length === 0) {
+      statusSummary = copy.includesCancelled;
+    }
 
     const from = dateFrom ? formatLocalDate(dateFrom, locale) : '';
     const to = dateTo ? formatLocalDate(dateTo, locale) : '';
@@ -366,15 +375,14 @@ export class CalendarPage implements OnDestroy {
           : to
             ? `${stays.dateTo} ${to}`
             : '';
-    const summary = [
-      statuses.length < this.statusFilterOptions.length
-        ? new Intl.ListFormat(locale).format(statuses) || copy.noVisibleStatuses
-        : '',
+    return [
+      statusSummary,
       catId ? `${stays.cat} ${catName || `#${catId}`}` : '',
       ownerId ? `${stays.owner} ${ownerName || `#${ownerId}`}` : '',
       range ? `${stays.dateModes[dateMatchMode]} (${range})` : '',
-    ].filter(Boolean);
-    return summary.join(' · ') || copy.noneApplied;
+    ]
+      .filter(Boolean)
+      .join(' · ');
   });
   private viewInterval: { dateFrom: string; dateTo: string } | null = null;
   private request?: Subscription;
