@@ -1,0 +1,35 @@
+.recovery-page {
+  max-inline-size: 34rem;
+  margin-inline: auto;
+}
+
+.address-status {
+  overflow-wrap: anywhere;
+}
+
+form {
+  display: grid;
+  gap: 1.15rem;
+  margin-block-start: 1.25rem;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+
+  > button {
+    flex: 1 1 12rem;
+  }
+}
+
+.back-link {
+  margin-block-start: 1rem;
+}
+
+:is(.form-actions button, .back-link) {
+  block-size: auto;
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  white-space: normal;
+}

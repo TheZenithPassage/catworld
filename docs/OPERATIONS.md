@@ -57,6 +57,25 @@ The production app requires Java native access and libvips 8.18.5 with
 HEIF/HEVC and Little CMS support for photo normalization; these dependencies
 are built into the backend image, not installed by compiling on EC2.
 
+### Enable private recovery email
+
+Configure the sender only during an authorized private administration rollout.
+Set `CATWORLD_RECOVERY_ADMIN_ORIGIN` to the administration's HTTPS origin behind
+Cloudflare Access, with no path. Set `CATWORLD_RECOVERY_MAIL_FROM`,
+`SPRING_MAIL_HOST` and `SPRING_MAIL_PORT` for the approved sender. If the relay
+requires authentication, set `CATWORLD_RECOVERY_SMTP_AUTH=true` and provide its
+username and password through `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD`.
+Production requires STARTTLS. Keep the sender credentials in the protected
+environment file. Leave the recovery settings unset in the demo.
+
+On the existing account, open **Settings → Recovery email**, enter the agreed
+address, confirm the current password and open the verification link received
+at that address. Confirm it and return to Settings to check the verified address.
+Keep the account, username and existing password. If the application restarts,
+request a fresh link. Pending links from a database restored into a new process
+are no longer valid. Rehearse this with a disposable mailbox before configuring
+real delivery.
+
 ## Public boarding website
 
 Start the standalone site with `docker compose -f compose.public-site.yml up -d`

@@ -28,6 +28,14 @@ export interface PasswordChangeRequest {
   confirmation: string;
 }
 
+export interface RecoveryEmailState {
+  available: boolean;
+  address: {
+    verifiedEmail: string | null;
+    pendingEmail: string | null;
+  };
+}
+
 export interface StaffSessionResponse {
   user: AuthUser | null;
   csrfToken: string;

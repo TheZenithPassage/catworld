@@ -33,6 +33,15 @@ const canLeaveCatDetails = {
   runGuardsAndResolvers: 'always',
 } satisfies Partial<Route>;
 
+const privateSettings = {
+  canActivate: [
+    authGuard,
+    () =>
+      (!inject(RuntimeConfigService).demoMode() && !inject(PracticeAccess).active()) ||
+      inject(Router).createUrlTree(['/settings']),
+  ],
+} satisfies Partial<Route>;
+
 export const routes: Routes = [
   {
     path: 'practice',
@@ -41,20 +50,33 @@ export const routes: Routes = [
       import('./features/calendar/practice/practice-page').then((m) => m.PracticeLanding),
   },
   {
+    path: 'login/verify-recovery-email',
+    canActivate: [
+      () => !inject(RuntimeConfigService).demoMode() || inject(Router).createUrlTree(['/login']),
+    ],
+    loadComponent: () =>
+      import('./features/auth/pages/recovery-email-page/verify-recovery-email-page').then(
+        (m) => m.VerifyRecoveryEmailPage,
+      ),
+  },
+  {
     path: 'login',
     component: LoginPage,
   },
   {
     path: 'settings/password',
-    canActivate: [
-      authGuard,
-      () =>
-        (!inject(RuntimeConfigService).demoMode() && !inject(PracticeAccess).active()) ||
-        inject(Router).createUrlTree(['/settings']),
-    ],
+    ...privateSettings,
     loadComponent: () =>
       import('./features/auth/pages/change-password-page/change-password-page').then(
         (m) => m.ChangePasswordPage,
+      ),
+  },
+  {
+    path: 'settings/recovery-email',
+    ...privateSettings,
+    loadComponent: () =>
+      import('./features/auth/pages/recovery-email-page/recovery-email-page').then(
+        (m) => m.RecoveryEmailPage,
       ),
   },
   {

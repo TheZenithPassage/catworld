@@ -31,6 +31,8 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
     private static final RequestMatcher ACTIVITY = PATH.matcher(HttpMethod.PUT, StaffSessions.PATH);
     private static final RequestMatcher SIGN_OUT = PATH.matcher(HttpMethod.DELETE, StaffSessions.PATH);
     private static final RequestMatcher CHANGE_PASSWORD = PATH.matcher(HttpMethod.POST, StaffSessions.PASSWORD_PATH);
+    private static final RequestMatcher RECOVERY_EMAIL = PATH.matcher(StaffSessions.RECOVERY_EMAIL_PATH);
+    private static final RequestMatcher VERIFY_RECOVERY_EMAIL = PATH.matcher(HttpMethod.POST, StaffSessions.VERIFY_RECOVERY_EMAIL_PATH);
     private static final String ACCESS_REVOKED = StaffSessionRequestFilter.class.getName() + ".ACCESS_REVOKED";
 
     private final StaffSessions sessions;
@@ -39,7 +41,7 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !API.matches(request) || HttpMethod.OPTIONS.matches(request.getMethod());
+        return !API.matches(request) || HttpMethod.OPTIONS.matches(request.getMethod()) || VERIFY_RECOVERY_EMAIL.matches(request);
     }
 
     @Override
@@ -54,11 +56,13 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
         boolean activity = ACTIVITY.matches(request);
         boolean signOut = SIGN_OUT.matches(request);
         boolean changePassword = CHANGE_PASSWORD.matches(request);
+        boolean recoveryEmail = RECOVERY_EMAIL.matches(request);
         boolean hasSession = accountId != null || sessions.hasCookie(request);
 
         // Basic clients and browser sessions use distinct credentials and authorization paths.
         if (request.getHeader(HttpHeaders.AUTHORIZATION) != null
-                && (status || signIn || activity || signOut || changePassword || hasSession || !expectedAccount.isEmpty())) {
+                && (status || signIn || activity || signOut || changePassword || recoveryEmail
+                || hasSession || !expectedAccount.isEmpty())) {
             unauthorized(response);
             return;
         }
@@ -66,7 +70,7 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
             filterSignIn(request, response, chain);
             return;
         }
-        if (!status && (hasSession || activity || signOut || changePassword || !expectedAccount.isEmpty())
+        if (!status && (hasSession || activity || signOut || changePassword || recoveryEmail || !expectedAccount.isEmpty())
                 && (accountId == null || !expectedAccount.equals(List.of(accountId.toString())))) {
             unauthorized(response);
             return;
@@ -125,6 +129,7 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
 
     public static boolean requiresCsrf(HttpServletRequest request) {
         return CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request)
+                && !VERIFY_RECOVERY_EMAIL.matches(request)
                 && (SIGN_IN.matches(request)
                 || DatabaseUserDetailsService.authenticatedAccountId(
                         SecurityContextHolder.getContext().getAuthentication()) != null);

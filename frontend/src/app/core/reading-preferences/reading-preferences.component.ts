@@ -23,6 +23,7 @@ const COPY = {
     reset: 'Restablecer lectura',
     context: 'Mostrar ayuda contextual',
     password: 'Cambiar mi contraseña',
+    recovery: 'Correo de recuperación',
   },
   en: {
     page: 'Settings',
@@ -38,6 +39,7 @@ const COPY = {
     reset: 'Reset reading preferences',
     context: 'Show contextual help',
     password: 'Change my password',
+    recovery: 'Recovery email',
   },
 };
 
@@ -69,10 +71,11 @@ const COPY = {
       <input type="checkbox" [checked]="showContext()" (change)="setContext($event)" />
       {{ text().context }}
     </label>
-    @if (showPasswordChange()) {
-      <a class="password-link" mat-stroked-button routerLink="/settings/password">{{
-        text().password
-      }}</a>
+    @if (showPrivateAccountSettings()) {
+      <div class="account-settings">
+        <a mat-stroked-button routerLink="/settings/password">{{ text().password }}</a>
+        <a mat-stroked-button routerLink="/settings/recovery-email">{{ text().recovery }}</a>
+      </div>
     }
   `,
   styles: [
@@ -116,8 +119,13 @@ const COPY = {
         margin-block-start: 1rem;
         min-block-size: 2.75rem;
       }
-      .password-link {
+      .account-settings {
+        display: flex;
+        gap: 0.75rem;
+        flex-wrap: wrap;
         margin-block-start: 1rem;
+      }
+      .account-settings a {
         max-inline-size: 100%;
         block-size: auto;
         min-block-size: 2.75rem;
@@ -140,7 +148,7 @@ export class ReadingPreferencesComponent {
   private readonly practice = inject(PracticeAccess);
   private readonly user = computed(() => this.auth.authenticated()?.username ?? '');
   protected readonly showContext = computed(() => !this.help.contextHidden(this.user()));
-  protected readonly showPasswordChange = computed(
+  protected readonly showPrivateAccountSettings = computed(
     () => !this.runtime.demoMode() && !this.practice.active(),
   );
   protected readonly text = computed(() => COPY[this.i18n.language()]);

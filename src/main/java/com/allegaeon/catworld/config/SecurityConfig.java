@@ -99,9 +99,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> {
                     if (demoFilter == null) {
                         auth.requestMatchers(HttpMethod.GET, StaffSessions.PATH).permitAll()
-                                .requestMatchers(HttpMethod.POST, StaffSessions.PATH).permitAll();
+                                .requestMatchers(HttpMethod.POST, StaffSessions.PATH, StaffSessions.VERIFY_RECOVERY_EMAIL_PATH).permitAll();
                     } else {
-                        auth.requestMatchers(StaffSessions.PATH, StaffSessions.PASSWORD_PATH).denyAll();
+                        auth.requestMatchers(StaffSessions.PATH, StaffSessions.PASSWORD_PATH,
+                                StaffSessions.RECOVERY_EMAIL_PATH, StaffSessions.VERIFY_RECOVERY_EMAIL_PATH).denyAll();
                     }
                     auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()

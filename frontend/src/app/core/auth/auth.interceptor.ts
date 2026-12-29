@@ -7,7 +7,12 @@ import { catchError, EMPTY, filter, from, switchMap, throwError } from 'rxjs';
 import { API_BASE_URL } from '../config/api.config';
 import { I18nService } from '../i18n/i18n.service';
 import { ACCOUNT_DELETION_FORBIDDEN_REASON } from './auth-redirect-reason';
-import { DEMO_LOGIN_URL, STAFF_PASSWORD_URL, STAFF_SESSION_URL } from './auth-api.service';
+import {
+  DEMO_LOGIN_URL,
+  STAFF_PASSWORD_URL,
+  STAFF_RECOVERY_VERIFY_URL,
+  STAFF_SESSION_URL,
+} from './auth-api.service';
 import { AuthSessionService } from './auth-session.service';
 import {
   CSRF_HEADER,
@@ -24,6 +29,7 @@ const AUTH_MANAGED_URLS = [
   DEMO_LOGIN_URL,
   STAFF_SESSION_URL,
   STAFF_PASSWORD_URL,
+  STAFF_RECOVERY_VERIFY_URL,
   DEMO_STATUS_URL,
   DEMO_RESET_URL,
 ];

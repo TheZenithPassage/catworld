@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -22,9 +23,13 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.net.URI;
@@ -44,12 +49,17 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "server.address=127.0.0.1",
         "spring.datasource.url=jdbc:h2:mem:catworld_staff_session_test;DB_CLOSE_DELAY=-1;MODE=MySQL",
         "server.servlet.session.cookie.name=STAFF_SESSION_TEST",
-        "server.servlet.session.cookie.secure=true"
+        "server.servlet.session.cookie.secure=true",
+        "spring.mail.host=localhost",
+        "catworld.recovery.admin-origin=https://admin.example.test",
+        "catworld.recovery.mail-from=catworld@example.test"
 })
 @ActiveProfiles("test")
 class StaffSessionsHttpTest {
@@ -57,6 +67,8 @@ class StaffSessionsHttpTest {
     private static final String REMEMBER_COOKIE = COOKIE_NAME + "_REMEMBER";
     private static final String SESSION = StaffSessions.PATH;
     private static final String CHANGE_PASSWORD = StaffSessions.PASSWORD_PATH;
+    private static final String RECOVERY_EMAIL = StaffSessions.RECOVERY_EMAIL_PATH;
+    private static final String VERIFY_EMAIL = StaffSessions.VERIFY_RECOVERY_EMAIL_PATH;
     private static final String ACCOUNT = StaffSessions.ACCOUNT_HEADER;
     private static final String CSRF = StaffSessions.CSRF_HEADER;
     private static final String PASSWORD = "fixture-password";
@@ -85,6 +97,8 @@ class StaffSessionsHttpTest {
     private DatabaseUserDetailsService accountDetails;
     @Autowired
     private SessionClock clock;
+    @MockitoBean
+    private JavaMailSender mail;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -483,6 +497,76 @@ class StaffSessionsHttpTest {
     }
 
     @Test
+    void recoveryEmailRequiresFreshProofAndRemainsPendingUntilTheLinkIsConfirmed() throws Exception {
+        var administrator = createAccount(UserRole.ADMIN);
+        var session = openSession(administrator, true);
+        var addresses = new String[]{"fixture@example.test", "updated@example.test"};
+        assertError(401, "Unauthorized", send("GET", RECOVERY_EMAIL, null, null, "Authorization", basic(administrator)));
+        var initial = send("GET", RECOVERY_EMAIL, session.cookie(), null, ACCOUNT, session.id());
+        assertEquals(200, initial.statusCode());
+        assertTrue(JsonPath.<Boolean>read(initial.body(), "$.available"));
+        assertNull(JsonPath.read(initial.body(), "$.address.verifiedEmail"));
+
+        var incorrect = send("POST", RECOVERY_EMAIL, session.cookie(), recoveryEmail(addresses[0], "wrong"),
+                ACCOUNT, session.id(), CSRF, session.csrf());
+        assertEquals(400, incorrect.statusCode());
+        assertEquals("CURRENT_PASSWORD_INCORRECT", JsonPath.read(incorrect.body(), "$.currentPassword"));
+        verifyNoInteractions(mail);
+
+        var issued = send("POST", RECOVERY_EMAIL, session.cookie(), recoveryEmail(addresses[0], PASSWORD),
+                ACCOUNT, session.id(), CSRF, session.csrf());
+        assertEquals(200, issued.statusCode(), issued.body());
+        assertEquals(addresses[0], JsonPath.read(issued.body(), "$.address.pendingEmail"));
+        assertNull(JsonPath.read(issued.body(), "$.address.verifiedEmail"));
+        var delivered = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail).send(delivered.capture());
+        var uri = deliveredLink(delivered.getValue(), addresses[0]);
+        assertFalse(issued.body().contains(uri.getFragment()));
+        assertEquals(204, send("POST", VERIFY_EMAIL, null, verification(uri)).statusCode());
+        assertError(400, "RECOVERY_EMAIL_LINK_INVALID", send("POST", VERIFY_EMAIL, null, verification(uri)));
+        var verified = send("GET", RECOVERY_EMAIL, session.cookie(), null, ACCOUNT, session.id());
+        assertEquals(addresses[0], JsonPath.read(verified.body(), "$.address.verifiedEmail"));
+        assertNull(JsonPath.read(verified.body(), "$.address.pendingEmail"));
+        assertEquals(administrator.getPasswordHash(), accounts.findById(administrator.getId()).orElseThrow().getPasswordHash());
+
+        var tooSoon = send("POST", RECOVERY_EMAIL, session.cookie(), recoveryEmail(addresses[1], PASSWORD),
+                ACCOUNT, session.id(), CSRF, session.csrf());
+        assertError(429, "RECOVERY_EMAIL_COOLDOWN", tooSoon);
+        assertEquals("60", header(tooSoon, "Retry-After"));
+        clock.advance(Duration.ofMinutes(1));
+        var replacement = send("POST", RECOVERY_EMAIL, session.cookie(), recoveryEmail(addresses[1], PASSWORD),
+                ACCOUNT, session.id(), CSRF, session.csrf());
+        assertEquals(addresses[0], JsonPath.read(replacement.body(), "$.address.verifiedEmail"));
+        assertEquals(addresses[1], JsonPath.read(replacement.body(), "$.address.pendingEmail"));
+        var messages = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail, times(2)).send(messages.capture());
+        var replacementLink = deliveredLink(messages.getAllValues().getLast(), addresses[1]);
+
+        var nextPassword = "private new fixture password";
+        assertEquals(204, send("POST", CHANGE_PASSWORD, session.cookie(), passwordChange(PASSWORD, nextPassword, nextPassword),
+                ACCOUNT, session.id(), CSRF, session.csrf()).statusCode());
+        assertError(400, "RECOVERY_EMAIL_LINK_INVALID", send("POST", VERIFY_EMAIL, null, verification(replacementLink)));
+    }
+
+    @Test
+    void uncertainEmailDeliveryDoesNotVerifyTheAddressOrSendAgainOnStatusRead() throws Exception {
+        var staff = createAccount(UserRole.STAFF);
+        var session = openSession(staff);
+        doThrow(new MailSendException("Synthetic timeout")).when(mail).send(any(SimpleMailMessage.class));
+        var request = send("POST", RECOVERY_EMAIL, session.cookie(), recoveryEmail("uncertain@example.test", PASSWORD),
+                ACCOUNT, session.id(), CSRF, session.csrf());
+        assertError(502, "RECOVERY_MAIL_UNCONFIRMED", request);
+        var visible = send("GET", RECOVERY_EMAIL, session.cookie(), null, ACCOUNT, session.id());
+        assertEquals("uncertain@example.test", JsonPath.read(visible.body(), "$.address.pendingEmail"));
+        assertNull(JsonPath.read(visible.body(), "$.address.verifiedEmail"));
+        var delivery = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail).send(delivery.capture());
+        var link = deliveredLink(delivery.getValue(), "uncertain@example.test");
+        clock.advance(Duration.ofMinutes(20));
+        assertError(400, "RECOVERY_EMAIL_LINK_INVALID", send("POST", VERIFY_EMAIL, null, verification(link)));
+    }
+
+    @Test
     void changingOwnPasswordRequiresCurrentProofAndRevokesOnlyThatAccountsAccess() throws Exception {
         var staff = createAccount(UserRole.STAFF);
         var original = openSession(staff, true);
@@ -642,6 +726,26 @@ class StaffSessionsHttpTest {
         return """
                 {"currentPassword":"%s","password":"%s","confirmation":"%s"}
                 """.formatted(current, password, confirmation);
+    }
+
+    private static String recoveryEmail(String email, String currentPassword) {
+        return """
+                {"email":"%s","currentPassword":"%s","language":"en"}
+                """.formatted(email, currentPassword);
+    }
+
+    private static URI deliveredLink(SimpleMailMessage message, String address) {
+        assertArrayEquals(new String[]{address}, message.getTo());
+        var link = URI.create(message.getText().lines().filter(line -> line.startsWith("https://")).findFirst().orElseThrow());
+        assertEquals("admin.example.test", link.getHost());
+        assertEquals("/login/verify-recovery-email", link.getPath());
+        assertNull(link.getQuery());
+        assertEquals(43, link.getFragment().length());
+        return link;
+    }
+
+    private static String verification(URI link) {
+        return "{\"token\":\"" + link.getFragment() + "\"}";
     }
 
     private static String basic(UserAccount account) {

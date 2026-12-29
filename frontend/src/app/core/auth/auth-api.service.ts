@@ -11,6 +11,7 @@ import {
   DEMO_GENERATION_HEADER,
   LoginRequest,
   PasswordChangeRequest,
+  RecoveryEmailState,
   STAFF_ACCOUNT_HEADER,
   StaffLoginRequest,
   StaffSessionResponse,
@@ -18,6 +19,8 @@ import {
 
 export const STAFF_SESSION_URL = `${API_BASE_URL}/auth/session`;
 export const STAFF_PASSWORD_URL = `${STAFF_SESSION_URL}/password`;
+const STAFF_RECOVERY_EMAIL_URL = `${STAFF_SESSION_URL}/recovery-email`;
+export const STAFF_RECOVERY_VERIFY_URL = `${API_BASE_URL}/auth/recovery-email/verify`;
 export const DEMO_LOGIN_URL = `${API_BASE_URL}/auth/login`;
 const SESSION_TIMEOUT_MS = 10_000;
 
@@ -62,6 +65,34 @@ export class AuthApiService {
       headers: { [STAFF_ACCOUNT_HEADER]: accountId, [CSRF_HEADER]: csrfToken },
       timeout: SESSION_TIMEOUT_MS,
     });
+  }
+
+  getRecoveryEmail(): Observable<RecoveryEmailState> {
+    return this.http.get<RecoveryEmailState>(STAFF_RECOVERY_EMAIL_URL, {
+      timeout: SESSION_TIMEOUT_MS,
+    });
+  }
+
+  requestRecoveryEmail(
+    email: string,
+    currentPassword: string,
+    language: string,
+  ): Observable<RecoveryEmailState> {
+    return this.http.post<RecoveryEmailState>(
+      STAFF_RECOVERY_EMAIL_URL,
+      { email, currentPassword, language },
+      {
+        timeout: SESSION_TIMEOUT_MS,
+      },
+    );
+  }
+
+  verifyRecoveryEmail(token: string): Observable<void> {
+    return this.http.post<void>(
+      STAFF_RECOVERY_VERIFY_URL,
+      { token },
+      { timeout: SESSION_TIMEOUT_MS },
+    );
   }
 
   loginDemo(credentials?: LoginRequest): Observable<{ user: AuthUser; generation: string }> {

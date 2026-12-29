@@ -56,7 +56,7 @@ public class DatabaseUserDetailsService implements UserDetailsService {
         return findCurrentAccount(principal.accountId, principal.version).isPresent();
     }
 
-    String accountVersion(Authentication authentication) {
+    static String accountVersion(Authentication authentication) {
         return ((AccountPrincipal) authentication.getPrincipal()).version;
     }
 

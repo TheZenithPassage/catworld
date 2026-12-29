@@ -82,6 +82,17 @@ export class AuthSessionService {
     return this.passwordPause.seconds(username);
   }
 
+  observeCurrentPasswordPause(error: unknown): boolean {
+    const current = this.session();
+    return (
+      !!current &&
+      error instanceof HttpErrorResponse &&
+      error.status === 429 &&
+      error.error?.error === 'SIGN_IN_THROTTLED' &&
+      this.passwordPause.start(current.username, error.headers.get('Retry-After'))
+    );
+  }
+
   ensureRestored(): Promise<boolean> {
     if (
       this.runtime.demoMode() ||

@@ -39,7 +39,7 @@ public class StaffRememberedSessions {
         var now = clock.instant();
         sessions.removeExpired(now);
         sessions.save(new StaffRememberedSession(tokenHash, accounts.getReferenceById(accountId),
-                userDetails.accountVersion(authentication), now.plus(LIFETIME)));
+                DatabaseUserDetailsService.accountVersion(authentication), now.plus(LIFETIME)));
         return new Issued(token, tokenHash);
     }
 
