@@ -380,19 +380,27 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   await page.locator('#openViews').click();
   const status = page.getByRole('status');
   const start = page.getByRole('button', { name: 'Actualizar CatWorld' });
-  await page.waitForFunction(() => document.querySelector('.preview-update').dataset.phase === 'ready');
+  await page.waitForFunction(
+    () => document.querySelector('.preview-update').dataset.phase === 'ready',
+  );
   assert.doesNotMatch(await page.locator('#privateViews').innerText(), /aaaaaaaa/);
   const select = (detail) =>
     page.evaluate((detail) => {
       document.dispatchEvent(new CustomEvent('gallery-selection', { detail }));
       return document.querySelector('#privateViews').innerText;
     }, detail);
-  assert.match(await select({ head, key: 'catworld-quote-copy', path: 'https://outside.example.test' }), /versión comprobada puede verse distinta/);
+  assert.match(
+    await select({ head, key: 'catworld-quote-copy', path: 'https://outside.example.test' }),
+    /versión comprobada puede verse distinta/,
+  );
   const primary = page.locator('#privateViews a[data-preview-destination]');
   const frida = page.locator('#testStay');
   assert.equal(await primary.innerText(), 'Cotizar');
   assert.equal(await primary.getAttribute('href'), admin + '/stays/quote');
-  assert.equal(await page.locator('#privateViews a').first().getAttribute('href'), admin + '/stays/quote');
+  assert.equal(
+    await page.locator('#privateViews a').first().getAttribute('href'),
+    admin + '/stays/quote',
+  );
   assert.ok((await primary.boundingBox()).y < (await start.boundingBox()).y);
   assert.notEqual(
     await primary.evaluate((link) => getComputedStyle(link).backgroundColor),
@@ -459,9 +467,14 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   assert.equal(await start.isDisabled(), true);
   // An unchanged service can still be serving an earlier revision.
   await select({ head, key: 'catworld-guide' });
-  state = { ...state, phase: 'done', active: {
-    frontend: { revision: head, ok: true }, site: { revision: checked, ok: true },
-  } };
+  state = {
+    ...state,
+    phase: 'done',
+    active: {
+      frontend: { revision: head, ok: true },
+      site: { revision: checked, ok: true },
+    },
+  };
 
   await status.filter({ hasText: /Actualización lista/ }).waitFor();
   assert.match(
