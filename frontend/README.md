@@ -110,7 +110,10 @@ On the designated local review host, the [private gallery](../scripts/review-gal
 can preserve and publish selected synthetic comparisons during this run. It is off
 by default. The focused `npm run gallery:capture` selects the journeys with gallery
 checkpoints, including returning to a calendar day, a balance or the intake queue.
-Keep this selection in sync with the named journeys in `design-qa.spec.mjs`.
+Tag each selected journey with `@gallery` in `design-qa.spec.mjs`. Its checkpoint
+must also be declared in `gallerySteps` in `review-gallery.mjs`. Check the selection
+with `npm run gallery:capture -- --list`. Renaming a journey preserves the selection
+as long as it keeps the tag. Adding a question no longer requires a package change.
 
 Use `npm run test:design -- --grep "Practice"` for a focused rerun. Set
 `CATWORLD_QA_VIDEO=1` for video (`npx playwright install ffmpeg` if needed).

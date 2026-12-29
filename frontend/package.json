@@ -11,7 +11,7 @@
     "test:layout": "node --test admin-layout.test.mjs",
     "test:design": "playwright test",
     "gallery": "node review-gallery.mjs",
-    "gallery:capture": "playwright test --grep \"Sign in, navigate|Recheck an open calendar day|Return to the latest outstanding|Choose a family and define|A visitor can enter|Practice invitation|Family receives|Return to the previous guide|Guide appearance|Return to the chosen stay|Prepare a memory|Resolve a family change|Copy an adjusted quote\" --workers=1",
+    "gallery:capture": "playwright test --grep @gallery --workers=1",
     "gallery:test": "node --test ../scripts/review-gallery/publisher.test.mjs ../scripts/review-gallery/control.test.mjs review-gallery.test.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
