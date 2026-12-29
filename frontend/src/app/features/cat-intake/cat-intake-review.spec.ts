@@ -185,6 +185,29 @@ describe('CatIntakeReview', () => {
     },
   );
 
+  it.each(['initial', 'passive'])(
+    'replaces a slow %s list read when a new form arrives between visits',
+    (kind) => {
+      const page = fixture.componentInstance;
+      const earlier = new Subject<(typeof item)[]>();
+      api.listReview.mockClear();
+      api.listReview.mockReturnValueOnce(earlier).mockReturnValueOnce(of([item]));
+      if (kind === 'initial') page.loadPending();
+      else returnToTab();
+      expect(earlier.observed).toBe(true);
+
+      returnToTab();
+      expect(earlier.observed).toBe(false);
+      earlier.next([]);
+      fixture.detectChanges();
+
+      expect(api.listReview).toHaveBeenCalledTimes(2);
+      expect(api.listReview).toHaveBeenLastCalledWith(true);
+      expect(page.loading()).toBe(false);
+      expect(page.pending()).toEqual([item]);
+    },
+  );
+
   it('keeps previous results during a failed refresh and recovers focus when a proposal disappears', async () => {
     const root = fixture.nativeElement as HTMLElement;
     const proposal = (id: string) =>

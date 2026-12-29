@@ -194,6 +194,7 @@ export class CatIntakeReview {
   });
   private detailRequests = new Subscription();
   private queueRequest?: Subscription;
+  private queueOrigin?: { id: string; ownerId?: string };
   private photoDialog?: MatDialogRef<unknown>;
   private adjustment?: AdjustmentSnapshot;
   private discardDialog?: ReturnType<typeof openDiscardChangesDialog>;
@@ -398,16 +399,20 @@ export class CatIntakeReview {
       .subscribe(() => this.refreshQueue());
   }
 
-  loadPending(previous?: { id: string; ownerId?: string }): void {
+  loadPending(previous?: { id: string; ownerId?: string }, background = false): void {
     this.queueRequest?.unsubscribe();
+    this.queueOrigin = previous;
     this.loading.set(true);
     this.listFailed.set(false);
     this.refreshFailed.set(false);
     this.queueRequest = this.api
-      .listReview()
+      .listReview(background)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loading.set(false)),
+        finalize(() => {
+          this.loading.set(false);
+          this.queueOrigin = undefined;
+        }),
       )
       .subscribe({
         next: (items) => {
@@ -424,15 +429,16 @@ export class CatIntakeReview {
   refreshQueue(): void {
     if (
       this.selectedId() ||
-      this.loading() ||
       this.listFailed() ||
-      (this.queueRequest && !this.queueRequest.closed) ||
       this.document.visibilityState !== 'visible' ||
       (this.practice?.current ?? 'ordinary') !== 'ordinary' ||
       this.auth.idle.locked()
     )
       return;
 
+    // A request sent before the tab was hidden may still return the old queue.
+    if (this.loading()) return this.loadPending(this.queueOrigin, true);
+    this.queueRequest?.unsubscribe();
     this.queueRequest = this.api
       .listReview(true)
       .pipe(takeUntilDestroyed(this.destroyRef))
