@@ -70,7 +70,7 @@ export const gallerySteps = {
     area: 'Fichas recibidas',
     caption: '¿Se entiende qué falta para aprobar los cambios de la familia?',
     path: '/cat-intake',
-    ready: '.review-actions button[type="submit"]',
+    ready: '.review-actions',
     frameFrom: '.review-field.conflicting',
     revision: 2,
   },
