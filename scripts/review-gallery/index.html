@@ -11,16 +11,16 @@
 </head>
 <body>
   <header>
-    <button id="library" aria-haspopup="dialog" aria-label="Abrir galería de preguntas">
+    <button id="library" aria-haspopup="dialog" aria-label="Abrir galería de capturas">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
       Galería
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </button>
     <button id="news" hidden aria-label="Nuevas capturas disponibles">Nuevas</button>
-    <nav aria-label="Preguntas">
-      <button id="prev" aria-label="Pregunta anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+    <nav aria-label="Capturas">
+      <button id="prev" aria-label="Captura anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
       <span id="counter"></span>
-      <button id="next" aria-label="Pregunta siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+      <button id="next" aria-label="Captura siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
     </nav>
   </header>
   <p id="notice" role="status">Abriendo la galería…</p>
@@ -33,7 +33,7 @@
       </div>
       <div class="info">
         <span>Solo capturas</span>
-        <button id="history" aria-haspopup="dialog">Historial y detalles</button>
+        <button id="history" aria-haspopup="dialog">Historial</button>
       </div>
     </section>
     <div id="comparison">
@@ -48,6 +48,7 @@
           <button data-side="after">Después</button>
           <button data-side="both">Juntas</button>
         </div>
+        <span id="comparisonNote" role="status" hidden></span>
         <div class="zoom" role="group" aria-label="Ver detalle">
           <button id="less" aria-label="Alejar">−</button>
           <button id="fit" aria-label="Ajustar a la pantalla">100 %</button>
@@ -57,26 +58,33 @@
           </button>
         </div>
       </div>
-      <div id="stage" tabindex="0" role="group" aria-label="Capturas. Usá más y menos para ampliar y las flechas para desplazarte."></div>
+      <div id="viewport">
+        <div id="stage" tabindex="0" role="group" aria-label="Capturas. Usá más y menos para ampliar y las flechas para desplazarte."></div>
+      </div>
     </div>
   </main>
   <dialog id="browse" aria-labelledby="browseTitle">
     <form method="dialog">
-      <h2 id="browseTitle">Preguntas</h2><button aria-label="Cerrar">×</button>
+      <h2 id="browseTitle">Capturas</h2><button aria-label="Cerrar">×</button>
     </form>
     <label>Producto<select id="products"></select></label>
+    <input id="find" type="search" aria-label="Buscar captura" placeholder="Buscar captura">
     <div id="list"></div>
   </dialog>
   <dialog id="details" aria-labelledby="detailsTitle">
     <form method="dialog">
-      <h2 id="detailsTitle">Historial y detalles</h2><button aria-label="Cerrar">×</button>
+      <h2 id="detailsTitle">Historial</h2><button aria-label="Cerrar">×</button>
     </form>
+    <p id="subject"></p>
     <label>Después<select id="version"></select></label>
-    <label>Antes<select id="reference"></select></label>
-    <p id="metadata"></p>
-    <p>La prueba usa datos ficticios. Todavía no hay una aplicación privada habilitada para probar este cambio.</p>
-    <button id="copy">Copiar enlace de la comparación</button>
+    <label>Comparar con<select id="reference"></select></label>
+    <p id="comparisonHint" hidden></p>
+    <button id="copy">Copiar enlace</button>
     <p id="copied" role="status"></p>
+    <details id="technical">
+      <summary>Datos técnicos</summary>
+      <p id="metadata"></p>
+    </details>
   </dialog>
 </body>
 </html>

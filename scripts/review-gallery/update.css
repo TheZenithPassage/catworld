@@ -35,3 +35,9 @@
 #privateViews .preview-update p[role='status'] {
   font-weight: 650;
 }
+#privateViews .preview-update summary {
+  color: var(--soft);
+  cursor: pointer;
+  line-height: 44px;
+  font-size: 0.9rem;
+}

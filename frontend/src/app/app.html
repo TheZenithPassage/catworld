@@ -8,8 +8,14 @@
   (unlock)="authSessionService.unlock($event)"
   (signOut)="authSessionService.discardLockedDraft()"
 />
-@if (closingWorkspace()) {
-  <p class="session-closing-status" role="status">{{ text().auth.login.endingSession }}</p>
+@if (closingWorkspace() || authRedirecting()) {
+  <p class="session-closing-status" role="status">
+    {{
+      authSessionService.needsSignIn()
+        ? text().auth.login.sessionEnded
+        : text().auth.login.endingSession
+    }}
+  </p>
 }
 @if (authenticatedShell()) {
   <aside
