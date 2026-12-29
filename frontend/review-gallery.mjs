@@ -236,6 +236,18 @@ function eligible(previous, current) {
   }
 }
 
+async function settledScreenshot(page, path) {
+  // Finishing the ripple's first transition can start its fade during the screenshot.
+  const pressRipples = page.locator(
+    '.mat-ripple-element:not(.mat-radio-persistent-ripple, mat-slider *)',
+  );
+  await pressRipples.first().waitFor({
+    state: 'detached',
+    timeout: 2000,
+  });
+  return page.screenshot({ path, animations: 'disabled', scale: 'css', timeout: 5000 });
+}
+
 async function image(page, step, [width, height], existing) {
   const definition = gallerySteps[step];
   const deposit = step === 'deposit';
@@ -334,8 +346,7 @@ async function image(page, step, [width, height], existing) {
   ) {
     throw Error('Unexpected state ' + step + ' at ' + width);
   }
-  const bytes =
-    existing ?? (await page.screenshot({ animations: 'disabled', scale: 'css', timeout: 5000 }));
+  const bytes = existing ?? (await settledScreenshot(page));
   const data = bytes.toString('base64');
   const readable = await page.evaluate(
     async ({ data, width, height }) => {
@@ -428,7 +439,25 @@ export async function startGallery(page, firstStep) {
     };
     let elapsed = 0;
     let failed = false;
+    const failCapture = (step, error) => {
+      failed = true;
+      publisher.recordFailure(root, batch.id, step + ': capture failed. Run the journey again.');
+      report(error);
+    };
     return {
+      async screenshot(step, path) {
+        if (failed) return;
+        const before = performance.now();
+        try {
+          // Park the pointer without clearing focus or the state under review.
+          await page.mouse.move(1, 1);
+          return await settledScreenshot(page, path);
+        } catch (error) {
+          failCapture(step, error);
+        } finally {
+          elapsed += performance.now() - before;
+        }
+      },
       async capture(step, original) {
         if (failed || !Object.hasOwn(gallerySteps, step)) return;
         const before = performance.now();
@@ -469,13 +498,7 @@ export async function startGallery(page, firstStep) {
           card.equivalent = await comparisonHints(page, prior, card);
           batch.cards.unshift(card);
         } catch (error) {
-          failed = true;
-          publisher.recordFailure(
-            root,
-            batch.id,
-            step + ': capture failed. Run the journey again.',
-          );
-          report(error);
+          failCapture(step, error);
         } finally {
           await page.setViewportSize(viewport);
           elapsed += performance.now() - before;
