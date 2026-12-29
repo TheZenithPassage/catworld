@@ -82,6 +82,14 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
             versions: [version('p'), version('o', { ...images, phone: original.phone })],
           },
           {
+            key: 'quiet-phone',
+            product: 'CatWorld',
+            versions: [
+              { ...version('q'), equivalent: { phone: original.phone } },
+              version('r', original),
+            ],
+          },
+          {
             key: 'missing-pair',
             product: 'CatWorld',
             versions: [
@@ -211,7 +219,7 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
   assert.match(current(), /card=one&version=e&ref=a&device=phone&side=before/);
   await click('#library');
   await click('#compareChanges');
-  assert.equal(await page.locator('#counter').innerText(), '1 de 4');
+  assert.equal(await page.locator('#counter').innerText(), '1 de 5');
   assert.match(current(), /card=one&version=e&ref=a&device=phone&side=before/);
   assert.deepEqual(errors, []);
 });

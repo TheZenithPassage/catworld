@@ -40,7 +40,9 @@ for experiments. Keep the normal data folder outside any checkout or shared dire
   context match the last publication, omit a repeat if all three views match or
   differ only by one 8-bit step in at most 0.1% of the color channels per view.
   Compare in the existing synthetic browser. Keep the original three PNGs if any
-  view exceeds that tolerance. Never rewrite a historical capture. A different
+  view exceeds that tolerance. The shortcut skips quiet sizes within such a
+  comparison. History still opens the actual files. The publisher checks the
+  comparison base under the usual lock. Never rewrite a historical capture. A different
   image may still reflect rendering differences rather than a design decision.
 - Build the intended revision before QA. The source label identifies the checkout at
   capture and any local frontend edits. A separate fingerprint identifies the actual

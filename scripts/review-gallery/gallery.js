@@ -44,21 +44,27 @@ function referencesFor(card, current, older) {
   return { comparable, previous, baseline: previous || comparable.at(-1) };
 }
 
+function different(current, baseline, view) {
+  return Boolean(current.images[view] && baseline?.images[view] &&
+    current.images[view] !== baseline.images[view] &&
+    (current.equivalent?.[view] ?? current.images[view]) !==
+    (baseline.equivalent?.[view] ?? baseline.images[view]));
+}
+
 function hasPair(card) {
   const [current, ...older] = card.versions;
   const { baseline } = referencesFor(card, current, older);
-  return Boolean(current.images[device] && baseline?.images[device] &&
-    current.images[device] !== baseline.images[device]);
+  return different(current, baseline, device);
 }
 
 function changes(current, baseline) {
   if (!baseline) return '';
   const available = Object.keys(deviceNames).filter(k => current.images[k] && baseline.images[k]);
   if (!available.length) return '';
-  const changed = available.filter(k => current.images[k] !== baseline.images[k]);
+  const changed = available.filter(k => different(current, baseline, k));
   return changed.length === 3 ? 'Compará en los tres tamaños' :
     changed.length ? 'Compará en ' + changed.map(k => deviceNames[k]).join(' y ') :
-    available.length === 3 ? 'Sin cambios' : 'Sin cambios en ' + available.map(k => deviceNames[k]).join(' y ');
+    available.length === 3 ? 'Sin cambios visibles' : 'Sin cambios visibles en ' + available.map(k => deviceNames[k]).join(' y ');
 }
 
 function showNotice(message) {
@@ -74,8 +80,9 @@ function list() {
   const items = productCards($('#products').value);
   const count = items.filter(hasPair).length;
   const shortcut = $('#compareChanges');
-  shortcut.hidden = Boolean(query) || (!comparing && !count);
-  shortcut.textContent = comparing ? 'Ver todas · ' + items.length :
+  const exit = comparing && filter === $('#products').value;
+  shortcut.hidden = Boolean(query) || (!exit && !count);
+  shortcut.textContent = exit ? 'Ver todas · ' + items.length :
     'Comparar en ' + deviceNames[device] + ' · ' + count;
   box.replaceChildren();
   for (const card of items) {
@@ -270,7 +277,7 @@ $('#find').oninput = list;
 $('#products').onchange = list;
 $('#compareChanges').onclick = () => {
   $('#browse').close();
-  if (comparing) {
+  if (comparing && filter === $('#products').value) {
     comparing = false;
     navigation();
     return;

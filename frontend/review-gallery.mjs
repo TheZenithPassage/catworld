@@ -312,21 +312,23 @@ export async function roundingOnly([previous, current]) {
   }
 }
 
-async function unchanged(page, prior, card) {
-  if (prior?.scenario !== card.scenario || prior.context !== card.context) return false;
+async function comparisonHints(page, prior, card) {
+  const hints = {};
+  if (prior?.scenario !== card.scenario || prior.context !== card.context) return hints;
   for (const [view, data] of Object.entries(card.images)) {
-    const hash = prior.images[view];
-    if (!/^[0-9a-f]{64}$/.test(hash)) return false;
+    // Compare against a fixed representative, never a chain of tiny deltas.
+    const hash = prior.equivalent?.[view] ?? prior.images[view];
+    if (!/^[0-9a-f]{64}$/.test(hash)) continue;
     if (createHash('sha256').update(data, 'base64').digest('hex') === hash) continue;
     try {
       const png = readFileSync(join(root, 'public/media', hash + '.png'));
-      if (createHash('sha256').update(png).digest('hex') !== hash) return false;
-      if (!(await page.evaluate(roundingOnly, [png.toString('base64'), data]))) return false;
+      if (createHash('sha256').update(png).digest('hex') !== hash) continue;
+      if (await page.evaluate(roundingOnly, [png.toString('base64'), data])) hints[view] = hash;
     } catch {
-      return false;
+      // Missing evidence must never hide an update.
     }
   }
-  return true;
+  return hints;
 }
 
 function report(error) {
@@ -359,7 +361,6 @@ export async function startGallery(page, firstStep) {
     };
     let elapsed = 0;
     let failed = false;
-    let skipped = 0;
     return {
       async capture(step, original) {
         if (failed || !Object.hasOwn(gallerySteps, step)) return;
@@ -398,8 +399,8 @@ export async function startGallery(page, firstStep) {
             base: prior?.id ?? null,
             images,
           };
-          if (await unchanged(page, prior, card)) skipped++;
-          else batch.cards.unshift(card);
+          card.equivalent = await comparisonHints(page, prior, card);
+          batch.cards.unshift(card);
         } catch (error) {
           failed = true;
           publisher.recordFailure(
@@ -418,15 +419,11 @@ export async function startGallery(page, firstStep) {
         try {
           if (
             !enabled() ||
-            (!batch.cards.length && !skipped) ||
+            !batch.cards.length ||
             JSON.stringify(source(assets)) !== JSON.stringify(batch.source)
           ) {
             publisher.recordFailure(root, batch.id, 'Run changed during capture. Capture again.');
             throw Error('Inconsistent gallery run');
-          }
-          if (!batch.cards.length) {
-            console.log('Gallery: done, 0 updates, %d ms capturing.', Math.round(elapsed));
-            return;
           }
           publisher.enqueue(root, batch);
           const result = publisher.publish(root, eligible, batch.id);

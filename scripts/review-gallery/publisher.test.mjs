@@ -32,6 +32,31 @@ function sandbox(t) {
   return root;
 }
 
+test('only suppress noise against the compared base and preserve changed device evidence', t => {
+  const root = sandbox(t);
+  const first = batch('A');
+  enqueue(root, first);
+  publish(root);
+  const prior = readIndex(root).cards[0].versions[0].images;
+  const quiet = batch('B', first.id);
+  quiet.cards[0].equivalent = prior;
+  enqueue(root, quiet);
+  assert.equal(publish(root).added, 0);
+
+  const next = batch('C', first.id);
+  next.cards[0].equivalent = { phone: prior.phone };
+  const competing = batch('D', first.id);
+  competing.cards[0].equivalent = prior;
+  enqueue(root, next);
+  enqueue(root, competing);
+  assert.deepEqual(publish(root), { added: 1, conflicts: 1 });
+  const latest = readIndex(root).cards[0].versions[0];
+  assert.equal(latest.id, next.id);
+  assert.notEqual(latest.images.phone, prior.phone);
+  assert.deepEqual(latest.equivalent, { phone: prior.phone });
+  assert.equal(pending(root)[0].id, competing.id);
+});
+
 test('replays a durable proposal once, rejects a competing writer and reuses assets', t => {
   const root = sandbox(t);
   const a = batch('A');

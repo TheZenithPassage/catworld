@@ -106,15 +106,25 @@ function stage(index, batch, root, eligible) {
       files.push([images[view], bytes]);
     }
     const match = last && last.context === context && last.scenario === scenario;
-    // Same deterministic inputs can differ by a rasterization pixel. A change to
-    // fixture data or framing requires a new scenario revision in the adapter.
-    if (match && (last.source.build === source.build ||
-        Object.keys(sizes).every(view => last.images[view] === images[view]))) continue;
+    // Apply browser comparisons only under the journal lock and for the base
+    // they actually compared. A competing publication still needs reconciliation.
+    const equivalent = {};
+    let unchanged = match;
+    if (match) {
+      if (last.source.build === source.build) continue;
+      for (const view of Object.keys(sizes)) {
+        const prior = last.equivalent?.[view] ?? last.images[view];
+        if (last.id === card.base && card.equivalent?.[view] === prior) equivalent[view] = prior;
+        if (images[view] === last.images[view]) continue;
+        if (last.id !== card.base || (equivalent[view] ?? images[view]) !== prior) unchanged = false;
+      }
+    }
+    if (unchanged) continue;
     if ((last?.id ?? null) !== card.base || (last && !eligible(last.source, source))) {
       return { conflict: key };
     }
     const version = {
-      id, captured, context, scenario, images, title, caption,
+      id, captured, context, scenario, images, equivalent, title, caption,
       source: { head: source.head, dirty: Boolean(source.dirty), build: source.build, built: source.built },
     };
     updates.push({ card: { key, product, versions: [version, ...versions] }, files });
