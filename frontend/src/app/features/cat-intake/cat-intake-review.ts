@@ -242,6 +242,9 @@ export class CatIntakeReview {
   readonly adjusting = signal(false);
   readonly confirmingDismiss = signal(false);
   readonly fields = signal<ReviewField[]>([]);
+  readonly firstUnresolvedField = computed(
+    () => this.fields().find((row) => row.decision === 'unresolved')?.field.key,
+  );
   readonly portrait = signal<{ id: string; frame?: CatPhotoFrame } | undefined>(undefined);
   readonly portraitId = computed(() => this.portrait()?.id);
   readonly portraitPosition = computed(() => {
@@ -490,6 +493,14 @@ export class CatIntakeReview {
       },
       { injector: this.injector },
     );
+  }
+
+  focusFieldDecision(field: CatIntakeFieldKey): void {
+    const choice = this.reviewForm()?.nativeElement.querySelector<HTMLSelectElement>(
+      `[name="decision-${field}"]`,
+    );
+    choice?.focus({ preventScroll: true });
+    choice?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
   }
 
   leave(): void {

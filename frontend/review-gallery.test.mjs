@@ -153,6 +153,10 @@ test('only approved synthetic checkpoints have a gallery destination', async () 
   for (const step of [
     'sign-in',
     'calendar',
+    'filtered-calendar',
+    'stay-results',
+    'stay-dialog',
+    'intake-review',
     'demo-entry',
     'invitation',
     'practice-phone',

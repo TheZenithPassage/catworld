@@ -412,10 +412,12 @@ describe('CatIntakeReview', () => {
     fixture.nativeElement.querySelector('[data-review-item]').click();
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    const back = await TestbedHarnessEnvironment.loader(fixture).getHarness(
-      MatButtonHarness.with({ text: 'Volver a pendientes' }),
+    const actions = root.querySelector('.review-actions')!;
+    const back = [...actions.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Volver a pendientes',
     );
-    await back.click();
+    expect(back).toBeDefined();
+    back!.click();
     fixture.detectChanges();
     expect(api.dismiss).not.toHaveBeenCalled();
 
@@ -1367,6 +1369,13 @@ describe('CatIntakeReview', () => {
     const choice = fixture.nativeElement.querySelector(
       '[name="decision-color"]',
     ) as HTMLSelectElement;
+    choice.scrollIntoView = vi.fn();
+    const pendingDecision = (fixture.nativeElement as HTMLElement).querySelector(
+      '.pending-decision',
+    )!;
+    pendingDecision.querySelector('button')!.click();
+    expect(document.activeElement).toBe(choice);
+    expect(choice.scrollIntoView).toHaveBeenCalled();
     choice.value = 'keep';
     choice.dispatchEvent(new Event('change'));
     adjust();
@@ -1376,6 +1385,7 @@ describe('CatIntakeReview', () => {
     const photo = fixture.nativeElement.querySelector('[name="photo-photo-1"]') as HTMLInputElement;
     expect(photo.checked).toBe(true);
     fixture.detectChanges();
+    expect(pendingDecision.isConnected).toBe(false);
     approve.click();
 
     expect(api.approve).toHaveBeenCalledWith(item.id, {

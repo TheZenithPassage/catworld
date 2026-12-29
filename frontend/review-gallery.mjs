@@ -41,6 +41,39 @@ export const gallerySteps = {
     path: '/calendar',
     ready: '.fc-daygrid-day',
   },
+  'filtered-calendar': {
+    title: 'Calendario con filtros',
+    area: 'Calendario',
+    caption: '¿Se entiende por qué falta una salida al ocultar las estadías finalizadas?',
+    path: '/calendar',
+    ready: '#calendar-applied-filters:not(:empty)',
+  },
+  'stay-results': {
+    title: 'Buscar una estadía',
+    area: 'Estadías',
+    caption: '¿Se distinguen dos reservas de la misma familia por sus gatos y fechas?',
+    path: '/stays',
+    ready: '#stay-luna',
+    frameFrom: '#stay-mora',
+    revision: 2,
+  },
+  'stay-dialog': {
+    title: 'Detalle de la estadía',
+    area: 'Estadías',
+    caption: 'Revisá la reserva de Luna y las acciones disponibles sin salir del listado.',
+    path: '/stays',
+    ready: 'app-entity-detail-dialog app-stay-detail .detail-fields',
+    revision: 2,
+  },
+  'intake-review': {
+    title: 'Aprobar una ficha',
+    area: 'Fichas recibidas',
+    caption: '¿Se entiende qué falta para aprobar los cambios de la familia?',
+    path: '/cat-intake',
+    ready: '.review-actions',
+    frameFrom: '.review-field.conflicting',
+    revision: 2,
+  },
   'demo-entry': {
     title: 'Entrada a la demo',
     area: 'Demo',
@@ -155,7 +188,7 @@ async function image(page, step, [width, height], existing) {
   const deposit = step === 'deposit';
   if (!existing) await page.setViewportSize({ width, height });
   const ready = await page.evaluate(
-    async ({ width, height, deposit, origin, definition }) => {
+    async ({ width, height, deposit, origin, definition, existing }) => {
       const settle = () =>
         new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       await settle();
@@ -167,6 +200,21 @@ async function image(page, step, [width, height], existing) {
       );
       if (definition.ready) {
         const element = document.querySelector(definition.ready);
+        if (definition.frameFrom) {
+          const first = document.querySelector(definition.frameFrom);
+          if (!first || !element) return false;
+          if (!existing) first.scrollIntoView({ block: 'start', behavior: 'instant' });
+          await settle();
+          const top = first.getBoundingClientRect();
+          const bottom = element.getBoundingClientRect();
+          if (
+            !first.contains(document.elementFromPoint(top.x + top.width / 2, top.top + 4)) ||
+            !element.contains(
+              document.elementFromPoint(bottom.x + bottom.width / 2, bottom.bottom - 4),
+            )
+          )
+            return false;
+        }
         return (
           location.origin === origin &&
           location.pathname === definition.path &&
@@ -211,7 +259,7 @@ async function image(page, step, [width, height], existing) {
             lookup.getBoundingClientRect().top < height)
       );
     },
-    { width, height, deposit, origin, definition },
+    { width, height, deposit, origin, definition, existing: Boolean(existing) },
   );
   if (
     !ready ||
@@ -297,7 +345,7 @@ export async function startGallery(page, firstStep) {
             caption,
             key,
             product: 'CatWorld',
-            scenario: id + '-v1',
+            scenario: id + '-v' + (gallerySteps[step].revision ?? 1),
             context: area
               ? area + ' · Datos ficticios · es-AR · Animaciones detenidas'
               : 'Crear estadía · Datos ficticios · es-AR · Tema claro · Reloj fijo · Animaciones detenidas',

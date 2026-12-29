@@ -1,9 +1,11 @@
 package com.allegaeon.catworld.repository;
 
+import com.allegaeon.catworld.dto.MonthlyCollections;
 import com.allegaeon.catworld.dto.PaymentEditRequestDTO;
 import com.allegaeon.catworld.dto.PaymentRegistrationRequestDTO;
 import com.allegaeon.catworld.dto.PricingDecisionRequestDTO;
 import com.allegaeon.catworld.dto.StayRequestDTO;
+import com.allegaeon.catworld.dto.StayUpdateDTO;
 import com.allegaeon.catworld.exception.ConflictException;
 import com.allegaeon.catworld.exception.ForbiddenException;
 import com.allegaeon.catworld.exception.StayBookingConflictException;
@@ -11,12 +13,14 @@ import com.allegaeon.catworld.model.Cat;
 import com.allegaeon.catworld.model.Owner;
 import com.allegaeon.catworld.model.Sex;
 import com.allegaeon.catworld.model.Stay;
+import com.allegaeon.catworld.model.StayCat;
 import com.allegaeon.catworld.model.StayStatus;
 import com.allegaeon.catworld.model.StayPayment;
 import com.allegaeon.catworld.model.StayPaymentEdit;
 import com.allegaeon.catworld.model.UserAccount;
 import com.allegaeon.catworld.model.UserRole;
 import com.allegaeon.catworld.security.CurrentUserAccountService;
+import com.allegaeon.catworld.service.MonthlyPaymentsService;
 import com.allegaeon.catworld.service.StayService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -93,6 +97,9 @@ class StayPaymentMySqlIntegrationTest {
     private StayService stayService;
 
     @Autowired
+    private MonthlyPaymentsService monthlyPaymentsService;
+
+    @Autowired
     private UserAccountRepository userAccountRepository;
 
     @Autowired
@@ -103,6 +110,9 @@ class StayPaymentMySqlIntegrationTest {
 
     @Autowired
     private StayRepository stayRepository;
+
+    @Autowired
+    private StayCatRepository stayCatRepository;
 
     @Autowired
     private StayAgreedAmountCorrectionRepository correctionRepository;
@@ -167,6 +177,74 @@ class StayPaymentMySqlIntegrationTest {
                 .agreedAmount(new BigDecimal("80")).reason("Price confirmed").build());
         assertFalse(confirmed.isPricePending());
         assertEquals(new BigDecimal("50"), confirmed.getRemainingAmount());
+    }
+
+    @Test
+    void correctedDepositReopensOutstandingBalanceInTheRescheduledMonth() {
+        BigDecimal originalAgreement = new BigDecimal("100000");
+        BigDecimal originalDeposit = new BigDecimal("25000");
+        BigDecimal correctedDeposit = new BigDecimal("20000");
+        var fixture = createFixture(originalAgreement, LocalDateTime.of(2026, 8, 31, 12, 0));
+        Stay stay = fixture.stay();
+        UUID stayId = stay.getId();
+        when(currentUserAccountService.getCurrentUserAccount()).thenReturn(fixture.actor());
+        Cat cat = catRepository.saveAndFlush(Cat.builder().name("Mora").birthDate(LocalDate.of(2023, 5, 1))
+                .sex(Sex.FEMALE).owner(stay.getOwner()).createdBy(fixture.actor()).build());
+        stayCatRepository.saveAndFlush(StayCat.builder().stay(stay).cat(cat).build());
+        var paid = stayService.registerPayment(stayId, registration(originalDeposit));
+        var originalPayment = paid.getPayments().getFirst();
+        assertEquals("75000", outstanding("2026-08", cat.getId()).knownTotal());
+
+        var newArrival = stay.getStartAt().plusDays(1);
+        var rescheduled = stayService.updateStay(stayId, StayUpdateDTO.builder().expectedEditRevision(paid.getEditRevision())
+                .startAt(newArrival).endAt(stay.getEndAt()).keepAgreedPrice(true).build());
+        assertEquals(1, rescheduled.getNumberOfNights());
+        assertEquals(2, rescheduled.getPricingNumberOfNights());
+        assertEquals(originalAgreement, rescheduled.getAgreedAmount());
+        assertEquals(originalDeposit, rescheduled.getTotalPaid());
+        assertTrue(outstanding("2026-08", cat.getId()).stays().items().isEmpty());
+        assertEquals("75000", outstanding("2026-09", cat.getId()).knownTotal());
+
+        stayService.correctAgreedAmount(stayId, PricingDecisionRequestDTO.builder().agreedAmount(originalDeposit)
+                .reason("Family accepted the revised price").build());
+        assertTrue(outstanding("2026-09", cat.getId()).stays().items().isEmpty());
+        var receipt = monthlyPaymentsService.getReceipts("2026-07", "month", null, cat.getId(), 0)
+                .payments().items().getFirst();
+        assertEquals(originalPayment.getPaymentId(), receipt.id());
+        assertEquals(originalPayment.getPaymentDate(), receipt.paymentDate());
+        assertEquals("25000", receipt.amount());
+
+        stayService.editPayment(receipt.stayId(), receipt.id(), PaymentEditRequestDTO.builder().amount(correctedDeposit)
+                .reason("Deposit corrected against the receipt").build());
+        var reloaded = stayService.getStay(stayId);
+        assertEquals(originalDeposit, reloaded.getAgreedAmount());
+        assertEquals(correctedDeposit, reloaded.getTotalPaid());
+        assertEquals(new BigDecimal("5000"), reloaded.getRemainingAmount());
+        assertEquals(1, reloaded.getPayments().size());
+
+        var september = outstanding("2026-09", cat.getId());
+        var row = september.stays().items().getFirst();
+        assertEquals(stayId, row.stayId());
+        assertEquals(newArrival, row.arrival());
+        assertEquals("5000", row.remainingAmount());
+        assertEquals("5000", september.knownTotal());
+        assertTrue(outstanding("2026-08", cat.getId()).stays().items().isEmpty());
+
+        var july = monthlyPaymentsService.getReceipts("2026-07", "month", null, cat.getId(), 0);
+        assertEquals("20000", july.totalAmount());
+        assertEquals(1, july.payments().totalElements());
+        assertEquals(receipt.id(), july.payments().items().getFirst().id());
+        assertEquals(receipt.paymentDate(), july.payments().items().getFirst().paymentDate());
+        assertEquals("0", monthlyPaymentsService.getReceipts("2026-09", "month", null, cat.getId(), 0).totalAmount());
+
+        var correction = correctionRepository.findAllByStayId(stayId).getFirst();
+        assertEquals(originalAgreement, correction.getPreviousAgreedAmount());
+        assertEquals(originalDeposit, correction.getNewAgreedAmount());
+        var edit = stayPaymentEditRepository.findAllByStayIdOrderByEditedAtAsc(stayId).getFirst();
+        assertEquals(receipt.id(), edit.getPaymentId());
+        assertEquals(receipt.paymentDate(), edit.getPaymentDate());
+        assertEquals(originalDeposit, edit.getPreviousAmount());
+        assertEquals(correctedDeposit, edit.getNewAmount());
     }
 
     @Test
@@ -592,9 +670,12 @@ class StayPaymentMySqlIntegrationTest {
     }
 
     private Fixture createFixture(BigDecimal agreedAmount) {
+        return createFixture(agreedAmount, LocalDateTime.of(2026, 8, 1, 12, 0));
+    }
+
+    private Fixture createFixture(BigDecimal agreedAmount, LocalDateTime startAt) {
         UserAccount actor = createActor();
         Owner owner = createOwner(actor);
-        LocalDateTime startAt = LocalDateTime.of(2026, 8, 1, 12, 0);
         Stay stay = stayRepository.saveAndFlush(
                 Stay.builder()
                         .startAt(startAt)
@@ -634,6 +715,10 @@ class StayPaymentMySqlIntegrationTest {
                 .amount(amount)
                 .paymentDate(LocalDate.of(2026, 7, 30))
                 .build();
+    }
+
+    private MonthlyCollections outstanding(String month, UUID catId) {
+        return monthlyPaymentsService.getCollections(month, "month", false, null, catId, 0);
     }
 
     private List<StayPayment> payments(UUID stayId) {
