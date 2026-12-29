@@ -14,10 +14,6 @@
   container-type: inline-size;
 }
 
-.quote-form p {
-  margin: 0;
-}
-
 .quote-schedule {
   display: flex;
   flex-wrap: wrap;
@@ -35,7 +31,6 @@
 .quote-dates {
   flex: 1 1 min(100%, 20rem);
   min-inline-size: 0;
-  max-inline-size: 24rem;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -86,36 +81,32 @@
 }
 
 .quote-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.5rem;
   padding-block-start: 1rem;
   border-block-start: 1px solid var(--color-border);
 }
 
 .quote-copy-action {
   display: grid;
-  grid-template-columns: minmax(0, 8.5rem) auto;
-  align-items: center;
-  gap: 0.5rem;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-
-.quote-book-action {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
 }
 
 .quote-copy-action button {
   min-block-size: 2.75rem;
 }
 
-.quote-copy-status {
+.quote-copy-note {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--color-text-muted);
   font-size: 0.875rem;
-  line-height: 1.25;
-  text-align: end;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+// Keep the explanation's space while reporting success or failure.
+.quote-copy-note > span {
+  grid-area: 1 / 1;
+  align-self: center;
 }

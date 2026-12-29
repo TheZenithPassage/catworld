@@ -290,7 +290,7 @@
               [showTitle]="true"
             />
           }
-          <div class="quote-options">
+          <div [class.quote-options]="firstPrice()" [class.cw-action-row]="!firstPrice()">
             <button
               mat-stroked-button
               type="button"
@@ -320,7 +320,7 @@
           }
           <div
             id="quote-rounding-options"
-            class="quote-options"
+            class="cw-action-row"
             data-practice="quote-rounding-options"
           >
             @for (option of [shown.rounding?.lower, shown.rounding?.upper]; track $index) {
@@ -469,5 +469,6 @@
         </p>
       </div>
     }
+    <ng-content select="[quoteCopyAction]" />
   </div>
 </section>

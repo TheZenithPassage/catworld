@@ -19,13 +19,10 @@ import { STAY_QUOTE_TRANSLATIONS } from '../../components/stay-quote-pricing/sta
 import { StayQuoteBasis, StayQuoteDraft } from '../../models/stay-quote.model';
 import { formatPesos } from '../../utils/stay-money.util';
 
-import { ContextHelp } from '../../../../shared/guidance/context-help';
-
 @Component({
   selector: 'app-stay-quote-page',
   imports: [
     TemporalPicker,
-    ContextHelp,
     SectionHelp,
     HelpTarget,
     MatButton,

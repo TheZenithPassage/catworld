@@ -1,3 +1,4 @@
+import { strict as assert } from 'node:assert';
 import { stat } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -10,6 +11,63 @@ export const qaRoot =
 export const origin = 'https://catworld-layout.test';
 export const build = fileURLToPath(new URL('./dist/catworld-frontend/browser', qaRoot));
 const user = { accountId: 'layout-test', username: 'layout-operator', role: 'ADMIN' };
+
+// Compare each visual line with its working column, including the last line after wrapping.
+export async function checkActionRows(groups) {
+  const issues = await groups.evaluateAll((elements) => {
+    const errors = [];
+    for (const group of elements) {
+      const area = group.getBoundingClientRect();
+      if (!area.width || !area.height) continue;
+      const style = getComputedStyle(group);
+      const left = area.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+      const right =
+        area.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+      const gap = parseFloat(style.columnGap) || 0;
+      const rows = [];
+      for (const button of group.querySelectorAll(':scope > button')) {
+        const rect = button.getBoundingClientRect();
+        if (!rect.width || !rect.height) continue;
+        // The invisible touch target can extend beyond the button. Measure actual text.
+        const nodes = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        while (nodes.nextNode()) {
+          if (!nodes.currentNode.textContent.trim()) continue;
+          range.selectNodeContents(nodes.currentNode);
+          const label = range.getBoundingClientRect();
+          if (
+            label.left < rect.left - 1 ||
+            label.right > rect.right + 1 ||
+            label.top < rect.top - 1 ||
+            label.bottom > rect.bottom + 1
+          ) {
+            errors.push({ group: group.className, width: innerWidth, clipped: button.innerText });
+          }
+        }
+        const row = rows.find((line) => Math.abs(line[0].top - rect.top) <= 1);
+        if (row) row.push(rect);
+        else rows.push([rect]);
+      }
+      for (const row of rows) {
+        row.sort((a, b) => a.left - b.left);
+        const offsets = [row[0].left - left, right - row.at(-1).right];
+        for (const [i, rect] of row.entries()) {
+          if (i) offsets.push(rect.left - row[i - 1].right - gap, rect.bottom - row[0].bottom);
+        }
+        if (offsets.some((value) => Math.abs(value) > 1)) {
+          errors.push({ group: group.className, width: innerWidth, offsets });
+        }
+      }
+      if (!rows.length) errors.push({ group: group.className, width: innerWidth, missing: true });
+    }
+    return errors;
+  });
+  assert.deepEqual(
+    issues,
+    [],
+    'Actions must fill each line with aligned edges, readable labels and the layout gap',
+  );
+}
 
 export async function signIn(page) {
   await page.locator('input[autocomplete="username"]').fill(user.username);

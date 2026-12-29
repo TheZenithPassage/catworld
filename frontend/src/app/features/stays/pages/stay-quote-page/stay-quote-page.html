@@ -3,7 +3,7 @@
   <header class="page-header">
     <div class="heading-with-help">
       <h2>{{ labels.title }}</h2>
-      <app-section-help [questions]="[{ topic: 'estimate' }]" section="quote" />
+      <app-section-help [questions]="[{ topic: 'quote' }, { topic: 'estimate' }]" section="quote" />
     </div>
   </header>
 
@@ -121,43 +121,44 @@
       [initialRequest]="returningQuote?.draft?.request"
       [initialPreview]="returningQuote?.draft?.preview"
       [initialShowBreakdown]="returningQuote?.showBreakdown ?? false"
-    />
-
-    <div class="quote-actions">
-      <button mat-button type="button" (click)="goBack()">{{ labels.back }}</button>
-      <div class="quote-copy-action">
+    >
+      <div quoteCopyAction class="quote-copy-action">
         @let message = copyFeedback();
-        <p
-          class="quote-copy-status"
-          role="status"
-          [class.quote-warning]="message === 'quoteCopyFailed'"
-        >
-          {{ message ? labels[message] : '' }}
-        </p>
         <button
           mat-stroked-button
           type="button"
           id="quote-copy"
+          aria-describedby="quote-copy-note"
           [disabled]="!copyableQuote() || navigating()"
           (click)="copyQuote()"
         >
           {{ labels.copyQuote }}
         </button>
+        <div class="quote-copy-note" id="quote-copy-note">
+          <span [style.visibility]="message ? 'hidden' : null">{{ labels.copyScope }}</span>
+          <span
+            class="quote-copy-status"
+            role="status"
+            [class.quote-warning]="message === 'quoteCopyFailed'"
+            >{{ message ? labels[message] : '' }}</span
+          >
+        </div>
       </div>
-      <div class="quote-book-action">
-        <app-context-help topic="quote" />
-        <button
-          mat-flat-button
-          type="button"
-          cwHelp="quote"
-          id="quote-book"
-          data-practice="quote-book"
-          [disabled]="navigating()"
-          (click)="toBooking()"
-        >
-          {{ labels.book }}
-        </button>
-      </div>
+    </app-stay-quote-pricing>
+
+    <div class="quote-actions cw-action-row">
+      <button mat-stroked-button type="button" (click)="goBack()">{{ labels.back }}</button>
+      <button
+        mat-flat-button
+        type="button"
+        cwHelp="quote"
+        id="quote-book"
+        data-practice="quote-book"
+        [disabled]="navigating()"
+        (click)="toBooking()"
+      >
+        {{ labels.book }}
+      </button>
     </div>
   </div>
 </section>
