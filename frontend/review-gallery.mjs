@@ -41,6 +41,35 @@ export const gallerySteps = {
     path: '/calendar',
     ready: '.fc-daygrid-day',
   },
+  'filtered-calendar': {
+    title: 'Calendario con filtros',
+    area: 'Calendario',
+    caption: '¿Se entiende por qué falta una salida al ocultar las estadías finalizadas?',
+    path: '/calendar',
+    ready: '#calendar-applied-filters:not(:empty)',
+  },
+  'stay-results': {
+    title: 'Buscar una estadía',
+    area: 'Estadías',
+    caption: '¿Se distinguen dos reservas de la misma familia por sus gatos y fechas?',
+    path: '/stays',
+    ready: '#stay-luna',
+  },
+  'stay-dialog': {
+    title: 'Detalle de la estadía',
+    area: 'Estadías',
+    caption: 'Revisá la reserva de Luna y las acciones disponibles sin salir del listado.',
+    path: '/stays',
+    ready: 'app-entity-detail-dialog app-stay-detail .detail-fields',
+  },
+  'intake-review': {
+    title: 'Aprobar una ficha',
+    area: 'Fichas recibidas',
+    caption: '¿Se entiende qué falta para aprobar los cambios de la familia?',
+    path: '/cat-intake',
+    ready: '.review-actions button[type="submit"]',
+    center: true,
+  },
   'demo-entry': {
     title: 'Entrada a la demo',
     area: 'Demo',
@@ -167,6 +196,12 @@ async function image(page, step, [width, height], existing) {
       );
       if (definition.ready) {
         const element = document.querySelector(definition.ready);
+        if (definition.center) {
+          element?.scrollIntoView({ block: 'center', behavior: 'instant' });
+          await settle();
+          const box = element?.getBoundingClientRect();
+          if (!box || box.top < 0 || box.bottom > height) return false;
+        }
         return (
           location.origin === origin &&
           location.pathname === definition.path &&

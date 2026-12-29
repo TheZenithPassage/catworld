@@ -78,14 +78,40 @@ async function openWhileLogoLoads(page, url, field) {
 test('Sign in, navigate and start a reservation', async ({ context, page }) => {
   const unexpected = new Set();
   await useJuneCalendar(page);
-  await serveBuild(context, unexpected, { practiceEnabled: false });
+  await serveBuild(context, unexpected, {
+    practiceEnabled: false,
+    stays: [
+      {
+        stayId: 'earlier',
+        status: 'CHECKED_OUT',
+        startAt: '2026-06-11T10:00:00',
+        endAt: '2026-06-14T18:00:00',
+        ownerId: 'ana',
+        ownerName: 'Ana Ruiz',
+        cats: [{ catId: 'luna-cat', name: 'Luna' }],
+      },
+    ],
+  });
   await page.goto('/login');
   await page.locator('input[autocomplete="username"]').waitFor();
   await inspect(page, 'sign-in');
   await signIn(page);
   await page.getByRole('button', { name: 'Explorar por mi cuenta' }).click();
   await page.locator('.fc-daygrid-day').first().waitFor();
+  const departure = page.locator('.fc-daygrid-day[data-date="2026-06-14"] .fc-event');
+  await expect(departure).toContainText('Luna');
   await inspect(page, 'calendar');
+  const filters = page.getByRole('button', { name: 'Filtros', exact: true });
+  const completed = page.locator('mat-checkbox.status-filter').filter({ hasText: 'Finalizada' });
+  await filters.click();
+  await completed.click();
+  await filters.click();
+  await expect(departure).toHaveCount(0);
+  await inspect(page, 'filtered-calendar');
+  await filters.click();
+  await completed.click();
+  await filters.click();
+  await expect(departure).toContainText('Luna');
   await page.locator('.collapse-button').click();
   await page.locator('aside.compact').waitFor();
   await page.locator('main a[href^="/stays/new"]').click();
@@ -695,6 +721,113 @@ test.describe('Practice touch', () => {
     expect(resolutions).toBe(1);
     expect([...unexpected]).toEqual([]);
   });
+});
+
+async function openAdminPage(page, path, unexpected) {
+  await useJuneCalendar(page);
+  await serveBuild(page.context(), unexpected, { practiceEnabled: false });
+  await page.addInitScript(() =>
+    localStorage.setItem('catworld.help.layout-operator.disabled', '1'),
+  );
+  await page.goto('/login?returnUrl=' + encodeURIComponent(path));
+  await signIn(page);
+}
+
+test('Return to the chosen stay when a family has two reservations', async ({ page }) => {
+  const unexpected = new Set();
+  const stay = {
+    id: 'luna',
+    status: 'RESERVED',
+    ownerId: 'ana',
+    ownerName: 'Ana Ruiz',
+    cats: [{ catId: 'luna-cat', name: 'Luna' }],
+    startAt: '2026-06-17T10:00:00',
+    endAt: '2026-06-21T18:00:00',
+    pricePending: false,
+    agreedAmount: '180000',
+    totalPaid: '50000',
+    remainingAmount: '130000',
+  };
+  const later = {
+    ...stay,
+    id: 'mora',
+    cats: [{ catId: 'mora-cat', name: 'Mora' }],
+    startAt: '2026-07-12T10:00:00',
+    endAt: '2026-07-16T18:00:00',
+  };
+  await page.route('/api/stays/overview?*', (route) =>
+    route.fulfill({ json: { items: [later, stay], page: 0, totalElements: 2, totalPages: 1 } }),
+  );
+  await page.route('/api/stays/luna', (route) =>
+    route.fulfill({ json: { ...stay, payments: [] } }),
+  );
+  await page.route('/api/stays/luna/detail', (route) =>
+    route.fulfill({
+      json: {
+        ...stay,
+        owner: { id: stay.ownerId, fullName: stay.ownerName },
+        cats: { items: [{ id: 'luna-cat', name: 'Luna' }], totalElements: 1 },
+        canEdit: true,
+        canCancel: true,
+      },
+    }),
+  );
+  await openAdminPage(page, '/stays', unexpected);
+  const reservation = page.locator('#stay-luna');
+  await expect(page.locator('#stay-mora')).toContainText('Mora');
+  await expect(reservation).toContainText('Luna');
+  await inspect(page, 'stay-results');
+  await reservation.press('Enter');
+  const dialog = page.locator('app-entity-detail-dialog');
+  await expect(dialog).toContainText('Luna');
+  await inspect(page, 'stay-dialog');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(reservation).toBeFocused();
+  expect([...unexpected]).toEqual([]);
+});
+
+test('Resolve a family change before approving a received form', async ({ page }) => {
+  const unexpected = new Set();
+  const item = {
+    id: 'mora-review',
+    ownerId: 'ana',
+    ownerName: 'Ana Ruiz',
+    catId: 'mora-cat',
+    catName: 'Mora',
+    submittedAt: '2026-06-15T14:10:00Z',
+  };
+  await page.route('/api/cat-intake/review', (route) => route.fulfill({ json: [item] }));
+  await page.route('/api/cat-intake/review/mora-review', (route) =>
+    route.fulfill({
+      json: {
+        ...item,
+        current: { color: 'Gris', careInstructions: 'Dejarle tiempo para que se acerque.' },
+        proposed: {
+          color: 'Gris con el pecho blanco',
+          careInstructions:
+            'Dejale la manta azul en la cucha. Con gente nueva se esconde, pero a la tarde se acerca si le ofrecés su juguete de tela.',
+        },
+        conflictFields: ['color'],
+        unansweredRequestedFields: [],
+        photos: [],
+        catUpdatedAt: '2026-06-15T14:40:00Z',
+        revision: 3,
+      },
+    }),
+  );
+  await openAdminPage(page, '/cat-intake', unexpected);
+  await page.locator('[data-review-item="mora-review"]').click();
+  const approve = page.getByRole('button', { name: 'Aprobar cambios' });
+  await expect(approve).toBeDisabled();
+  await approve.evaluate((button) =>
+    button.scrollIntoView({ block: 'center', behavior: 'instant' }),
+  );
+  await inspect(page, 'intake-review');
+  const choice = page.locator('select[name="decision-color"]');
+  await choice.selectOption('apply');
+  await expect(approve).toBeEnabled();
+  expect([...unexpected]).toEqual([]);
 });
 
 test('Family receives a request on a phone', async ({ page }) => {
