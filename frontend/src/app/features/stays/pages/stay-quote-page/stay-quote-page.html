@@ -131,7 +131,8 @@
           aria-describedby="quote-copy-note"
           [disabled]="navigating() || copyingQuote()"
           [disabledInteractive]="copyingQuote() && !navigating()"
-          (pointerdown)="startQuoteAction($event)"
+          (pointerdown)="quoteAction.start($event)"
+          (keydown)="quoteAction.start($event)"
           (click)="copyQuote($event)"
         >
           {{ quoteEditPending() ? labels.calculateQuote : labels.copyQuote }}
@@ -157,7 +158,8 @@
         id="quote-book"
         data-practice="quote-book"
         [disabled]="navigating()"
-        (pointerdown)="startQuoteAction($event)"
+        (pointerdown)="quoteAction.start($event)"
+        (keydown)="quoteAction.start($event)"
         (click)="toBooking($event)"
       >
         {{ labels.book }}

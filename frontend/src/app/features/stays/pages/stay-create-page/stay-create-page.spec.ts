@@ -1931,6 +1931,59 @@ describe('StayCreatePage', () => {
     expect(component.price.request()).toEqual({ agreedAmount: '158000', reasonCode: 'DISCOUNT' });
   });
 
+  it('requires a new create action when the updated price arrives during the first gesture', () => {
+    TestBed.inject(I18nService).language.set('es');
+    stayApiService.previewQuote.mockImplementation((request: StayQuoteDraft['request']) => {
+      const litterAmount = request.litterAmount ?? '0';
+      const total = (350000n + BigInt(litterAmount)).toString();
+      return of({ ...refreshedQuote, litterAmount, subtotal: total, total });
+    });
+    stayApiService.createStay.mockReturnValue(of(createdStay));
+    createComponent();
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    component.depositAmount.set('50000');
+    component.setPricingRequested(true);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const mode = host.querySelector<HTMLSelectElement>('#quote-litter-mode')!;
+    mode.value = 'AMOUNT';
+    mode.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const amount = host.querySelector<HTMLInputElement>('#quote-litter-amount')!;
+    amount.value = '10000';
+    amount.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const top = host.querySelector<HTMLButtonElement>('[data-practice="stay-create-save-header"]')!;
+    const bottom = host.querySelector<HTMLButtonElement>('#create-stay-submit')!;
+    amount.value = '20000';
+    amount.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(host.querySelector('#header-price-submit-status')?.textContent).toContain(
+      'Primero se actualiza el precio',
+    );
+    top.dispatchEvent(new Event('pointerdown'));
+    amount.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(component.price.decision().agreedAmount).toBe('370000');
+    top.dispatchEvent(new MouseEvent('click', { detail: 1, cancelable: true }));
+    expect(stayApiService.createStay).not.toHaveBeenCalled();
+    for (const id of ['header-price-submit-status', 'footer-price-submit-status']) {
+      expect(host.querySelector(`#${id}`)?.textContent).toContain('Precio final actualizado');
+      expect(host.querySelector(`#${id}`)?.textContent).toContain('370.000');
+    }
+
+    bottom.click();
+    expect(stayApiService.createStay).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        deposit: expect.objectContaining({ amount: '50000' }),
+        quote: expect.objectContaining({ litterAmount: '20000' }),
+        pricingDecision: { agreedAmount: '370000' },
+      }),
+    );
+  });
+
   it('keeps the quoted total and waits for acceptance of a changed litter estimate', () => {
     const request = {
       ...originalQuote.request,

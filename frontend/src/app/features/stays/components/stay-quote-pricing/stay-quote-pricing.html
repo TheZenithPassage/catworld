@@ -46,7 +46,7 @@
             [value]="specialNightlyAmount()"
             (input)="editReferenceAmount('nightly', nightly.value)"
             (change)="commitReferenceAmount('nightly', nightly.value)"
-            (keydown.enter)="commitReferenceAmount('nightly', nightly.value)"
+            (keydown.enter)="commitReferenceAmount('nightly', nightly.value, $event)"
           />
           @if (fieldValidation('nightly'); as message) {
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
@@ -105,7 +105,7 @@
             [value]="litterAmount()"
             (input)="editReferenceAmount('litterAmount', manualLitter.value)"
             (change)="commitReferenceAmount('litterAmount', manualLitter.value)"
-            (keydown.enter)="commitReferenceAmount('litterAmount', manualLitter.value)"
+            (keydown.enter)="commitReferenceAmount('litterAmount', manualLitter.value, $event)"
           />
           @if (fieldValidation('litterAmount'); as message) {
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
@@ -129,7 +129,7 @@
             (input)="editLitterQuantity(quantity.value)"
             (change)="updateLitterQuantity(quantity.value)"
             (blur)="updateLitterQuantity(quantity.value)"
-            (keydown.enter)="updateLitterQuantity(quantity.value)"
+            (keydown.enter)="updateLitterQuantity(quantity.value, $event)"
           />
           @if (fieldValidation('litterQuantity'); as message) {
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>

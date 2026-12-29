@@ -18,6 +18,7 @@ import { BusinessTimeService } from '../../../../core/time/business-time.service
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import { foregroundReturns } from '../../../../shared/foreground-returns';
 import { FormFeedback } from '../../../../shared/forms/form-field-error';
+import { QuoteAction } from '../../components/stay-quote-pricing/quote-action';
 import { StayQuotePricing } from '../../components/stay-quote-pricing/stay-quote-pricing';
 import { STAY_QUOTE_TRANSLATIONS } from '../../components/stay-quote-pricing/stay-quote.translations';
 import { StayQuoteBasis, StayQuoteDraft } from '../../models/stay-quote.model';
@@ -52,8 +53,7 @@ export class StayQuotePage {
     quote: StayQuoteDraft;
     message: 'quoteCopied' | 'quoteCopyFailed';
   } | null>(null);
-  private quoteAtPointerDown: { action: EventTarget | null; quote: StayQuoteDraft | null } | null =
-    null;
+  protected readonly quoteAction = new QuoteAction(() => this.copyableQuote());
   protected readonly copyingQuote = signal(false);
 
   private readonly params = this.route.snapshot.queryParamMap;
@@ -177,10 +177,6 @@ export class StayQuotePage {
           pricing.refresh();
         }
       });
-  }
-
-  protected startQuoteAction(event: PointerEvent): void {
-    this.quoteAtPointerDown = { action: event.currentTarget, quote: this.copyableQuote() };
   }
 
   protected async copyQuote(event: MouseEvent): Promise<void> {
@@ -322,11 +318,6 @@ export class StayQuotePage {
   }
 
   private prepareQuote(event?: MouseEvent, focusPending = true): StayQuoteDraft | null {
-    const pointer =
-      event?.detail && this.quoteAtPointerDown?.action === event.currentTarget
-        ? this.quoteAtPointerDown
-        : null;
-    this.quoteAtPointerDown = null;
     const issue = this.scheduleIssue();
     this.feedback.report(issue ? `#${issue.field}` : null);
     if (issue) return null;
@@ -336,9 +327,7 @@ export class StayQuotePage {
     if (!pricing || pricing.basis() !== this.basis()) return null;
 
     pricing.validate({ focusPending });
-    const quote = this.copyableQuote();
-    // An input can lose focus and its calculation can finish between pointerdown and click.
-    return pointer && pointer.quote !== quote ? null : quote;
+    return this.quoteAction.changed(event) ? null : this.copyableQuote();
   }
 
   private dateTimeParam(name: string): string | null {

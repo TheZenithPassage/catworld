@@ -111,6 +111,7 @@ export class StayQuotePricing implements OnInit {
   readonly showBreakdown = signal(false);
 
   private readonly selectedRate = signal<StayQuoteInputs['selectedRate']>(null);
+  private readonly referenceEdited = signal(false);
   private readonly referenceAmountEdit = signal<{
     field: ReferenceAmountField;
     value: string;
@@ -271,6 +272,12 @@ export class StayQuotePricing implements OnInit {
       (quantity !== null && quantity.value !== quantity.original) ||
       this.manualTotalEdit()?.phase === 'editing'
     );
+  });
+  readonly priceActionState = computed(() => {
+    if (this.priceEditing()) return 'update';
+    if (!this.referenceEdited()) return null;
+    if (this.calculating()) return 'calculating';
+    return this.draft() ? 'review' : null;
   });
   readonly displayedManualTotal = computed(
     () => this.manualTotalEdit()?.value ?? this.latestPreview()?.total ?? '',
@@ -565,9 +572,14 @@ export class StayQuotePricing implements OnInit {
     this.referenceAmountEdit.set(value === current ? null : { field, value });
   }
 
-  commitReferenceAmount(field: ReferenceAmountField, value: string): void {
+  commitReferenceAmount(field: ReferenceAmountField, value: string, event?: Event): void {
     if (this.referenceAmountEdit()?.field === field) this.referenceAmountEdit.set(null);
     const amount = field === 'nightly' ? this.specialNightlyAmount : this.litterAmount;
+    const changed = value !== amount();
+    // Enter finishes this field edit before the containing form can submit.
+    if (changed || (event instanceof KeyboardEvent && event.repeat) || this.calculating())
+      event?.preventDefault();
+    if (changed) this.referenceEdited.set(true);
     amount.set(value);
   }
 
@@ -576,10 +588,17 @@ export class StayQuotePricing implements OnInit {
     this.litterQuantityEdit.set({ original, value });
   }
 
-  updateLitterQuantity(value: string): void {
+  updateLitterQuantity(value: string, event?: Event): void {
     const original = this.litterQuantityEdit()?.original ?? this.displayedLitterQuantity();
     this.litterQuantityEdit.set(null);
+    if (
+      value !== original ||
+      (event instanceof KeyboardEvent && event.repeat) ||
+      this.calculating()
+    )
+      event?.preventDefault();
     if (value === original) return;
+    this.referenceEdited.set(true);
     this.acceptedLitterAmount = null;
     this.litterEstimateRepriced.set(false);
     this.litterQuantity.set(value);

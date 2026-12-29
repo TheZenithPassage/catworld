@@ -67,6 +67,7 @@ import {
   FirstPriceFields,
   FirstPriceEditor,
 } from '../../components/first-price-fields/first-price-fields';
+import { QuoteAction } from '../../components/stay-quote-pricing/quote-action';
 import { StayQuotePricing } from '../../components/stay-quote-pricing/stay-quote-pricing';
 import { STAY_BOOKING_TRANSLATIONS } from '../../models/stay-booking.translations';
 import type { StayQuoteBasis, StayQuoteDraft } from '../../models/stay-quote.model';
@@ -85,7 +86,7 @@ import { StayApiService } from '../../services/stay-api.service';
 import { foregroundReturns } from '../../../../shared/foreground-returns';
 import { stayCreationReturnUrl } from '../../utils/stay-return-url';
 import { BACKEND_STAY_STATUS } from '../../utils/stay-status.util';
-import { isValidWholeMoney } from '../../utils/stay-money.util';
+import { formatPesos, isValidWholeMoney } from '../../utils/stay-money.util';
 import {
   matchesPracticeDateTime,
   STAY_RETURN_PRACTICE_TEXT,
@@ -138,6 +139,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   private readonly creationFlow = inject(CreationFlowService);
   private readonly dialog = inject(MatDialog);
   private readonly quotePricing = viewChild(StayQuotePricing);
+  protected readonly quoteAction = new QuoteAction(() => this.quoteDraft());
   private readonly feedback = new FormFeedback();
   private readonly priceFields = viewChild(FirstPriceFields);
   private readonly depositDatePicker = viewChild<TemporalPicker>('depositDatePicker');
@@ -201,6 +203,16 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   readonly bookingText = computed(
     () => STAY_BOOKING_TRANSLATIONS[this.i18nService.language() === 'en' ? 'en' : 'es'],
   );
+  protected readonly priceSubmitStatus = computed(() => {
+    const state = this.quotePricing()?.priceActionState();
+    const copy = this.bookingText();
+    if (state === 'update') return copy.updatePriceOnSubmit;
+    if (state === 'calculating') return copy.updatingPrice;
+    const amount = this.price.request()?.agreedAmount;
+    return state === 'review' && amount !== undefined
+      ? copy.updatedPrice(formatPesos(amount, this.i18nService.formattingLocale()))
+      : null;
+  });
   readonly expectedCatCount = computed(
     () => this.quotedCatCount() ?? this.sourceQuote()?.request.catCount ?? null,
   );
@@ -551,7 +563,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     if (this.guide.step() === 'cats' && !this.selectedOwnerId()) this.guide.step.set('owner');
   }
 
-  private validateStep(step: StaySection): boolean {
+  private validateStep(step: StaySection, focusPendingPrice = true): boolean {
     switch (step) {
       case 'owner':
         if (this.ownerSelector().markSubmitted(true) && this.selectedOwner()) return true;
@@ -577,7 +589,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
         }
         const quote = this.quotePricing();
         const fields = this.priceFields();
-        if (quote && fields && this.price.validate(quote, fields)) return true;
+        if (quote && fields && this.price.validate(quote, fields, focusPendingPrice)) return true;
         break;
       }
       case 'save':
@@ -594,14 +606,30 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     return false;
   }
 
-  submit(): void {
+  protected priceSubmitClick(event: MouseEvent): void {
+    const pricing = this.quotePricing();
+    if (this.quoteAction.changed(event) || pricing?.priceEditing() || pricing?.calculating()) {
+      event.preventDefault();
+      this.submit(false);
+    }
+  }
+
+  submit(allowWrite = true): void {
     if (this.submitting()) return;
     if (this.practice()) {
-      this.submitPractice();
+      if (allowWrite) this.submitPractice();
       return;
     }
     this.error.set(null);
-    if (!STAY_SECTIONS.every((step) => this.validateStep(step))) return;
+    const pricing = this.quotePricing();
+    const updatingPrice = pricing?.priceEditing() || pricing?.calculating();
+    const focusPendingPrice = !pricing?.priceActionState();
+    if (
+      !STAY_SECTIONS.every((step) => this.validateStep(step, focusPendingPrice)) ||
+      !allowWrite ||
+      updatingPrice
+    )
+      return;
 
     const quote = this.price.quote();
     const pricingDecision = this.price.request();
