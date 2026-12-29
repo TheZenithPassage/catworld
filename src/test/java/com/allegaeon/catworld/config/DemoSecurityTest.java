@@ -173,21 +173,21 @@ class DemoSecurityTest {
                         .header(GENERATION_HEADER, generation)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"demo-staff","password":"staff-password","role":"STAFF"}
+                                {"username":"demo-staff","password":"staff-fixture-password","role":"STAFF"}
                                 """))
                 .andExpect(status().isCreated());
         assertNotNull(lastActivity());
         assertEquals(0, pendingWrites());
 
-        mockMvc.perform(post("/api/auth/login").with(httpBasic("demo-staff", "staff-password")))
+        mockMvc.perform(post("/api/auth/login").with(httpBasic("demo-staff", "staff-fixture-password")))
                 .andExpect(status().isOk())
                 .andExpect(header().string(GENERATION_HEADER, generation))
                 .andExpect(jsonPath("$.role").value("STAFF"));
-        mockMvc.perform(get("/api/owners").with(httpBasic("demo-staff", "staff-password")))
+        mockMvc.perform(get("/api/owners").with(httpBasic("demo-staff", "staff-fixture-password")))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/users").with(httpBasic("demo-staff", "staff-password")))
+        mockMvc.perform(get("/api/users").with(httpBasic("demo-staff", "staff-fixture-password")))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/demo/status").with(httpBasic("demo-staff", "staff-password")))
+        mockMvc.perform(get("/api/demo/status").with(httpBasic("demo-staff", "staff-fixture-password")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasAdditionalAccounts").value(true));
     }
@@ -200,24 +200,24 @@ class DemoSecurityTest {
                         .header(GENERATION_HEADER, generation)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username":"another-admin","password":"admin-password","role":"ADMIN"}
+                                {"username":"another-admin","password":"admin-fixture-password","role":"ADMIN"}
                                 """))
                 .andExpect(status().isCreated());
         jdbc.update("UPDATE demo_activity SET last_changed_at = NULL WHERE id = 1");
         UUID sharedId = jdbc.queryForObject("SELECT id FROM user_accounts WHERE username = 'demo'", UUID.class);
 
         mockMvc.perform(patch("/api/users/{id}/role", sharedId)
-                        .with(httpBasic("another-admin", "admin-password"))
+                        .with(httpBasic("another-admin", "admin-fixture-password"))
                         .header(GENERATION_HEADER, generation)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"STAFF\"}"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(patch("/api/users/{id}/enabled", sharedId)
-                        .with(httpBasic("another-admin", "admin-password"))
+                        .with(httpBasic("another-admin", "admin-fixture-password"))
                         .header(GENERATION_HEADER, generation)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(delete("/api/users/{id}", sharedId)
-                        .with(httpBasic("another-admin", "admin-password"))
+                        .with(httpBasic("another-admin", "admin-fixture-password"))
                         .header(GENERATION_HEADER, generation))
                 .andExpect(status().isForbidden());
         assertNull(lastActivity());
