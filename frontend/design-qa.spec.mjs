@@ -107,11 +107,14 @@ test('Sign in, navigate and start a reservation', async ({ context, page }) => {
   await completed.click();
   await filters.click();
   await expect(departure).toHaveCount(0);
+  const summary = page.locator('#calendar-applied-filters');
+  await expect(summary).toContainText('Finalizada');
   await inspect(page, 'filtered-calendar');
   await filters.click();
   await completed.click();
   await filters.click();
   await expect(departure).toContainText('Luna');
+  await expect(summary).toBeEmpty();
   await page.locator('.collapse-button').click();
   await page.locator('aside.compact').waitFor();
   await page.locator('main a[href^="/stays/new"]').click();
@@ -825,6 +828,9 @@ test('Resolve a family change before approving a received form', async ({ page }
   );
   await inspect(page, 'intake-review');
   const choice = page.locator('select[name="decision-color"]');
+  await page.locator('.pending-decision button').click();
+  await expect(choice).toBeFocused();
+  await expect(choice).toBeInViewport();
   await choice.selectOption('apply');
   await expect(approve).toBeEnabled();
   expect([...unexpected]).toEqual([]);
