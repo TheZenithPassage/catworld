@@ -93,6 +93,7 @@ export async function openAdminPage(page, path, unexpected) {
 }
 
 async function checkCenteredText(label, reference) {
+  await expect(label).toBeVisible();
   const centers = await label.evaluate((node) => {
     const text = document.createRange();
     text.selectNodeContents(node);
@@ -164,15 +165,20 @@ export async function checkAdjustedQuote(page) {
   await expect(adjustments.locator('.context-question')).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const result = page.locator('.quote-total');
-  await checkCenteredText(
-    page.locator('.quote-copy-note > span:first-child'),
-    await result.boundingBox(),
-  );
-  const resultGap = await result.evaluate((node) =>
-    parseFloat(getComputedStyle(node.parentElement).rowGap),
-  );
-  for (const width of [195, 320, 390, viewport.width]) {
+  const widths = [195, 320, 390, viewport.width];
+  // Capture the explanation at every width before the first attempted copy replaces it.
+  const distanceToFooter = new Map();
+  for (const width of widths) {
     await page.setViewportSize({ ...viewport, width });
+    const price = await result.boundingBox();
+    await checkCenteredText(page.locator('.quote-copy-note > span:first-child'), price);
+    distanceToFooter.set(width, (await footer.boundingBox()).y - price.y);
+  }
+  for (const width of widths) {
+    await page.setViewportSize({ ...viewport, width });
+    const resultGap = await result.evaluate((node) =>
+      parseFloat(getComputedStyle(node.parentElement).rowGap),
+    );
     await checkActionRows(page.locator('.quote-actions, .quote-adjustment-actions > div'));
     const price = await result.boundingBox();
     const question = await adjustments.locator('.context-question').boundingBox();
@@ -183,6 +189,9 @@ export async function checkAdjustedQuote(page) {
     expect(Math.abs(remove.x + remove.width - price.x - price.width)).toBeLessThan(1);
     const copyPosition = await copy.boundingBox();
     expect(Math.abs(copyPosition.y - (price.y + price.height) - resultGap)).toBeLessThan(1);
+    expect(
+      Math.abs((await footer.boundingBox()).y - price.y - distanceToFooter.get(width)),
+    ).toBeLessThan(1);
     await copy.scrollIntoViewIfNeeded();
     const before = await copy.boundingBox();
     const bottom = await footer.boundingBox();
