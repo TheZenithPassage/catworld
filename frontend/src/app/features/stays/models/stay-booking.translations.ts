@@ -2,6 +2,9 @@ export const STAY_BOOKING_TRANSLATIONS = {
   es: {
     price: 'Precio',
     definePrice: 'Definir precio ahora',
+    updatePriceOnSubmit: 'Primero se actualiza el precio.',
+    updatingPrice: 'Calculando el precio final…',
+    updatedPrice: (amount: string) => `Precio final actualizado: ${amount}`,
     returnToPending: 'Dejar el precio por definir',
     deposit: 'Seña recibida',
     depositDate: 'Fecha de la seña',
@@ -34,6 +37,9 @@ export const STAY_BOOKING_TRANSLATIONS = {
   en: {
     price: 'Price',
     definePrice: 'Set price now',
+    updatePriceOnSubmit: 'The price will update first.',
+    updatingPrice: 'Calculating the final price…',
+    updatedPrice: (amount: string) => `Updated final price: ${amount}`,
     returnToPending: 'Leave price pending',
     deposit: 'Deposit received',
     depositDate: 'Deposit date',

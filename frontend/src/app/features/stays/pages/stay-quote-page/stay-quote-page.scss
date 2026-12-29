@@ -95,7 +95,23 @@
   min-block-size: 2.75rem;
 }
 
-.quote-copy-note {
+.quote-copy-label {
+  display: grid;
+}
+
+.quote-copy-label > span,
+.quote-copy-label::after {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+
+.quote-copy-label::after {
+  content: attr(data-size-label);
+  visibility: hidden;
+}
+
+.quote-copy-note,
+.quote-book-note {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   color: var(--color-text-muted);
@@ -106,7 +122,12 @@
 }
 
 // Keep the explanation's space while reporting success or failure.
-.quote-copy-note > span {
+.quote-copy-note > span,
+.quote-book-note > span {
   grid-area: 1 / 1;
   align-self: center;
+}
+
+.quote-book-note-reserve {
+  visibility: hidden;
 }

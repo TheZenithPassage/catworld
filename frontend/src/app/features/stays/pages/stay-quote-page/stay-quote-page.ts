@@ -18,10 +18,13 @@ import { BusinessTimeService } from '../../../../core/time/business-time.service
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import { foregroundReturns } from '../../../../shared/foreground-returns';
 import { FormFeedback } from '../../../../shared/forms/form-field-error';
+import { QuoteAction } from '../../components/stay-quote-pricing/quote-action';
 import { StayQuotePricing } from '../../components/stay-quote-pricing/stay-quote-pricing';
 import { STAY_QUOTE_TRANSLATIONS } from '../../components/stay-quote-pricing/stay-quote.translations';
 import { StayQuoteBasis, StayQuoteDraft } from '../../models/stay-quote.model';
 import { formatPesos } from '../../utils/stay-money.util';
+
+type QuoteDestination = 'copy' | 'book';
 
 @Component({
   selector: 'app-stay-quote-page',
@@ -52,6 +55,8 @@ export class StayQuotePage {
     quote: StayQuoteDraft;
     message: 'quoteCopied' | 'quoteCopyFailed';
   } | null>(null);
+  protected readonly quoteAction = new QuoteAction(() => this.copyableQuote());
+  protected readonly awaitingQuote = signal<QuoteDestination | null>(null);
   protected readonly copyingQuote = signal(false);
 
   private readonly params = this.route.snapshot.queryParamMap;
@@ -148,10 +153,22 @@ export class StayQuotePage {
     const quote = basis && pricing?.basis() === basis ? pricing.draft() : null;
     return quote?.preview.total != null ? quote : null;
   });
+  protected readonly quoteEditPending = computed(
+    () =>
+      (this.parsedCatCount() !== null && this.confirmedCatCount() === null) ||
+      this.pricing()?.priceEditing(),
+  );
   protected readonly copyFeedback = computed(() => {
     if (this.copyingQuote()) return 'quoteCopyPending';
+    if (this.pricing()?.calculating()) return 'loading';
+    if (this.awaitingQuote() === 'copy' && this.copyableQuote()) return 'quoteReadyToCopy';
     const result = this.clipboardResult();
     return result && result.quote === this.copyableQuote() ? result.message : null;
+  });
+  protected readonly bookingFeedback = computed(() => {
+    if (this.awaitingQuote() !== 'book') return null;
+    if (this.pricing()?.calculating()) return 'loading';
+    return this.copyableQuote() ? 'quoteReadyToBook' : null;
   });
 
   constructor() {
@@ -171,10 +188,18 @@ export class StayQuotePage {
       });
   }
 
-  protected async copyQuote(): Promise<void> {
-    const quote = this.copyableQuote();
+  protected startQuoteAction(
+    event: PointerEvent | KeyboardEvent,
+    destination: QuoteDestination,
+  ): void {
+    if (this.quoteAction.start(event)) this.markQuoteUpdate(destination);
+  }
+
+  protected async copyQuote(event: MouseEvent): Promise<void> {
+    if (this.navigating() || this.copyingQuote()) return;
+    const quote = this.prepareQuote('copy', event);
     const total = quote?.preview.total;
-    if (!quote || total == null || this.navigating() || this.copyingQuote()) return;
+    if (!quote || total == null) return;
 
     const { request } = quote;
     const labels = this.copy();
@@ -187,6 +212,7 @@ export class StayQuotePage {
       `${labels.total}: ${formatPesos(total, locale)}`,
     ].join('\n');
 
+    this.awaitingQuote.set(null);
     this.copyingQuote.set(true);
     this.clipboardResult.set(null);
     try {
@@ -268,15 +294,11 @@ export class StayQuotePage {
     return this.feedback.attempted() && issue?.field === field ? issue.message : null;
   }
 
-  toBooking(): void {
+  toBooking(event?: MouseEvent): void {
     if (this.navigating()) return;
-    const issue = this.scheduleIssue();
-    this.feedback.report(issue ? `#${issue.field}` : null);
-    if (issue) return;
-    this.confirmCatCount();
-    const draft = this.pricing()?.validate();
-    if (!draft || draft.preview.total === null || draft.request.catCount !== this.parsedCatCount())
-      return;
+    const draft = this.prepareQuote('book', event);
+    if (!draft) return;
+    this.awaitingQuote.set(null);
 
     const { request, preview } = draft;
     const reason = this.pricing()?.reasonChoice();
@@ -311,6 +333,26 @@ export class StayQuotePage {
     void this.router
       .navigate(['/stays/new'], { queryParams: { [CREATION_FLOW_QUERY_PARAM]: flowId } })
       .finally(() => this.navigating.set(false));
+  }
+
+  private markQuoteUpdate(destination: QuoteDestination): boolean {
+    const pending = this.quoteEditPending() || this.pricing()?.calculating();
+    if (pending) this.awaitingQuote.set(destination);
+    return !!pending;
+  }
+
+  private prepareQuote(destination: QuoteDestination, event?: MouseEvent): StayQuoteDraft | null {
+    const updating = this.markQuoteUpdate(destination);
+    const issue = this.scheduleIssue();
+    this.feedback.report(issue ? `#${issue.field}` : null);
+    if (issue) return null;
+
+    this.confirmCatCount();
+    const pricing = this.pricing();
+    if (!pricing || pricing.basis() !== this.basis()) return null;
+
+    pricing.validate({ focusPending: destination === 'book' && !pricing.latestPreview() });
+    return this.quoteAction.changed(event) || updating ? null : this.copyableQuote();
   }
 
   private dateTimeParam(name: string): string | null {

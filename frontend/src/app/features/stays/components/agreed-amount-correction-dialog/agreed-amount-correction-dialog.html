@@ -288,6 +288,7 @@
       mat-flat-button
       type="submit"
       [attr.data-practice]="firstPrice ? 'submit-first-price' : null"
+      [attr.aria-describedby]="priceSubmitStatus() ? 'agreement-price-submit-status' : null"
       [disabled]="
         submitting() ||
         confirmationBlocked() ||
@@ -296,6 +297,9 @@
           ? firstPriceUnavailable()
           : previewRefreshing() || (stay.pricePending && quote.status !== 'loaded'))
       "
+      (pointerdown)="firstPrice ? quoteAction.start($event) : undefined"
+      (keydown)="firstPrice ? quoteAction.start($event) : undefined"
+      (click)="priceSubmitClick($event)"
     >
       @if (stay.pricePending) {
         {{ submitting() ? copy.pendingPriceSubmitting : copy.confirmPendingPrice }}
@@ -303,5 +307,10 @@
         {{ submitting() ? copy.correctionSubmitting : copy.correct }}
       }
     </button>
+    @if (priceSubmitStatus(); as status) {
+      <p class="price-submit-status" id="agreement-price-submit-status" role="status">
+        {{ status }}
+      </p>
+    }
   </mat-dialog-actions>
 </form>

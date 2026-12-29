@@ -31,6 +31,7 @@ import { CapturedQuoteBreakdown } from '../captured-quote-breakdown/captured-quo
 import { STAY_BOOKING_TRANSLATIONS } from '../../models/stay-booking.translations';
 import { FirstPriceFields, FirstPriceEditor } from '../first-price-fields/first-price-fields';
 import { StayLitter } from '../stay-litter/stay-litter';
+import { QuoteAction } from '../stay-quote-pricing/quote-action';
 import { StayQuotePricing } from '../stay-quote-pricing/stay-quote-pricing';
 import type { StayQuotePreviewRequest } from '../../models/stay-quote.model';
 import {
@@ -89,6 +90,7 @@ export class AgreedAmountCorrectionDialog {
   private readonly destroyRef = inject(DestroyRef);
   private readonly feedback = new FormFeedback();
   private readonly quotePricing = viewChild(StayQuotePricing);
+  protected readonly quoteAction = new QuoteAction(() => this.quotePricing()?.draft() ?? null);
   private readonly firstPriceFields = viewChild(FirstPriceFields);
   readonly firstPriceUnavailable = computed(() => this.quotePricing()?.unavailable() ?? false);
   readonly text = this.i18n.text;
@@ -96,6 +98,17 @@ export class AgreedAmountCorrectionDialog {
     () => STAY_BOOKING_TRANSLATIONS[this.i18n.language() === 'en' ? 'en' : 'es'],
   );
   readonly firstPrice = this.stay.firstPricePending === true;
+  protected readonly priceSubmitStatus = computed(() => {
+    if (!this.firstPrice) return null;
+    const state = this.quotePricing()?.priceActionState();
+    const copy = this.bookingText();
+    if (state === 'update') return copy.updatePriceOnSubmit;
+    if (state === 'calculating') return copy.updatingPrice;
+    const amount = this.price.request()?.agreedAmount;
+    return state === 'review' && amount !== undefined
+      ? copy.updatedPrice(this.formatAmount(amount))
+      : null;
+  });
   readonly currentStay = computed(() => this.stay.currentStay?.() ?? this.stay);
   readonly confirmation = computed(() => this.stay.confirmation?.() ?? null);
   private readonly originalBasis = this.contextBasis(this.stay);
@@ -257,10 +270,19 @@ export class AgreedAmountCorrectionDialog {
     return JSON.stringify([stay.agreedAmount, stay.totalPaid, stay.remainingAmount]);
   }
 
-  submit(): void {
+  protected priceSubmitClick(event: MouseEvent): void {
+    if (!this.firstPrice) return;
+    const pricing = this.quotePricing();
+    if (this.quoteAction.changed(event) || pricing?.priceEditing() || pricing?.calculating()) {
+      event.preventDefault();
+      this.submit(false);
+    }
+  }
+
+  submit(allowWrite = true): void {
     if (this.confirmationBlocked() || this.updatedAmountNeedsEntry()) return;
     if (this.firstPrice) {
-      this.agreeFirstPrice();
+      this.agreeFirstPrice(allowWrite);
       return;
     }
     const preview = this.preview();
@@ -307,11 +329,18 @@ export class AgreedAmountCorrectionDialog {
       });
   }
 
-  private agreeFirstPrice(): void {
+  private agreeFirstPrice(allowWrite: boolean): void {
     if (this.submitting() || this.firstPriceUnavailable()) return;
     const pricing = this.quotePricing();
     const fields = this.firstPriceFields();
-    if (!pricing || !fields || !this.price.validate(pricing, fields)) return;
+    if (!pricing || !fields) return;
+    const updatingPrice = pricing.priceEditing() || pricing.calculating();
+    if (
+      !this.price.validate(pricing, fields, !pricing.priceActionState()) ||
+      !allowWrite ||
+      updatingPrice
+    )
+      return;
     const draft = this.price.quote();
     const pricingDecision = this.price.request();
     if (!draft || !pricingDecision) return;

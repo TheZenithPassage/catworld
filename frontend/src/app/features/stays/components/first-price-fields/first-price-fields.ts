@@ -143,8 +143,8 @@ export class FirstPriceEditor {
     this.quote.set(null);
   }
 
-  validate(quotePricing: StayQuotePricing, fields: FirstPriceFields): boolean {
-    const draft = quotePricing.validate();
+  validate(quotePricing: StayQuotePricing, fields: FirstPriceFields, focusPending = true): boolean {
+    const draft = quotePricing.validate({ focusPending });
     if (!draft) return false;
     if (draft !== this.quote()) this.update(draft);
     return fields.validate(this.decision(), this.suggestion(), this.carried()) && !!this.request();

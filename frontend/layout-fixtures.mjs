@@ -192,7 +192,8 @@ export async function checkAdjustedQuote(page) {
     expect(
       Math.abs((await footer.boundingBox()).y - price.y - distanceToFooter.get(width)),
     ).toBeLessThan(1);
-    await copy.scrollIntoViewIfNeeded();
+    // Let navigation finish collapsing and verify the target is reachable before measuring it.
+    await copy.click({ trial: true });
     const before = await copy.boundingBox();
     const bottom = await footer.boundingBox();
     const formRow = await page.locator('.quote-schedule').boundingBox();
@@ -221,6 +222,17 @@ export async function checkAdjustedQuote(page) {
     ].join('\n'),
   );
   expect([...unexpected]).toEqual([]);
+}
+
+// Keep focus in the edited field. Leaving it would commit the change before the next gesture.
+export async function editRoundedQuote(page) {
+  await page.getByRole('button', { name: 'Ingresar otro importe' }).click();
+  const amount = page.locator('#quote-manual-total');
+  await amount.fill('155000');
+  const update = page.getByRole('button', { name: 'Actualizar cotización', exact: true });
+  await expect(update).toBeVisible();
+  await expect(amount).toBeFocused();
+  return update;
 }
 
 export async function serveGuide(page) {

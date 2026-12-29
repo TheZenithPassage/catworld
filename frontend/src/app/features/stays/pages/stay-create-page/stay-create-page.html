@@ -23,9 +23,16 @@
         type="submit"
         form="stay-create-form"
         [disabled]="submitting() || (practice() && !practiceReadyToSave())"
+        [attr.aria-describedby]="priceSubmitStatus() ? 'header-price-submit-status' : null"
+        (pointerdown)="quoteAction.start($event)"
+        (keydown)="quoteAction.start($event)"
+        (click)="priceSubmitClick($event)"
       >
         {{ submitting() ? text().stays.create.submitting : text().stays.create.submit }}
       </button>
+      @if (priceSubmitStatus(); as status) {
+        <p class="price-submit-status" id="header-price-submit-status">{{ status }}</p>
+      }
     </div>
   </header>
 
@@ -477,9 +484,18 @@
         mat-flat-button
         type="submit"
         [disabled]="submitting() || (practice() && !practiceReadyToSave())"
+        [attr.aria-describedby]="priceSubmitStatus() ? 'footer-price-submit-status' : null"
+        (pointerdown)="quoteAction.start($event)"
+        (keydown)="quoteAction.start($event)"
+        (click)="priceSubmitClick($event)"
       >
         {{ submitting() ? text().stays.create.submitting : text().stays.create.submit }}
       </button>
+      @if (priceSubmitStatus(); as status) {
+        <p class="price-submit-status" id="footer-price-submit-status" role="status">
+          {{ status }}
+        </p>
+      }
     </div>
   </form>
 </section>
