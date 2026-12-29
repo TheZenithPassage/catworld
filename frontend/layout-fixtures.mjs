@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { stat } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { expect } from '@playwright/test';
 
 // The temporary compatibility launcher uses the current checkout's build and assets.
 export const qaRoot =
@@ -17,13 +18,14 @@ export async function checkActionRows(groups) {
   const issues = await groups.evaluateAll((elements) => {
     const errors = [];
     for (const group of elements) {
-      const area = group.getBoundingClientRect();
-      if (!area.width || !area.height) continue;
-      const style = getComputedStyle(group);
+      if (!group.getClientRects().length) continue;
+      const owner = group.matches('.create-page-actions--bottom') ? group.closest('form') : group;
+      const area = owner.getBoundingClientRect();
+      const style = getComputedStyle(owner);
       const left = area.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
       const right =
         area.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
-      const gap = parseFloat(style.columnGap) || 0;
+      const gap = parseFloat(getComputedStyle(group).columnGap) || 0;
       const rows = [];
       for (const button of group.querySelectorAll(':scope > button')) {
         const rect = button.getBoundingClientRect();
@@ -73,6 +75,152 @@ export async function signIn(page) {
   await page.locator('input[autocomplete="username"]').fill(user.username);
   await page.locator('input[autocomplete="current-password"]').fill('fixture-password');
   await page.locator('form button[type="submit"]').click();
+}
+
+// Only date-dependent journeys should freeze time. Pointer interactions use the browser clock.
+export async function useJuneCalendar(page) {
+  await page.clock.setFixedTime(new Date('2026-06-15T15:00:00Z'));
+}
+
+export async function openAdminPage(page, path, unexpected) {
+  await useJuneCalendar(page);
+  await serveBuild(page.context(), unexpected, { practiceEnabled: false });
+  await page.addInitScript(() =>
+    localStorage.setItem('catworld.help.layout-operator.disabled', '1'),
+  );
+  await page.goto('/login?returnUrl=' + encodeURIComponent(path));
+  await signIn(page);
+}
+
+async function checkCenteredText(label, reference) {
+  await expect(label).toBeVisible();
+  const centers = await label.evaluate((node) => {
+    const text = document.createRange();
+    text.selectNodeContents(node);
+    return [...text.getClientRects()]
+      .filter((line) => line.width)
+      .map((line) => line.left + line.width / 2);
+  });
+  expect(centers.length).toBeGreaterThan(0);
+  for (const center of centers) {
+    expect(Math.abs(center - reference.x - reference.width / 2), String(label)).toBeLessThan(1);
+  }
+}
+
+// Both the layout gate and Design QA exercise the same adjusted quote, always with a fake clipboard.
+export async function checkAdjustedQuote(page) {
+  const unexpected = new Set();
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text) => {
+          if (window.denyCopy) throw new DOMException('Denied by fixture', 'NotAllowedError');
+          window.copiedQuote = text;
+        },
+      },
+    });
+  });
+  await page.route('/api/stays/quote-preview', async (route) => {
+    const request = route.request().postDataJSON();
+    const adjustment = request.adjustmentAmount ?? '0';
+    await route.fulfill({
+      json: {
+        version: 'sample',
+        numberOfNights: 3,
+        rateOptions: [{ effectiveFrom: '2026-01-01', nights: 3, nightlyRate: '53000' }],
+        rateTie: false,
+        selectedRateEffectiveFrom: '2026-01-01',
+        nightlyAmount: '53000',
+        accommodationAmount: '159000',
+        transferRate: '5000',
+        transferAmount: '0',
+        transferRateUnavailable: false,
+        litterMode: 'OMITTED',
+        litterAmount: '0',
+        litterEstimate: null,
+        adjustmentAmount: adjustment,
+        adjustmentReason: request.adjustmentReason ?? null,
+        subtotal: '159000',
+        total: (159000n + BigInt(adjustment)).toString(),
+        rounding: {
+          includesLitterEstimate: false,
+          lower: { total: '155000', adjustmentAmount: '-4000' },
+          upper: { total: '160000', adjustmentAmount: '1000' },
+        },
+      },
+    });
+  });
+  await openAdminPage(page, '/stays/quote?startAt=2026-12-15&endAt=2026-12-18', unexpected);
+  const copy = page.getByRole('button', { name: 'Copiar cotización', exact: true });
+  await expect(copy).toBeEnabled();
+  await page.getByRole('button', { name: 'Redondear', exact: true }).click();
+  await page.getByRole('button', { name: /160\.000/ }).click();
+  const total = page.locator('.quote-total-value strong');
+  await expect(total).toContainText('160.000');
+  const viewport = page.viewportSize();
+  const status = page.locator('.quote-copy-status');
+  const footer = page.locator('.quote-actions');
+  const adjustments = page.locator('.quote-adjustment-actions');
+  await expect(footer.getByRole('button')).toHaveCount(2);
+  await expect(adjustments.locator('.context-question')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const result = page.locator('.quote-total');
+  const widths = [195, 320, 390, viewport.width];
+  // Capture the explanation at every width before the first attempted copy replaces it.
+  const distanceToFooter = new Map();
+  for (const width of widths) {
+    await page.setViewportSize({ ...viewport, width });
+    const price = await result.boundingBox();
+    await checkCenteredText(page.locator('.quote-copy-note > span:first-child'), price);
+    distanceToFooter.set(width, (await footer.boundingBox()).y - price.y);
+  }
+  for (const width of widths) {
+    await page.setViewportSize({ ...viewport, width });
+    const resultGap = await result.evaluate((node) =>
+      parseFloat(getComputedStyle(node.parentElement).rowGap),
+    );
+    await checkActionRows(page.locator('.quote-actions, .quote-adjustment-actions > div'));
+    const price = await result.boundingBox();
+    const question = await adjustments.locator('.context-question').boundingBox();
+    const choices = await adjustments.locator('div').first().boundingBox();
+    await checkCenteredText(adjustments.locator('.context-question span'), price);
+    expect(question.y + question.height).toBeLessThanOrEqual(choices.y + 1);
+    const remove = await page.locator('[data-quote-field="adjustment"]').boundingBox();
+    expect(Math.abs(remove.x + remove.width - price.x - price.width)).toBeLessThan(1);
+    const copyPosition = await copy.boundingBox();
+    expect(Math.abs(copyPosition.y - (price.y + price.height) - resultGap)).toBeLessThan(1);
+    expect(
+      Math.abs((await footer.boundingBox()).y - price.y - distanceToFooter.get(width)),
+    ).toBeLessThan(1);
+    await copy.scrollIntoViewIfNeeded();
+    const before = await copy.boundingBox();
+    const bottom = await footer.boundingBox();
+    const formRow = await page.locator('.quote-schedule').boundingBox();
+    expect(Math.abs(bottom.x - formRow.x) + Math.abs(bottom.width - formRow.width)).toBeLessThan(1);
+    for (const target of [choices, before]) {
+      expect(Math.abs(target.x - price.x) + Math.abs(target.width - price.width)).toBeLessThan(1);
+    }
+    for (const denied of [true, false]) {
+      await page.evaluate((deny) => (window.denyCopy = deny), denied);
+      await copy.click();
+      await expect(status).toHaveText(denied ? 'No se pudo copiar.' : 'Cotización copiada.');
+      expect(await copy.boundingBox()).toEqual(before);
+      expect(await footer.boundingBox()).toEqual(bottom);
+      const note = await status.boundingBox();
+      expect(note.y).toBeGreaterThanOrEqual(before.y + before.height);
+      expect(note.y + note.height).toBeLessThanOrEqual(bottom.y);
+      await checkCenteredText(status, price);
+    }
+  }
+  expect(await page.evaluate(() => window.copiedQuote)).toBe(
+    [
+      'Fecha de ingreso: 15/12/2026',
+      'Fecha de salida: 18/12/2026',
+      'Cantidad de gatos: 1',
+      'Precio final: ' + (await total.innerText()).trim(),
+    ].join('\n'),
+  );
+  expect([...unexpected]).toEqual([]);
 }
 
 export async function serveGuide(page) {

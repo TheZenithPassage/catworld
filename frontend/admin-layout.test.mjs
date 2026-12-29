@@ -6,6 +6,7 @@ import { chromium, firefox, webkit } from 'playwright-core';
 import {
   build,
   checkActionRows,
+  checkAdjustedQuote,
   origin,
   serveBuild,
   serveGuide,
@@ -342,6 +343,29 @@ test('Navigation, stays and catalog actions reflow', { timeout: 60_000 }, async 
     assert.ok(inset > 1, `Catalog label meets its border at ${width}px, inset ${inset}`);
   }
   assert.deepEqual([...unexpectedApi], [], 'Unexpected API requests in the layout fixture');
+});
+
+test('Form actions stay with their fields and results as the working space changes', async (t) => {
+  const browser = await launchLayoutBrowser(t);
+  const page = await browser.newPage({
+    baseURL: origin,
+    viewport: { width: 1366, height: 768 },
+    reducedMotion: 'reduce',
+    locale: 'es-AR',
+    timezoneId: 'America/Argentina/Buenos_Aires',
+    serviceWorkers: 'block',
+  });
+  await checkAdjustedQuote(page);
+  for (const path of ['/owners/new', '/cats/new', '/vets/new']) {
+    await page.goto(path);
+    const actions = page.locator('.create-page-actions--bottom');
+    await actions.waitFor();
+    assert.equal(await actions.getByRole('button').count(), 2, path);
+    for (const width of [1366, 390, 320]) {
+      await page.setViewportSize({ width, height: 768 });
+      await checkActionRows(actions);
+    }
+  }
 });
 
 test('Booking date segments receive clicks and taps below the floating label', async (t) => {
