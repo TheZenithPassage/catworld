@@ -7,6 +7,7 @@ import { EMPTY, Observable, Subject } from 'rxjs';
 import { vi } from 'vitest';
 
 import { BACKGROUND_READ } from '../../../../core/auth/background-read';
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import type { UpcomingStay } from '../../services/upcoming-preparation.service';
@@ -35,6 +36,7 @@ describe('ArrivalsPage', () => {
   const returnUrl = '/calendar?month=2026-11&day=2026-11-13&ownerId=owner-1';
   let fixture: ComponentFixture<ArrivalsPage>;
   let http: HttpTestingController;
+  let resumed: Subject<void>;
 
   function expectPreparation(daysAhead = '7') {
     return http.expectOne(
@@ -49,6 +51,7 @@ describe('ArrivalsPage', () => {
     localStorage.removeItem(storageKey);
     details.open.mockReset().mockReturnValue(EMPTY);
     inviteDialog.open.mockReset();
+    resumed = new Subject<void>();
     TestBed.configureTestingModule({
       imports: [ArrivalsPage],
       providers: [
@@ -57,6 +60,7 @@ describe('ArrivalsPage', () => {
         provideHttpClientTesting(),
         { provide: EntityDetailDialogService, useValue: details },
         { provide: MatDialog, useValue: inviteDialog },
+        { provide: AuthSessionService, useValue: { sessionResumed: resumed } },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { queryParamMap: convertToParamMap({ returnUrl }) } },
@@ -187,6 +191,35 @@ describe('ArrivalsPage', () => {
     } finally {
       visibility.mockRestore();
     }
+  });
+
+  it('refreshes on window focus and unlock without disturbing the horizon input', () => {
+    expectPreparation().flush([stay]);
+    fixture.detectChanges();
+    const days: HTMLInputElement = fixture.nativeElement.querySelector(
+      'input[inputmode="numeric"]',
+    );
+    days.focus();
+    days.value = '-1';
+    days.dispatchEvent(new Event('input'));
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+    const focused = expectPreparation();
+    expect(focused.request.context.get(BACKGROUND_READ)).toBe(true);
+    focused.flush([]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('article')).toBeNull();
+    expect(days.value).toBe('-1');
+    expect(document.activeElement).toBe(days);
+
+    resumed.next();
+    const unlocked = expectPreparation();
+    expect(unlocked.request.context.get(BACKGROUND_READ)).toBe(true);
+    unlocked.flush([stay]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('article')).not.toBeNull();
+    expect(days.value).toBe('-1');
+    expect(document.activeElement).toBe(days);
   });
 
   it('shows only each cat’s actionable reasons within its stay and refreshes after editing', () => {

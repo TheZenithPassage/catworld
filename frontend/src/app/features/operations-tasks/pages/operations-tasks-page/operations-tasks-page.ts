@@ -18,10 +18,12 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatTabLink, MatTabNav, MatTabNavPanel } from '@angular/material/tabs';
 import { catchError, fromEvent, map, Observable, of, shareReplay, Subscription } from 'rxjs';
 
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
+import { foregroundReturns } from '../../../../shared/foreground-returns';
 import type { EntityReference } from '../../../../shared/entity-detail/entity-reference';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { CreateOperationsTaskDialog } from '../../components/create-operations-task-dialog/create-operations-task-dialog';
@@ -112,12 +114,16 @@ export class OperationsTasksPage {
     fromEvent(this.document, 'visibilitychange')
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
-        if (this.document.visibilityState === 'visible') {
-          this.loadTasks('return');
-        } else {
+        if (this.document.visibilityState !== 'visible') {
           clearTimeout(this.refreshTimer);
         }
       });
+    foregroundReturns(this.document)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.loadTasks('return'));
+    inject(AuthSessionService)
+      .sessionResumed.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.loadTasks('return'));
     this.loadTasks();
   }
 
