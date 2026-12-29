@@ -192,7 +192,8 @@ export async function checkAdjustedQuote(page) {
     expect(
       Math.abs((await footer.boundingBox()).y - price.y - distanceToFooter.get(width)),
     ).toBeLessThan(1);
-    await copy.scrollIntoViewIfNeeded();
+    // Let navigation finish collapsing and verify the target is reachable before measuring it.
+    await copy.click({ trial: true });
     const before = await copy.boundingBox();
     const bottom = await footer.boundingBox();
     const formRow = await page.locator('.quote-schedule').boundingBox();

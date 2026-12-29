@@ -350,12 +350,31 @@ test('Form actions stay with their fields and results as the working space chang
   const page = await browser.newPage({
     baseURL: origin,
     viewport: { width: 1366, height: 768 },
+    hasTouch: true,
     reducedMotion: 'reduce',
     locale: 'es-AR',
     timezoneId: 'America/Argentina/Buenos_Aires',
     serviceWorkers: 'block',
   });
   await checkAdjustedQuote(page);
+
+  // Go directly from a focused price to its action, as on a phone without a Tab key.
+  await page.setViewportSize({ width: 390, height: 768 });
+  await page.getByRole('button', { name: 'Ingresar otro importe' }).tap();
+  const amount = page.locator('#quote-manual-total');
+  await amount.fill('155000');
+  await page.evaluate(() => (window.copiedQuote = null));
+  const action = page.getByRole('button', { name: 'Actualizar cotización', exact: true });
+  await action.waitFor();
+  assert.ok(await amount.evaluate((field) => field.matches(':focus')));
+  assert.ok(await action.isEnabled(), 'The current field must not trap a touch on the next action');
+  await action.tap();
+  await page.locator('.quote-total-value strong').filter({ hasText: '155.000' }).waitFor();
+  assert.equal(await page.evaluate(() => window.copiedQuote), null);
+  await page.getByRole('button', { name: 'Copiar cotización', exact: true }).tap();
+  await page.getByText('Cotización copiada.', { exact: true }).waitFor();
+  assert.match(await page.evaluate(() => window.copiedQuote), /155\.000$/);
+
   for (const path of ['/owners/new', '/cats/new', '/vets/new']) {
     await page.goto(path);
     const actions = page.locator('.create-page-actions--bottom');
