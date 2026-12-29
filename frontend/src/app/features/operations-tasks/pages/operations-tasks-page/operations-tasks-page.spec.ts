@@ -396,7 +396,9 @@ describe('OperationsTasksPage', () => {
 
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     document.dispatchEvent(new Event('visibilitychange'));
-    http.expectOne({ method: 'GET', url }).flush(listed);
+    const refresh = http.expectOne({ method: 'GET', url });
+    expect(refresh.request.context.get(BACKGROUND_READ)).toBe(true);
+    refresh.flush(listed);
     fixture.detectChanges();
     flushLinkedStay('2026-11-14T13:00');
     expect(host.querySelector('.task-stay-link')?.textContent).toContain('13:00');

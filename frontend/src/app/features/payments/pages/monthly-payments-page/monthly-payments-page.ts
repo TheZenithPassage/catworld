@@ -44,7 +44,7 @@ import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { CatLookup } from '../../../cats/models/cat.model';
 import { OwnerLookup, OwnerLookupCat } from '../../../owners/models/owner.model';
 import type { StayOverviewStatus } from '../../../stays/models/stay.model';
-import { stayForegroundReturns } from '../../../stays/services/stay-status-reads';
+import { foregroundReturns } from '../../../../shared/foreground-returns';
 import { formatPesos } from '../../../stays/utils/stay-money.util';
 import { BACKEND_STAY_STATUS } from '../../../stays/utils/stay-status.util';
 
@@ -229,7 +229,7 @@ export class MonthlyPaymentsPage {
     merge(
       toObservable(this.query).pipe(map((query) => ({ query, refresh: false }))),
       merge(
-        stayForegroundReturns(this.document).pipe(
+        foregroundReturns(this.document).pipe(
           filter(
             () =>
               this.document.visibilityState === 'visible' &&

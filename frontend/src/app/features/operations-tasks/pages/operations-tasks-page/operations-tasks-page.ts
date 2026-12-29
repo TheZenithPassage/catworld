@@ -113,7 +113,7 @@ export class OperationsTasksPage {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         if (this.document.visibilityState === 'visible') {
-          this.loadTasks();
+          this.loadTasks('return');
         } else {
           clearTimeout(this.refreshTimer);
         }
@@ -121,12 +121,12 @@ export class OperationsTasksPage {
     this.loadTasks();
   }
 
-  loadTasks(background = false): void {
+  loadTasks(reason: 'action' | 'return' | 'scheduled' = 'action'): void {
     clearTimeout(this.refreshTimer);
     this.listRequest?.unsubscribe();
     this.loading.set(true);
     this.listRequest = this.api
-      .list(background)
+      .list(reason !== 'action')
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (tasks) => {
@@ -134,7 +134,7 @@ export class OperationsTasksPage {
           if (focusedId && this.unconfirmedTasks().has(focusedId)) {
             this.restoreNeighborFocus(focusedId);
           }
-          if (!background) this.staySummaries.clear();
+          if (reason !== 'scheduled') this.staySummaries.clear();
           this.tasks.set(tasks);
           this.unconfirmedTasks.set(new Set());
           this.loaded.set(true);
@@ -151,7 +151,7 @@ export class OperationsTasksPage {
   private scheduleRefresh(): void {
     this.loading.set(false);
     if (this.document.visibilityState === 'visible') {
-      this.refreshTimer = setTimeout(() => this.loadTasks(true), REFRESH_INTERVAL_MS);
+      this.refreshTimer = setTimeout(() => this.loadTasks('scheduled'), REFRESH_INTERVAL_MS);
     }
   }
 

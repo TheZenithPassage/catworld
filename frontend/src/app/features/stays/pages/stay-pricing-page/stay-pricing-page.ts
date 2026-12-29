@@ -24,7 +24,8 @@ import { CapturedQuoteBreakdown } from '../../components/captured-quote-breakdow
 import { AgreedAmountCorrectionDialog } from '../../components/agreed-amount-correction-dialog/agreed-amount-correction-dialog';
 import { Stay } from '../../models/stay.model';
 import { StayApiService } from '../../services/stay-api.service';
-import { stayForegroundReturns, StayStatusReads } from '../../services/stay-status-reads';
+import { foregroundReturns } from '../../../../shared/foreground-returns';
+import { StayStatusReads } from '../../services/stay-status-reads';
 import { formatPesos } from '../../utils/stay-money.util';
 import { calendarReturnUrl } from '../../utils/stay-return-url';
 import { getStayStatus } from '../../utils/stay-status.util';
@@ -97,16 +98,16 @@ export class StayPricingPage {
         } else if (this.loading()) this.load();
         else if (this.stay()) this.refreshStay();
       });
-    stayForegroundReturns(this.document)
+    foregroundReturns(this.document)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.refreshStay());
+      .subscribe(() => this.refreshStay('return'));
     this.authSession.sessionResumed
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.refreshStay('resume'));
+      .subscribe(() => this.refreshStay('return'));
     this.load();
   }
 
-  load(): void {
+  load(background = false): void {
     if (this.parked) return;
     if (!this.stayId) {
       this.loadFailed.set(true);
@@ -116,7 +117,7 @@ export class StayPricingPage {
     clearTimeout(this.statusRefreshTimer);
     this.loading.set(true);
     this.loadFailed.set(false);
-    this.statusReads.replace(this.api.getStayById(this.stayId), {
+    this.statusReads.replace(this.api.getStayById(this.stayId, background), {
       next: (stay) => {
         this.stay.set(stay);
         this.refreshPhase.set(this.statusReads.refreshQueued ? 'loading' : null);
@@ -231,7 +232,7 @@ export class StayPricingPage {
     );
   }
 
-  private refreshStay(reason: 'foreground' | 'status' | 'resume' = 'foreground'): void {
+  private refreshStay(reason: 'action' | 'status' | 'return' = 'action'): void {
     const statusOnly = reason === 'status';
     const id = this.stayId;
     if (this.parked || !id || (statusOnly && this.refreshPhase() !== null)) return;
@@ -243,12 +244,12 @@ export class StayPricingPage {
 
     this.statusReads.afterCurrent(() => {
       if (this.loadFailed() && !statusOnly) {
-        this.load();
+        this.load(reason === 'return');
         return;
       }
       const current = this.stay();
       if (!current || (statusOnly && this.refreshPhase() !== null)) return;
-      this.statusReads.replace(this.api.getStayById(id, reason !== 'foreground'), {
+      this.statusReads.replace(this.api.getStayById(id, reason !== 'action'), {
         next: (refreshed) => {
           if (this.statusReads.refreshQueued || (statusOnly && this.refreshPhase() !== null))
             return;

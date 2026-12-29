@@ -148,6 +148,13 @@ test('Recheck an open calendar day after a failed refresh on the phone', async (
   await expect(empty).toBeVisible();
   const original = page.url();
   const calls = [];
+  const refreshes = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/stays' || url.pathname === '/api/operations/preparation') {
+      refreshes.push(request.headers()['x-catworld-background'] === 'true');
+    }
+  });
   let dayChecks = 0;
   const stay = {
     stayId: 'new',
@@ -200,6 +207,7 @@ test('Recheck an open calendar day after a failed refresh on the phone', async (
   await expect(retry).toBeInViewport({ ratio: 0.98 });
   await expect(empty).toHaveCount(0);
   await expect(day.getByRole('button', { name: /Reintentar/ })).toHaveCount(1);
+  expect(refreshes).toEqual([true, true, true]);
   await inspect(page, 'day-retry');
   await retry.press('Enter');
   await expect(day.getByRole('button', { name: /Luna · Ana Ruiz/ })).toBeVisible();
@@ -208,6 +216,7 @@ test('Recheck an open calendar day after a failed refresh on the phone', async (
   await expect(retry).toHaveCount(0);
   expect(calls).toHaveLength(2);
   expect(calls[1]).toBe(calls[0]);
+  expect(refreshes).toEqual([true, true, true, false, false, false]);
   expect(page.url()).toBe(original);
   expect([...unexpected]).toEqual([]);
 });

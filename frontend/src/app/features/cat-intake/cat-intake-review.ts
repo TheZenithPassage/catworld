@@ -61,7 +61,7 @@ import {
   catLitterLabel,
   catOwnLitterDetail,
 } from '../cats/utils/cat-litter-label';
-import { stayForegroundReturns } from '../stays/services/stay-status-reads';
+import { foregroundReturns } from '../../shared/foreground-returns';
 import { calendarReturnUrl } from '../stays/utils/stay-return-url';
 import { CatIntakeApi } from './cat-intake-api';
 import { catIntakeFieldLabel } from './cat-intake-field-label';
@@ -393,7 +393,7 @@ export class CatIntakeReview {
         else if (this.selectedId()) this.back();
       });
     if (!this.route.snapshot.queryParamMap.get('reviewId')) this.loadPending();
-    merge(stayForegroundReturns(this.document), this.auth.sessionResumed)
+    merge(foregroundReturns(this.document), this.auth.sessionResumed)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.refreshQueue());
   }

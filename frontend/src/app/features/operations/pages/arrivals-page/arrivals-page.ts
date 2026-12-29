@@ -117,7 +117,7 @@ export class ArrivalsPage {
         filter(() => this.document.visibilityState === 'visible'),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(() => this.loadPreparation(false));
+      .subscribe(() => this.loadPreparation(false, true));
     inject(AuthSessionService)
       .sessionResumed.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.loadPreparation(true, true));

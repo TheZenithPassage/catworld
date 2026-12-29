@@ -141,7 +141,7 @@ describe('StaysOverviewPage server paging', () => {
       expect(api.getStayOverview).toHaveBeenLastCalledWith(
         2,
         expect.objectContaining({ statuses: ['CHECKED_IN'], ownerId: 'o' }),
-        false,
+        true,
       );
       expect(old.observed).toBe(false);
       expect(component.page()).toBe(2);
@@ -222,7 +222,7 @@ describe('StaysOverviewPage server paging', () => {
     expect(api.getStayOverview).toHaveBeenLastCalledWith(
       0,
       expect.objectContaining({ statuses: ['CHECKED_OUT'] }),
-      false,
+      true,
     );
     expect(fixture.componentInstance.stays()).toEqual([completed]);
   });
