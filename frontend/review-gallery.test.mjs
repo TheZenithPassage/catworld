@@ -259,6 +259,7 @@ test('only approved synthetic checkpoints have a gallery destination', async () 
     'sign-in',
     'calendar',
     'filtered-calendar',
+    'filtered-day',
     'day-retry',
     'quote-copy',
     'stay-results',

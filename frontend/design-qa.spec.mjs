@@ -86,6 +86,7 @@ test('Sign in, navigate and start a reservation', async ({ context, page }) => {
       {
         stayId: 'earlier',
         status: 'CHECKED_OUT',
+        cancelledAt: null,
         startAt: '2026-06-11T10:00:00',
         endAt: '2026-06-14T18:00:00',
         ownerId: 'ana',
@@ -100,7 +101,8 @@ test('Sign in, navigate and start a reservation', async ({ context, page }) => {
   await signIn(page);
   await page.getByRole('button', { name: 'Explorar por mi cuenta' }).click();
   await page.locator('.fc-daygrid-day').first().waitFor();
-  const departure = page.locator('.fc-daygrid-day[data-date="2026-06-14"] .fc-event');
+  const departureDay = page.locator('.fc-daygrid-day[data-date="2026-06-14"]');
+  const departure = departureDay.locator('.fc-event');
   await expect(departure).toContainText('Luna');
   await inspect(page, 'calendar');
   const filters = page.getByRole('button', { name: 'Filtros', exact: true });
@@ -112,11 +114,26 @@ test('Sign in, navigate and start a reservation', async ({ context, page }) => {
   const summary = page.locator('#calendar-applied-filters');
   await expect(summary).toContainText('Finalizada');
   await inspect(page, 'filtered-calendar');
+  const dayNumber = departureDay.locator('.fc-daygrid-day-number');
+  await dayNumber.click();
+  const day = page.getByRole('dialog');
+  await expect(day.locator('app-ui-state')).toContainText(/filtros/i);
+  await expect(day.locator('.daily-summary-total')).toHaveCount(0);
+  await expect(day).not.toContainText('Luna');
+  await inspect(page, 'filtered-day');
+  await day.locator('.daily-summary-close').click();
+  await expect(day).toHaveCount(0);
+  await expect(summary).toContainText('Finalizada');
   await filters.click();
   await completed.click();
   await filters.click();
   await expect(departure).toContainText('Luna');
   await expect(summary).toBeEmpty();
+  await dayNumber.click();
+  await expect(day.getByRole('button', { name: 'Luna · Ana Ruiz' })).toBeVisible();
+  await expect(day).not.toContainText(/filtros/i);
+  await day.locator('.daily-summary-close').click();
+  await expect(day).toHaveCount(0);
   await page.locator('.collapse-button').click();
   await page.locator('aside.compact').waitFor();
   await page.locator('main a[href^="/stays/new"]').click();
