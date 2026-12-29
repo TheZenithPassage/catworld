@@ -168,6 +168,22 @@ describe('App', () => {
     const auth = TestBed.inject(AuthSessionService);
     const api = TestBed.inject(AuthApiService);
     const router = TestBed.inject(Router);
+    let requestLogin!: () => void;
+    const openingLogin = new Promise<void>((resolve) => (requestLogin = resolve));
+    const loginReady = new Subject<boolean>();
+    router.resetConfig([
+      {
+        path: 'login',
+        component: TestRouteComponent,
+        canActivate: [
+          () => {
+            requestLogin();
+            return loginReady;
+          },
+        ],
+      },
+      { path: 'calendar', component: TestRouteComponent },
+    ]);
     const revocation = new Subject<void>();
     let requestRevocation!: () => void;
     const revocationRequested = new Promise<void>((resolve) => (requestRevocation = resolve));
@@ -184,11 +200,19 @@ describe('App', () => {
     const logout = fixture.componentInstance.logout();
     await revocationRequested;
     fixture.detectChanges();
+    const status = shell.querySelector('.session-closing-status');
     expect(shell.classList.contains('private-hidden')).toBe(true);
-    expect(shell.querySelector('.session-closing-status')?.textContent).toBe('Cerrando sesión…');
+    expect(status?.textContent?.trim()).toBe('Cerrando sesión…');
     expect(router.url).toBe('/calendar');
 
     revocation.next();
+    await openingLogin;
+    fixture.detectChanges();
+    expect(auth.authenticated()).toBeNull();
+    expect(shell.classList.contains('private-hidden')).toBe(true);
+    expect(shell.querySelector('.session-closing-status')).toBe(status);
+
+    loginReady.next(true);
     await logout;
     fixture.detectChanges();
     expect(router.url).toBe('/login');
@@ -359,6 +383,11 @@ describe('App', () => {
     fixture.detectChanges();
 
     auth.loseSession(auth.authenticated()!);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.classList.contains('private-hidden')).toBe(true);
+    expect(fixture.nativeElement.querySelector('.session-closing-status')?.textContent.trim()).toBe(
+      TestBed.inject(I18nService).text().auth.login.sessionEnded,
+    );
     await fixture.whenStable();
     fixture.detectChanges();
 

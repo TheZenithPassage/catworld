@@ -512,7 +512,9 @@ describe('LoginPage', () => {
 
     expect(signIn).toHaveBeenCalledOnce();
     expect(component.navigating()).toBe(true);
-    expect(fixture.nativeElement.querySelector('form')).toBeNull();
+    expect(fixture.nativeElement.querySelector('form[inert]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('a.password-recovery-link[inert]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('input[type="password"]').value).toBe('');
     expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent).toContain(
       component.text().auth.login.navigating,
     );
@@ -532,7 +534,7 @@ describe('LoginPage', () => {
     expect(authSessionService.cancelSignIn).toHaveBeenCalledOnce();
     expect(component.submitting()).toBe(false);
     expect(component.navigating()).toBe(false);
-    expect(fixture.nativeElement.querySelector('form')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('form:not([inert])')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
       component.text().auth.login.errors.loginFailed,
     );
@@ -620,7 +622,7 @@ describe('LoginPage', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    const notice = form.parentElement!.querySelector('app-ui-state [role="alert"]')!;
+    const notice = fixture.nativeElement.querySelector('app-ui-state [role="alert"]')!;
     expect(notice).toBe(document.activeElement);
     expect(notice.textContent).toContain(component.text().auth.login.errors.invalidCredentials);
     expect(button.disabled).toBe(false);

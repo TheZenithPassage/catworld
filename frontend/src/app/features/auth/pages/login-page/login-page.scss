@@ -50,6 +50,22 @@
 .sign-in-error {
   scroll-margin-block-start: 0.4rem;
 }
+.login-form-region {
+  display: grid;
+  grid-template-areas: 'form';
+}
+.login-form,
+.login-navigation-status {
+  grid-area: form;
+}
+.login-navigation-status {
+  place-self: center;
+}
+// Keep the card anchored while the route opens and its controls are inactive.
+.login-form[inert],
+.password-recovery-link[inert] {
+  visibility: hidden;
+}
 .login-form {
   display: grid;
   gap: 1.15rem;
