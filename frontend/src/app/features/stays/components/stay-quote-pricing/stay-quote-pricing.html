@@ -44,8 +44,9 @@
             data-quote-field="nightly"
             inputmode="numeric"
             [value]="specialNightlyAmount()"
-            (change)="specialNightlyAmount.set(nightly.value)"
-            (keydown.enter)="specialNightlyAmount.set(nightly.value)"
+            (input)="editReferenceAmount('nightly', nightly.value)"
+            (change)="commitReferenceAmount('nightly', nightly.value)"
+            (keydown.enter)="commitReferenceAmount('nightly', nightly.value)"
           />
           @if (fieldValidation('nightly'); as message) {
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
@@ -102,8 +103,9 @@
             id="quote-litter-amount"
             inputmode="numeric"
             [value]="litterAmount()"
-            (change)="litterAmount.set(manualLitter.value)"
-            (keydown.enter)="litterAmount.set(manualLitter.value)"
+            (input)="editReferenceAmount('litterAmount', manualLitter.value)"
+            (change)="commitReferenceAmount('litterAmount', manualLitter.value)"
+            (keydown.enter)="commitReferenceAmount('litterAmount', manualLitter.value)"
           />
           @if (fieldValidation('litterAmount'); as message) {
             <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
@@ -224,7 +226,7 @@
             <span [attr.role]="inlineRefresh ? 'status' : null">{{
               inlineRefresh
                 ? labels.refreshing
-                : referencePending()
+                : referencePending() || priceEditing()
                   ? labels.previousSuggestion
                   : labels.suggestion
             }}</span>
@@ -448,7 +450,13 @@
         }
       </div>
     }
-    @if (!firstPrice() && current && current.total !== null && !manualTotalUnresolved()) {
+    @if (
+      !firstPrice() &&
+      current &&
+      current.total !== null &&
+      !manualTotalUnresolved() &&
+      !priceEditing()
+    ) {
       <div
         class="quote-total"
         aria-live="polite"

@@ -90,40 +90,57 @@ describe('StayQuotePage', () => {
       const copyButton = element<HTMLButtonElement>('quote-copy');
       const host = fixture.nativeElement as HTMLElement;
       inputCatCount('');
-      expect(copyButton.disabled).toBe(true);
       copyButton.click();
+      fixture.detectChanges();
+      expect(element('quote-cat-count').getAttribute('aria-invalid')).toBe('true');
       expect(writeText).not.toHaveBeenCalled();
 
       inputCatCount('2');
-      expect(copyButton.disabled).toBe(true);
-      element('quote-cat-count').dispatchEvent(new Event('blur'));
+      expect(copyButton.textContent.trim()).toBe('Actualizar cotización');
+      http.expectNone('/api/stays/quote-preview');
+      copyButton.click();
       fixture.detectChanges();
       const recalculating = request();
-      expect(copyButton.disabled).toBe(true);
+      expect(recalculating.request.body.catCount).toBe(2);
+      expect(host.querySelector('.quote-copy-status')?.textContent).toContain(
+        'Calculando la cotización',
+      );
       copyButton.click();
       expect(writeText).not.toHaveBeenCalled();
       recalculating.flush(response);
       fixture.detectChanges();
 
       click('quote-custom-total');
-      const manual = element<HTMLInputElement>('quote-manual-total');
-      manual.value = '158000';
-      manual.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-      expect(copyButton.disabled).toBe(true);
       change('quote-manual-total', '158000');
       request().flush({ ...discounted(), adjustmentReason: null });
       fixture.detectChanges();
       change('quote-adjustment-reason', 'discount');
-      expect(copyButton.disabled).toBe(true);
       request().flush(discounted());
       fixture.detectChanges();
+
+      const manual = element<HTMLInputElement>('quote-manual-total');
+      manual.value = '157000';
+      manual.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(copyButton.textContent.trim()).toBe('Actualizar cotización');
+      http.expectNone('/api/stays/quote-preview');
+      copyButton.click();
+      fixture.detectChanges();
+      const priceChange = request();
+      expect(priceChange.request.body.adjustmentAmount).toBe('-2000');
+      expect(host.querySelector('.quote-copy-status')?.textContent).toContain(
+        'Calculando la cotización',
+      );
+      copyButton.click();
+      priceChange.flush({ ...discounted(), adjustmentAmount: '-2000', total: '157000' });
+      fixture.detectChanges();
+      expect(writeText).not.toHaveBeenCalled();
 
       expect(copyButton.disabled).toBe(false);
       copyButton.click();
       await fixture.whenStable();
       const visiblePrice = host.querySelector('.quote-total-value strong')?.textContent.trim();
-      expect(visiblePrice).toContain('158.000');
+      expect(visiblePrice).toContain('157.000');
       expect(writeText).toHaveBeenCalledExactlyOnceWith(
         [
           'Fecha de ingreso: 15/12/2026',
@@ -231,6 +248,85 @@ describe('StayQuotePage', () => {
       else Reflect.deleteProperty(navigator, 'clipboard');
     }
   });
+
+  it.each([
+    {
+      field: 'nightly',
+      price: '60000',
+      total: '180000',
+      stored: { specialNightlyAmount: '60000' },
+    },
+    { field: 'litterAmount', price: '20000', total: '179000', stored: { litterAmount: '20000' } },
+  ])(
+    'updates $field before sharing or carrying its new amount',
+    async ({ field, price, total, stored }) => {
+      const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+      try {
+        const startBooking = vi.spyOn(TestBed.inject(CreationFlowService), 'startStayFromQuote');
+        vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        const host = fixture.nativeElement as HTMLElement;
+        const copyButton = element<HTMLButtonElement>('quote-copy');
+        const bookButton = element<HTMLButtonElement>('quote-book');
+        if (field === 'nightly') {
+          host.querySelector<HTMLButtonElement>('[data-quote-field="special"]')!.click();
+          fixture.detectChanges();
+        } else {
+          change('quote-litter-mode', 'AMOUNT');
+          request().flush(response);
+          fixture.detectChanges();
+        }
+
+        const input = host.querySelector<HTMLInputElement>(`[data-quote-field="${field}"]`)!;
+        input.value = field === 'nightly' ? '50000' : '10000';
+        input.dispatchEvent(new Event('change'));
+        fixture.detectChanges();
+        const initialTotal = field === 'nightly' ? '150000' : '169000';
+        request().flush({ ...response, subtotal: initialTotal, total: initialTotal });
+        fixture.detectChanges();
+        expect(host.querySelector('.quote-total-value')).not.toBeNull();
+
+        input.value = price;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        expect(host.querySelector('.quote-total-value')).toBeNull();
+        expect(copyButton.textContent.trim()).toBe('Actualizar cotización');
+        http.expectNone('/api/stays/quote-preview');
+
+        // Simulate native blur and a fast response in the middle of one pointer gesture.
+        const action = field === 'nightly' ? copyButton : bookButton;
+        action.dispatchEvent(new Event('pointerdown'));
+        input.dispatchEvent(new Event('change'));
+        fixture.detectChanges();
+        const pending = request();
+        expect(pending.request.body).toMatchObject(stored);
+        pending.flush({ ...response, subtotal: total, total });
+        fixture.detectChanges();
+        action.dispatchEvent(new MouseEvent('click', { detail: 1 }));
+        expect(writeText).not.toHaveBeenCalled();
+        expect(startBooking).not.toHaveBeenCalled();
+
+        copyButton.click();
+        await fixture.whenStable();
+        const visiblePrice = host.querySelector('.quote-total-value strong')?.textContent.trim();
+        expect(writeText).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining(`Precio final: ${visiblePrice}`),
+        );
+        bookButton.click();
+        expect(startBooking).toHaveBeenCalledWith(
+          expect.objectContaining({
+            request: expect.objectContaining(stored),
+            preview: expect.objectContaining({ total }),
+          }),
+          false,
+        );
+      } finally {
+        if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+        else Reflect.deleteProperty(navigator, 'clipboard');
+      }
+    },
+  );
 
   it('recalculates the quote when the displayed dates and times are edited', () => {
     change('quote-end-date', '2026-12-19');

@@ -52,6 +52,8 @@ export class StayQuotePage {
     quote: StayQuoteDraft;
     message: 'quoteCopied' | 'quoteCopyFailed';
   } | null>(null);
+  private quoteAtPointerDown: { action: EventTarget | null; quote: StayQuoteDraft | null } | null =
+    null;
   protected readonly copyingQuote = signal(false);
 
   private readonly params = this.route.snapshot.queryParamMap;
@@ -148,8 +150,14 @@ export class StayQuotePage {
     const quote = basis && pricing?.basis() === basis ? pricing.draft() : null;
     return quote?.preview.total != null ? quote : null;
   });
+  protected readonly quoteEditPending = computed(
+    () =>
+      (this.parsedCatCount() !== null && this.confirmedCatCount() === null) ||
+      this.pricing()?.priceEditing(),
+  );
   protected readonly copyFeedback = computed(() => {
     if (this.copyingQuote()) return 'quoteCopyPending';
+    if (this.pricing()?.calculating()) return 'loading';
     const result = this.clipboardResult();
     return result && result.quote === this.copyableQuote() ? result.message : null;
   });
@@ -171,10 +179,15 @@ export class StayQuotePage {
       });
   }
 
-  protected async copyQuote(): Promise<void> {
-    const quote = this.copyableQuote();
+  protected startQuoteAction(event: PointerEvent): void {
+    this.quoteAtPointerDown = { action: event.currentTarget, quote: this.copyableQuote() };
+  }
+
+  protected async copyQuote(event: MouseEvent): Promise<void> {
+    if (this.navigating() || this.copyingQuote()) return;
+    const quote = this.prepareQuote(event, false);
     const total = quote?.preview.total;
-    if (!quote || total == null || this.navigating() || this.copyingQuote()) return;
+    if (!quote || total == null) return;
 
     const { request } = quote;
     const labels = this.copy();
@@ -268,15 +281,10 @@ export class StayQuotePage {
     return this.feedback.attempted() && issue?.field === field ? issue.message : null;
   }
 
-  toBooking(): void {
+  toBooking(event?: MouseEvent): void {
     if (this.navigating()) return;
-    const issue = this.scheduleIssue();
-    this.feedback.report(issue ? `#${issue.field}` : null);
-    if (issue) return;
-    this.confirmCatCount();
-    const draft = this.pricing()?.validate();
-    if (!draft || draft.preview.total === null || draft.request.catCount !== this.parsedCatCount())
-      return;
+    const draft = this.prepareQuote(event);
+    if (!draft) return;
 
     const { request, preview } = draft;
     const reason = this.pricing()?.reasonChoice();
@@ -311,6 +319,26 @@ export class StayQuotePage {
     void this.router
       .navigate(['/stays/new'], { queryParams: { [CREATION_FLOW_QUERY_PARAM]: flowId } })
       .finally(() => this.navigating.set(false));
+  }
+
+  private prepareQuote(event?: MouseEvent, focusPending = true): StayQuoteDraft | null {
+    const pointer =
+      event?.detail && this.quoteAtPointerDown?.action === event.currentTarget
+        ? this.quoteAtPointerDown
+        : null;
+    this.quoteAtPointerDown = null;
+    const issue = this.scheduleIssue();
+    this.feedback.report(issue ? `#${issue.field}` : null);
+    if (issue) return null;
+
+    this.confirmCatCount();
+    const pricing = this.pricing();
+    if (!pricing || pricing.basis() !== this.basis()) return null;
+
+    pricing.validate({ focusPending });
+    const quote = this.copyableQuote();
+    // An input can lose focus and its calculation can finish between pointerdown and click.
+    return pointer && pointer.quote !== quote ? null : quote;
   }
 
   private dateTimeParam(name: string): string | null {

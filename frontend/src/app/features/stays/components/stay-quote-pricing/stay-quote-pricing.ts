@@ -54,6 +54,7 @@ type QuoteField =
   | 'preview';
 type QuoteIssue = { field: QuoteField; message: string };
 type QuoteReference = Omit<StayQuotePreviewRequest, 'adjustmentAmount' | 'adjustmentReason'>;
+type ReferenceAmountField = 'nightly' | 'litterAmount';
 type ManualTotalEdit = {
   reference: QuoteReference | null;
   value: string;
@@ -110,6 +111,10 @@ export class StayQuotePricing implements OnInit {
   readonly showBreakdown = signal(false);
 
   private readonly selectedRate = signal<StayQuoteInputs['selectedRate']>(null);
+  private readonly referenceAmountEdit = signal<{
+    field: ReferenceAmountField;
+    value: string;
+  } | null>(null);
   private readonly litterQuantityEdit = signal<{ original: string; value: string } | null>(null);
   private readonly manualTotalEdit = signal<ManualTotalEdit | null>(null);
   private readonly result = signal<StayQuoteDraft | null>(null);
@@ -226,6 +231,9 @@ export class StayQuotePricing implements OnInit {
     const result = this.result();
     return result?.request === this.request() ? (result?.preview ?? null) : null;
   });
+  readonly calculating = computed(
+    () => !!this.request() && (this.loading() || (!this.preview() && !this.error())),
+  );
   protected readonly displayedPreview = computed(() =>
     this.referencePending() ? (this.recheckingReference()?.preview ?? null) : this.preview(),
   );
@@ -256,6 +264,14 @@ export class StayQuotePricing implements OnInit {
         (this.error() === 'invalidAmounts' && this.confirmedAdjustment() !== '0')),
   );
   readonly manualTotalUnresolved = computed(() => this.manualTotalEdit() !== null);
+  readonly priceEditing = computed(() => {
+    const quantity = this.litterQuantityEdit();
+    return (
+      this.referenceAmountEdit() !== null ||
+      (quantity !== null && quantity.value !== quantity.original) ||
+      this.manualTotalEdit()?.phase === 'editing'
+    );
+  });
   readonly displayedManualTotal = computed(
     () => this.manualTotalEdit()?.value ?? this.latestPreview()?.total ?? '',
   );
@@ -323,7 +339,7 @@ export class StayQuotePricing implements OnInit {
     return null;
   });
   readonly draft = computed(() =>
-    this.issue() || this.manualTotalUnresolved() ? null : this.result(),
+    this.issue() || this.priceEditing() || this.manualTotalUnresolved() ? null : this.result(),
   );
 
   constructor() {
@@ -465,14 +481,16 @@ export class StayQuotePricing implements OnInit {
 
   // Inputs can be newer than the last preview while a date is incomplete or a request is in flight.
   captureInputs(): StayQuoteInputs {
+    const amount = this.referenceAmountEdit();
     const edit = this.litterQuantityEdit();
     const changedQuantity = edit !== null && edit.value !== edit.original;
     return {
       selectedRate: this.selectedRate(),
       useSpecialRate: this.useSpecialRate(),
-      specialNightlyAmount: this.specialNightlyAmount(),
+      specialNightlyAmount:
+        amount?.field === 'nightly' ? amount.value : this.specialNightlyAmount(),
       litterMode: changedQuantity ? 'ESTIMATE_PENDING' : this.litterMode(),
-      litterAmount: this.litterAmount(),
+      litterAmount: amount?.field === 'litterAmount' ? amount.value : this.litterAmount(),
       litterQuantity: changedQuantity ? edit.value : this.litterQuantity(),
       acceptedLitterAmount: changedQuantity ? null : this.acceptedLitterAmount,
       litterEstimateRepriced: !changedQuantity && this.litterEstimateRepriced(),
@@ -497,11 +515,16 @@ export class StayQuotePricing implements OnInit {
     this.refresh();
   }
 
-  validate(): StayQuoteDraft | null {
+  validate({ focusPending = true } = {}): StayQuoteDraft | null {
+    const amount = this.referenceAmountEdit();
+    if (amount) this.commitReferenceAmount(amount.field, amount.value);
+    const quantity = this.litterQuantityEdit();
+    if (quantity) this.updateLitterQuantity(quantity.value);
     this.commitManualTotalEdit();
     const issue = this.issue();
+    const showIssue = issue && (focusPending || issue.field !== 'preview' || !this.calculating());
     this.feedback.report(
-      issue ? `[data-quote-field="${issue.field}"]` : null,
+      showIssue ? `[data-quote-field="${issue.field}"]` : null,
       () => this.issue()?.field === issue?.field,
     );
     return this.draft();
@@ -521,11 +544,13 @@ export class StayQuotePricing implements OnInit {
   }
 
   clearSpecialRate(): void {
+    if (this.referenceAmountEdit()?.field === 'nightly') this.referenceAmountEdit.set(null);
     this.useSpecialRate.set(false);
     this.specialNightlyAmount.set('');
   }
 
   selectLitter(mode: string): void {
+    if (this.referenceAmountEdit()?.field === 'litterAmount') this.referenceAmountEdit.set(null);
     this.litterQuantityEdit.set(null);
     if (mode !== 'AMOUNT') this.litterAmount.set('');
     if (mode !== 'ESTIMATE_PENDING') this.litterQuantity.set('');
@@ -533,6 +558,17 @@ export class StayQuotePricing implements OnInit {
     this.litterEstimateRepriced.set(false);
     this.litterMode.set(mode as StayQuoteLitterMode);
     this.showRounding.set(false);
+  }
+
+  editReferenceAmount(field: ReferenceAmountField, value: string): void {
+    const current = field === 'nightly' ? this.specialNightlyAmount() : this.litterAmount();
+    this.referenceAmountEdit.set(value === current ? null : { field, value });
+  }
+
+  commitReferenceAmount(field: ReferenceAmountField, value: string): void {
+    if (this.referenceAmountEdit()?.field === field) this.referenceAmountEdit.set(null);
+    const amount = field === 'nightly' ? this.specialNightlyAmount : this.litterAmount;
+    amount.set(value);
   }
 
   editLitterQuantity(value: string): void {
