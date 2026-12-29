@@ -115,6 +115,7 @@ html[data-theme='dark'] .calendar-day-backdrop {
   }
 
   mat-dialog-content.daily-summary-body {
+    container-type: inline-size;
     flex: 1 1 auto;
     max-height: none;
     min-height: 0;
