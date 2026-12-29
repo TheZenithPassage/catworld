@@ -12,13 +12,51 @@
       <span class="clear-glyph" aria-hidden="true"></span>
     </button>
   </div>
-  <h2 id="calendar-day-title" class="daily-summary-date">{{ formattedDate() }}</h2>
-  <p class="daily-summary-total">{{ totalLabel() }}</p>
+  <h2 #dayTitle id="calendar-day-title" class="daily-summary-date" tabindex="-1">
+    {{ formattedDate() }}
+  </h2>
+  <div role="status">
+    @if (data.count() || data.staysLoadState() === 'ready') {
+      <p class="daily-summary-total">{{ totalLabel() }}</p>
+    }
+    @switch (data.staysLoadState()) {
+      @case ('loading') {
+        <p class="daily-summary-refresh-message">{{ text().calendar.loading }}</p>
+      }
+      @case ('error') {
+        @if (data.count()) {
+          <p id="calendar-day-refresh-status" class="daily-summary-refresh-message">
+            {{ text().calendar.dailySummary.stale }}
+          </p>
+        }
+      }
+    }
+  </div>
+  @if (data.count() && data.staysLoadState() === 'error') {
+    <button
+      mat-stroked-button
+      type="button"
+      class="daily-summary-retry"
+      aria-describedby="calendar-day-refresh-status"
+      (click)="dayTitle.focus(); data.retryStays()"
+    >
+      {{ text().calendar.dailySummary.retryCalendar }}
+    </button>
+  }
 </header>
 
 <mat-dialog-content class="daily-summary-body">
   @if (!data.count()) {
-    <p>{{ text().calendar.dailySummary.empty }}</p>
+    @if (data.staysLoadState() === 'error') {
+      <app-ui-state
+        kind="error"
+        [message]="text().calendar.dailySummary.unverified"
+        [actionLabel]="text().calendar.dailySummary.retryCalendar"
+        (actionTriggered)="dayTitle.focus(); data.retryStays()"
+      />
+    } @else if (data.staysLoadState() === 'ready') {
+      <app-ui-state kind="empty" [message]="text().calendar.dailySummary.empty" />
+    }
   }
   @for (kind of movementKinds; track kind) {
     @if (data.stays()[kind]; as movements) {
@@ -68,13 +106,13 @@
       }
     }
   }
-  @if (preparationError()) {
-    <div class="daily-summary-section" role="status">
-      <p>{{ text().calendar.dailySummary.preparationError }}</p>
-      <button mat-stroked-button type="button" (click)="loadPreparation()">
-        {{ text().calendar.actions.retry }}
-      </button>
-    </div>
+  @if (preparationError() && data.staysLoadState() === 'ready') {
+    <app-ui-state
+      kind="error"
+      [message]="text().calendar.dailySummary.preparationError"
+      [actionLabel]="text().calendar.actions.retry"
+      (actionTriggered)="dayTitle.focus(); loadPreparation()"
+    />
   }
   @if (actionableStays().length) {
     <section class="daily-summary-section daily-summary-notices">

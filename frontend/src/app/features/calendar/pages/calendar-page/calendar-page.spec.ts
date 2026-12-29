@@ -1694,8 +1694,10 @@ describe('CalendarPage', () => {
       component.statusVisibility.set(filter);
       expect(old.observed).toBe(true);
 
+      const previousChecks = preparation.load.mock.calls.length;
       window.dispatchEvent(new Event('focus'));
       document.dispatchEvent(new Event('visibilitychange'));
+      expect(preparation.load).toHaveBeenCalledTimes(previousChecks + 1);
       expect(stayApiService.getStays).toHaveBeenCalledTimes(2);
       expect(stayApiService.getStays.mock.calls[0]).toEqual(stayApiService.getStays.mock.calls[1]);
       expect(old.observed).toBe(false);
