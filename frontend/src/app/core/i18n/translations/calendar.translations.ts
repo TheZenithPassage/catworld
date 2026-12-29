@@ -74,6 +74,8 @@ export interface CalendarTranslations {
     totalSingular: string;
     totalPlural: string;
     empty: string;
+    stale: string;
+    retryCalendar: string;
     movements: {
       arrival: string;
       departure: string;
@@ -165,6 +167,8 @@ export const CALENDAR_TRANSLATIONS = {
       totalSingular: 'Total: {{count}} gato',
       totalPlural: 'Total: {{count}} gatos',
       empty: 'No hay estadías para mostrar este día.',
+      stale: 'No pudimos actualizar el calendario. Los datos pueden estar desactualizados.',
+      retryCalendar: 'Reintentar calendario',
       movements: {
         arrival: 'Llegadas',
         departure: 'Salidas',
@@ -254,6 +258,8 @@ export const CALENDAR_TRANSLATIONS = {
       totalSingular: 'Total: {{count}} cat',
       totalPlural: 'Total: {{count}} cats',
       empty: 'No stays to show for this day.',
+      stale: 'We couldn’t refresh the calendar. The data may be out of date.',
+      retryCalendar: 'Retry calendar',
       movements: {
         arrival: 'Arrivals',
         departure: 'Departures',

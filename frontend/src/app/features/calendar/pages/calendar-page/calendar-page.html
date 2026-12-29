@@ -202,10 +202,10 @@
     </div>
   }
 
-  @if (!loading() && error()) {
+  @if (staysLoadState() === 'error') {
     <app-ui-state
       kind="error"
-      [message]="error() ?? ''"
+      [message]="text().calendar.errorLoading"
       [actionLabel]="text().calendar.actions.retry"
       (actionTriggered)="loadStays()"
     ></app-ui-state>

@@ -13,6 +13,7 @@ import { getCalendarDailyStays } from './calendar-daily-aggregate';
 import {
   CalendarDailySummaryData,
   CalendarDailySummaryDialog,
+  CalendarStaysLoadState,
 } from './calendar-daily-summary-dialog';
 
 const date = '2099-01-08';
@@ -45,6 +46,7 @@ function stay(stayId: string, startAt: string, endAt: string, fields: Partial<St
 
 describe('CalendarDailySummaryDialog', () => {
   const openStay = vi.fn();
+  const retryStays = vi.fn();
   const openCat = vi.fn(() => of({ entityType: 'cat', entityId: 'cat-2' }));
   const onPreparationUpdated = vi.fn();
   const loadDay = vi.fn(() =>
@@ -81,7 +83,7 @@ describe('CalendarDailySummaryDialog', () => {
       }),
     ),
   );
-  const data: CalendarDailySummaryData = {
+  const data = {
     date,
     returnUrl,
     count: signal(4),
@@ -110,14 +112,20 @@ describe('CalendarDailySummaryDialog', () => {
         date,
       ),
     ),
+    staysLoadState: signal<CalendarStaysLoadState>('ready'),
+    retryStays,
     openStay,
     onPreparationUpdated,
-  };
+  } satisfies CalendarDailySummaryData;
+  const initialStays = data.stays();
   let fixture: ComponentFixture<CalendarDailySummaryDialog>;
 
   beforeEach(async () => {
     vi.clearAllMocks();
     localStorage.clear();
+    data.count.set(4);
+    data.stays.set(initialStays);
+    data.staysLoadState.set('ready');
     await TestBed.configureTestingModule({
       imports: [CalendarDailySummaryDialog],
       providers: [
@@ -192,5 +200,39 @@ describe('CalendarDailySummaryDialog', () => {
     expect(openCat).toHaveBeenCalledWith({ entityType: 'cat', entityId: 'cat-2', returnUrl });
     expect(loadDay).toHaveBeenCalledTimes(2);
     expect(onPreparationUpdated).toHaveBeenCalledOnce();
+  });
+
+  it('labels retained stays after a failed refresh and only confirms an empty day after a successful read', () => {
+    const element = fixture.nativeElement as HTMLElement;
+    const calendar = fixture.componentInstance.text().calendar;
+    const status = element.querySelector<HTMLElement>('.daily-summary-header [role="status"]')!;
+
+    data.staysLoadState.set('loading');
+    fixture.detectChanges();
+    expect(status.textContent).toContain(calendar.loading);
+
+    data.staysLoadState.set('error');
+    fixture.detectChanges();
+    expect(status.textContent).toContain(calendar.dailySummary.stale);
+    expect(element.querySelectorAll('.daily-summary-participant')).toHaveLength(4);
+    expect(element.textContent).not.toContain(calendar.dailySummary.empty);
+
+    element.querySelector<HTMLButtonElement>('.daily-summary-retry')!.click();
+    expect(retryStays).toHaveBeenCalledOnce();
+    expect(loadDay).toHaveBeenCalledOnce();
+
+    data.stays.set(getCalendarDailyStays([], date));
+    data.count.set(0);
+    data.staysLoadState.set('ready');
+    fixture.detectChanges();
+    expect(status.textContent).not.toContain(calendar.dailySummary.stale);
+    expect(element.querySelector('.daily-summary-retry')).toBeNull();
+    expect(element.textContent).toContain(calendar.dailySummary.empty);
+
+    data.staysLoadState.set('error');
+    fixture.detectChanges();
+    expect(status.textContent).toContain(calendar.errorLoading);
+    expect(element.querySelector('.daily-summary-total')).toBeNull();
+    expect(element.textContent).not.toContain(calendar.dailySummary.empty);
   });
 });

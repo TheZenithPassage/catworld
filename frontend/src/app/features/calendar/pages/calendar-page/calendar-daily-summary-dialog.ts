@@ -35,12 +35,16 @@ import {
 import { vaccineConflictLabels } from '../../../stays/models/vaccine-conflict-label';
 import { CalendarDailyMovement, CalendarDailyMovementKind } from './calendar-daily-aggregate';
 
+export type CalendarStaysLoadState = 'loading' | 'ready' | 'error';
+
 export interface CalendarDailySummaryData {
   date: string;
   returnUrl: string;
   reviewId?: string;
   count: Signal<number>;
   stays: Signal<Record<CalendarDailyMovementKind, CalendarDailyMovement[]>>;
+  staysLoadState: Signal<CalendarStaysLoadState>;
+  retryStays(): void;
   openStay(stayId: string): void;
   onPreparationUpdated(): void;
 }

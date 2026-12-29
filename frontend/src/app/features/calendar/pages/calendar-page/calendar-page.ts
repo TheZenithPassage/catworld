@@ -72,7 +72,6 @@ import {
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import {
   CALENDAR_DISPLAY_MODES,
   CalendarDisplayMode,
@@ -84,7 +83,10 @@ import {
   getCalendarDailyAggregates,
   getCalendarDailyStays,
 } from './calendar-daily-aggregate';
-import { CalendarDailySummaryDialog } from './calendar-daily-summary-dialog';
+import {
+  CalendarDailySummaryDialog,
+  CalendarStaysLoadState,
+} from './calendar-daily-summary-dialog';
 
 import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { practiceMotion } from '../../../../shared/practice/practice-motion';
@@ -236,7 +238,8 @@ export class CalendarPage implements OnDestroy {
   readonly language = this.i18nService.language;
 
   readonly stays = signal<Stay[]>([]);
-  readonly loading = signal(false);
+  readonly staysLoadState = signal<CalendarStaysLoadState>('loading');
+  readonly loading = computed(() => this.staysLoadState() === 'loading');
   readonly preparationCount = signal<number | null>(null);
   private readonly preparationWindow = signal(this.practice ? null : this.readPreparationWindow());
   readonly preparationLabel = computed(() => {
@@ -262,7 +265,6 @@ export class CalendarPage implements OnDestroy {
       formatLocalDate(this.toDateValue(lastDate), this.i18nService.dateLocale()),
     );
   });
-  readonly error = createLanguageResetError(this.i18nService.language);
 
   readonly statusFilterOptions = STAY_STATUS_FILTER_OPTIONS;
   readonly statusVisibility = signal<StayStatusVisibility>(
@@ -682,6 +684,8 @@ export class CalendarPage implements OnDestroy {
           () => this.dailyAggregates().find((aggregate) => aggregate.date === date)?.count ?? 0,
         ),
         stays: computed(() => getCalendarDailyStays(this.filteredStays(), date)),
+        staysLoadState: this.staysLoadState.asReadonly(),
+        retryStays: () => this.loadStays(),
         openStay: (stayId: string) => this.openStay(stayId, date),
         onPreparationUpdated: () => this.loadPreparationCount(),
       },
@@ -1045,7 +1049,7 @@ export class CalendarPage implements OnDestroy {
     const pending = this.pendingDateReveal;
     if (!pending || !this.viewInterval || this.loading()) return;
     this.cancelDateReveal();
-    if (this.error()) return;
+    if (this.staysLoadState() === 'error') return;
 
     // Measure after FullCalendar renders the bookings, which can resize earlier weeks.
     const root = this.host.nativeElement;
@@ -1111,29 +1115,25 @@ export class CalendarPage implements OnDestroy {
       // fall through to a live calendar read while the database is being created.
       this.practiceReadyRequest = id;
       this.stays.set([]);
-      this.loading.set(false);
+      this.staysLoadState.set('ready');
       this.schedulePracticeReady();
       return;
     }
-    this.loading.set(true);
-    this.error.set(null);
+    this.staysLoadState.set('loading');
 
     this.request = this.stayApiService
       .getStays({ ...interval, dateMatchMode: 'OVERLAPS' }, background)
       .subscribe({
         next: (response) => {
           if (id !== this.requestId) return;
-          const stays = response.body ?? [];
+          this.stays.set(response.body ?? []);
+          this.staysLoadState.set('ready');
           if (this.practice) {
             this.practiceReadyRequest = id;
-            this.stays.set(stays);
-            this.loading.set(false);
             return;
           }
-          this.stays.set(stays);
           if (!this.initialDay && !this.showingSavedStay && !this.query.has('month'))
             this.helpReady.set(true);
-          this.loading.set(false);
           const delay = stayStatusRefreshDelay(response.headers);
           if (delay !== undefined)
             this.stayRefresh = timer(delay).subscribe(() => this.loadStays(true));
@@ -1149,8 +1149,7 @@ export class CalendarPage implements OnDestroy {
         },
         error: () => {
           if (id !== this.requestId) return;
-          this.error.set(this.text().calendar.errorLoading);
-          this.loading.set(false);
+          this.staysLoadState.set('error');
           if (this.practice) this.practiceError.emit();
         },
       });

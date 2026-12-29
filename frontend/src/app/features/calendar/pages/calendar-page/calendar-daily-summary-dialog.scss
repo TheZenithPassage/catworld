@@ -95,6 +95,15 @@ html[data-theme='dark'] .calendar-day-backdrop {
     font-size: 0.87rem;
   }
 
+  .daily-summary-refresh-message {
+    margin: 0.45rem 0 0;
+    font-size: 0.87rem;
+  }
+
+  .daily-summary-retry {
+    margin-block-start: 0.45rem;
+  }
+
   mat-dialog-content.daily-summary-body {
     flex: 1 1 auto;
     max-height: none;

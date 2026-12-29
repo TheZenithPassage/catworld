@@ -12,12 +12,39 @@
       <span class="clear-glyph" aria-hidden="true"></span>
     </button>
   </div>
-  <h2 id="calendar-day-title" class="daily-summary-date">{{ formattedDate() }}</h2>
-  <p class="daily-summary-total">{{ totalLabel() }}</p>
+  <h2 #dayTitle id="calendar-day-title" class="daily-summary-date" tabindex="-1">
+    {{ formattedDate() }}
+  </h2>
+  <div role="status">
+    @if (data.count() || data.staysLoadState() === 'ready') {
+      <p class="daily-summary-total">{{ totalLabel() }}</p>
+    }
+    @switch (data.staysLoadState()) {
+      @case ('loading') {
+        <p class="daily-summary-refresh-message">{{ text().calendar.loading }}</p>
+      }
+      @case ('error') {
+        <p id="calendar-day-refresh-status" class="daily-summary-refresh-message">
+          {{ data.count() ? text().calendar.dailySummary.stale : text().calendar.errorLoading }}
+        </p>
+      }
+    }
+  </div>
+  @if (data.staysLoadState() === 'error') {
+    <button
+      mat-stroked-button
+      type="button"
+      class="daily-summary-retry"
+      aria-describedby="calendar-day-refresh-status"
+      (click)="dayTitle.focus(); data.retryStays()"
+    >
+      {{ text().calendar.dailySummary.retryCalendar }}
+    </button>
+  }
 </header>
 
 <mat-dialog-content class="daily-summary-body">
-  @if (!data.count()) {
+  @if (!data.count() && data.staysLoadState() === 'ready') {
     <p>{{ text().calendar.dailySummary.empty }}</p>
   }
   @for (kind of movementKinds; track kind) {
