@@ -1,6 +1,7 @@
 <div class="memories-dialog">
   <h2 mat-dialog-title>{{ text().heading }}</h2>
   <mat-dialog-content>
+    <p class="stay-summary">{{ data.staySummary }}</p>
     <div id="memory-result" class="memory-result" tabindex="-1">
       @if (writing() === 'publish') {
         <p role="status">{{ text().publishing }}</p>
