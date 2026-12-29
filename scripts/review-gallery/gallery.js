@@ -141,7 +141,6 @@ function openCard(card, revision, reference) {
   }
 
   showNotice('');
-  document.dispatchEvent(new CustomEvent('gallery-selection', {detail: after.source}));
   $('#title').textContent = after.title;
   $('#caption').textContent = after.caption;
   $('#flow').textContent = card.product + ' · ' + after.context.split(' · ')[0] + ' · ' + when(after.published);
@@ -173,6 +172,11 @@ function render() {
   const view = $('[data-device=' + device + ']').textContent.trim();
   const only = question.versions.length === 1;
   const same = before && after.images[device] && before.images[device] === after.images[device];
+  const previous = side === 'before' && !same;
+  const historical = previous || after !== question.versions[0];
+  document.dispatchEvent(new CustomEvent('gallery-selection', {
+    detail: { ...(previous ? before : after)?.source, historical },
+  }));
   const note = !before ? (only ? 'Primera captura' : 'Sin comparación') :
     same ? 'Sin cambios en ' + view.toLowerCase() : '';
   $('#subject').textContent = after.title + ' · ' + view;

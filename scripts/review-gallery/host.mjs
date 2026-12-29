@@ -243,16 +243,18 @@ export function preview({ root, repository }) {
     await writeFile(join(tmp, '.prepared'), target);
     await rename(tmp, destination);
   }
-  async function outside() {
+  async function outside(revision) {
+    if (!/^[0-9a-f]{40}$/.test(revision)) return [];
     const data = await readJSON(join(root, 'public/index.json')).catch(() => ({ cards: [] }));
     const heads = [...new Set(data.cards.map((card) => card.versions[0]?.source.head))];
     const missing = [];
     for (const head of heads) {
-      assertSha(head);
+      if (!/^[0-9a-f]{40}$/.test(head) || head === revision) continue;
       try {
-        await git('merge-base', '--is-ancestor', head, target);
-      } catch {
-        missing.push(head);
+        await git('merge-base', '--is-ancestor', head, revision);
+      } catch (error) {
+        // An unknown commit or failed local check cannot establish exclusion.
+        if (error.code === 1) missing.push(head);
       }
     }
     return missing;
@@ -348,7 +350,7 @@ export function preview({ root, repository }) {
     }
     frontendPending = services.includes('frontend');
     if (recover) await remember();
-    return { target, active, services, outside: await outside() };
+    return { target, active, services, outside: await outside(target) };
   }
   async function backup() {
     const { stdout } = await run(
@@ -473,11 +475,13 @@ export function preview({ root, repository }) {
   async function read() {
     const value = await readJSON(state).catch(() => ({ phase: 'idle' }));
     if (value.phase === 'started') value.phase = 'interrupted';
-    const active = await observe();
+    // Screenshots can arrive after the check. Compare against its recorded target
+    // without fetching a new candidate or starting any part of an update.
+    const [active, excluded] = await Promise.all([observe(), outside(value.target)]);
     if (units.some((s) => !active[s].ok || active[s].revision !== value.active?.[s]?.revision)) {
       if (!['failed', 'interrupted'].includes(value.phase)) value.phase = 'idle';
     }
-    return { ...value, active };
+    return { ...value, active, outside: excluded };
   }
   async function update(announce) {
     await persist({ phase: 'started', at: new Date().toISOString() });

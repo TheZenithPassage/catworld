@@ -102,7 +102,12 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
     );
   put('d');
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.addInitScript(() => localStorage.setItem('gallery.viewed.one', 'a'));
+  await page.addInitScript(() => {
+    localStorage.setItem('gallery.viewed.one', 'a');
+    document.addEventListener('gallery-selection', (event) => {
+      window.selectedCapture = event.detail;
+    });
+  });
   await page.goto(url);
   const image = page.locator('#stage img:visible');
   const current = () => new URL(page.url()).hash;
@@ -115,8 +120,11 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
     el.scrollTop = 90;
   });
   await click('[data-side=before]');
+  assert.equal(await page.evaluate(() => window.selectedCapture.historical), true);
+  assert.equal(await page.evaluate(() => window.selectedCapture.head), 'a'.repeat(40));
   assert.equal(await page.locator('#viewport').evaluate((el) => el.scrollTop), 90);
   await click('[data-side=after]');
+  assert.equal(await page.evaluate(() => window.selectedCapture.historical), false);
   assert.equal(await page.locator('#viewport').evaluate((el) => el.scrollTop), 90);
   await click('#fit');
   assert.equal(await page.locator('#viewport').evaluate((el) => el.scrollTop), 0);
@@ -332,6 +340,22 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   const status = page.getByRole('status');
   await status.filter({ hasText: /Disponible para actualizar/ }).waitFor();
   assert.doesNotMatch(await page.locator('#privateViews').innerText(), /aaaaaaaa/);
+  const select = (detail) =>
+    page.evaluate((detail) => {
+      document.dispatchEvent(new CustomEvent('gallery-selection', { detail }));
+      return document.querySelector('#privateViews').innerText;
+    }, detail);
+  const head = 'b'.repeat(40);
+  assert.match(await select({ head }), /puede verse distinta/);
+  await page.keyboard.press('Escape');
+  state.outside = [head];
+  await page.locator('#openViews').click();
+  await page
+    .getByText('La actualización disponible todavía no incluye la versión de esta captura.')
+    .waitFor();
+  assert.match(await select({ head, historical: true }), /captura anterior/);
+  assert.match(await select({ head, dirty: true }), /cambios locales/);
+  assert.match(await select({ head: state.target }), /corresponde a la actualización disponible/);
   assert.equal(jobs, 0);
   const start = page.getByRole('button', { name: 'Actualizar CatWorld' });
   await start.click();
@@ -340,6 +364,10 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   state = { ...state, phase: 'done' };
 
   await status.filter({ hasText: /Actualización lista/ }).waitFor();
+  assert.match(
+    await page.locator('#privateViews').innerText(),
+    /corresponde a la versión instalada/,
+  );
   assert.equal(jobs, 1);
   assert.equal(await start.isEnabled(), true);
 });
