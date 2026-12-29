@@ -53,14 +53,13 @@
 }
 
 .quote-adjustment-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
+  display: grid;
+  justify-items: start;
 }
 
 .quote-adjustment-actions > .quote-options {
-  flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
 }
 
 .quote-options:has(mat-hint.quote-warning) {

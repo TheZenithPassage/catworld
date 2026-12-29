@@ -283,6 +283,13 @@
         }
 
         <div class="quote-adjustment-actions">
+          @if (!firstPrice()) {
+            <app-context-help
+              topic="quoteAdjustment"
+              practiceTask="task:adjust-price"
+              [showTitle]="true"
+            />
+          }
           <div class="quote-options">
             <button
               mat-stroked-button
@@ -306,9 +313,6 @@
               </button>
             }
           </div>
-          @if (!firstPrice()) {
-            <app-context-help topic="quoteAdjustment" practiceTask="task:adjust-price" />
-          }
         </div>
         @if (showRounding()) {
           @if (shown.rounding?.includesLitterEstimate) {
