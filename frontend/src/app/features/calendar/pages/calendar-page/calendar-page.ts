@@ -945,12 +945,17 @@ export class CalendarPage implements OnDestroy {
     extendedProps: Record<string, unknown>;
   }): {
     title: string;
+    ownerName: string;
     compactMarkerKind: 'start' | 'end' | null;
     boundaryKind: StayCalendarBoundaryKind | null;
     transferIndicatorKind: StayCalendarTransferIndicatorKind | null;
   } {
     return {
       title: event.title,
+      ownerName:
+        typeof event.extendedProps['ownerName'] === 'string'
+          ? event.extendedProps['ownerName']
+          : '',
       compactMarkerKind: this.getCompactMarkerKind(event.extendedProps),
       boundaryKind: this.getBoundaryKind(event.extendedProps),
       transferIndicatorKind: this.getTransferIndicatorKind(event.extendedProps),
@@ -979,6 +984,7 @@ export class CalendarPage implements OnDestroy {
     element: HTMLElement,
     details: {
       title: string;
+      ownerName: string;
       compactMarkerKind: 'start' | 'end' | null;
       boundaryKind: StayCalendarBoundaryKind | null;
       transferIndicatorKind: StayCalendarTransferIndicatorKind | null;
@@ -1008,7 +1014,7 @@ export class CalendarPage implements OnDestroy {
     const accessibleLabel = [
       transferLabel || boundaryLabel,
       otherDirection,
-      details.title,
+      [details.title, details.ownerName].filter(Boolean).join(' · '),
       this.practice ? '' : openStayInList,
     ]
       .filter(Boolean)

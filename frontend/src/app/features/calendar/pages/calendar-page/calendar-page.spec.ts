@@ -913,7 +913,7 @@ describe('CalendarPage', () => {
       expect(label.classList).toContain('stay-event__name-list--abbreviated');
       expect(abbreviated.textContent).toBe('Félix +2');
       expect(event.title).toBe(event.getAttribute('aria-label'));
-      expect(event.title).toContain('Traslado de llegada. Félix, Nube, Zoe.');
+      expect(event.title).toContain('Traslado de llegada. Félix, Nube, Zoe · Ada Lovelace.');
       expect(event.querySelector('.cw-transfer-icon')).not.toBeNull();
       abbreviated.click();
       expect(entityDetailDialog.open).toHaveBeenCalledOnce();
@@ -1132,6 +1132,59 @@ describe('CalendarPage', () => {
     expect(compact.getAttribute('aria-label')).toContain(
       component.text().calendar.compactMarkerLabels.start,
     );
+  });
+
+  it('distinguishes same-name stays by owner across views and refreshes retained labels', async () => {
+    localStorage.setItem(
+      'catworld.calendar.preferences',
+      JSON.stringify({ displayMode: 'daily-labels', visibleMonth: '2099-01-01' }),
+    );
+    const first = { ...stay, arrivalTransferRequired: true };
+    const second = { ...stay, stayId: 'stay-2', ownerName: 'Grace Hopper' };
+    stayApiService.getStays.mockReturnValue(of(stayResponse([first, second])));
+    createComponent();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const labels = () =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll('[data-date="2099-01-02"] .fc-event'),
+      ) as HTMLElement[];
+    const check = () => {
+      const events = labels();
+      expect(events).toHaveLength(2);
+      expect(events[0].getAttribute('aria-label')).toContain('Milo · Ada Lovelace');
+      expect(events[1].getAttribute('aria-label')).toContain('Milo · Grace Hopper');
+      for (const event of events) {
+        expect(event.title).toBe(event.getAttribute('aria-label'));
+        expect(event.textContent).not.toContain('Lovelace');
+        expect(event.textContent).not.toContain('Hopper');
+      }
+      expect(events[0].getAttribute('aria-label')).toContain(
+        component.text().calendar.transferIndicators.arrival,
+      );
+    };
+    check();
+    component.setDisplayMode('entry-exit-markers');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    check();
+
+    component.stays.set([{ ...first, ownerName: 'Ada Byron' }, second]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(labels()[0].getAttribute('aria-label')).toContain('Milo · Ada Byron');
+    expect(labels()[0].title).toBe(labels()[0].getAttribute('aria-label'));
+    expect(labels()[0].title).not.toContain('Ada Lovelace');
+
+    TestBed.inject(I18nService).language.set('en');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(labels()[0].title).toContain('Arrival transfer');
+    expect(labels()[0].title).toContain('Milo · Ada Byron');
   });
 
   it('rerenders mounted transfer events when the active language changes', async () => {
