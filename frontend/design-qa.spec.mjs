@@ -83,7 +83,7 @@ async function openWhileLogoLoads(page, url, field) {
   expect((await field.boundingBox()).y).toBeCloseTo(before.y, 0);
 }
 
-test('Sign in, navigate and start a reservation', async ({ context, page }) => {
+test('Sign in, navigate and start a reservation @gallery', async ({ context, page }) => {
   const unexpected = new Set();
   await useJuneCalendar(page);
   await serveBuild(context, unexpected, {
@@ -164,7 +164,7 @@ async function returnToTab(page) {
   });
 }
 
-test('Recheck an open calendar day after a failed refresh on the phone', async ({
+test('Recheck an open calendar day after a failed refresh on the phone @gallery', async ({
   context,
   page,
 }) => {
@@ -248,7 +248,7 @@ test('Recheck an open calendar day after a failed refresh on the phone', async (
   expect([...unexpected]).toEqual([]);
 });
 
-test('Choose a family and define or defer the price from Stays by keyboard', async ({
+test('Choose a family and define or defer the price from Stays by keyboard @gallery', async ({
   context,
   page,
 }) => {
@@ -340,7 +340,7 @@ test('Choose a family and define or defer the price from Stays by keyboard', asy
   expect([...unexpected]).toEqual([]);
 });
 
-test('A visitor can enter the demo before reaching the reset controls', async ({
+test('A visitor can enter the demo before reaching the reset controls @gallery', async ({
   context,
   page,
 }) => {
@@ -370,7 +370,10 @@ test('A visitor can enter the demo before reaching the reset controls', async ({
   expect([...unexpected]).toEqual([]);
 });
 
-test('Practice invitation and first step on phone and desktop', async ({ context, page }) => {
+test('Practice invitation and first step on phone and desktop @gallery', async ({
+  context,
+  page,
+}) => {
   const unexpected = new Set();
   await useJuneCalendar(page);
   await serveBuild(context, unexpected);
@@ -845,12 +848,12 @@ test.describe('Practice touch', () => {
   });
 });
 
-test('Copy an adjusted quote without sharing the breakdown', async ({ page }) => {
+test('Copy an adjusted quote without sharing the breakdown @gallery', async ({ page }) => {
   await checkAdjustedQuote(page);
   await inspect(page, 'quote-copy');
 });
 
-test('Return to the chosen stay when a family has two reservations', async ({ page }) => {
+test('Return to the chosen stay when a family has two reservations @gallery', async ({ page }) => {
   const unexpected = new Set();
   const stay = {
     id: 'luna',
@@ -911,7 +914,82 @@ test('Return to the chosen stay when a family has two reservations', async ({ pa
   expect([...unexpected]).toEqual([]);
 });
 
-test('Return to the latest outstanding balance on the phone', async ({ page }) => {
+test('Prepare a memory for a completed stay @gallery', async ({ page }) => {
+  const unexpected = new Set();
+  const cats = [
+    { catId: 'nube-cat', name: 'Nube' },
+    { catId: 'oliva-cat', name: 'Oliva' },
+    { catId: 'tilo-cat', name: 'Tilo' },
+  ];
+  const stay = {
+    id: 'memory-stay',
+    status: 'CHECKED_OUT',
+    ownerId: 'valentina',
+    ownerName: 'Valentina Ríos',
+    cats,
+    startAt: '2026-06-05T10:00:00',
+    endAt: '2026-06-09T18:00:00',
+    numberOfNights: 4,
+    agreedAmount: '180000',
+    totalPaid: '180000',
+    remainingAmount: '0',
+  };
+  await page.route('/runtime-config.json', (route) =>
+    route.fulfill({ json: { publicSiteEditing: true } }),
+  );
+  await page.route('/api/stays/overview?*', (route) =>
+    route.fulfill({ json: { items: [stay], page: 0, totalElements: 1, totalPages: 1 } }),
+  );
+  await page.route('/api/stays/memory-stay', (route) =>
+    route.fulfill({ json: { ...stay, stayId: stay.id, payments: [] } }),
+  );
+  await page.route('/api/stays/memory-stay/detail', (route) =>
+    route.fulfill({
+      json: {
+        ...stay,
+        stayId: stay.id,
+        owner: { id: stay.ownerId, fullName: stay.ownerName },
+        cats: { items: cats.map(({ catId, name }) => ({ id: catId, name })), totalElements: 3 },
+      },
+    }),
+  );
+  await page.route('/api/admin/public-site/memories?stayId=memory-stay', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: { configured: true, items: [] } })
+      : route.fallback(),
+  );
+  await openAdminPage(page, '/stays?statusFilter=CHECKED_OUT', unexpected);
+  await page.locator('#stay-memory-stay').click();
+  const detail = page.locator('app-entity-detail-dialog');
+  const memories = detail.getByRole('button', { name: 'Recuerdos', exact: true });
+  await memories.click();
+  const editor = page.getByRole('dialog', { name: 'Recuerdos de la estadía' });
+  const summary = editor.locator('.stay-summary');
+  const chooseVideo = editor.getByRole('button', { name: 'Elegir video' });
+  await expect(summary).toHaveText(
+    /Nube, Oliva, Tilo — Valentina Ríos — 5.*jun.*10:00.*9.*jun.*18:00/,
+  );
+  await expect(editor.locator('video')).toHaveCount(0);
+  const viewport = page.viewportSize();
+  for (const [width, height] of [
+    [390, 844],
+    [1366, 768],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(summary).toBeInViewport({ ratio: 1 });
+    await expect(chooseVideo).toBeInViewport({ ratio: 1 });
+    await expect(chooseVideo).toBeEnabled();
+  }
+  await page.setViewportSize(viewport);
+  await inspect(page, 'stay-memory');
+  await editor.getByRole('button', { name: 'Volver a la estadía' }).click();
+  await expect(editor).toBeHidden();
+  await expect(memories).toBeFocused();
+  expect([...unexpected]).toEqual([]);
+});
+
+test('Return to the latest outstanding balance on the phone @gallery', async ({ page }) => {
   const unexpected = new Set();
   const stay = {
     stayId: 'mora',
@@ -973,7 +1051,7 @@ test('Return to the latest outstanding balance on the phone', async ({ page }) =
   expect([...unexpected]).toEqual([]);
 });
 
-test('Resolve a family change before approving a received form', async ({ page }) => {
+test('Resolve a family change before approving a received form @gallery', async ({ page }) => {
   const unexpected = new Set();
   const item = {
     id: 'mora-review',
@@ -1029,7 +1107,7 @@ test('Resolve a family change before approving a received form', async ({ page }
   expect([...unexpected]).toEqual([]);
 });
 
-test('Family receives a request on a phone', async ({ page }) => {
+test('Family receives a request on a phone @gallery', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/*', (route) => {
     const { origin: host, pathname } = new URL(route.request().url());
@@ -1060,7 +1138,7 @@ test('Family receives a request on a phone', async ({ page }) => {
   await inspect(page, 'family-request');
 });
 
-test('Return to the previous guide field below the publication toolbar', async ({
+test('Return to the previous guide field below the publication toolbar @gallery', async ({
   context,
   page,
 }) => {
@@ -1122,7 +1200,7 @@ test('Return to the previous guide field below the publication toolbar', async (
   expect([...unexpected]).toEqual([]);
 });
 
-test('Guide appearance and shared section', async ({ page }) => {
+test('Guide appearance and shared section @gallery', async ({ page }) => {
   await serveGuide(page);
   // Keep the actual gallery and sandbox while replacing the provider transport.
   // The guide CSP blocks external scripts and frames even if routing misses them.

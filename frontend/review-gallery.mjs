@@ -87,6 +87,14 @@ export const gallerySteps = {
     ready: 'app-entity-detail-dialog app-stay-detail .detail-fields',
     revision: 2,
   },
+  'stay-memory': {
+    title: 'Preparar un recuerdo',
+    area: 'Estadías',
+    caption: '¿Se reconocen los gatos, la familia y las fechas antes de elegir el video?',
+    path: '/stays',
+    ready: 'app-stay-memories-dialog .memory-composer button[aria-describedby="memory-video-hint"]',
+    frameFrom: 'app-stay-memories-dialog mat-dialog-content',
+  },
   'outstanding-balance': {
     title: 'Saldo por cobrar',
     area: 'Pagos',

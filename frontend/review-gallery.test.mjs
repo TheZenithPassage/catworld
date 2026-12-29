@@ -265,6 +265,7 @@ test('only approved synthetic checkpoints have a gallery destination', async () 
     'quote-copy',
     'stay-results',
     'stay-dialog',
+    'stay-memory',
     'outstanding-balance',
     'intake-inbox',
     'intake-review',
@@ -417,6 +418,7 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   for (const [key, name, url] of [
     ['catworld-filtered-day', 'Calendario', admin + '/calendar'],
     ['catworld-stay-dialog', 'Estadías', admin + '/stays'],
+    ['catworld-stay-memory', 'Estadías finalizadas', admin + '/stays?statusFilter=CHECKED_OUT'],
     ['catworld-outstanding-balance', 'Pagos', admin + '/payments'],
     ['catworld-intake-review', 'Fichas recibidas', admin + '/cat-intake'],
     ['catworld-guide-editor-return', 'Editor de la web pública', admin + '/web-publica'],

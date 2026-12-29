@@ -30,6 +30,7 @@
     ['catworld-day-retry', calendar],
     ['catworld-stay-results', stays],
     ['catworld-stay-dialog', stays],
+    ['catworld-stay-memory', ['/stays?statusFilter=CHECKED_OUT', 'Estadías finalizadas']],
     ['catworld-outstanding-balance', ['/payments', 'Pagos']],
     ['catworld-intake-inbox', intake],
     ['catworld-intake-review', intake],
