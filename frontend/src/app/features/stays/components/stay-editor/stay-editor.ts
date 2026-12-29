@@ -205,6 +205,7 @@ export class StayEditor {
     const saved = this.savedFields(stay);
     const draft = this.draftFields();
     return (
+      this.restartsTransferSelection() ||
       this.transferAssistanceActive() !== (saved.transfer.arrival || saved.transfer.departure) ||
       STAY_EDIT_FIELDS.some((key) => !this.sameEditValue(saved[key], draft[key]))
     );
