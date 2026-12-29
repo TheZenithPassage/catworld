@@ -746,6 +746,7 @@ test('Return to the chosen stay when a family has two reservations', async ({ pa
     cats: [{ catId: 'luna-cat', name: 'Luna' }],
     startAt: '2026-06-17T10:00:00',
     endAt: '2026-06-21T18:00:00',
+    numberOfNights: 4,
     pricePending: false,
     agreedAmount: '180000',
     totalPaid: '50000',
@@ -783,6 +784,7 @@ test('Return to the chosen stay when a family has two reservations', async ({ pa
   await reservation.press('Enter');
   const dialog = page.locator('app-entity-detail-dialog');
   await expect(dialog).toContainText('Luna');
+  await expect(dialog.locator('[data-practice="stay-nights"]')).toContainText('4');
   await inspect(page, 'stay-dialog');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
