@@ -13,7 +13,7 @@
   <header>
     <button id="library" aria-haspopup="dialog" aria-label="Abrir galería de capturas">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
-      Galería
+      <span id="libraryName">Galería</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
     </button>
     <button id="news" hidden aria-label="Nuevas capturas disponibles">Nuevas</button>
@@ -69,6 +69,7 @@
     </form>
     <label>Producto<select id="products"></select></label>
     <input id="find" type="search" aria-label="Buscar captura" placeholder="Buscar captura">
+    <button id="compareChanges" hidden></button>
     <div id="list"></div>
   </dialog>
   <dialog id="details" aria-labelledby="detailsTitle">

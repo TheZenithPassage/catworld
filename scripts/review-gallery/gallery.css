@@ -88,6 +88,8 @@ select, #find {
 }
 #find { margin-block: 10px; background: var(--bg) }
 #find::placeholder { color: var(--soft) }
+#compareChanges { width: 100%; color: var(--accent); background: var(--quiet); margin-bottom: 6px }
+#compareChanges:hover { box-shadow: inset 0 0 0 1px var(--accent) }
 #subject { color: var(--accent); margin: 0 0 18px; font-weight: 600 }
 #details label { font-weight: 600 }
 #comparisonHint { margin-top: -6px }

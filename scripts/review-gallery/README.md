@@ -32,6 +32,18 @@ for experiments. Keep the normal data folder outside any checkout or shared dire
 
 ## Evidence and recovery
 
+- In **Galería**, use **Comparar en móvil** (or the selected size) to step through
+  different image pairs with the arrows. **Cambios → Ver todas** returns to the
+  full list in place. A manual device or history selection also exits this shortcut.
+  The reference stays the same when switching devices. Existing links remain pinned.
+- Capture resting states with the pointer out of the way. When the scenario and
+  context match the last publication, omit a repeat if all three views match or
+  differ only by one 8-bit step in at most 0.1% of the color channels per view.
+  Compare in the existing synthetic browser. Keep the original three PNGs if any
+  view exceeds that tolerance. The shortcut skips quiet sizes within such a
+  comparison. History still opens the actual files. The publisher checks the
+  comparison base under the usual lock. Never rewrite a historical capture. A different
+  image may still reflect rendering differences rather than a design decision.
 - Build the intended revision before QA. The source label identifies the checkout at
   capture and any local frontend edits. A separate fingerprint identifies the actual
   browser output. It does not certify how that output was built or deployed.

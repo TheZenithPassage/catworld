@@ -307,6 +307,52 @@ async function image(page, step, [width, height], existing) {
   return data;
 }
 
+// Inspect only changed PNGs, in the existing synthetic browser. Keep the actual captures
+// whenever any view changes beyond isolated 8-bit rounding in the renderer.
+export async function roundingOnly([previous, current]) {
+  const decode = (base64) =>
+    createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]));
+  const images = await Promise.all([decode(previous), decode(current)]);
+  const { width, height } = images[0];
+  try {
+    if (images[1].width !== width || images[1].height !== height) return false;
+    const canvas = new OffscreenCanvas(width, height);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.globalCompositeOperation = 'copy';
+    const [a, b] = images.map((image) => {
+      ctx.drawImage(image, 0, 0);
+      return ctx.getImageData(0, 0, width, height).data;
+    });
+    let differences = 0;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] === b[i]) continue;
+      if (Math.abs(a[i] - b[i]) > 1 || ++differences > a.length / 1000) return false;
+    }
+    return true;
+  } finally {
+    for (const image of images) image.close();
+  }
+}
+
+async function comparisonHints(page, prior, card) {
+  const hints = {};
+  if (prior?.scenario !== card.scenario || prior.context !== card.context) return hints;
+  for (const [view, data] of Object.entries(card.images)) {
+    // Compare against a fixed representative, never a chain of tiny deltas.
+    const hash = prior.equivalent?.[view] ?? prior.images[view];
+    if (!/^[0-9a-f]{64}$/.test(hash)) continue;
+    if (createHash('sha256').update(data, 'base64').digest('hex') === hash) continue;
+    try {
+      const png = readFileSync(join(root, 'public/media', hash + '.png'));
+      if (createHash('sha256').update(png).digest('hex') !== hash) continue;
+      if (await page.evaluate(roundingOnly, [png.toString('base64'), data])) hints[view] = hash;
+    } catch {
+      // Missing evidence must never hide an update.
+    }
+  }
+  return hints;
+}
+
 function report(error) {
   if (dedicated) throw error;
   console.warn(
@@ -362,7 +408,8 @@ export async function startGallery(page, firstStep) {
           const { title, caption, area } = gallerySteps[step];
           const id = area ? step : 'stay-' + step;
           const key = 'catworld-' + id;
-          batch.cards.unshift({
+          const prior = previous.cards.find((c) => c.key === key)?.versions[0];
+          const card = {
             title,
             caption,
             key,
@@ -371,9 +418,11 @@ export async function startGallery(page, firstStep) {
             context: area
               ? area + ' · Datos ficticios · es-AR · Animaciones detenidas'
               : 'Crear estadía · Datos ficticios · es-AR · Tema claro · Reloj fijo · Animaciones detenidas',
-            base: previous.cards.find((c) => c.key === key)?.versions[0].id ?? null,
+            base: prior?.id ?? null,
             images,
-          });
+          };
+          card.equivalent = await comparisonHints(page, prior, card);
+          batch.cards.unshift(card);
         } catch (error) {
           failed = true;
           publisher.recordFailure(

@@ -27,12 +27,14 @@ let side = ['before', 'after', 'both'].includes(from.get('side')) ? from.get('si
 let cards = [];
 let question, after, before, updates;
 let filter = '';
+let comparing = false;
 const references = new Map();
 const frames = new Map();
 const seen = key => {
   try { return localStorage.getItem('gallery.viewed.' + key); } catch { return null; }
 };
-const available = () => cards.filter(c => !filter || c.product === filter);
+const productCards = (product = filter) => cards.filter(c => !product || c.product === product);
+const available = () => comparing ? productCards().filter(hasPair) : productCards();
 const keyForFrame = () => question.key + '/' + device;
 
 function referencesFor(card, current, older) {
@@ -42,14 +44,27 @@ function referencesFor(card, current, older) {
   return { comparable, previous, baseline: previous || comparable.at(-1) };
 }
 
+function different(current, baseline, view) {
+  return Boolean(current.images[view] && baseline?.images[view] &&
+    current.images[view] !== baseline.images[view] &&
+    (current.equivalent?.[view] ?? current.images[view]) !==
+    (baseline.equivalent?.[view] ?? baseline.images[view]));
+}
+
+function hasPair(card) {
+  const [current, ...older] = card.versions;
+  const { baseline } = referencesFor(card, current, older);
+  return different(current, baseline, device);
+}
+
 function changes(current, baseline) {
   if (!baseline) return '';
   const available = Object.keys(deviceNames).filter(k => current.images[k] && baseline.images[k]);
   if (!available.length) return '';
-  const changed = available.filter(k => current.images[k] !== baseline.images[k]);
+  const changed = available.filter(k => different(current, baseline, k));
   return changed.length === 3 ? 'Compará en los tres tamaños' :
     changed.length ? 'Compará en ' + changed.map(k => deviceNames[k]).join(' y ') :
-    available.length === 3 ? 'Sin cambios' : 'Sin cambios en ' + available.map(k => deviceNames[k]).join(' y ');
+    available.length === 3 ? 'Sin cambios visibles' : 'Sin cambios visibles en ' + available.map(k => deviceNames[k]).join(' y ');
 }
 
 function showNotice(message) {
@@ -62,8 +77,16 @@ function showNotice(message) {
 function list() {
   const box = $('#list');
   const query = searchable($('#find').value.trim());
+  const exit = comparing && filter === $('#products').value;
+  const all = productCards($('#products').value);
+  const pairs = all.filter(hasPair);
+  const shortcut = $('#compareChanges');
+  shortcut.hidden = !exit && (Boolean(query) || !pairs.length);
+  shortcut.textContent = exit ? 'Ver todas · ' + all.length :
+    'Comparar en ' + deviceNames[device] + ' · ' + pairs.length;
+  $('#browseTitle').textContent = exit ? 'Cambios en ' + deviceNames[device] : 'Capturas';
   box.replaceChildren();
-  for (const card of available()) {
+  for (const card of exit ? pairs : all) {
     const current = card.versions[0];
     if (!searchable(current.title + ' ' + current.context.split(' · ')[0]).includes(query)) continue;
     const button = document.createElement('button');
@@ -83,6 +106,7 @@ function list() {
     button.onclick = () => {
       $('#browse').close();
       filter = $('#products').value;
+      comparing = exit;
       navigate(card);
     };
     box.append(button);
@@ -93,6 +117,8 @@ function list() {
 
 function navigation() {
   const items = available();
+  $('#libraryName').textContent = comparing ? 'Cambios' : 'Galería';
+  $('#library').setAttribute('aria-label', comparing ? 'Cambios. Abrir galería de capturas' : 'Abrir galería de capturas');
   const position = items.indexOf(question);
   $('#counter').textContent = (position + 1) + ' de ' + items.length;
   $('#prev').disabled = position <= 0;
@@ -229,6 +255,7 @@ function comparisonLink() {
 }
 
 function navigate(next) {
+  if (comparing) return openCard(next);
   const shared = next.versions.some(v => v.id === after?.id);
   openCard(next, shared ? after.id : undefined, shared ? $('#reference').value : undefined);
 }
@@ -248,7 +275,19 @@ $('#library').onclick = () => {
   $('#browse').showModal();
 };
 $('#find').oninput = list;
-$('#products').onchange = e => { filter = e.target.value; list(); };
+$('#products').onchange = list;
+$('#compareChanges').onclick = () => {
+  $('#browse').close();
+  if (comparing && filter === $('#products').value) {
+    comparing = false;
+    navigation();
+    return;
+  }
+  filter = $('#products').value;
+  comparing = true;
+  side = 'after';
+  openCard(available()[0]);
+};
 $('#browse').onclose = () => {
   if (question && !available().includes(question)) filter = '';
   if (question && !$('main').hidden) navigation();
@@ -258,8 +297,8 @@ $('#history').onclick = () => {
   $('#details').showModal();
   $('#details').scrollTop = 0;
 };
-$('#version').onchange = e => openCard(question, e.target.value);
-$('#reference').onchange = e => openCard(question, after.id, e.target.value);
+$('#version').onchange = e => { comparing = false; openCard(question, e.target.value); };
+$('#reference').onchange = e => { comparing = false; openCard(question, after.id, e.target.value); };
 $('#copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText(comparisonLink());
@@ -268,7 +307,12 @@ $('#copy').onclick = async () => {
     $('#copied').textContent = 'Podés copiar el enlace desde la barra del navegador.';
   }
 };
-for (const b of document.querySelectorAll('[data-device]')) b.onclick = () => { device = b.dataset.device; render(); };
+for (const b of document.querySelectorAll('[data-device]')) b.onclick = () => {
+  if (device !== b.dataset.device) comparing = false;
+  device = b.dataset.device;
+  navigation();
+  render();
+};
 for (const b of document.querySelectorAll('[data-side]')) b.onclick = () => { side = b.dataset.side; render(); };
 wide.onchange = render;
 portrait.onchange = render;
@@ -388,6 +432,7 @@ document.addEventListener('keydown', e => {
 
 function load(incoming, selection) {
   cards = incoming;
+  comparing = false;
   filter = '';
   $('#products').replaceChildren(new Option('Todos', ''), ...[...new Set(cards.map(c => c.product))].map(p => new Option(p, p)));
   $('#products').closest('label').hidden = $('#products').options.length <= 2;
