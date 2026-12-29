@@ -288,6 +288,58 @@ describe(PracticeStage.name, () => {
     expect(card.ariaDetailsElements).toEqual([]);
   });
 
+  it('compacts a docked instruction when its normal size covers the supporting result', async () => {
+    vi.stubGlobal('innerWidth', 390);
+    vi.stubGlobal('innerHeight', 530);
+    const target = document.createElement('button');
+    const result = document.createElement('p');
+    page.append(result, target);
+    const targetTop = () => window.innerHeight - 124;
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this === target) return new DOMRect(149, targetTop(), 216, 44);
+      if (this === result) return new DOMRect(25, targetTop() - 199, 340, 83);
+      if (this.classList.contains('practice-stage-card')) {
+        const height = this.classList.contains('practice-stage-compact') ? 100 : 128;
+        return new DOMRect(
+          parseFloat(this.style.left) || 12,
+          parseFloat(this.style.top) || 8,
+          366,
+          height,
+        );
+      }
+      return this.isConnected && !this.hidden ? new DOMRect(80, 100, 150, 38) : new DOMRect();
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.getBoundingClientRect().width;
+    });
+
+    const card = show({
+      body: 'Review the result before continuing.',
+      target,
+      context: () => [result],
+      interactive: true,
+    });
+    expect(card.classList.contains('practice-stage-compact')).toBe(false);
+
+    vi.stubGlobal('innerHeight', 345);
+    window.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => expect(card.classList.contains('practice-stage-compact')).toBe(true));
+    expect(card.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      result.getBoundingClientRect().bottom,
+    );
+    expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      target.getBoundingClientRect().top,
+    );
+
+    vi.stubGlobal('innerHeight', 530);
+    window.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => expect(card.classList.contains('practice-stage-compact')).toBe(false));
+  });
+
   it('waits for a replacement with usable bounds before revealing a result', async () => {
     const first = document.createElement('button');
     const replacement = document.createElement('button');

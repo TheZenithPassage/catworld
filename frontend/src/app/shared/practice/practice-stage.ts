@@ -767,7 +767,7 @@ export class PracticeStage {
     const regions = visibleContext(context, viewport);
     const path = this.document.querySelector<SVGPathElement>('.driver-overlay path');
     if (path) showContext(path, regions);
-    const bounds = wrapper.getBoundingClientRect();
+    let bounds = wrapper.getBoundingClientRect();
     const fitsAbove = above >= bounds.height + 22;
     let x = bounds.left;
     let y = bounds.top;
@@ -892,12 +892,44 @@ export class PracticeStage {
         // the current instruction still asks the operator to complete.
         obstacles = Array.from(controls).flatMap((control) => visibleContext([control], viewport));
       }
-      ({ x, y } = avoidContext(
+      let placement = avoidContext(
         new DOMRect(x, y, bounds.width, bounds.height),
         viewport,
         priority,
         obstacles,
-      ));
+      );
+      if (
+        dock &&
+        !dialog &&
+        !focused &&
+        this.step?.interactive &&
+        obstacles === regions &&
+        regions.some(
+          (region) =>
+            placement.x < region.right &&
+            placement.x + bounds.width > region.left &&
+            placement.y < region.bottom &&
+            placement.y + bounds.height > region.top,
+        ) &&
+        !wrapper.classList.contains('practice-stage-compact')
+      ) {
+        // Keep the result beside its action readable when the ordinary card covers it.
+        wrapper.classList.add('practice-stage-compact');
+        const compact = wrapper.getBoundingClientRect();
+        const alternative = avoidContext(
+          new DOMRect(x, y, compact.width, compact.height),
+          viewport,
+          priority,
+          regions,
+        );
+        if (alternative.cost < placement.cost && wrapper.scrollHeight <= wrapper.clientHeight + 1) {
+          placement = alternative;
+          bounds = compact;
+        } else {
+          wrapper.classList.remove('practice-stage-compact');
+        }
+      }
+      ({ x, y } = placement);
     }
     const left = this.clamp(x, viewport.left, viewport.width, bounds.width);
     const top = this.clamp(y, viewport.top, viewport.height, bounds.height);
