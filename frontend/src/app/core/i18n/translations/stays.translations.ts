@@ -323,6 +323,7 @@ export interface StaysTranslations {
     cats: string;
     status: string;
     pricing: string;
+    balance: string;
     movement: {
       scheduledArrival: string;
       scheduledDeparture: string;
@@ -687,6 +688,7 @@ export const STAYS_TRANSLATIONS = {
     },
     detail: {
       title: 'Detalle de la estadía',
+      balance: 'Saldo pendiente',
       close: 'Cerrar detalle de la estadía',
       edit: 'Editar',
       loading: 'Cargando detalle de la estadía...',
@@ -1059,6 +1061,7 @@ export const STAYS_TRANSLATIONS = {
     },
     detail: {
       title: 'Stay details',
+      balance: 'Outstanding balance',
       close: 'Close stay details',
       edit: 'Edit',
       loading: 'Loading stay details...',

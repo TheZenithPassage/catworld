@@ -113,6 +113,20 @@ describe('StayDetail scheduled dates and recorded movements', () => {
   );
 
   it.each([
+    { agreedAmount: '30000', remainingAmount: '12000', pricePending: false, value: '12.000' },
+    { agreedAmount: '30000', remainingAmount: '0', pricePending: false, value: '0' },
+    { agreedAmount: null, remainingAmount: null, pricePending: true, value: 'Precio por definir' },
+  ])('shows $value in the balance field using the returned pricing', ({ value, ...pricing }) => {
+    const detail = respondWithStay('CHECKED_OUT', movements, undefined, false);
+    http.expectOne(url).flush({ stayId, ...pricing });
+    fixture.detectChanges();
+
+    const balance = detail.querySelector('.stay-balance');
+    expect(balance?.querySelector('dt')?.textContent?.trim()).toBe('Saldo pendiente');
+    expect(balance?.querySelector('dd')?.textContent?.trim().endsWith(value)).toBe(true);
+  });
+
+  it.each([
     {
       status: 'CHECKED_OUT',
       role: 'ADMIN',

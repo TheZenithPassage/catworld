@@ -28,6 +28,7 @@ import { ScheduledStayDetail, StayApiService } from '../../services/stay-api.ser
 import { stayForegroundReturns, StayStatusReads } from '../../services/stay-status-reads';
 import { Stay } from '../../models/stay.model';
 import { stayConfirmationResult } from '../../utils/stay-confirmation';
+import { formatPesos } from '../../utils/stay-money.util';
 import type { StayMovementType } from '../../models/stay-movement.model';
 import { StayEditor } from '../stay-editor/stay-editor';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
@@ -168,6 +169,14 @@ export class StayDetail {
       pricing?.stayId === this.entityId() &&
       (pricing.agreedAmount !== null || pricing.pricePending)
     );
+  });
+  protected readonly balance = computed(() => {
+    const pricing = this.pricingStay();
+    if (!this.pricingAvailable() || !pricing) return null;
+    if (pricing.pricePending) return this.text().stays.pricing.pricePending;
+    return pricing.remainingAmount == null
+      ? null
+      : formatPesos(pricing.remainingAmount, this.i18n.formattingLocale());
   });
   readonly deletionError = createLanguageResetError(this.i18n.language);
   readonly movementTypes = ['ARRIVAL', 'DEPARTURE'] as const;

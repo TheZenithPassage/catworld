@@ -79,10 +79,11 @@
   } @else {
     <div class="overview-list">
       @if (selectedStay(); as stay) {
-        <article
+        <div
           class="overview-card selected-row contextual-selection"
           [id]="'stay-' + stay.id"
           [attr.data-practice]="'stay-result-' + stay.id"
+          role="button"
           tabindex="0"
           [attr.aria-label]="getOpenDetailAriaLabel(stay)"
           (click)="openDetail(stay)"
@@ -99,14 +100,15 @@
           </div>
           <p>{{ stay.ownerName }}</p>
           <p>{{ formatDate(stay.startAt) }} — {{ formatDate(stay.endAt) }}</p>
-        </article>
+        </div>
       }
       @for (stay of stays(); track stay.id) {
-        <article
+        <div
           class="overview-card"
           [id]="'stay-' + stay.id"
           [attr.data-practice]="'stay-result-' + stay.id"
           [class.selected-row]="isSelectedStay(stay)"
+          role="button"
           tabindex="0"
           [attr.aria-label]="getOpenDetailAriaLabel(stay)"
           (click)="openDetail(stay)"
@@ -123,7 +125,7 @@
           </div>
           <p>{{ stay.ownerName }}</p>
           <p>{{ formatDate(stay.startAt) }} — {{ formatDate(stay.endAt) }}</p>
-        </article>
+        </div>
       }
     </div>
   }
