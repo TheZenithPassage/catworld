@@ -250,9 +250,18 @@ describe('CalendarDailySummaryDialog', () => {
     data.staysHiddenByFilters.set(true);
     fixture.detectChanges();
     expect(element.querySelector('[role="status"]')?.textContent).toContain(partial);
-    expect(element.querySelector('.daily-summary-total')).not.toBeNull();
+    const total = element.querySelector('.daily-summary-total');
+    expect(total?.textContent?.trim()).toBe(
+      calendar.dailySummary.visiblePlural.replace('{{count}}', '4'),
+    );
     expect(element.querySelectorAll('.daily-summary-participant')).toHaveLength(4);
     expect(element.textContent).not.toContain('Other');
+
+    data.count.set(1);
+    fixture.detectChanges();
+    expect(total?.textContent?.trim()).toBe(
+      calendar.dailySummary.visibleSingular.replace('{{count}}', '1'),
+    );
 
     data.staysLoadState.set('error');
     fixture.detectChanges();

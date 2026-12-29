@@ -85,6 +85,9 @@ export class CalendarDailySummaryDialog implements OnDestroy {
   private refresh?: Subscription;
 
   readonly movementKinds = ['arrival', 'departure', 'continuing'] as const;
+  readonly staysHiddenByFilters = computed(
+    () => this.data.staysLoadState() === 'ready' && this.data.staysHiddenByFilters(),
+  );
   readonly preparationError = signal(false);
   private readonly preparationRows = signal<UpcomingStay[]>([]);
   readonly actionableStays = computed(() => {
@@ -109,9 +112,11 @@ export class CalendarDailySummaryDialog implements OnDestroy {
   readonly totalLabel = computed(() => {
     const translations = this.text().calendar.dailySummary;
     const count = this.data.count();
-    const template = count === 1 ? translations.totalSingular : translations.totalPlural;
+    const visibleOnly = this.staysHiddenByFilters();
+    const singular = visibleOnly ? translations.visibleSingular : translations.totalSingular;
+    const plural = visibleOnly ? translations.visiblePlural : translations.totalPlural;
 
-    return template.replace('{{count}}', String(count));
+    return (count === 1 ? singular : plural).replace('{{count}}', String(count));
   });
 
   constructor() {
