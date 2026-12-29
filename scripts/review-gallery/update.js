@@ -21,7 +21,11 @@
   status.setAttribute('role', 'status');
   const services = document.createElement('ul');
   const info = document.createElement('p');
-  block.append(button, status, services, info);
+  const diagnostic = document.createElement('details');
+  const heading = document.createElement('summary');
+  heading.textContent = 'Datos técnicos';
+  diagnostic.append(heading, services);
+  block.append(button, status, info, diagnostic);
   panel.querySelector('#viewsIntro').after(block);
 
   let timer, pending, selected, state;
@@ -29,10 +33,10 @@
     const target = state?.target;
     const local = selected && (selected.dirty || state?.outside?.includes(selected.head));
     info.textContent = local
-      ? 'Esta captura todavía no está en la candidata.'
+      ? 'La captura puede mostrar cambios que todavía no se pueden probar.'
       : selected && target && selected.head !== target
-        ? 'La captura corresponde a otra revisión.'
-        : 'Las capturas y las pruebas interactivas se actualizan por separado.';
+        ? 'La versión para probar puede verse distinta a la captura.'
+        : 'Actualizar la aplicación no cambia las capturas.';
   }
   document.addEventListener('gallery-selection', (event) => {
     selected = event.detail;
@@ -43,7 +47,6 @@
     showSource();
     const { phase, service, at, active, target, recovered } = result;
     const pieces = [];
-    if (target) pieces.push('Candidata ' + target.slice(0, 8));
     if (progress[phase])
       pieces.push([progress[phase], labels[service]].filter(Boolean).join(' · '));
     else if (phase === 'failed') {
@@ -65,7 +68,10 @@
     if (!progress[phase] && at)
       pieces.push(new Date(at).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }));
     status.textContent = pieces.join(' · ');
+    const revision = document.createElement('li');
+    revision.textContent = target ? 'Versión disponible · ' + target.slice(0, 8) : '';
     services.replaceChildren(
+      revision,
       ...Object.entries(labels).map(([key, title]) => {
         const row = document.createElement('li');
         const value = active?.[key];
@@ -105,7 +111,10 @@
     }
   }
   button.addEventListener('click', () => check(true));
-  document.querySelector('#openViews').addEventListener('click', () => check());
+  document.querySelector('#openViews').addEventListener('click', () => {
+    diagnostic.open = false;
+    check();
+  });
   panel.addEventListener('close', () => clearTimeout(timer));
   document.addEventListener('visibilitychange', () => {
     if (panel.open && !document.hidden) check();

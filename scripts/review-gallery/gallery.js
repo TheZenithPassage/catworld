@@ -1,10 +1,26 @@
 'use strict';
 const $ = selector => document.querySelector(selector);
 const stage = $('#stage');
+const viewport = $('#viewport');
+const portrait = matchMedia('(max-width: 600px) and (orientation: portrait)');
+const deviceNames = {phone:'móvil', laptop:'portátil', desktop:'escritorio'};
 const wide = matchMedia('(min-width: 900px)');
 const sizes = { phone: [390, 844], laptop: [1366, 768], desktop: [1920, 1080] };
 const date = value => new Date(value).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'medium' });
-const label = version => date(version.published) + ' · ' + version.source.head.slice(0, 8);
+const clock = new Intl.DateTimeFormat('es-AR', {hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
+function when(value) {
+  const then = new Date(value);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const day = then.toDateString() === today.toDateString() ? 'Hoy' :
+    then.toDateString() === yesterday.toDateString() ? 'Ayer' :
+    then.toLocaleDateString('es-AR', {
+      day:'numeric', month:'short', year:then.getFullYear() === today.getFullYear() ? undefined : 'numeric',
+    });
+  return day + ', ' + clock.format(then);
+}
+const searchable = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const from = new URLSearchParams(location.hash.slice(1));
 let device = Object.hasOwn(sizes, from.get('device')) ? from.get('device') : wide.matches ? 'laptop' : 'phone';
 let side = ['before', 'after', 'both'].includes(from.get('side')) ? from.get('side') : 'after';
@@ -19,6 +35,23 @@ const seen = key => {
 const available = () => cards.filter(c => !filter || c.product === filter);
 const keyForFrame = () => question.key + '/' + device;
 
+function referencesFor(card, current, older) {
+  const comparable = older.filter(v => v.context === current.context && v.scenario === current.scenario);
+  const last = references.has(card.key) ? references.get(card.key) : seen(card.key);
+  const previous = comparable.find(v => v.id === last);
+  return { comparable, previous, baseline: previous || comparable.at(-1) };
+}
+
+function changes(current, baseline) {
+  if (!baseline) return '';
+  const available = Object.keys(deviceNames).filter(k => current.images[k] && baseline.images[k]);
+  if (!available.length) return '';
+  const changed = available.filter(k => current.images[k] !== baseline.images[k]);
+  return changed.length === 3 ? 'Compará en los tres tamaños' :
+    changed.length ? 'Compará en ' + changed.map(k => deviceNames[k]).join(' y ') :
+    available.length === 3 ? 'Sin cambios' : 'Sin cambios en ' + available.map(k => deviceNames[k]).join(' y ');
+}
+
 function showNotice(message) {
   $('#notice').hidden = !message;
   $('#notice').textContent = message;
@@ -28,15 +61,25 @@ function showNotice(message) {
 
 function list() {
   const box = $('#list');
+  const query = searchable($('#find').value.trim());
   box.replaceChildren();
   for (const card of available()) {
     const current = card.versions[0];
+    if (!searchable(current.title + ' ' + current.context.split(' · ')[0]).includes(query)) continue;
     const button = document.createElement('button');
     const info = document.createElement('small');
     button.setAttribute('aria-current', card === question);
-    button.textContent = current.title;
-    info.textContent = (seen(card.key) === current.id ? '' : 'Nueva · ') + card.product + ' · ' + date(current.published);
-    button.append(info);
+    const name = document.createElement('span');
+    name.textContent = current.title;
+    const fresh = seen(card.key) !== current.id;
+    button.classList.toggle('new', fresh);
+    const { baseline } = referencesFor(card, current, card.versions.slice(1));
+    const diff = changes(current, baseline);
+    info.classList.toggle('changed', diff.startsWith('Compará'));
+    info.textContent = ($('#products').options.length > 2 ? card.product + ' · ' : '') +
+      (diff || (card.versions.length === 1 ? 'Primera captura' : 'Sin comparación'));
+    button.setAttribute('aria-label', [current.title, info.textContent, fresh && 'Nueva'].filter(Boolean).join('. '));
+    button.append(name, info);
     button.onclick = () => {
       $('#browse').close();
       filter = $('#products').value;
@@ -44,6 +87,8 @@ function list() {
     };
     box.append(button);
   }
+  if (!box.childElementCount) box.textContent = 'No encontramos esa captura.';
+  box.scrollTop = 0;
 }
 
 function navigation() {
@@ -55,18 +100,16 @@ function navigation() {
 }
 
 function openCard(card, revision, reference) {
-  if (!card) return showNotice('No encontramos esta pregunta. Elegí otra en Galería.');
+  if (!card) return showNotice('No encontramos esta captura. Elegí otra en Galería.');
   const versions = card.versions;
   const index = revision ? versions.findIndex(v => v.id === revision) : 0;
   if (index < 0) return showNotice('Esta versión no está disponible. Abrí Galería para ver las actuales.');
   question = card;
   after = versions[index];
   const older = versions.slice(index + 1);
-  const comparable = older.filter(v => v.context === after.context && v.scenario === after.scenario);
   if (!references.has(card.key)) references.set(card.key, seen(card.key));
-  const last = references.get(card.key);
-  const previous = comparable.find(v => v.id === last);
-  before = reference ? comparable.find(v => v.id === reference) : previous || comparable.at(-1);
+  const { comparable, previous, baseline } = referencesFor(card, after, older);
+  before = reference ? comparable.find(v => v.id === reference) : baseline;
   if (!index) {
     try { localStorage.setItem('gallery.viewed.' + card.key, after.id); } catch { /* private browsing */ }
   }
@@ -75,23 +118,46 @@ function openCard(card, revision, reference) {
   document.dispatchEvent(new CustomEvent('gallery-selection', {detail: after.source}));
   $('#title').textContent = after.title;
   $('#caption').textContent = after.caption;
-  $('#flow').textContent = card.product + ' / ' + after.context.split(' · ')[0] + ' · Datos ficticios';
+  $('#flow').textContent = card.product + ' · ' + after.context.split(' · ')[0] + ' · ' + when(after.published);
   navigation();
+  const times = versions.map(v => when(v.published));
+  const label = v => {
+    const i = versions.indexOf(v);
+    const time = times[i];
+    return times.indexOf(time) === times.lastIndexOf(time) ? time : time + ' (' + (versions.length - i) + ')';
+  };
   $('#version').replaceChildren(...versions.map((v, i) => new Option((i ? '' : 'Actual · ') + label(v), v.id)));
   $('#version').value = after.id;
+  $('#version').closest('label').hidden = versions.length === 1;
   $('#reference').replaceChildren(...comparable.map(v => {
-    const prefix = [v === previous && 'Última vista', v === older[0] && 'Anterior', v === versions.at(-1) && 'Inicial'].filter(Boolean);
-    return new Option(prefix.join(' · ') + (prefix.length ? ' · ' : '') + label(v), v.id);
+    const prefix = v === previous ? 'Última vista' : v === older[0] ? 'Anterior' :
+      v === comparable.at(-1) ? 'Inicial' : '';
+    return new Option((prefix ? prefix + ' · ' : '') + label(v), v.id);
   }));
   if (!before) $('#reference').prepend(new Option('Sin referencia comparable', reference || ''));
   $('#reference').value = before?.id || reference || '';
-  $('#reference').disabled = comparable.length === 0;
+  $('#reference').closest('label').hidden = comparable.length === 0;
+  if (!before && !reference) side = 'after';
   render();
 }
 
 function render() {
   if (!question) return;
   if (side === 'both' && !wide.matches) side = 'after';
+  const view = $('[data-device=' + device + ']').textContent.trim();
+  const only = question.versions.length === 1;
+  const same = before && after.images[device] && before.images[device] === after.images[device];
+  const note = !before ? (only ? 'Primera captura' : 'Sin comparación') :
+    same ? 'Sin cambios en ' + view.toLowerCase() : '';
+  $('#subject').textContent = after.title + ' · ' + view;
+  $('#comparisonNote').textContent = note;
+  $('#comparisonNote').hidden = !note;
+  $('#sides').hidden = Boolean(note) && (Boolean(before) || side === 'after');
+  $('#comparisonHint').hidden = !note;
+  $('#comparisonHint').textContent = only ? 'Primera captura · ' + when(after.published) :
+    !before ? 'No hay una captura anterior con la misma vista.' :
+    same ? 'Las dos capturas de ' + view.toLowerCase() + ' son iguales.' : '';
+  $('#copy').textContent = before && !same ? 'Copiar enlace de la comparación' : 'Copiar enlace de la captura';
   for (const b of document.querySelectorAll('[data-device]')) b.setAttribute('aria-pressed', b.dataset.device === device);
   for (const b of document.querySelectorAll('[data-side]')) b.setAttribute('aria-pressed', b.dataset.side === side);
   const [width, height] = sizes[device];
@@ -101,13 +167,24 @@ function render() {
   $('#metadata').textContent = [after.context + ' · ' + width + ' × ' + height, detail('Después', after),
     before && detail('Antes', before)].filter(Boolean).join('\n\n');
   $('#copied').textContent = '';
-  stage.replaceChildren();
-  stage.classList.toggle('pair', side === 'both');
-  for (const [name, version] of side === 'both' ? [['Antes', before], ['Después', after]] :
-    side === 'before' ? [['Antes', before]] : [['Después', after]]) {
+  const pair = side === 'both' && !same;
+  const key = [keyForFrame(), after.id, before?.id, pair].join('/');
+  if (stage.dataset.comparison !== key) {
+    stage.dataset.comparison = key;
+    stage.replaceChildren();
+    stage.classList.toggle('pair', pair);
+    if (before || side !== 'after') addPane('Antes', before, 'before');
+    addPane('Después', after, 'after');
+  }
+  for (const pane of stage.querySelectorAll('.pane')) {
+    pane.hidden = !pair && pane.dataset.revision !== (same ? 'after' : side);
+  }
+  viewport.classList.toggle('reading', device === 'phone' && !frame().fit);
+  function addPane(name, version, position) {
     const pane = document.createElement('div');
     pane.className = 'pane';
-    if (side === 'both') {
+    pane.dataset.revision = position;
+    if (pair) {
       const figure = document.createElement('figure');
       const title = document.createElement('figcaption');
       title.textContent = name;
@@ -123,7 +200,7 @@ function render() {
     const hash = version?.images[device];
     if (!/^[0-9a-f]{64}$/.test(hash)) {
       unavailable();
-      continue;
+      return;
     }
     const img = new Image();
     img.alt = name + ' · ' + version.title + ' · ' + width + ' × ' + height;
@@ -134,10 +211,21 @@ function render() {
     img.src = '/media/' + hash + '.png';
     pane.append(img);
   }
-  const link = new URLSearchParams({ card: question.key, version: after.id,
-    ref: $('#reference').value, device, side });
-  history.replaceState(null, '', '#' + link);
+  history.replaceState(null, '', comparisonLink());
   draw();
+  if (portrait.matches && viewport.classList.contains('reading')) {
+    viewport.scrollTop = (frame().position || 0) * (viewport.scrollHeight - viewport.clientHeight);
+  }
+}
+
+function comparisonLink() {
+  const selection = new URLSearchParams({ card: question.key, version: after.id,
+    ref: $('#reference').value, device, side });
+  if (device === 'phone' && portrait.matches && frame().zoom === 1) {
+    if (frame().fit) selection.set('fit', '1');
+    else if (frame().position) selection.set('at', Math.round(100 * frame().position));
+  }
+  return new URL('#' + selection, location.href).href;
 }
 
 function navigate(next) {
@@ -154,21 +242,27 @@ function step(direction) {
 $('#prev').onclick = () => step(-1);
 $('#next').onclick = () => step(1);
 $('#library').onclick = () => {
+  $('#find').value = '';
   $('#products').value = filter;
   list();
   $('#browse').showModal();
 };
+$('#find').oninput = list;
 $('#products').onchange = e => { filter = e.target.value; list(); };
 $('#browse').onclose = () => {
   if (question && !available().includes(question)) filter = '';
   if (question && !$('main').hidden) navigation();
 };
-$('#history').onclick = () => $('#details').showModal();
+$('#history').onclick = () => {
+  $('#technical').open = false;
+  $('#details').showModal();
+  $('#details').scrollTop = 0;
+};
 $('#version').onchange = e => openCard(question, e.target.value);
 $('#reference').onchange = e => openCard(question, after.id, e.target.value);
 $('#copy').onclick = async () => {
   try {
-    await navigator.clipboard.writeText(location.href);
+    await navigator.clipboard.writeText(comparisonLink());
     $('#copied').textContent = 'Enlace copiado en este equipo.';
   } catch {
     $('#copied').textContent = 'Podés copiar el enlace desde la barra del navegador.';
@@ -177,6 +271,13 @@ $('#copy').onclick = async () => {
 for (const b of document.querySelectorAll('[data-device]')) b.onclick = () => { device = b.dataset.device; render(); };
 for (const b of document.querySelectorAll('[data-side]')) b.onclick = () => { side = b.dataset.side; render(); };
 wide.onchange = render;
+portrait.onchange = render;
+viewport.onscroll = () => {
+  const range = viewport.scrollHeight - viewport.clientHeight;
+  if (question && portrait.matches && device === 'phone' && !frame().fit && range > 0) {
+    frame().position = viewport.scrollTop / range;
+  }
+};
 
 // One normalized focal point per question and viewport. Both versions use it.
 function frame() {
@@ -185,7 +286,7 @@ function frame() {
   return frames.get(key);
 }
 function geometry() {
-  const area = stage.querySelector('.pane').getBoundingClientRect();
+  const area = stage.querySelector('.pane:not([hidden])').getBoundingClientRect();
   const [w, h] = sizes[device];
   const fit = Math.min(area.width / w, area.height / h);
   return { area, width: w * fit * frame().zoom, height: h * fit * frame().zoom };
@@ -206,8 +307,10 @@ function draw() {
     img.style.left = area.width / 2 - f.x * width + 'px';
     img.style.top = area.height / 2 - f.y * height + 'px';
   }
-  $('#fit').textContent = Math.round(f.zoom * 100) + ' %';
-  $('#fit').setAttribute('aria-label', $('#fit').textContent + ' · Ajustar a la pantalla');
+  const phone = portrait.matches && device === 'phone';
+  $('#fit').textContent = phone && f.zoom === 1 ? (f.fit ? 'Ancho' : 'Ajustar') : Math.round(f.zoom * 100) + ' %';
+  $('#fit').setAttribute('aria-label', phone && f.fit && f.zoom === 1 ? 'Ancho de pantalla' : 'Ajustar a la pantalla');
+  stage.classList.toggle('magnified', f.zoom > 1);
   $('#less').disabled = f.zoom <= 1;
   $('#more').disabled = f.zoom >= 8;
   stage.style.cursor = f.zoom > 1 ? 'grab' : 'default';
@@ -231,7 +334,11 @@ function pan(dx, dy) {
   draw();
 }
 new ResizeObserver(draw).observe(stage);
-$('#fit').onclick = () => { frames.delete(keyForFrame()); draw(); };
+$('#fit').onclick = () => {
+  const fit = portrait.matches && device === 'phone' && !(frame().fit && frame().zoom === 1);
+  frames.set(keyForFrame(), { zoom: 1, x: .5, y: .5, fit });
+  render();
+};
 $('#more').onclick = () => zoom(1.5);
 $('#less').onclick = () => zoom(1 / 1.5);
 stage.ondblclick = e => zoom(frame().zoom === 1 ? 2 : 0, e);
@@ -283,10 +390,18 @@ function load(incoming, selection) {
   cards = incoming;
   filter = '';
   $('#products').replaceChildren(new Option('Todos', ''), ...[...new Set(cards.map(c => c.product))].map(p => new Option(p, p)));
+  $('#products').closest('label').hidden = $('#products').options.length <= 2;
   $('#news').hidden = true;
   if (!cards.length) return showNotice('Todavía no hay capturas publicadas.');
   const key = selection?.get('card');
-  openCard(key ? cards.find(c => c.key === key) : cards[0], selection?.get('version'), selection?.get('ref'));
+  const card = key ? cards.find(c => c.key === key) : cards[0];
+  if (card && device === 'phone' && (selection?.has('at') || selection?.has('fit'))) {
+    frames.set(card.key + '/phone', {
+      zoom: 1, x: .5, y: .5, fit: selection.get('fit') === '1',
+      position: clamp(Number(selection.get('at')) || 0, 0, 100) / 100,
+    });
+  }
+  openCard(card, selection?.get('version'), selection?.get('ref'));
 }
 let loaded = false;
 async function refresh() {

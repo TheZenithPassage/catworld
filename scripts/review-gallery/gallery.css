@@ -60,8 +60,9 @@ p, .info { color: var(--soft); overflow-wrap: anywhere }
 }
 .switch button { flex: 1; white-space: nowrap }
 #fit { width: 60px; padding: 0 3px }
+#viewport { flex: 1; min-height: 238px; overflow: auto; border-radius: 16px; overflow-anchor: none }
 #stage {
-  border-radius: 16px; flex: 1; min-height: 238px; display: flex; gap: 12px;
+  border-radius: 16px; height: 100%; display: flex; gap: 12px;
   background: radial-gradient(var(--dot) 1px, transparent 1px) 0 0/14px 14px var(--mat);
   border: 1px solid var(--line); padding: 16px; touch-action: none; user-select: none;
 }
@@ -74,27 +75,56 @@ figcaption { font-size: .85rem; font-weight: 650; color: var(--soft); text-align
 dialog {
   background: var(--paper); color: var(--ink); width: min(94vw,480px); border: 1px solid var(--line);
   padding: 18px; border-radius: 20px; box-shadow: 0 20px 70px #100a1836;
+  max-height: 90dvh; overscroll-behavior: contain;
 }
 dialog::backdrop { background: #180e236b }
 form { justify-content: space-between }
 h2 { font-size: 1.25rem }
 dialog label, dialog p { display: block; font-size: .92rem; margin-block: 14px; white-space: pre-line }
-select { display: block; width: 100%; margin-top: 6px; border: 1px solid var(--line); background: var(--paper); font-size: 1rem; text-overflow: ellipsis }
-#copy { width: 100% }
+select, #find {
+  display: block; font: inherit; color: var(--ink); font-size: 1rem; font-weight: 500;
+  border: 1px solid var(--line); background: var(--paper); border-radius: 10px;
+  width: 100%; min-height: 46px; padding: 0 10px; margin-top: 6px; text-overflow: ellipsis;
+}
+#find { margin-block: 10px; background: var(--bg) }
+#find::placeholder { color: var(--soft) }
+#subject { color: var(--accent); margin: 0 0 18px; font-weight: 600 }
+#details label { font-weight: 600 }
+#comparisonHint { margin-top: -6px }
+#comparisonNote { flex: 1; text-align: center; color: var(--soft); font-size: .85rem; text-wrap: balance }
+#copy { width: 100%; min-height: 46px; font-size: 1rem }
+#technical { margin-top: 12px }
+#technical summary { cursor: pointer; color: var(--soft); font-size: .9rem; padding: 12px 0 }
+#metadata { font-size: .85rem; margin-block: 2px; font-variant-numeric: tabular-nums }
 #copied:empty { display: none }
 #list button { width: 100%; padding: 12px; flex-direction: column; align-items: start; text-align: left; gap: 4px }
 #list button[aria-current=true] { background: var(--quiet); color: var(--accent) }
 #list small { color: var(--soft); font-weight: 450; font-size: .8rem }
+#list .changed { color: var(--accent); font-weight: 550 }
+#list button { font-size: .96rem }
+#list button.new span::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; background: var(--accent); border-radius: 50%; vertical-align: middle }
+#browse { display: none }
+#browse[open] { display: flex; flex-direction: column }
+#browse > :not(#list) { flex-shrink: 0 }
+#list { overflow: auto; padding: 5px }
 @media (max-width: 899px) {
   [data-side="both"] { display: none }
-  #devices { flex: 1 0 100% }
-  .tools { gap: 6px }
+  .tools { display: contents }
+  #devices { order: -1 }
   #sides { flex: 1 }
   .summary { flex-direction: column; align-items: stretch; gap: 0; padding: 10px 0 4px }
   .info { flex-direction: row; justify-content: space-between }
   .info span { font-size: .8rem }
   .switch button { padding: 0 6px }
-  #comparison { gap: 8px }
+  #comparison {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(176px, 1fr) auto; gap: 6px;
+  }
+  #viewport, #devices { grid-column: 1/-1 }
+  #viewport { grid-row: 2; min-height: 0; border-radius: 10px }
+  #sides, .zoom, #comparisonNote { grid-row: 3; align-self: center }
+  #sides, #comparisonNote { grid-column: 1 }
+  .zoom { grid-column: 2 }
   header { padding: 6px 0; gap: 2px }
   #stage { padding: 6px; border-radius: 10px }
   #caption { font-size: .94rem }
@@ -109,6 +139,8 @@ select { display: block; width: 100%; margin-top: 6px; border: 1px solid var(--l
   #devices svg { width: 15px }
 }
 @media (max-width: 358px) {
+  dialog { padding: 14px }
+  #comparisonNote { font-size: .78rem }
   body { padding-inline: 8px }
   #library { font-size: 1rem; gap: 4px; padding: 0 4px }
   #library svg:last-child { display: none }
@@ -124,5 +156,23 @@ select { display: block; width: 100%; margin-top: 6px; border: 1px solid var(--l
   h1 { font-size: 1.12rem; margin: 0 }
   #devices { flex: 0 1 auto }
   #sides { flex: 0 1 auto }
-  #stage { min-height: 160px; padding: 4px }
+  #viewport { min-height: 160px }
+  #stage { padding: 4px }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  #viewport.reading #stage {
+    height: auto; min-height: 100%; width: 100%; aspect-ratio: 390 / 844;
+    padding: 0; border: 0;
+  }
+  #viewport.reading #stage:not(.magnified) { touch-action: pan-y }
+  #fit { font-size: .75rem }
+}
+@media (max-width: 899px) and (orientation: landscape) {
+  #comparison { grid-template-columns: 1fr auto auto; grid-template-rows: auto minmax(160px,1fr) }
+  #devices, #sides, #comparisonNote, .zoom { grid-column: auto; grid-row: 1 }
+  #viewport { grid-column: 1/-1 }
+}
+@media (max-width: 690px) and (orientation: landscape) {
+  #devices svg { display: none }
+  .switch button { padding: 0 4px; font-size: .78rem }
 }
