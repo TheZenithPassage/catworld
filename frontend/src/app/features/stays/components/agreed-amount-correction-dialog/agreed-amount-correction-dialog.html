@@ -297,8 +297,8 @@
           ? firstPriceUnavailable()
           : previewRefreshing() || (stay.pricePending && quote.status !== 'loaded'))
       "
-      (pointerdown)="firstPrice && quoteAction.start($event)"
-      (keydown)="firstPrice && quoteAction.start($event)"
+      (pointerdown)="firstPrice ? quoteAction.start($event) : undefined"
+      (keydown)="firstPrice ? quoteAction.start($event) : undefined"
       (click)="priceSubmitClick($event)"
     >
       @if (stay.pricePending) {

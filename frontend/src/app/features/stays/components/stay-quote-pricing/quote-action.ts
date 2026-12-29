@@ -9,7 +9,7 @@ export class QuoteAction {
 
   constructor(private readonly currentQuote: () => StayQuoteDraft | null) {}
 
-  start(event: PointerEvent | KeyboardEvent): void {
+  start(event: PointerEvent | KeyboardEvent): true | undefined {
     if ('key' in event) {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       if (event.repeat) {
@@ -18,6 +18,7 @@ export class QuoteAction {
       }
     }
     this.started = { target: event.currentTarget, type: event.type, quote: this.currentQuote() };
+    return true;
   }
 
   changed(event?: MouseEvent): boolean {

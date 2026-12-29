@@ -123,6 +123,13 @@ describe('StayQuotePage', () => {
       manual.dispatchEvent(new Event('input'));
       fixture.detectChanges();
       expect(copyButton.textContent.trim()).toBe('Actualizar cotización');
+      const reservedTotal = host.querySelector('.quote-total');
+      expect(reservedTotal).not.toBeNull();
+      expect(reservedTotal?.hasAttribute('data-practice-amount')).toBe(false);
+      expect(
+        reservedTotal?.querySelector('.quote-total-placeholder .quote-note')?.textContent,
+      ).toBe('Pendiente');
+      expect(reservedTotal?.querySelector('.quote-total-value')).toBeNull();
       http.expectNone('/api/stays/quote-preview');
       copyButton.click();
       fixture.detectChanges();
@@ -135,6 +142,9 @@ describe('StayQuotePage', () => {
       priceChange.flush({ ...discounted(), adjustmentAmount: '-2000', total: '157000' });
       fixture.detectChanges();
       expect(writeText).not.toHaveBeenCalled();
+      expect(host.querySelector('.quote-copy-status')?.textContent).toContain(
+        'Precio actualizado. Volvé a pulsar Copiar.',
+      );
 
       expect(copyButton.disabled).toBe(false);
       copyButton.click();
@@ -303,6 +313,11 @@ describe('StayQuotePage', () => {
         expect(pending.request.body).toMatchObject(stored);
         pending.flush({ ...response, subtotal: total, total });
         fixture.detectChanges();
+        const status = host.querySelector(
+          field === 'nightly' ? '.quote-copy-status' : '#quote-book-note [role="status"]',
+        );
+        const actionName = field === 'nightly' ? 'Copiar' : 'Continuar';
+        expect(status?.textContent).toContain(`Precio actualizado. Volvé a pulsar ${actionName}.`);
         action.dispatchEvent(new MouseEvent('click', { detail: 1 }));
         expect(writeText).not.toHaveBeenCalled();
         expect(startBooking).not.toHaveBeenCalled();
@@ -530,10 +545,12 @@ describe('StayQuotePage', () => {
     change('quote-end-date', '2026-12-19');
     const changed = request();
 
+    const book = element<HTMLButtonElement>('quote-book');
+    book.focus();
     click('quote-book');
     const content = fixture.nativeElement as HTMLElement;
-    expect(document.activeElement).toBe(content.querySelector('[data-quote-field="preview"]'));
-    expect(content.querySelector('[data-quote-field="preview"]')?.textContent).toContain(
+    expect(document.activeElement).toBe(book);
+    expect(content.querySelector('#quote-book-note [role="status"]')?.textContent).toContain(
       'Calculando la cotización',
     );
     changed.flush({

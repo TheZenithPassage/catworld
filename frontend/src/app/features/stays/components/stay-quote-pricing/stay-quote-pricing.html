@@ -184,7 +184,12 @@
   </div>
 
   <div class="quote-result">
-    @let inlineRefresh = referencePending() && loading() && shown?.subtotal != null;
+    @let retainResult =
+      !firstPrice() && !shown && latest?.total != null && (calculating() || !basis());
+    @let result = shown ?? (retainResult ? latest : null);
+    @let inlineRefresh =
+      ((referencePending() && loading()) || (retainResult && calculating())) &&
+      result?.subtotal != null;
     @let previewError =
       fieldValidation('manualTotal') || fieldValidation('adjustment') ? null : error();
     @if (!inlineRefresh && (loading() || previewError || fieldValidation('preview'))) {
@@ -202,18 +207,18 @@
       </div>
     }
 
-    @if (shown) {
-      @if (shown.transferRateUnavailable) {
+    @if (result) {
+      @if (result.transferRateUnavailable) {
         <p class="quote-warning">{{ labels.transferRateMissing }}</p>
       }
       @if (rateChoiceRequired() && !fieldValidation('rate')) {
         <p class="quote-warning">{{ labels.rateTie }}</p>
       } @else if (
-        !rateChoiceRequired() && shown.nightlyAmount === null && !fieldValidation('special')
+        !rateChoiceRequired() && result.nightlyAmount === null && !fieldValidation('special')
       ) {
         <p class="quote-warning">{{ labels.rateMissing }}</p>
       }
-      @if (shown.subtotal !== null) {
+      @if (result.subtotal !== null) {
         <div
           class="quote-summary"
           data-practice="quote-suggestion"
@@ -223,14 +228,16 @@
           [attr.tabindex]="inlineRefresh ? '-1' : null"
         >
           <p>
-            <span [attr.role]="inlineRefresh ? 'status' : null">{{
-              inlineRefresh
-                ? labels.refreshing
-                : referencePending() || priceEditing()
-                  ? labels.previousSuggestion
-                  : labels.suggestion
+            <span [attr.role]="inlineRefresh && !retainResult ? 'status' : null">{{
+              retainResult || priceEditing()
+                ? labels.previousSuggestion
+                : inlineRefresh
+                  ? labels.refreshing
+                  : referencePending()
+                    ? labels.previousSuggestion
+                    : labels.suggestion
             }}</span>
-            <strong>{{ formatMoney(shown.subtotal) }}</strong>
+            <strong>{{ formatMoney(result.subtotal) }}</strong>
           </p>
           <button
             mat-button
@@ -245,16 +252,16 @@
         </div>
         @if (showBreakdown()) {
           <dl id="quote-breakdown" class="quote-breakdown" data-practice="quote-breakdown">
-            @if (shown.accommodationAmount !== null && shown.nightlyAmount !== null) {
+            @if (result.accommodationAmount !== null && result.nightlyAmount !== null) {
               <dt>
-                {{ labels.accommodation }} · {{ shown.numberOfNights }}
-                {{ shown.numberOfNights === 1 ? labels.night : labels.nights }} ×
-                {{ formatMoney(shown.nightlyAmount) }}
+                {{ labels.accommodation }} · {{ result.numberOfNights }}
+                {{ result.numberOfNights === 1 ? labels.night : labels.nights }} ×
+                {{ formatMoney(result.nightlyAmount) }}
               </dt>
-              <dd>{{ formatMoney(shown.accommodationAmount) }}</dd>
+              <dd>{{ formatMoney(result.accommodationAmount) }}</dd>
             }
             <dt>{{ labels.transfers }}</dt>
-            <dd>{{ formatMoney(shown.transferAmount) }}</dd>
+            <dd>{{ formatMoney(result.transferAmount) }}</dd>
             <dt>{{ labels.litter }}</dt>
             <dd>
               @switch (litterMode()) {
@@ -269,14 +276,14 @@
                 }
                 @case ('AMOUNT') {
                   {{
-                    litterAmount().trim() && shown.litterAmount !== null
-                      ? formatMoney(shown.litterAmount)
+                    litterAmount().trim() && result.litterAmount !== null
+                      ? formatMoney(result.litterAmount)
                       : labels.litterAmountPending
                   }}
                 }
                 @default {
-                  @if (shown.litterAmount !== null) {
-                    {{ formatMoney(shown.litterAmount) }}
+                  @if (result.litterAmount !== null) {
+                    {{ formatMoney(result.litterAmount) }}
                   }
                 }
               }
@@ -317,7 +324,7 @@
           </div>
         </div>
         @if (showRounding()) {
-          @if (shown.rounding?.includesLitterEstimate) {
+          @if (result.rounding?.includesLitterEstimate) {
             <p class="quote-note">{{ labels.roundingEstimate }}</p>
           }
           <div
@@ -325,7 +332,7 @@
             class="cw-action-row"
             data-practice="quote-rounding-options"
           >
-            @for (option of [shown.rounding?.lower, shown.rounding?.upper]; track $index) {
+            @for (option of [result.rounding?.lower, result.rounding?.upper]; track $index) {
               @if (option) {
                 <button
                   mat-stroked-button
@@ -450,30 +457,45 @@
         }
       </div>
     }
-    @if (
-      !firstPrice() &&
-      current &&
-      current.total !== null &&
-      !manualTotalUnresolved() &&
-      !priceEditing()
-    ) {
+    @let finalTotal = !manualTotalUnresolved() && !priceEditing() ? (current?.total ?? null) : null;
+    @let reservedTotal =
+      finalTotal === null &&
+      (calculating() || priceEditing() || !basis() || manualTotalUnresolved())
+        ? latest
+        : null;
+    @if (!firstPrice() && (finalTotal !== null || reservedTotal?.total != null)) {
       <div
         class="quote-total"
         aria-live="polite"
-        data-practice="quote-final-total"
-        [attr.data-practice-amount]="current.total"
+        [attr.data-practice]="finalTotal !== null ? 'quote-final-total' : null"
+        [attr.data-practice-amount]="finalTotal"
       >
-        @if (hasAdjustment()) {
-          <p class="quote-note">
-            {{ labels.adjustment }} {{ formatMoney(adjustment(), true) }}
-            @if (reason()) {
-              · {{ reason() }}
+        @let totalAdjustment = finalTotal !== null ? adjustment() : reservedTotal?.adjustmentAmount;
+        @if (totalAdjustment && totalAdjustment !== '0') {
+          @let totalReason = finalTotal !== null ? reason() : reservedTotal?.adjustmentReason;
+          <p
+            class="quote-note"
+            [class.quote-total-placeholder-size]="finalTotal === null"
+            [attr.aria-hidden]="finalTotal === null ? 'true' : null"
+          >
+            {{ labels.adjustment }} {{ formatMoney(totalAdjustment, true) }}
+            @if (totalReason) {
+              · {{ totalReason }}
             }
           </p>
         }
-        <p class="quote-total-value">
+        <p class="quote-total-line" [class.quote-total-value]="finalTotal !== null">
           <span>{{ labels.total }}</span>
-          <strong>{{ formatMoney(current.total) }}</strong>
+          @if (finalTotal !== null) {
+            <strong class="quote-total-number">{{ formatMoney(finalTotal) }}</strong>
+          } @else if (reservedTotal?.total; as previousTotal) {
+            <span class="quote-total-number quote-total-placeholder">
+              <span class="quote-total-placeholder-size" aria-hidden="true">{{
+                formatMoney(previousTotal)
+              }}</span>
+              <span class="quote-note">{{ labels.totalPending }}</span>
+            </span>
+          }
         </p>
       </div>
     }

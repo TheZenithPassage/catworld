@@ -133,7 +133,7 @@
   color: var(--color-text-heading);
 }
 
-.quote-total-value {
+.quote-total-line {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -142,12 +142,26 @@
   font-weight: 650;
 }
 
-.quote-total-value strong {
+.quote-total-number {
   font-size: clamp(1.6rem, 3vw, 2.15rem);
   font-weight: 750;
   line-height: 1.1;
   letter-spacing: -0.035em;
   overflow-wrap: anywhere;
+}
+
+.quote-total-placeholder {
+  display: inline-grid;
+  align-items: center;
+  text-align: end;
+}
+
+.quote-total-placeholder > span {
+  grid-area: 1 / 1;
+}
+
+.quote-total-placeholder-size {
+  visibility: hidden;
 }
 
 .quote-total .quote-note {

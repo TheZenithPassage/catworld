@@ -1957,6 +1957,9 @@ describe('StayCreatePage', () => {
 
     const top = host.querySelector<HTMLButtonElement>('[data-practice="stay-create-save-header"]')!;
     const bottom = host.querySelector<HTMLButtonElement>('#create-stay-submit')!;
+    expect(top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }))).toBe(
+      true,
+    );
     amount.value = '20000';
     amount.dispatchEvent(new Event('input'));
     fixture.detectChanges();

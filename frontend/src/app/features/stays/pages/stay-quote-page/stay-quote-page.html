@@ -131,11 +131,13 @@
           aria-describedby="quote-copy-note"
           [disabled]="navigating() || copyingQuote()"
           [disabledInteractive]="copyingQuote() && !navigating()"
-          (pointerdown)="quoteAction.start($event)"
-          (keydown)="quoteAction.start($event)"
+          (pointerdown)="startQuoteAction($event, 'copy')"
+          (keydown)="startQuoteAction($event, 'copy')"
           (click)="copyQuote($event)"
         >
-          {{ quoteEditPending() ? labels.calculateQuote : labels.copyQuote }}
+          <span class="quote-copy-label" [attr.data-size-label]="labels.calculateQuote">
+            <span>{{ quoteEditPending() ? labels.calculateQuote : labels.copyQuote }}</span>
+          </span>
         </button>
         <div class="quote-copy-note" id="quote-copy-note">
           <span [style.visibility]="message ? 'hidden' : null">{{ labels.copyScope }}</span>
@@ -149,6 +151,7 @@
       </div>
     </app-stay-quote-pricing>
 
+    @let bookingMessage = bookingFeedback();
     <div class="quote-actions cw-action-row">
       <button mat-stroked-button type="button" (click)="goBack()">{{ labels.back }}</button>
       <button
@@ -157,13 +160,22 @@
         cwHelp="quote"
         id="quote-book"
         data-practice="quote-book"
+        [attr.aria-describedby]="bookingMessage ? 'quote-book-note' : null"
         [disabled]="navigating()"
-        (pointerdown)="quoteAction.start($event)"
-        (keydown)="quoteAction.start($event)"
+        (pointerdown)="startQuoteAction($event, 'book')"
+        (keydown)="startQuoteAction($event, 'book')"
         (click)="toBooking($event)"
       >
         {{ labels.book }}
       </button>
     </div>
+    @if (quoteEditPending() || awaitingQuote()) {
+      <div class="quote-book-note" id="quote-book-note">
+        <span class="quote-book-note-reserve" aria-hidden="true">{{
+          labels.quoteReadyToBook
+        }}</span>
+        <span role="status">{{ bookingMessage ? labels[bookingMessage] : '' }}</span>
+      </div>
+    }
   </div>
 </section>
