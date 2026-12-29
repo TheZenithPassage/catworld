@@ -911,6 +911,81 @@ test('Return to the chosen stay when a family has two reservations', async ({ pa
   expect([...unexpected]).toEqual([]);
 });
 
+test('Prepare a memory for a completed stay', async ({ page }) => {
+  const unexpected = new Set();
+  const cats = [
+    { catId: 'nube-cat', name: 'Nube' },
+    { catId: 'oliva-cat', name: 'Oliva' },
+    { catId: 'tilo-cat', name: 'Tilo' },
+  ];
+  const stay = {
+    id: 'memory-stay',
+    status: 'CHECKED_OUT',
+    ownerId: 'valentina',
+    ownerName: 'Valentina Ríos',
+    cats,
+    startAt: '2026-06-05T10:00:00',
+    endAt: '2026-06-09T18:00:00',
+    numberOfNights: 4,
+    agreedAmount: '180000',
+    totalPaid: '180000',
+    remainingAmount: '0',
+  };
+  await page.route('/runtime-config.json', (route) =>
+    route.fulfill({ json: { publicSiteEditing: true } }),
+  );
+  await page.route('/api/stays/overview?*', (route) =>
+    route.fulfill({ json: { items: [stay], page: 0, totalElements: 1, totalPages: 1 } }),
+  );
+  await page.route('/api/stays/memory-stay', (route) =>
+    route.fulfill({ json: { ...stay, stayId: stay.id, payments: [] } }),
+  );
+  await page.route('/api/stays/memory-stay/detail', (route) =>
+    route.fulfill({
+      json: {
+        ...stay,
+        stayId: stay.id,
+        owner: { id: stay.ownerId, fullName: stay.ownerName },
+        cats: { items: cats.map(({ catId, name }) => ({ id: catId, name })), totalElements: 3 },
+      },
+    }),
+  );
+  await page.route('/api/admin/public-site/memories?stayId=memory-stay', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: { configured: true, items: [] } })
+      : route.fallback(),
+  );
+  await openAdminPage(page, '/stays?statusFilter=CHECKED_OUT', unexpected);
+  await page.locator('#stay-memory-stay').click();
+  const detail = page.locator('app-entity-detail-dialog');
+  const memories = detail.getByRole('button', { name: 'Recuerdos', exact: true });
+  await memories.click();
+  const editor = page.getByRole('dialog', { name: 'Recuerdos de la estadía' });
+  const summary = editor.locator('.stay-summary');
+  const chooseVideo = editor.getByRole('button', { name: 'Elegir video' });
+  await expect(summary).toHaveText(
+    /Nube, Oliva, Tilo — Valentina Ríos — 5.*jun.*10:00.*9.*jun.*18:00/,
+  );
+  await expect(editor.locator('video')).toHaveCount(0);
+  const viewport = page.viewportSize();
+  for (const [width, height] of [
+    [390, 844],
+    [1366, 768],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(summary).toBeInViewport({ ratio: 1 });
+    await expect(chooseVideo).toBeInViewport({ ratio: 1 });
+    await expect(chooseVideo).toBeEnabled();
+  }
+  await page.setViewportSize(viewport);
+  await inspect(page, 'stay-memory');
+  await editor.getByRole('button', { name: 'Volver a la estadía' }).click();
+  await expect(editor).toBeHidden();
+  await expect(memories).toBeFocused();
+  expect([...unexpected]).toEqual([]);
+});
+
 test('Return to the latest outstanding balance on the phone', async ({ page }) => {
   const unexpected = new Set();
   const stay = {
