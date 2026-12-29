@@ -18,6 +18,7 @@ import { BACKGROUND_READ } from '../../../../core/auth/background-read';
 import { API_BASE_URL } from '../../../../core/config/api.config';
 import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
 import { Stay } from '../../../stays/models/stay.model';
 import { StayPricingPage } from '../../../stays/pages/stay-pricing-page/stay-pricing-page';
@@ -82,6 +83,7 @@ describe('MonthlyPaymentsPage', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        PracticeAccess,
         provideRouter([
           { path: 'payments', component: MonthlyPaymentsPage },
           {
@@ -261,6 +263,104 @@ describe('MonthlyPaymentsPage', () => {
       expect(harness.routeNativeElement?.textContent).toContain('Familia actualizada');
     },
   );
+
+  it.each(['received', 'outstanding'] as const)(
+    'checks open %s results on foreground return while keeping the row available',
+    async (tab) => {
+      const harness = await RouterTestingHarness.create(
+        '/payments?month=2020-10&tab=' + tab + '&page=1',
+      );
+      if (tab === 'received') respondWithOctoberReceipts(1);
+      else respondWithCollections(1);
+      harness.detectChanges();
+      const originalUrl = router.url;
+      const auth = TestBed.inject(AuthSessionService);
+      auth.login({ accountId: 'operator-1', username: 'operator', role: 'ADMIN' }, 'token');
+      const host = harness.routeNativeElement!;
+      const link = host.querySelector<HTMLAnchorElement>('tbody tr a')!;
+      link.focus();
+
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      const isPaymentsRead = (req: { url: string }) =>
+        req.url === `${API_BASE_URL}/payments/${tab}`;
+      try {
+        document.dispatchEvent(new Event('visibilitychange'));
+        http.expectNone(isPaymentsRead);
+        visibility.mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        window.dispatchEvent(new Event('focus'));
+        const request = expectPayments(tab, '2020-10', 1);
+        expect(request.request.context.get(BACKGROUND_READ)).toBe(true);
+        http.expectNone(isPaymentsRead);
+        harness.detectChanges();
+        expect(host.querySelector('.payment-results [role="status"]')?.textContent).toContain(
+          'Cargando pagos',
+        );
+        expect(host.querySelector('.monthly-total strong')?.textContent?.trim()).toBe('—');
+        expect(document.activeElement).toBe(link);
+
+        const identity = { ownerName: 'Familia actualizada', ownerDeceased: true };
+        request.flush(
+          tab === 'received'
+            ? {
+                payments: {
+                  items: [{ ...receipt, ...identity }],
+                  page: 1,
+                  pageSize: 10,
+                  totalElements: 11,
+                },
+                totalAmount: '30000',
+              }
+            : {
+                stays: {
+                  items: [
+                    { ...pendingStay, ...identity, agreedAmount: '60', remainingAmount: '20' },
+                  ],
+                  page: 1,
+                  pageSize: 10,
+                  totalElements: 11,
+                },
+                knownTotal: '25000',
+                pendingPriceCount: 0,
+              },
+        );
+        harness.detectChanges();
+        expect(router.url).toBe(originalUrl);
+        expect(host.querySelector('tbody .owner')?.textContent).toContain('Familia actualizada');
+        expect(host.querySelector('tbody .owner [role="img"]')).not.toBeNull();
+        expect(document.activeElement).toBe(link);
+      } finally {
+        visibility.mockRestore();
+      }
+    },
+  );
+
+  it('skips foreground checks during practice and while the account is locked', async () => {
+    const harness = await RouterTestingHarness.create('/payments?month=2020-10&tab=received');
+    respondWithOctoberReceipts(0);
+    harness.detectChanges();
+    const auth = TestBed.inject(AuthSessionService);
+    const user = { accountId: 'operator-1', username: 'operator', role: 'ADMIN' } as const;
+    auth.login(user, 'token');
+    const practice = TestBed.inject(PracticeAccess);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const isPaymentsRead = (req: { url: string }) =>
+      req.url === `${API_BASE_URL}/payments/received`;
+    try {
+      practice.enter();
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      http.expectNone(isPaymentsRead);
+
+      practice.reset();
+      auth.idle.update({ user, csrfToken: 'token', idleRemainingMillis: 0 });
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      http.expectNone(isPaymentsRead);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
 
   it.each(['received', 'outstanding'] as const)(
     'marks the deceased owner and only the deceased cat in %s rows',

@@ -77,12 +77,16 @@
     }
   </div>
 
-  <div class="payments-panel payment-results">
+  <div #results class="payments-panel payment-results" tabindex="-1">
     @let result = state();
+    @let refreshing = result.status === 'loaded' && result.refreshing;
     @if (!awaitingEntitySelection() && !entityFilterUpdating() && result.status === 'loaded') {
       <p class="applied-period" data-practice="payments-applied-period">
         {{ appliedPeriod(result.query) }}
       </p>
+      @if (refreshing) {
+        <p class="applied-period" role="status">{{ text().loading }}</p>
+      }
     }
     @if (awaitingEntitySelection()) {
       <p role="status">{{ lookupText().paymentFilterPending }}</p>
@@ -98,10 +102,12 @@
     } @else if (result.view === 'received') {
       <p class="monthly-total">
         <span>{{ text().receivedTotal }}</span>
-        <strong>{{ amount(result.data.totalAmount) }}</strong>
+        <strong>{{ amount(result.data.totalAmount, refreshing) }}</strong>
       </p>
       @if (!result.data.payments.items.length) {
-        <app-ui-state kind="empty" [message]="text().emptyReceived" />
+        @if (!refreshing) {
+          <app-ui-state kind="empty" [message]="text().emptyReceived" />
+        }
       } @else {
         <div
           cwRecordList
@@ -144,7 +150,7 @@
                   </td>
                   <td class="money row-total">
                     <span class="cell-label" aria-hidden="true">{{ text().amount }}</span>
-                    {{ amount(payment.amount) }}
+                    {{ amount(payment.amount, refreshing) }}
                   </td>
                   <td class="notes">
                     <span class="cell-label" aria-hidden="true">{{ text().concept }}</span
@@ -188,7 +194,7 @@
             <span>{{ text().outstandingTotal }}</span>
             <small>{{ text().outstandingTotalScope }}</small>
           </div>
-          <strong>{{ amount(result.data.knownTotal) }}</strong>
+          <strong>{{ amount(result.data.knownTotal, refreshing) }}</strong>
         </div>
       }
       @if (result.data.pendingPriceCount > 0 || result.query.pricePendingOnly) {
@@ -199,7 +205,11 @@
             [attr.aria-pressed]="result.query.pricePendingOnly"
             (click)="togglePricePendingOnly()"
           >
-            {{ text().pendingPriceCount(result.data.pendingPriceCount) }}
+            {{
+              refreshing
+                ? text().pendingPrice
+                : text().pendingPriceCount(result.data.pendingPriceCount)
+            }}
             @if (result.query.pricePendingOnly) {
               · {{ text().clearFilter }}
             }
@@ -207,16 +217,18 @@
         </div>
       }
       @if (!result.data.stays.items.length) {
-        <app-ui-state
-          kind="empty"
-          [message]="
-            pricePendingOnly()
-              ? text().emptyPendingPrice
-              : scope() === 'all'
-                ? text().emptyAllOutstanding
-                : text().emptyOutstanding
-          "
-        />
+        @if (!refreshing) {
+          <app-ui-state
+            kind="empty"
+            [message]="
+              pricePendingOnly()
+                ? text().emptyPendingPrice
+                : scope() === 'all'
+                  ? text().emptyAllOutstanding
+                  : text().emptyOutstanding
+            "
+          />
+        }
       } @else {
         <div
           cwRecordList
@@ -268,16 +280,18 @@
                   <td class="money" [class.pending-price]="stay.agreedAmount === null">
                     <span class="cell-label" aria-hidden="true">{{ text().agreedAmount }}</span>
                     {{
-                      stay.agreedAmount === null ? text().pendingPrice : amount(stay.agreedAmount)
+                      !refreshing && stay.agreedAmount === null
+                        ? text().pendingPrice
+                        : amount(stay.agreedAmount, refreshing)
                     }}
                   </td>
                   <td class="money">
                     <span class="cell-label" aria-hidden="true">{{ text().paidAmount }}</span>
-                    {{ amount(stay.paidAmount) }}
+                    {{ amount(stay.paidAmount, refreshing) }}
                   </td>
                   <td class="money row-total">
                     <span class="cell-label" aria-hidden="true">{{ text().balance }}</span>
-                    {{ stay.remainingAmount === null ? '—' : amount(stay.remainingAmount) }}
+                    {{ amount(stay.remainingAmount, refreshing) }}
                   </td>
                   <td class="notes">
                     <span class="cell-label" aria-hidden="true">{{ text().stayNotes }}</span

@@ -10,6 +10,7 @@ import {
   effect,
   ElementRef,
   inject,
+  Signal,
   signal,
   untracked,
   viewChild,
@@ -21,7 +22,7 @@ import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { catchError, EMPTY, filter, map, merge, of, startWith, switchMap } from 'rxjs';
+import { catchError, filter, map, merge, of, startWith, switchMap } from 'rxjs';
 
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { backgroundReadContext } from '../../../../core/auth/background-read';
@@ -43,6 +44,7 @@ import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { CatLookup } from '../../../cats/models/cat.model';
 import { OwnerLookup, OwnerLookupCat } from '../../../owners/models/owner.model';
 import type { StayOverviewStatus } from '../../../stays/models/stay.model';
+import { stayForegroundReturns } from '../../../stays/services/stay-status-reads';
 import { formatPesos } from '../../../stays/utils/stay-money.util';
 import { BACKEND_STAY_STATUS } from '../../../stays/utils/stay-status.util';
 
@@ -105,6 +107,7 @@ type LoadedPayments = {
   status: 'loaded';
   query: PaymentQuery;
   pricingState: { stayPricingOrigin: string };
+  refreshing?: true;
 } & (
   | { view: 'received'; data: MonthlyReceipts }
   | { view: 'outstanding'; data: MonthlyCollections }
@@ -153,6 +156,7 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
 })
 export class MonthlyPaymentsPage {
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthSessionService);
   private readonly practice = inject(PracticeAccess, { optional: true });
   private readonly i18n = inject(I18nService);
   private readonly config = inject(RuntimeConfigService);
@@ -168,7 +172,9 @@ export class MonthlyPaymentsPage {
   private readonly ownerSelector = viewChild<RemoteEntitySelector<OwnerLookup>>('ownerSelector');
   private readonly catSelector = viewChild<RemoteEntitySelector<CatLookup>>('catSelector');
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+  private readonly results = viewChild<ElementRef<HTMLElement>>('results');
   private returnLink = this.captureReturnLink();
+  private refreshFocus: Element | null = null;
 
   readonly text = computed(() => this.i18n.text().monthlyPayments);
   readonly lookupText = computed(() => this.i18n.text().entityLookup);
@@ -219,20 +225,29 @@ export class MonthlyPaymentsPage {
     retry: this.retryCount(),
   }));
 
-  readonly state = toSignal(
+  readonly state: Signal<LoadState> = toSignal(
     merge(
-      toObservable(this.query).pipe(map((query) => ({ query, resumed: false }))),
-      inject(AuthSessionService).sessionResumed.pipe(
+      toObservable(this.query).pipe(map((query) => ({ query, refresh: false }))),
+      merge(
+        stayForegroundReturns(this.document).pipe(
+          filter(
+            () =>
+              this.document.visibilityState === 'visible' &&
+              !!this.auth.authenticated() &&
+              !this.auth.idle.locked() &&
+              this.auth.logoutState() === 'idle',
+          ),
+        ),
+        this.auth.sessionResumed,
+      ).pipe(
         filter(() => (this.practice?.current ?? 'ordinary') === 'ordinary'),
-        map(() => ({ query: this.query(), resumed: true })),
+        map(() => ({ query: this.query(), refresh: true })),
       ),
     ).pipe(
-      switchMap(({ query, resumed }) => {
+      map(({ query, refresh }) => {
         const { month, tab, page, scope, ownerId, catId, pricePendingOnly, retry } = query;
         const loaded = this.loadedQuery;
-        // Replacing the URL after clamping can reuse the response already showing that page.
-        if (
-          !resumed &&
+        const samePage =
           loaded?.month === month &&
           loaded.tab === tab &&
           loaded.page === page &&
@@ -240,17 +255,30 @@ export class MonthlyPaymentsPage {
           loaded.ownerId === ownerId &&
           loaded.catId === catId &&
           loaded.pricePendingOnly === pricePendingOnly &&
-          loaded.retry === retry
-        ) {
-          return EMPTY;
+          loaded.retry === retry;
+        return { query, refresh, samePage };
+      }),
+      // Replacing the URL after clamping can reuse the page without canceling a refresh.
+      filter(({ refresh, samePage }) => refresh || !samePage),
+      switchMap(({ query, refresh, samePage }) => {
+        const { month, tab, page, scope, ownerId, catId, pricePendingOnly } = query;
+        const previous = refresh && samePage ? untracked(this.state) : null;
+        let loading: LoadState = { status: 'loading' };
+        if (previous?.status === 'loaded') {
+          // Keep the focused row mounted while its balance is being checked.
+          const active = this.document.activeElement;
+          this.refreshFocus = this.results()?.nativeElement.contains(active) ? active : null;
+          loading = { ...previous, refreshing: true };
+        } else {
+          this.refreshFocus = null;
+          this.loadedQuery = null;
         }
-        this.loadedQuery = null;
         const params: Record<string, string | number | boolean> =
           scope === 'all' ? { page, scope } : { month, page };
         if (pricePendingOnly) params['pricePendingOnly'] = true;
         if (ownerId) params['ownerId'] = ownerId;
         if (catId) params['catId'] = catId;
-        const options = { params, context: backgroundReadContext(resumed) };
+        const options = { params, context: backgroundReadContext(refresh) };
         const request =
           tab === 'received'
             ? this.http.get<MonthlyReceipts>(`${API_BASE_URL}/payments/received`, options).pipe(
@@ -278,8 +306,11 @@ export class MonthlyPaymentsPage {
                   ),
                 );
         return request.pipe(
-          startWith({ status: 'loading' } as const),
-          catchError(() => of({ status: 'error' } as const)),
+          startWith(loading),
+          catchError(() => {
+            this.loadedQuery = null;
+            return of({ status: 'error' } as const);
+          }),
         );
       }),
     ),
@@ -306,6 +337,7 @@ export class MonthlyPaymentsPage {
       if (
         this.router.currentNavigation() ||
         result.status !== 'loaded' ||
+        result.refreshing ||
         result.query !== this.query()
       ) {
         return;
@@ -317,19 +349,20 @@ export class MonthlyPaymentsPage {
     });
     afterRenderEffect(() => {
       const result = this.state();
+      if (result.status === 'loading' || (result.status === 'loaded' && result.refreshing)) return;
+      const focused = this.refreshFocus;
+      this.refreshFocus = null;
+      if (focused && !focused.isConnected && this.document.activeElement === this.document.body) {
+        this.results()?.nativeElement.focus();
+      }
       if (!this.returnLink || result.status !== 'loaded') return;
       const linkId = this.returnLink;
-      this.returnLink = null;
       // Let the router's initial scroll settle after it has rendered the new page.
       setTimeout(() => {
         const host = this.element.nativeElement;
-        if (
-          !host.isConnected ||
-          this.state() !== result ||
-          this.document.activeElement !== this.document.body
-        ) {
-          return;
-        }
+        if (!host.isConnected || this.state() !== result) return;
+        this.returnLink = null;
+        if (this.document.activeElement !== this.document.body) return;
         const link = this.document.getElementById(linkId);
         const target = link && host.contains(link) ? link : this.heading()?.nativeElement;
         target?.focus({ preventScroll: true });
@@ -410,8 +443,8 @@ export class MonthlyPaymentsPage {
     return { date: this.date(value.slice(0, 10)), time: value.slice(11, 16) };
   }
 
-  amount(value: string): string {
-    return formatPesos(value, this.i18n.formattingLocale());
+  amount(value: string | null, refreshing = false): string {
+    return refreshing || value === null ? '—' : formatPesos(value, this.i18n.formattingLocale());
   }
 
   statusLabel(status: StayOverviewStatus): string {
