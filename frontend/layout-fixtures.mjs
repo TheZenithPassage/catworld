@@ -192,6 +192,14 @@ export async function checkAdjustedQuote(page) {
     expect(
       Math.abs((await footer.boundingBox()).y - price.y - distanceToFooter.get(width)),
     ).toBeLessThan(1);
+    // Measure layout with room for feedback. The viewport edge is exercised separately below.
+    await copy.evaluate((button) =>
+      button.parentElement.scrollIntoView({
+        block: 'center',
+        inline: 'nearest',
+        behavior: 'instant',
+      }),
+    );
     // Let navigation finish collapsing and verify the target is reachable before measuring it.
     await copy.click({ trial: true });
     const before = await copy.boundingBox();
@@ -204,7 +212,7 @@ export async function checkAdjustedQuote(page) {
     for (const denied of [true, false]) {
       await page.evaluate((deny) => (window.denyCopy = deny), denied);
       await copy.click();
-      await expect(status).toHaveText(denied ? 'No se pudo copiar.' : 'Cotización copiada.');
+      await expect(status).toHaveText(denied ? 'No se copió. Ver texto' : 'Cotización copiada.');
       expect(await copy.boundingBox()).toEqual(before);
       expect(await footer.boundingBox()).toEqual(bottom);
       const note = await status.boundingBox();
@@ -221,6 +229,47 @@ export async function checkAdjustedQuote(page) {
       'Precio final: ' + (await total.innerText()).trim(),
     ].join('\n'),
   );
+
+  await page.setViewportSize({ width: 320, height: 700 });
+  const sidebar = page.locator('.sidebar');
+  for (const denied of [false, true]) {
+    await copy.evaluate((button) => {
+      const navigation = document.querySelector('.sidebar')?.getBoundingClientRect();
+      const navigationTop = navigation?.height ? navigation.top : innerHeight;
+      window.scrollBy(0, button.getBoundingClientRect().bottom - navigationTop + 4);
+    });
+    await page.evaluate((deny) => (window.denyCopy = deny), denied);
+    await copy.click();
+    await expect(status).toHaveText(denied ? 'No se copió. Ver texto' : 'Cotización copiada.');
+    await expect
+      .poll(async () => {
+        const noteBounds = await status.boundingBox();
+        const visibleBottom = (await sidebar.boundingBox())?.y ?? page.viewportSize().height;
+        return visibleBottom - noteBounds.y - noteBounds.height;
+      })
+      .toBeGreaterThan(0);
+  }
+  const manualCopy = page.getByRole('textbox', { name: 'Texto de la cotización' });
+  await expect(manualCopy).toHaveCount(0);
+  await page.getByRole('button', { name: 'No se copió. Ver texto' }).click();
+  await expect(manualCopy).toBeFocused();
+  const field = page.locator('mat-form-field').filter({ has: manualCopy });
+  await expect(field).toBeInViewport({ ratio: 1 });
+  const { y, height } = await field.boundingBox();
+  expect(y + height).toBeLessThanOrEqual(
+    (await sidebar.boundingBox())?.y ?? page.viewportSize().height,
+  );
+  const copiedQuote = await page.evaluate(() => window.copiedQuote);
+  await expect(manualCopy).toHaveValue(copiedQuote);
+  expect(await manualCopy.evaluate((node) => [node.selectionStart, node.selectionEnd])).toEqual([
+    0,
+    copiedQuote.length,
+  ]);
+  // Leave the fixture at the settled quote for callers that continue editing.
+  await page.evaluate(() => (window.denyCopy = false));
+  await copy.click();
+  await expect(status).toHaveText('Cotización copiada.');
+  await page.setViewportSize(viewport);
   expect([...unexpected]).toEqual([]);
 }
 

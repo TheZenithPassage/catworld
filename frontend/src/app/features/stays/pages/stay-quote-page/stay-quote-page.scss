@@ -91,7 +91,7 @@
   gap: 0.35rem;
 }
 
-.quote-copy-action button {
+.quote-copy-action > button {
   min-block-size: 2.75rem;
 }
 
@@ -126,6 +126,30 @@
 .quote-book-note > span {
   grid-area: 1 / 1;
   align-self: center;
+}
+
+// The ready message can wrap onto an extra line after the calculation settles.
+.quote-copy-note-awaiting {
+  scroll-margin-block-end: 1lh;
+}
+
+.quote-copy-recovery {
+  position: relative;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+// Extend the tap target into the surrounding gap without moving the actions.
+.quote-copy-recovery::after {
+  position: absolute;
+  inset: -3px 0;
+  content: '';
 }
 
 .quote-book-note-reserve {

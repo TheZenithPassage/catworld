@@ -2,7 +2,16 @@ import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-pick
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { DOCUMENT } from '@angular/common';
-import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
@@ -25,6 +34,10 @@ import { StayQuoteBasis, StayQuoteDraft } from '../../models/stay-quote.model';
 import { formatPesos } from '../../utils/stay-money.util';
 
 type QuoteDestination = 'copy' | 'book';
+type QuoteClipboardResult = { quote: StayQuoteDraft } & (
+  | { message: 'quoteCopied' }
+  | { message: 'quoteCopyFailed'; text: string; expanded: boolean }
+);
 
 @Component({
   selector: 'app-stay-quote-page',
@@ -49,12 +62,13 @@ export class StayQuotePage {
   private readonly creationFlow = inject(CreationFlowService);
   private readonly businessTime = inject(BusinessTimeService);
   private readonly i18n = inject(I18nService);
+  private readonly injector = inject(Injector);
   private readonly pricing = viewChild(StayQuotePricing);
+  private readonly copyNote = viewChild<ElementRef<HTMLElement>>('copyNote');
+  private readonly bookingNote = viewChild<ElementRef<HTMLElement>>('bookingNote');
+  private readonly manualCopyField = viewChild<ElementRef<HTMLTextAreaElement>>('manualCopyField');
   private readonly feedback = new FormFeedback();
-  private readonly clipboardResult = signal<{
-    quote: StayQuoteDraft;
-    message: 'quoteCopied' | 'quoteCopyFailed';
-  } | null>(null);
+  private readonly clipboardResult = signal<QuoteClipboardResult | null>(null);
   protected readonly quoteAction = new QuoteAction(() => this.copyableQuote());
   protected readonly awaitingQuote = signal<QuoteDestination | null>(null);
   protected readonly copyingQuote = signal(false);
@@ -158,12 +172,19 @@ export class StayQuotePage {
       (this.parsedCatCount() !== null && this.confirmedCatCount() === null) ||
       this.pricing()?.priceEditing(),
   );
+  private readonly currentClipboardResult = computed(() => {
+    const result = this.clipboardResult();
+    return result?.quote === this.copyableQuote() ? result : null;
+  });
   protected readonly copyFeedback = computed(() => {
     if (this.copyingQuote()) return 'quoteCopyPending';
     if (this.pricing()?.calculating()) return 'loading';
     if (this.awaitingQuote() === 'copy' && this.copyableQuote()) return 'quoteReadyToCopy';
-    const result = this.clipboardResult();
-    return result && result.quote === this.copyableQuote() ? result.message : null;
+    return this.currentClipboardResult()?.message ?? null;
+  });
+  protected readonly manualCopyText = computed(() => {
+    const result = this.currentClipboardResult();
+    return result?.message === 'quoteCopyFailed' && result.expanded ? result.text : null;
   });
   protected readonly bookingFeedback = computed(() => {
     if (this.awaitingQuote() !== 'book') return null;
@@ -199,7 +220,12 @@ export class StayQuotePage {
     if (this.navigating() || this.copyingQuote()) return;
     const quote = this.prepareQuote('copy', event);
     const total = quote?.preview.total;
-    if (!quote || total == null) return;
+    const button = event.currentTarget as HTMLButtonElement;
+    const focused = button.ownerDocument.activeElement;
+    if (!quote || total == null) {
+      if (this.awaitingQuote() === 'copy') this.revealQuoteFeedback('copy', button, focused);
+      return;
+    }
 
     const { request } = quote;
     const labels = this.copy();
@@ -215,14 +241,69 @@ export class StayQuotePage {
     this.awaitingQuote.set(null);
     this.copyingQuote.set(true);
     this.clipboardResult.set(null);
+    let result: QuoteClipboardResult;
     try {
       await navigator.clipboard.writeText(text);
-      this.clipboardResult.set({ quote, message: 'quoteCopied' });
+      result = { quote, message: 'quoteCopied' };
     } catch {
-      this.clipboardResult.set({ quote, message: 'quoteCopyFailed' });
-    } finally {
-      this.copyingQuote.set(false);
+      result = { quote, message: 'quoteCopyFailed', text, expanded: false };
     }
+
+    this.copyingQuote.set(false);
+    if (quote === this.copyableQuote()) {
+      this.clipboardResult.set(result);
+      this.revealQuoteFeedback('copy', button, focused);
+    }
+  }
+
+  private revealQuoteFeedback(
+    destination: QuoteDestination,
+    button: HTMLButtonElement,
+    focused: Element | null,
+  ): void {
+    afterNextRender(
+      () => {
+        const copying = destination === 'copy';
+        const message = copying ? this.copyFeedback() : this.bookingFeedback();
+        if (!message || this.scheduleIssue()) return;
+
+        const document = button.ownerDocument;
+        const window = document.defaultView;
+        if (!window || document.activeElement !== focused) return;
+
+        const viewport = window.visualViewport;
+        const top = viewport?.offsetTop ?? 0;
+        const bottom = top + (viewport?.height ?? window.innerHeight);
+        const bounds = button.getBoundingClientRect();
+        if (bounds.bottom <= top || bounds.top >= bottom) return;
+
+        const note = copying ? this.copyNote() : this.bookingNote();
+        note?.nativeElement.scrollIntoView?.({
+          block: 'nearest',
+          inline: 'nearest',
+          behavior: 'instant',
+        });
+      },
+      { injector: this.injector },
+    );
+  }
+
+  protected revealManualCopy(): void {
+    const result = this.currentClipboardResult();
+    if (result?.message !== 'quoteCopyFailed') return;
+
+    this.clipboardResult.set({ ...result, expanded: true });
+    afterNextRender(
+      () => {
+        const field = this.manualCopyField()?.nativeElement;
+        if (!field) return;
+        field.focus({ preventScroll: true });
+        field
+          .closest('mat-form-field')
+          ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      },
+      { injector: this.injector },
+    );
   }
 
   changeTransfer(leg: 'arrival' | 'departure', required: boolean): void {
@@ -297,7 +378,13 @@ export class StayQuotePage {
   toBooking(event?: MouseEvent): void {
     if (this.navigating()) return;
     const draft = this.prepareQuote('book', event);
-    if (!draft) return;
+    if (!draft) {
+      const button = event?.currentTarget as HTMLButtonElement | undefined;
+      if (button && this.awaitingQuote() === 'book') {
+        this.revealQuoteFeedback('book', button, button.ownerDocument.activeElement);
+      }
+      return;
+    }
     this.awaitingQuote.set(null);
 
     const { request, preview } = draft;

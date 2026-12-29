@@ -86,7 +86,10 @@ export const STAY_QUOTE_TRANSLATIONS = {
     quoteReadyToCopy: 'Precio actualizado. Volvé a pulsar Copiar.',
     quoteReadyToBook: 'Precio actualizado. Volvé a pulsar Continuar.',
     quoteCopied: 'Cotización copiada.',
-    quoteCopyFailed: 'No se pudo copiar.',
+    quoteCopyFailed: 'No se copió. Ver texto',
+    quoteCopyText: 'Texto de la cotización',
+    quoteCopyInstructions:
+      'Seleccioná el texto y copialo con el menú del dispositivo o el teclado.',
     book: 'Continuar a la reserva',
   },
   en: {
@@ -176,7 +179,9 @@ export const STAY_QUOTE_TRANSLATIONS = {
     quoteCopyPending: 'Copying quote…',
     quoteReadyToCopy: 'Price updated. Press Copy again.',
     quoteReadyToBook: 'Price updated. Press Continue again.',
-    quoteCopyFailed: 'Couldn’t copy.',
+    quoteCopyFailed: 'Copy failed. View text',
+    quoteCopyText: 'Quote text',
+    quoteCopyInstructions: 'Select the text and copy it using your device menu or keyboard.',
     book: 'Continue to booking',
   },
 };
