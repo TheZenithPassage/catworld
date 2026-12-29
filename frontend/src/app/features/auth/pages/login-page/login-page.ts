@@ -17,7 +17,7 @@ import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatError, MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize, Observable, Subscription, tap, timeout, TimeoutError, timer } from 'rxjs';
 
 import { AuthApiService } from '../../../../core/auth/auth-api.service';
@@ -63,6 +63,7 @@ function isTemporaryDemoError(error: unknown): boolean {
     MatSuffix,
     PasswordRetryNotice,
     PasswordVisibility,
+    RouterLink,
     TrimRequiredDirective,
     UiStateComponent,
   ],

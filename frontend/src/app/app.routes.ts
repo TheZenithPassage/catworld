@@ -42,6 +42,12 @@ const privateSettings = {
   ],
 } satisfies Partial<Route>;
 
+const privateLogin = {
+  canActivate: [
+    () => !inject(RuntimeConfigService).demoMode() || inject(Router).createUrlTree(['/login']),
+  ],
+} satisfies Partial<Route>;
+
 export const routes: Routes = [
   {
     path: 'practice',
@@ -51,12 +57,26 @@ export const routes: Routes = [
   },
   {
     path: 'login/verify-recovery-email',
-    canActivate: [
-      () => !inject(RuntimeConfigService).demoMode() || inject(Router).createUrlTree(['/login']),
-    ],
+    ...privateLogin,
     loadComponent: () =>
       import('./features/auth/pages/recovery-email-page/verify-recovery-email-page').then(
         (m) => m.VerifyRecoveryEmailPage,
+      ),
+  },
+  {
+    path: 'login/recover',
+    ...privateLogin,
+    loadComponent: () =>
+      import('./features/auth/pages/password-recovery-page/request-password-reset-page').then(
+        (m) => m.RequestPasswordResetPage,
+      ),
+  },
+  {
+    path: 'login/reset-password',
+    ...privateLogin,
+    loadComponent: () =>
+      import('./features/auth/pages/password-recovery-page/reset-password-page').then(
+        (m) => m.ResetPasswordPage,
       ),
   },
   {

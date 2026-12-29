@@ -118,9 +118,24 @@ public class AuthSessionController {
     }
 
     record SessionState(AuthUserResponseDTO user, String csrfToken, Long idleRemainingMillis, Long idleTimeoutMillis,
-                        String accountRevision, boolean accessRevoked) {}
+                        String accountRevision, boolean accessRevoked) {
+        @Override
+        public String toString() {
+            return "SessionState[redacted]";
+        }
+    }
 
-    record LoginRequest(String username, String password, boolean rememberMe) {}
+    record LoginRequest(String username, String password, boolean rememberMe) {
+        @Override
+        public String toString() {
+            return "LoginRequest[redacted]";
+        }
+    }
 
-    record PasswordChange(String currentPassword, String password, String confirmation) {}
+    record PasswordChange(String currentPassword, String password, String confirmation) {
+        @Override
+        public String toString() {
+            return "PasswordChange[redacted]";
+        }
+    }
 }

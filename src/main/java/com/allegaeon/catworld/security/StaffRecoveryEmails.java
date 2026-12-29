@@ -1,11 +1,8 @@
 package com.allegaeon.catworld.security;
 
 import com.allegaeon.catworld.model.StaffRecoveryEmail;
-import com.allegaeon.catworld.model.UserAccount;
+import com.allegaeon.catworld.repository.StaffPasswordResetRepository;
 import com.allegaeon.catworld.repository.StaffRecoveryEmailRepository;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityNotFoundException;
-import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -13,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Duration;
-import java.util.UUID;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -25,7 +22,8 @@ public class StaffRecoveryEmails {
     private final StaffCredentialProof credentials;
     private final StaffRecoveryTokens tokens;
     private final StaffRecoveryEmailRepository emails;
-    private final EntityManager entities;
+    private final StaffPasswordResetRepository resets;
+    private final StaffAccountLock accounts;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -43,7 +41,7 @@ public class StaffRecoveryEmails {
     @Transactional
     public String request(Authentication session, String currentPassword, String address) {
         var proof = credentials.verify(session, currentPassword);
-        var account = lockAccount(proof.accountId());
+        var account = accounts.forUpdate(proof.accountId());
         if (account == null || !account.isEnabled()
                 || !proof.accountVersion().equals(DatabaseUserDetailsService.versionOf(account))) {
             throw StaffCredentialProof.changedSession();
@@ -66,27 +64,18 @@ public class StaffRecoveryEmails {
         var hash = tokens.digest(PURPOSE, token);
         var id = emails.findPendingAccountId(hash).orElse(null);
         if (id == null) return false;
-        var account = lockAccount(id);
+        var account = accounts.forUpdate(id);
         if (account == null || !account.isEnabled()) return false;
         return emails.findForUpdate(id).filter(email -> hash.equals(email.getPendingTokenHash())
                 && email.getPendingExpiresAt().isAfter(clock.instant())
                 && DatabaseUserDetailsService.versionOf(account).equals(email.getPendingAccountVersion()))
                 .map(email -> {
+                    if (!Objects.equals(email.getVerifiedEmail(), email.getPendingEmail())) {
+                        resets.revokeForAccount(id);
+                    }
                     email.verify();
                     return true;
                 }).orElse(false);
-    }
-
-    private UserAccount lockAccount(UUID id) {
-        var account = entities.find(UserAccount.class, id);
-        if (account == null) return null;
-        try {
-            // Refresh accounts already read by the session filter before acquiring the lock.
-            entities.refresh(account, LockModeType.PESSIMISTIC_WRITE);
-            return account;
-        } catch (EntityNotFoundException removed) {
-            return null;
-        }
     }
 
     private long retryAfter(StaffRecoveryEmail email) {
@@ -95,7 +84,12 @@ public class StaffRecoveryEmails {
         return remaining.isPositive() ? remaining.toSeconds() + (remaining.getNano() == 0 ? 0 : 1) : 0;
     }
 
-    public record State(String verifiedEmail, String pendingEmail) {}
+    public record State(String verifiedEmail, String pendingEmail) {
+        @Override
+        public String toString() {
+            return "State[redacted]";
+        }
+    }
 
     public static final class SendPaused extends RuntimeException {
         private final long retryAfterSeconds;

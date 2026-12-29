@@ -223,6 +223,11 @@
               </button>
             </div>
           </form>
+          @if (!demoMode()) {
+            <a mat-button class="password-recovery-link" routerLink="/login/recover">
+              {{ text().auth.login.forgotPassword }}
+            </a>
+          }
         }
       }
 

@@ -117,6 +117,12 @@ class DemoSecurityTest {
                         .with(httpBasic("demo", "internal-demo-password")))
                 .andExpect(status().isForbidden())
                 .andExpect(result -> assertNull(result.getRequest().getSession(false)));
+        for (String endpoint : new String[]{StaffSessions.RECOVERY_EMAIL_PATH, StaffSessions.VERIFY_RECOVERY_EMAIL_PATH,
+                StaffSessions.REQUEST_PASSWORD_RESET_PATH, StaffSessions.CONFIRM_PASSWORD_RESET_PATH}) {
+            mockMvc.perform(post(endpoint).cookie(remembered).with(httpBasic("demo", "internal-demo-password"))
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isForbidden());
+        }
         mockMvc.perform(get("/api/owners").cookie(remembered))
                 .andExpect(status().isUnauthorized())
                 .andExpect(result -> assertNull(result.getRequest().getSession(false)));

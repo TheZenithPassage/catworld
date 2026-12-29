@@ -13,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.WebUtils;
@@ -32,7 +33,10 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
     private static final RequestMatcher SIGN_OUT = PATH.matcher(HttpMethod.DELETE, StaffSessions.PATH);
     private static final RequestMatcher CHANGE_PASSWORD = PATH.matcher(HttpMethod.POST, StaffSessions.PASSWORD_PATH);
     private static final RequestMatcher RECOVERY_EMAIL = PATH.matcher(StaffSessions.RECOVERY_EMAIL_PATH);
-    private static final RequestMatcher VERIFY_RECOVERY_EMAIL = PATH.matcher(HttpMethod.POST, StaffSessions.VERIFY_RECOVERY_EMAIL_PATH);
+    private static final RequestMatcher PUBLIC_RECOVERY_ACTIONS = new OrRequestMatcher(
+            PATH.matcher(HttpMethod.POST, StaffSessions.VERIFY_RECOVERY_EMAIL_PATH),
+            PATH.matcher(HttpMethod.POST, StaffSessions.REQUEST_PASSWORD_RESET_PATH),
+            PATH.matcher(HttpMethod.POST, StaffSessions.CONFIRM_PASSWORD_RESET_PATH));
     private static final String ACCESS_REVOKED = StaffSessionRequestFilter.class.getName() + ".ACCESS_REVOKED";
 
     private final StaffSessions sessions;
@@ -41,7 +45,7 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !API.matches(request) || HttpMethod.OPTIONS.matches(request.getMethod()) || VERIFY_RECOVERY_EMAIL.matches(request);
+        return !API.matches(request) || HttpMethod.OPTIONS.matches(request.getMethod()) || PUBLIC_RECOVERY_ACTIONS.matches(request);
     }
 
     @Override
@@ -129,7 +133,7 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
 
     public static boolean requiresCsrf(HttpServletRequest request) {
         return CsrfFilter.DEFAULT_CSRF_MATCHER.matches(request)
-                && !VERIFY_RECOVERY_EMAIL.matches(request)
+                && !PUBLIC_RECOVERY_ACTIONS.matches(request)
                 && (SIGN_IN.matches(request)
                 || DatabaseUserDetailsService.authenticatedAccountId(
                         SecurityContextHolder.getContext().getAuthentication()) != null);

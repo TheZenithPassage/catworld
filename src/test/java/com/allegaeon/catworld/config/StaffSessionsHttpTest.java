@@ -69,6 +69,8 @@ class StaffSessionsHttpTest {
     private static final String CHANGE_PASSWORD = StaffSessions.PASSWORD_PATH;
     private static final String RECOVERY_EMAIL = StaffSessions.RECOVERY_EMAIL_PATH;
     private static final String VERIFY_EMAIL = StaffSessions.VERIFY_RECOVERY_EMAIL_PATH;
+    private static final String REQUEST_RESET = StaffSessions.REQUEST_PASSWORD_RESET_PATH;
+    private static final String CONFIRM_RESET = StaffSessions.CONFIRM_PASSWORD_RESET_PATH;
     private static final String ACCOUNT = StaffSessions.ACCOUNT_HEADER;
     private static final String CSRF = StaffSessions.CSRF_HEADER;
     private static final String PASSWORD = "fixture-password";
@@ -497,6 +499,123 @@ class StaffSessionsHttpTest {
     }
 
     @Test
+    void resetRequestDisclosesNoAccountStateAndOneConfirmationRevokesOnlyThatAccount() throws Exception {
+        var staff = createAccount(UserRole.STAFF);
+        var configured = openSession(staff, true);
+        var ordinary = openSession(staff);
+        var other = openSession(createAccount(UserRole.ADMIN), true);
+        var pendingOnly = createAccount(UserRole.STAFF);
+        var pendingSession = openSession(pendingOnly);
+        var disabled = createAccount(UserRole.STAFF);
+        var disabledSession = openSession(disabled);
+        var addresses = new String[]{"recover@example.test", "pending@example.test", "disabled@example.test"};
+        assertEquals(200, requestEmail(configured, addresses[0]).statusCode());
+        assertEquals(200, requestEmail(pendingSession, addresses[1]).statusCode());
+        assertEquals(200, requestEmail(disabledSession, addresses[2]).statusCode());
+        var verificationMail = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail, times(3)).send(verificationMail.capture());
+        var firstLink = deliveredLink(verificationMail.getAllValues().getFirst(), addresses[0]);
+        var disabledLink = deliveredLink(verificationMail.getAllValues().getLast(), addresses[2]);
+        assertEquals(204, send("POST", VERIFY_EMAIL, null, verification(firstLink)).statusCode());
+        assertEquals(204, send("POST", VERIFY_EMAIL, null, verification(disabledLink)).statusCode());
+        transactions.executeWithoutResult(status -> accounts.updateEnabled(disabled.getId(), false, disabled.getUpdatedAt().plusSeconds(10)));
+        clearInvocations(mail);
+
+        for (String username : new String[]{"unknown-fixture", pendingOnly.getUsername(), disabled.getUsername(), staff.getUsername()}) {
+            var response = send("POST", REQUEST_RESET, null, resetRequest(username));
+            assertEquals(202, response.statusCode());
+            assertEquals("", response.body());
+            assertEquals("no-store", header(response, "Cache-Control"));
+            assertTrue(response.headers().allValues("Set-Cookie").isEmpty());
+        }
+        var resetMail = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail, timeout(3000)).send(resetMail.capture());
+        var link = resetLink(resetMail.getValue(), addresses[0]);
+        assertEquals(staff.getPasswordHash(), accounts.findById(staff.getId()).orElseThrow().getPasswordHash());
+        var rejected = send("POST", CONFIRM_RESET, null, resetPassword(link, "short"));
+        assertEquals(400, rejected.statusCode());
+        assertEquals("PASSWORD_TOO_SHORT", JsonPath.read(rejected.body(), "$.password"));
+
+        var newPassword = "  nueva frase de recepción  ";
+        try (var concurrent = Executors.newFixedThreadPool(2)) {
+            var first = concurrent.submit(() -> send("POST", CONFIRM_RESET, null, resetPassword(link, newPassword)));
+            var second = concurrent.submit(() -> send("POST", CONFIRM_RESET, null, resetPassword(link, newPassword)));
+            var results = java.util.stream.Stream.of(first.get(8, TimeUnit.SECONDS), second.get(8, TimeUnit.SECONDS))
+                    .map(HttpResponse::statusCode).sorted().toList();
+            assertEquals(java.util.List.of(204, 400), results);
+        }
+        assertNull(JsonPath.read(send("GET", SESSION, configured.rememberCookie(), null).body(), "$.user"));
+        assertTrue(accessRevoked(send("GET", SESSION, ordinary.cookie(), null)));
+        assertEquals(other.id(), accountId(send("GET", SESSION, other.rememberCookie(), null)));
+        var visitor = send("GET", SESSION, null, null);
+        var cookie = cookieValue(sessionCookie(visitor));
+        assertError(401, "Unauthorized", send("POST", SESSION, cookie, login(staff, PASSWORD), CSRF, csrf(visitor)));
+        assertEquals(staff.getId().toString(), accountId(send("POST", SESSION, cookie, login(staff, newPassword), CSRF, csrf(visitor))));
+    }
+
+    @Test
+    void resetRequestDoesNotRetryFailedMailOrChangeEitherPassword() throws Exception {
+        var first = createAccount(UserRole.STAFF);
+        var second = createAccount(UserRole.STAFF);
+        var firstAddress = "failed-reset@example.test";
+        var secondAddress = "next-reset@example.test";
+        assertEquals(200, requestEmail(openSession(first), firstAddress).statusCode());
+        assertEquals(200, requestEmail(openSession(second), secondAddress).statusCode());
+        var verification = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail, times(2)).send(verification.capture());
+        assertEquals(204, send("POST", VERIFY_EMAIL, null,
+                verification(deliveredLink(verification.getAllValues().getFirst(), firstAddress))).statusCode());
+        assertEquals(204, send("POST", VERIFY_EMAIL, null,
+                verification(deliveredLink(verification.getAllValues().getLast(), secondAddress))).statusCode());
+        clearInvocations(mail);
+        doThrow(new MailSendException("Synthetic timeout")).when(mail).send(any(SimpleMailMessage.class));
+
+        assertEquals(202, send("POST", REQUEST_RESET, null, resetRequest(first.getUsername())).statusCode());
+        assertEquals(202, send("POST", REQUEST_RESET, null, resetRequest(first.getUsername())).statusCode());
+        assertEquals(202, send("POST", REQUEST_RESET, null, resetRequest(second.getUsername())).statusCode());
+        var attempted = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail, timeout(3000).times(2)).send(attempted.capture());
+        assertArrayEquals(new String[]{firstAddress}, attempted.getAllValues().getFirst().getTo());
+        assertArrayEquals(new String[]{secondAddress}, attempted.getAllValues().getLast().getTo());
+        assertEquals(first.getPasswordHash(), accounts.findById(first.getId()).orElseThrow().getPasswordHash());
+        assertEquals(second.getPasswordHash(), accounts.findById(second.getId()).orElseThrow().getPasswordHash());
+    }
+
+    @Test
+    void resetLinksExpireAndAreInvalidatedWhenTheVerifiedEmailChanges() throws Exception {
+        var staff = createAccount(UserRole.STAFF);
+        var session = openSession(staff);
+        var firstAddress = "original-reset@example.test";
+        var secondAddress = "replacement-reset@example.test";
+        assertEquals(200, requestEmail(session, firstAddress).statusCode());
+        var delivery = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail).send(delivery.capture());
+        assertEquals(204, send("POST", VERIFY_EMAIL, null, verification(deliveredLink(delivery.getValue(), firstAddress))).statusCode());
+        clearInvocations(mail);
+
+        assertEquals(202, send("POST", REQUEST_RESET, null, resetRequest(staff.getUsername())).statusCode());
+        var firstReset = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail, timeout(3000)).send(firstReset.capture());
+        var expired = resetLink(firstReset.getValue(), firstAddress);
+        clock.advance(Duration.ofMinutes(20));
+        var newPassword = "updated reset fixture password";
+        assertError(400, "PASSWORD_RESET_LINK_INVALID", send("POST", CONFIRM_RESET, null, resetPassword(expired, newPassword)));
+        clearInvocations(mail);
+
+        assertEquals(202, send("POST", REQUEST_RESET, null, resetRequest(staff.getUsername())).statusCode());
+        var beforeChange = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail, timeout(3000)).send(beforeChange.capture());
+        var obsolete = resetLink(beforeChange.getValue(), firstAddress);
+        clearInvocations(mail);
+        assertEquals(200, requestEmail(session, secondAddress).statusCode());
+        var secondVerification = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail).send(secondVerification.capture());
+        assertEquals(204, send("POST", VERIFY_EMAIL, null, verification(deliveredLink(secondVerification.getValue(), secondAddress))).statusCode());
+        assertError(400, "PASSWORD_RESET_LINK_INVALID", send("POST", CONFIRM_RESET, null, resetPassword(obsolete, newPassword)));
+        assertEquals(staff.getPasswordHash(), accounts.findById(staff.getId()).orElseThrow().getPasswordHash());
+    }
+
+    @Test
     void recoveryEmailRequiresFreshProofAndRemainsPendingUntilTheLinkIsConfirmed() throws Exception {
         var administrator = createAccount(UserRole.ADMIN);
         var session = openSession(administrator, true);
@@ -735,10 +854,18 @@ class StaffSessionsHttpTest {
     }
 
     private static URI deliveredLink(SimpleMailMessage message, String address) {
+        return deliveredLink(message, address, "/login/verify-recovery-email");
+    }
+
+    private static URI resetLink(SimpleMailMessage message, String address) {
+        return deliveredLink(message, address, "/login/reset-password");
+    }
+
+    private static URI deliveredLink(SimpleMailMessage message, String address, String path) {
         assertArrayEquals(new String[]{address}, message.getTo());
         var link = URI.create(message.getText().lines().filter(line -> line.startsWith("https://")).findFirst().orElseThrow());
         assertEquals("admin.example.test", link.getHost());
-        assertEquals("/login/verify-recovery-email", link.getPath());
+        assertEquals(path, link.getPath());
         assertNull(link.getQuery());
         assertEquals(43, link.getFragment().length());
         return link;
@@ -746,6 +873,21 @@ class StaffSessionsHttpTest {
 
     private static String verification(URI link) {
         return "{\"token\":\"" + link.getFragment() + "\"}";
+    }
+
+    private HttpResponse<String> requestEmail(SignedIn session, String address) throws Exception {
+        return send("POST", RECOVERY_EMAIL, session.cookie(), recoveryEmail(address, PASSWORD),
+                ACCOUNT, session.id(), CSRF, session.csrf());
+    }
+
+    private static String resetRequest(String username) {
+        return "{\"username\":\"" + username + "\",\"language\":\"en\"}";
+    }
+
+    private static String resetPassword(URI link, String password) {
+        return """
+                {"token":"%s","password":"%s","confirmation":"%s"}
+                """.formatted(link.getFragment(), password, password);
     }
 
     private static String basic(UserAccount account) {

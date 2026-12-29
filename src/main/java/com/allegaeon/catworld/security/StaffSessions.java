@@ -37,6 +37,8 @@ public class StaffSessions {
     public static final String PASSWORD_PATH = PATH + "/password";
     public static final String RECOVERY_EMAIL_PATH = PATH + "/recovery-email";
     public static final String VERIFY_RECOVERY_EMAIL_PATH = "/api/auth/recovery-email/verify";
+    public static final String REQUEST_PASSWORD_RESET_PATH = "/api/auth/password-recovery/request";
+    public static final String CONFIRM_PASSWORD_RESET_PATH = "/api/auth/password-recovery/reset";
     public static final String ACCOUNT_HEADER = "X-CatWorld-Account";
     public static final String CSRF_HEADER = "X-CSRF-TOKEN";
     public static final String BACKGROUND_HEADER = "X-CatWorld-Background";

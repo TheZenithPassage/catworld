@@ -80,6 +80,17 @@ public class StaffRecoveryEmailController {
     }
 
     record EmailState(boolean available, StaffRecoveryEmails.State address) {}
-    record EmailRequest(String email, String currentPassword, String language) {}
-    record Verification(String token) {}
+    record EmailRequest(String email, String currentPassword, String language) {
+        @Override
+        public String toString() {
+            return "EmailRequest[redacted]";
+        }
+    }
+
+    record Verification(String token) {
+        @Override
+        public String toString() {
+            return "Verification[redacted]";
+        }
+    }
 }

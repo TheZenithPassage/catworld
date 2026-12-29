@@ -47,6 +47,7 @@ export interface AuthTranslations {
   login: {
     passwordChanged: string;
     passwordChangeUnconfirmed: string;
+    forgotPassword: string;
     logoAlt: string;
     title: string;
     username: string;
@@ -138,6 +139,7 @@ export const AUTH_TRANSLATIONS = {
     },
     login: {
       passwordChanged: 'Cambiaste tu contraseña. Volvé a ingresar con la nueva.',
+      forgotPassword: '¿Olvidaste tu contraseña?',
       passwordChangeUnconfirmed:
         'No pudimos confirmar el cambio. Probá ingresar con la contraseña nueva.',
       logoAlt: 'Logo de CatWorld',
@@ -229,6 +231,7 @@ export const AUTH_TRANSLATIONS = {
     },
     login: {
       passwordChanged: 'Your password has changed. Sign in with the new password.',
+      forgotPassword: 'Forgot your password?',
       passwordChangeUnconfirmed:
         'We couldn’t confirm the change. Try signing in with the new password.',
       logoAlt: 'CatWorld logo',

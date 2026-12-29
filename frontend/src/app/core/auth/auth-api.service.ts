@@ -21,6 +21,8 @@ export const STAFF_SESSION_URL = `${API_BASE_URL}/auth/session`;
 export const STAFF_PASSWORD_URL = `${STAFF_SESSION_URL}/password`;
 const STAFF_RECOVERY_EMAIL_URL = `${STAFF_SESSION_URL}/recovery-email`;
 export const STAFF_RECOVERY_VERIFY_URL = `${API_BASE_URL}/auth/recovery-email/verify`;
+export const STAFF_RECOVERY_REQUEST_URL = `${API_BASE_URL}/auth/password-recovery/request`;
+export const STAFF_RECOVERY_RESET_URL = `${API_BASE_URL}/auth/password-recovery/reset`;
 export const DEMO_LOGIN_URL = `${API_BASE_URL}/auth/login`;
 const SESSION_TIMEOUT_MS = 10_000;
 
@@ -91,6 +93,22 @@ export class AuthApiService {
     return this.http.post<void>(
       STAFF_RECOVERY_VERIFY_URL,
       { token },
+      { timeout: SESSION_TIMEOUT_MS },
+    );
+  }
+
+  requestPasswordReset(username: string, language: string): Observable<void> {
+    return this.http.post<void>(
+      STAFF_RECOVERY_REQUEST_URL,
+      { username, language },
+      { timeout: SESSION_TIMEOUT_MS },
+    );
+  }
+
+  resetPassword(token: string, password: string, confirmation: string): Observable<void> {
+    return this.http.post<void>(
+      STAFF_RECOVERY_RESET_URL,
+      { token, password, confirmation },
       { timeout: SESSION_TIMEOUT_MS },
     );
   }

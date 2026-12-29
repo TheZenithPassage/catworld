@@ -76,6 +76,17 @@ request a fresh link. Pending links from a database restored into a new process
 are no longer valid. Rehearse this with a disposable mailbox before configuring
 real delivery.
 
+For a forgotten password, use **Forgot your password?** on private sign-in. The
+operator enters the usual username, checks the verified mailbox and follows
+the link through the private origin. Opening the link leaves the account
+unchanged. Saving the new password consumes the link and revokes existing
+sessions and remembered access for that account. The operator then signs in
+with the same username and new password. Requests get the same confirmation
+with or without an eligible account. Rehearse the full flow in a private
+test environment before enabling real delivery, including a remembered second
+browser, a stale link and return through the temporary Access session. Keep
+tokens and real address details out of logs and workflow records.
+
 ## Public boarding website
 
 Start the standalone site with `docker compose -f compose.public-site.yml up -d`

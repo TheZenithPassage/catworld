@@ -85,6 +85,13 @@
   width: 100%;
   min-height: 2.9rem;
 }
+.password-recovery-link {
+  justify-self: center;
+  max-inline-size: 100%;
+  block-size: auto;
+  min-block-size: 2.75rem;
+  white-space: normal;
+}
 .recovery-actions {
   display: grid;
   gap: 0.6rem;

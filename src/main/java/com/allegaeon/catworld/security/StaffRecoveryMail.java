@@ -39,13 +39,27 @@ public class StaffRecoveryMail {
     public boolean sendVerification(String email, String token, String language) {
         var link = origin + "/login/verify-recovery-email#" + token;
         var english = "en".equals(language);
+        return send(email,
+                english ? "Verify your CatWorld recovery email" : "Verificá tu correo de recuperación de CatWorld",
+                english ? "Open this link to confirm your CatWorld recovery email. It expires in 20 minutes.\n\n" + link
+                        : "Abrí este enlace para confirmar tu correo de recuperación de CatWorld. Vence en 20 minutos.\n\n" + link);
+    }
+
+    boolean sendPasswordReset(String email, String token, String language) {
+        var link = origin + "/login/reset-password#" + token;
+        var english = "en".equals(language);
+        return send(email,
+                english ? "Reset your CatWorld password" : "Restablecé tu contraseña de CatWorld",
+                english ? "Open this link to choose a new CatWorld password. It expires in 20 minutes. If you did not request it, you can ignore this message.\n\n" + link
+                        : "Abrí este enlace para elegir una contraseña nueva de CatWorld. Vence en 20 minutos. Si no pediste el cambio, podés ignorar este mensaje.\n\n" + link);
+    }
+
+    private boolean send(String email, String subject, String body) {
         var message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(email);
-        message.setSubject(english ? "Verify your CatWorld recovery email" : "Verificá tu correo de recuperación de CatWorld");
-        message.setText(english
-                ? "Open this link to confirm your CatWorld recovery email. It expires in 20 minutes.\n\n" + link
-                : "Abrí este enlace para confirmar tu correo de recuperación de CatWorld. Vence en 20 minutos.\n\n" + link);
+        message.setSubject(subject);
+        message.setText(body);
         try {
             sender.send(message);
             return true;
