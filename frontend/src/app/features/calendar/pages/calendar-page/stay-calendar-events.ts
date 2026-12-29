@@ -216,6 +216,7 @@ function toCompactCalendarEvent(
     ]),
     extendedProps: {
       stayId: stay.stayId,
+      ownerName: stay.ownerName,
       catNames,
       status,
       stayStartAt: stay.startAt,
@@ -286,6 +287,7 @@ function toCalendarEventForDate(
     classNames: getStayEventClassNames(status),
     extendedProps: {
       stayId: stay.stayId,
+      ownerName: stay.ownerName,
       catNames,
       status,
       stayStartAt: stay.startAt,
