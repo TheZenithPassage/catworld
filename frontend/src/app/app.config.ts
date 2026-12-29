@@ -49,6 +49,8 @@ export const appConfig: ApplicationConfig = {
       provide: MAT_DIALOG_DEFAULT_OPTIONS,
       useValue: {
         ...new MatDialogConfig(),
+        // A late autofocus can send the next digit to a field the user already left.
+        delayFocusTrap: false,
         backdropClass: ['cdk-overlay-dark-backdrop', 'catworld-dialog-backdrop'],
         // Material copies these defaults on open. Respect a change made during the session.
         get enterAnimationDuration() {

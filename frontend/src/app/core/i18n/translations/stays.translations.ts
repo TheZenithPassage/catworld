@@ -139,6 +139,8 @@ export interface StaysTranslations {
     registrationOutcomeUnknown: string;
     verifyRegistration: string;
     findUnconfirmedRegistration: (amount: string, date: string, note: string | null) => string;
+    leaveUnconfirmedRegistration: string;
+    leaveWithoutChecking: string;
     retryRemoval: string;
     submitting: string;
     dialogTitles: { register: string; edit: string; annul: string };
@@ -223,7 +225,7 @@ export interface StaysTranslations {
     title: string;
     create: string;
     statusFiltersAriaLabel: string;
-    openDetailAriaLabel: (cats: string, owner: string, start: string, end: string) => string;
+    openDetailAriaLabel: string;
     loading: string;
     retry: string;
     empty: string;
@@ -323,6 +325,7 @@ export interface StaysTranslations {
     cats: string;
     status: string;
     pricing: string;
+    balance: string;
     movement: {
       scheduledArrival: string;
       scheduledDeparture: string;
@@ -490,6 +493,8 @@ export const STAYS_TRANSLATIONS = {
       verifyRegistration: 'Ver pagos registrados',
       findUnconfirmedRegistration: (amount, date, note) =>
         `Buscá el pago de ${amount} del ${date}${note ? ` con la nota «${note}»` : ''} en el historial actualizado antes de volver a registrarlo.`,
+      leaveUnconfirmedRegistration: '¿Salir sin comprobar el pago?',
+      leaveWithoutChecking: 'Salir sin comprobar',
       retryRemoval: 'Reintentar eliminación',
       submitting: 'Guardando...',
       dialogTitles: {
@@ -598,8 +603,7 @@ export const STAYS_TRANSLATIONS = {
       title: 'Estadías',
       create: 'Crear estadía',
       statusFiltersAriaLabel: 'Filtros de estado de estadías',
-      openDetailAriaLabel: (cats, owner, start, end) =>
-        `Abrir detalle de la estadía de ${cats}, de ${owner}, del ${start} al ${end}`,
+      openDetailAriaLabel: 'Abrir detalle de la estadía',
       loading: 'Cargando estadías...',
       retry: 'Reintentar',
       empty: 'Todavía no hay estadías registradas.',
@@ -687,6 +691,7 @@ export const STAYS_TRANSLATIONS = {
     },
     detail: {
       title: 'Detalle de la estadía',
+      balance: 'Saldo pendiente',
       close: 'Cerrar detalle de la estadía',
       edit: 'Editar',
       loading: 'Cargando detalle de la estadía...',
@@ -865,6 +870,8 @@ export const STAYS_TRANSLATIONS = {
       verifyRegistration: 'View recorded payments',
       findUnconfirmedRegistration: (amount, date, note) =>
         `Check the updated history for the ${amount} payment dated ${date}${note ? ` with the note “${note}”` : ''} before recording it again.`,
+      leaveUnconfirmedRegistration: 'Leave without checking the payment?',
+      leaveWithoutChecking: 'Leave without checking',
       retryRemoval: 'Retry removal',
       submitting: 'Saving...',
       dialogTitles: {
@@ -972,8 +979,7 @@ export const STAYS_TRANSLATIONS = {
       title: 'Stays',
       create: 'Create stay',
       statusFiltersAriaLabel: 'Stay status filters',
-      openDetailAriaLabel: (cats, owner, start, end) =>
-        `Open stay details for ${cats}, owned by ${owner}, from ${start} to ${end}`,
+      openDetailAriaLabel: 'Open stay details',
       loading: 'Loading stays...',
       retry: 'Retry',
       empty: 'No stays have been recorded yet.',
@@ -1059,6 +1065,7 @@ export const STAYS_TRANSLATIONS = {
     },
     detail: {
       title: 'Stay details',
+      balance: 'Outstanding balance',
       close: 'Close stay details',
       edit: 'Edit',
       loading: 'Loading stay details...',

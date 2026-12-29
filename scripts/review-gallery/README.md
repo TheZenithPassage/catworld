@@ -48,7 +48,7 @@ for experiments. Keep the normal data folder outside any checkout or shared dire
   capture and any local frontend edits. A separate fingerprint identifies the actual
   browser output. It does not certify how that output was built or deployed.
 - The checkpoint list in `frontend/review-gallery.mjs` covers the blank sign-in, monthly
-  calendar with and without a filter, stay selection and details, empty stay and deposit,
+  calendar with and without a filter, adjusted quote, stay selection and details, empty stay and deposit,
   demo entry, invitation, first practice step, family intake, approval, editor and
   public welcome. Only named synthetic states can supply screenshots.
   Reuse a journey's existing PNG at the matching viewport. Capture missing sizes on

@@ -2,12 +2,17 @@ import { DOCUMENT } from '@angular/common';
 import { Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef, MatDialogState } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
+import { defaultIfEmpty, map, shareReplay, tap, type Observable } from 'rxjs';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { PracticeReturn } from '../../../../core/practice/practice-return';
 import type { EntityReference } from '../../../../shared/entity-detail/entity-reference';
+import {
+  DiscardChangesDialog,
+  openDiscardChangesDialog,
+} from '../../../../shared/discard-changes-dialog/discard-changes-dialog';
 import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { Guidance } from '../../../../shared/guidance/guidance';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
@@ -39,6 +44,7 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
   ],
   templateUrl: './stay-pricing-page.html',
   styleUrl: './stay-pricing-page.scss',
+  host: { '(window:beforeunload)': 'confirmDocumentExit($event)' },
 })
 export class StayPricingPage {
   private readonly route = inject(ActivatedRoute);
@@ -53,6 +59,7 @@ export class StayPricingPage {
   private readonly feedback = new FormFeedback();
   private readonly payments = viewChild(StayPayments);
   private verifyingRegistration = false;
+  private unverifiedExit?: MatDialogRef<DiscardChangesDialog, boolean>;
   private readonly stayId = this.route.snapshot.paramMap.get('id');
   private readonly origin = this.captureOrigin();
   private readonly originInfo = this.router.getCurrentNavigation()?.extras.info as
@@ -137,14 +144,18 @@ export class StayPricingPage {
   }
 
   retryRefresh(): void {
-    this.verifyingRegistration = !!this.payments()?.unconfirmedRegistration();
     if (this.refreshPhase() !== 'loading') this.refreshStay();
+  }
+
+  verifyPaymentRegistration(): void {
+    this.verifyingRegistration = true;
+    this.retryRefresh();
   }
 
   private finishRefresh(phase: 'failed' | null): void {
     this.refreshPhase.set(phase);
     if (!this.verifyingRegistration) return;
-    this.verifyingRegistration = false;
+    if (phase === null) this.verifyingRegistration = false;
     // The operator requested the history. A failed read needs the retry
     // action instead. Leave focus alone if they already moved elsewhere.
     this.feedback.report(
@@ -159,6 +170,65 @@ export class StayPricingPage {
     const finished = this.writing && !writing;
     this.writing = writing;
     if (finished && this.refreshPhase() === 'loading') this.refreshStay();
+  }
+
+  confirmPaymentNavigation(destination: string): boolean | Observable<boolean> {
+    if (!this.authSession.authenticated()) {
+      this.payments()?.closePaymentAction();
+      if (this.unverifiedExit?.getState() === MatDialogState.OPEN) this.unverifiedExit.close();
+      return true;
+    }
+    // An idle lock keeps the draft in place for the returning account.
+    if (this.authSession.idle.locked()) return false;
+
+    const paymentDecision = this.payments()?.confirmNavigation() ?? true;
+    const decision =
+      paymentDecision === true && this.verifyingRegistration
+        ? this.confirmUnverifiedRegistrationExit()
+        : paymentDecision;
+    if (typeof decision === 'boolean') return decision;
+
+    const navigation = this.router.currentNavigation();
+    return decision.pipe(
+      defaultIfEmpty(false),
+      tap((discard) => {
+        if (discard && navigation && this.router.currentNavigation()?.id !== navigation.id) {
+          // A second Back action can supersede the guard while the confirmation remains open.
+          void this.router.navigateByUrl(destination, navigation.extras);
+        }
+      }),
+      shareReplay(1),
+    );
+  }
+
+  protected confirmDocumentExit(event: BeforeUnloadEvent): void {
+    if (this.verifyingRegistration && this.authSession.authenticated()) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  }
+
+  private confirmUnverifiedRegistrationExit(): boolean | Observable<boolean> {
+    if (this.unverifiedExit) return false;
+    const copy = this.text();
+    const canRetry = this.refreshPhase() === 'failed';
+    const confirmation = openDiscardChangesDialog(this.dialog, {
+      title: copy.stays.payments.leaveUnconfirmedRegistration,
+      message:
+        this.payments()?.unconfirmedRegistrationMessage() ??
+        copy.stays.payments.registrationOutcomeUnknown,
+      stayLabel: canRetry ? copy.entityDetail.retry : copy.entityDetail.cancel,
+      leaveLabel: copy.stays.payments.leaveWithoutChecking,
+    });
+    this.unverifiedExit = confirmation;
+    return confirmation.afterClosed().pipe(
+      takeUntilDestroyed(this.destroyRef),
+      map((leave) => {
+        this.unverifiedExit = undefined;
+        if (leave === false && canRetry && this.refreshPhase() === 'failed') this.retryRefresh();
+        return leave === true;
+      }),
+    );
   }
 
   private refreshStay(reason: 'foreground' | 'status' | 'resume' = 'foreground'): void {

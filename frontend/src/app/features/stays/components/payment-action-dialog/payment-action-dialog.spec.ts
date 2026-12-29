@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogRef, MatDialogState } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
@@ -30,7 +30,18 @@ describe('PaymentActionDialog', () => {
     PaymentActionDialogData['payment']
   >;
   const api = { registerPayment: vi.fn(), editPayment: vi.fn(), annulPayment: vi.fn() };
-  const ref = { close: vi.fn(), disableClose: false };
+  const backdrop = new Subject<MouseEvent>();
+  const keys = new Subject<KeyboardEvent>();
+  const beforeClosed = new Subject<void>();
+  const dialog = { open: vi.fn() };
+  const ref = {
+    close: vi.fn(),
+    disableClose: false,
+    backdropClick: () => backdrop,
+    keydownEvents: () => keys,
+    beforeClosed: () => beforeClosed,
+    getState: () => MatDialogState.OPEN,
+  };
   async function createFixture(data: PaymentActionDialogData) {
     await TestBed.configureTestingModule({
       imports: [PaymentActionDialog],
@@ -38,6 +49,7 @@ describe('PaymentActionDialog', () => {
         provideNoopAnimations(),
         { provide: MAT_DIALOG_DATA, useValue: data },
         { provide: MatDialogRef, useValue: ref },
+        { provide: MatDialog, useValue: dialog },
         { provide: StayApiService, useValue: api },
       ],
     }).compileComponents();
@@ -52,6 +64,33 @@ describe('PaymentActionDialog', () => {
     ref.disableClose = false;
   });
   afterEach(() => TestBed.resetTestingModule());
+  it('protects the payment draft on backdrop and Escape, but closes a clean dialog directly', async () => {
+    const component = await create({ stay, mode: 'register' });
+    const first = new Subject<boolean>();
+    dialog.open.mockReturnValueOnce({ afterClosed: () => first });
+    component.setAmount('30000');
+    component.note.set('Transferencia');
+    backdrop.next(new MouseEvent('click'));
+    expect(dialog.open).toHaveBeenCalledOnce();
+    first.next(false);
+    first.complete();
+    expect(ref.close).not.toHaveBeenCalled();
+    expect(component.amount()).toBe('30000');
+    expect(component.note()).toBe('Transferencia');
+    dialog.open.mockReturnValueOnce({ afterClosed: () => of(true) });
+    keys.next(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(dialog.open).toHaveBeenCalledTimes(2);
+    expect(ref.close).toHaveBeenCalledOnce();
+    expect(api.registerPayment).not.toHaveBeenCalled();
+  });
+  it('closes without confirmation after restoring the original amount', async () => {
+    const component = await create({ stay, mode: 'edit', payment });
+    component.setAmount('500');
+    component.setAmount(payment.amount);
+    component.dismiss();
+    expect(dialog.open).not.toHaveBeenCalled();
+    expect(ref.close).toHaveBeenCalledOnce();
+  });
   it.each(['register', 'edit', 'annul'] as const)(
     'rejects invalid %s input without a request',
     async (mode) => {
@@ -94,7 +133,7 @@ describe('PaymentActionDialog', () => {
       component.note.set('Transferencia');
       component.submit();
       expect(component.submitDisabled()).toBe(false);
-      expect(ref.disableClose).toBe(false);
+      expect(component.submitting()).toBe(false);
       expect(component.note()).toBe('Transferencia');
 
       component.setAmount('25000');
@@ -103,6 +142,9 @@ describe('PaymentActionDialog', () => {
       expect(component.error()).toBeNull();
       expect(component.submitDisabled()).toBe(true);
       expect(ref.disableClose).toBe(true);
+      component.dismiss();
+      expect(ref.close).not.toHaveBeenCalled();
+      expect(dialog.open).not.toHaveBeenCalled();
       expect(fixture.nativeElement.querySelector('button[type="submit"]')).toBeNull();
       component.submit();
       expect(api.registerPayment).toHaveBeenCalledTimes(2);
@@ -126,7 +168,8 @@ describe('PaymentActionDialog', () => {
     expect(component.unconfirmedRegistration()).toBeNull();
     expect(component.error()).toBe(component.text().stays.payments.errors.generic);
     expect(fixture.nativeElement.querySelector('[data-practice="submit-payment"]')).not.toBeNull();
-    expect(ref.disableClose).toBe(false);
+    component.dismiss();
+    expect(ref.close).toHaveBeenCalledOnce();
   });
   it('keeps an open payment draft while permission is rechecked and lets the operator retry in place', async () => {
     const availability = signal<PaymentAvailability>('loading');
@@ -327,10 +370,13 @@ describe('PaymentActionDialog', () => {
     component.submit();
     expect(api.editPayment).toHaveBeenCalledTimes(1);
     expect(ref.disableClose).toBe(true);
+    component.dismiss();
+    expect(ref.close).not.toHaveBeenCalled();
+    expect(dialog.open).not.toHaveBeenCalled();
     pending.error(new Error('offline'));
     expect(component.amount()).toBe('11');
     expect(component.reason()).toBe(' correction ');
-    expect(ref.disableClose).toBe(false);
+    expect(component.submitting()).toBe(false);
     component.submit();
     expect(api.editPayment).toHaveBeenCalledTimes(2);
   });
@@ -432,7 +478,7 @@ describe('PaymentActionDialog', () => {
     expect(component.error()).toBe(
       (component.text().stays.payments.errors as Record<string, string>)[key],
     );
-    expect(ref.disableClose).toBe(false);
+    expect(component.submitting()).toBe(false);
   });
 
   it('explains that editing a payment would make the accumulated amount exceed the price', async () => {

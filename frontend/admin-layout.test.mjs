@@ -135,8 +135,24 @@ test('Navigation, stays and catalog actions reflow', { timeout: 60_000 }, async 
     await page.setViewportSize({ width, height: 680 });
     await checkFilledRows(page.locator('.stay-identity, app-captured-quote-breakdown dl'), width);
   }
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.locator('[data-practice="register-payment"]').click();
   const dialog = page.getByRole('dialog');
+  const amount = dialog.locator('[name="paymentAmount"]');
+  const day = dialog.locator('input[data-part="day"]');
+  await amount.fill('60000');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('1');
+  // Keep typing without refocusing the field after the opening animation.
+  await page.locator('mat-dialog-container.mdc-dialog--open:not(.mdc-dialog--opening)').waitFor();
+  await page.keyboard.press('5');
+  assert.equal(
+    await amount.inputValue(),
+    '60000',
+    'A date digit must not reach the payment amount',
+  );
+  assert.equal(await day.inputValue(), '15');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const month = dialog.locator('input[data-part="month"]');
   await month.click();
   await page.setViewportSize({ width: 680, height: 320 });

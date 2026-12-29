@@ -1,21 +1,37 @@
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal, type Signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+  type Signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { ErrorStateMatcher } from '@angular/material/core';
 import {
   MAT_DIALOG_DATA,
+  MatDialog,
   MatDialogActions,
   MatDialogClose,
   MatDialogContent,
   MatDialogRef,
+  MatDialogState,
   MatDialogTitle,
 } from '@angular/material/dialog';
 import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
+import { filter, map, merge, type Observable } from 'rxjs';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
+import {
+  DiscardChangesDialog,
+  openDiscardChangesDialog,
+} from '../../../../shared/discard-changes-dialog/discard-changes-dialog';
 import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { PaymentRegistrationRequest, Stay, StayPayment } from '../../models/stay.model';
@@ -58,10 +74,15 @@ export interface PaymentActionDialogData {
   ],
   templateUrl: './payment-action-dialog.html',
   styleUrl: './payment-action-dialog.scss',
+  host: { '(window:beforeunload)': 'confirmDocumentExit($event)' },
 })
 export class PaymentActionDialog {
   private readonly api = inject(StayApiService);
   private readonly dialogRef = inject(MatDialogRef<PaymentActionDialog, PaymentActionDialogResult>);
+  private readonly dialog = inject(MatDialog);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly dateField = viewChild(TemporalPicker);
+  private confirmation?: MatDialogRef<DiscardChangesDialog, boolean>;
   readonly data = inject<PaymentActionDialogData>(MAT_DIALOG_DATA);
   private readonly i18n = inject(I18nService);
   private readonly feedback = new FormFeedback();
@@ -81,11 +102,10 @@ export class PaymentActionDialog {
         .join(', ') || this.text().stays.emptyValue,
   );
   private readonly enteredAmount = signal<string | null>(null);
-  readonly amount = computed(
-    () =>
-      this.enteredAmount() ??
-      (this.data.mode === 'edit' ? (this.currentPayment()?.amount ?? '') : ''),
+  private readonly originalAmount = computed(() =>
+    this.data.mode === 'edit' ? (this.currentPayment()?.amount ?? '') : '',
   );
+  readonly amount = computed(() => this.enteredAmount() ?? this.originalAmount());
   readonly paymentDate = signal('');
   readonly note = signal('');
   readonly reason = signal('');
@@ -133,6 +153,76 @@ export class PaymentActionDialog {
       this.attempted() && (Boolean(control?.invalid) || this.amountUnchanged()),
   };
 
+  constructor() {
+    this.dialogRef.disableClose = true;
+    merge(
+      this.dialogRef.backdropClick(),
+      this.dialogRef.keydownEvents().pipe(filter((event) => event.key === 'Escape')),
+    )
+      .pipe(takeUntilDestroyed())
+      .subscribe((event) => {
+        event.preventDefault();
+        this.dismiss();
+      });
+    this.dialogRef
+      .beforeClosed()
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.confirmation?.close(false));
+  }
+
+  dismiss(): void {
+    const decision = this.canDismiss();
+    if (decision === true) this.dialogRef.close();
+    else if (decision !== false) {
+      decision.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((discard) => {
+        if (discard) this.dialogRef.close();
+      });
+    }
+  }
+
+  canDismiss(): boolean | Observable<boolean> {
+    if (
+      this.submitting() ||
+      this.unconfirmedRegistration() ||
+      this.confirmation ||
+      this.dialogRef.getState() !== MatDialogState.OPEN
+    )
+      return false;
+    if (!this.hasDraft() || this.data.practice) return true;
+    const confirmation = openDiscardChangesDialog(this.dialog);
+    this.confirmation = confirmation;
+    confirmation
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => (this.confirmation = undefined));
+    return confirmation
+      .afterClosed()
+      .pipe(
+        map((discard) => discard === true && this.dialogRef.getState() === MatDialogState.OPEN),
+      );
+  }
+
+  protected confirmDocumentExit(event: BeforeUnloadEvent): void {
+    if (
+      !this.data.practice &&
+      this.dialogRef.getState() === MatDialogState.OPEN &&
+      (this.submitting() || this.unconfirmedRegistration() || this.hasDraft())
+    ) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  }
+
+  private hasDraft(): boolean {
+    return Boolean(
+      this.amount() !== this.originalAmount() ||
+      this.paymentDate() ||
+      this.dateField()?.empty === false ||
+      this.note().trim() ||
+      this.reason().trim(),
+    );
+  }
+
   formatAmount(value: string): string {
     return formatPesos(value, this.i18n.formattingLocale());
   }
@@ -172,7 +262,6 @@ export class PaymentActionDialog {
     this.error.set(null);
     if (!this.valid()) return;
     this.submitting.set(true);
-    this.dialogRef.disableClose = true;
     const payment = this.currentPayment();
     const registration =
       this.data.mode === 'register'
@@ -199,7 +288,7 @@ export class PaymentActionDialog {
       return;
     }
     this.data.writeStateChange?.(true);
-    request.subscribe({
+    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (stay) => this.dialogRef.close(stay),
       error: (error) => {
         this.submitting.set(false);
@@ -207,7 +296,6 @@ export class PaymentActionDialog {
           this.unconfirmedRegistration.set(registration);
           this.feedback.report('[data-registration-outcome] [role="alert"]');
         } else {
-          this.dialogRef.disableClose = false;
           this.error.set(this.errorMessage(error));
         }
         this.data.writeStateChange?.(false);

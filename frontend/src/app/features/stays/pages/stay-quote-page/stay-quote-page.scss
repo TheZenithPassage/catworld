@@ -93,3 +93,29 @@
   padding-block-start: 1rem;
   border-block-start: 1px solid var(--color-border);
 }
+
+.quote-copy-action {
+  display: grid;
+  grid-template-columns: minmax(0, 8.5rem) auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.quote-book-action {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-inline-size: 0;
+}
+
+.quote-copy-action button {
+  min-block-size: 2.75rem;
+}
+
+.quote-copy-status {
+  font-size: 0.875rem;
+  line-height: 1.25;
+  text-align: end;
+}

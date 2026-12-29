@@ -246,9 +246,14 @@ describe('StayPricingPage', () => {
     const page = fixture.nativeElement as HTMLElement;
     expect(document.activeElement).toBe(page.querySelector('[data-refresh-error] [role="alert"]'));
     expect(payments.mutationLocked()).toBe(true);
+    expect(page.querySelector('[data-unconfirmed-registration]')?.textContent).toContain(
+      'Transferencia',
+    );
     page.querySelector<HTMLButtonElement>('[data-refresh-error] button')!.click();
     fixture.detectChanges();
-    expect(page.querySelector('[data-unconfirmed-registration]')).toBeNull();
+    expect(page.querySelector('[data-unconfirmed-registration]')?.textContent).toContain(
+      'Transferencia',
+    );
     read.next(refreshed);
     read.complete();
     fixture.detectChanges();
@@ -256,6 +261,7 @@ describe('StayPricingPage', () => {
     expect(document.activeElement).toBe(notice);
     expect(notice?.textContent).toContain('Transferencia');
     expect(payments.stay()).toBe(refreshed);
+    expect(payments.mutationLocked()).toBe(false);
     expect(dialog.open).toHaveBeenCalledTimes(1);
   });
 
