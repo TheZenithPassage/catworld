@@ -317,7 +317,10 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(5000);
   let jobs = 0;
-  let state = { phase: 'ready', target: 'a'.repeat(40) };
+  const checked = 'a'.repeat(40);
+  const head = 'b'.repeat(40);
+  let candidate = checked;
+  let state = { phase: 'ready', target: checked };
   await page.route('**/*', (route) => {
     const path = new URL(route.request().url()).pathname;
 
@@ -335,43 +338,56 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
     if (route.request().method() === 'POST') {
       assert.equal(route.request().headers()['x-catworld-action'], 'update');
       jobs++;
-      state = { ...state, phase: 'building', service: 'frontend' };
+      state = { phase: 'building', service: 'frontend', target: candidate };
     }
     return route.fulfill({ json: state });
   });
   await page.goto('https://gallery.example.test/');
   await page.locator('#openViews').click();
   const status = page.getByRole('status');
-  await status.filter({ hasText: /Disponible para actualizar/ }).waitFor();
+  const start = page.getByRole('button', { name: 'Actualizar CatWorld' });
+  await page.waitForFunction(() => document.querySelector('.preview-update').dataset.phase === 'ready');
   assert.doesNotMatch(await page.locator('#privateViews').innerText(), /aaaaaaaa/);
   const select = (detail) =>
     page.evaluate((detail) => {
       document.dispatchEvent(new CustomEvent('gallery-selection', { detail }));
       return document.querySelector('#privateViews').innerText;
     }, detail);
-  const head = 'b'.repeat(40);
-  assert.match(await select({ head }), /puede verse distinta/);
+  assert.match(await select({ head }), /última versión comprobada puede verse distinta/);
   await page.keyboard.press('Escape');
   state.outside = [head];
+  // The candidate advances independently of the locally stored status.
+  candidate = head;
   await page.locator('#openViews').click();
-  await page
-    .getByText('La actualización disponible todavía no incluye la versión de esta captura.')
-    .waitFor();
+  const outside = 'La versión de esta captura no estaba incluida en la última comprobación.';
+  await page.getByText(outside, { exact: false }).waitFor();
+  assert.match(await status.innerText(), /Actualización pendiente en la última comprobación/);
+  await page.getByText('Datos técnicos').click();
+  await page.getByText('Última versión comprobada · aaaaaaaa').waitFor();
+  await page.getByText('Tocá Actualizar CatWorld para comprobar la última versión disponible.', { exact: false }).waitFor();
   assert.match(await select({ head, historical: true }), /captura anterior/);
   assert.match(await select({ head, dirty: true }), /cambios locales/);
-  assert.match(await select({ head: state.target }), /corresponde a la actualización disponible/);
+  assert.match(await select({ head: checked }), /coincide con la última versión comprobada/);
+  await page.keyboard.press('Escape');
+  state.phase = 'current';
+  await page.locator('#openViews').click();
+  await status.filter({ hasText: /Al día en la última comprobación/ }).waitFor();
+  assert.match(await select({ head: checked }), /En la última comprobación, la versión instalada coincidía/);
+  assert.ok((await select({ head })).includes(outside));
   assert.equal(jobs, 0);
-  const start = page.getByRole('button', { name: 'Actualizar CatWorld' });
   await start.click();
   await status.filter({ hasText: /Preparando/ }).waitFor();
   assert.equal(await start.isDisabled(), true);
-  state = { ...state, phase: 'done' };
+  state = { ...state, phase: 'done', active: { frontend: { revision: head, ok: true } } };
 
   await status.filter({ hasText: /Actualización lista/ }).waitFor();
   assert.match(
     await page.locator('#privateViews').innerText(),
     /corresponde a la versión instalada/,
   );
+  await page.getByText('Datos técnicos').click();
+  await page.getByText('Última versión comprobada · bbbbbbbb').waitFor();
+  await page.getByText('Administración y ficha · bbbbbbbb · disponible').waitFor();
   assert.equal(jobs, 1);
   assert.equal(await start.isEnabled(), true);
 });

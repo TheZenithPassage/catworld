@@ -101,6 +101,8 @@ for the whole hostname, including the control. Never expose the loopback origin 
 
 Open **Abrir CatWorld → Actualizar CatWorld** to request a refresh. Only the owner's
 validated same-origin POST can start work. A reload or a gallery publication cannot.
+Opening the dialog compares captures with the last checked revision. The button
+checks the latest candidate before applying any update.
 The host checks PR 492 against its designated branch, the running private projects,
 image revisions, effective Compose hashes, mounted inputs and local HTTP responses.
 Unchanged units retain their original revision. The pinned preview templates leave
