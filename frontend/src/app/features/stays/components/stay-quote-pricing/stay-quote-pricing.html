@@ -282,28 +282,30 @@
           </dl>
         }
 
-        <div class="quote-options">
-          <button
-            mat-stroked-button
-            type="button"
-            (click)="openRounding()"
-            data-practice="quote-open-rounding"
-            aria-controls="quote-rounding-options"
-            [attr.aria-expanded]="showRounding()"
-          >
-            {{ labels.rounding }}
-          </button>
-          @if (!firstPrice() && !showCustomTotal()) {
+        <div class="quote-adjustment-actions">
+          <div class="quote-options">
             <button
               mat-stroked-button
               type="button"
-              id="quote-custom-total"
-              data-practice="quote-custom-total"
-              (click)="showCustomTotal.set(true)"
+              (click)="openRounding()"
+              data-practice="quote-open-rounding"
+              aria-controls="quote-rounding-options"
+              [attr.aria-expanded]="showRounding()"
             >
-              {{ labels.customTotal }}
+              {{ labels.rounding }}
             </button>
-          }
+            @if (!firstPrice() && !showCustomTotal()) {
+              <button
+                mat-stroked-button
+                type="button"
+                id="quote-custom-total"
+                data-practice="quote-custom-total"
+                (click)="showCustomTotal.set(true)"
+              >
+                {{ labels.customTotal }}
+              </button>
+            }
+          </div>
           @if (!firstPrice()) {
             <app-context-help topic="quoteAdjustment" practiceTask="task:adjust-price" />
           }

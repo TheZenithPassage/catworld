@@ -52,6 +52,17 @@
   gap: 0.25rem;
 }
 
+.quote-adjustment-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.quote-adjustment-actions > .quote-options {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .quote-options:has(mat-hint.quote-warning) {
   align-items: flex-start;
 }

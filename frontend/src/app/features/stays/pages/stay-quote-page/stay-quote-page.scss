@@ -103,6 +103,13 @@
   max-inline-size: 100%;
 }
 
+.quote-book-action {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-inline-size: 0;
+}
+
 .quote-copy-action button {
   min-block-size: 2.75rem;
 }

@@ -124,7 +124,6 @@
     />
 
     <div class="quote-actions">
-      <app-context-help topic="quote" />
       <button mat-button type="button" (click)="goBack()">{{ labels.back }}</button>
       <div class="quote-copy-action">
         @let message = copyFeedback();
@@ -145,17 +144,20 @@
           {{ labels.copyQuote }}
         </button>
       </div>
-      <button
-        mat-flat-button
-        type="button"
-        cwHelp="quote"
-        id="quote-book"
-        data-practice="quote-book"
-        [disabled]="navigating()"
-        (click)="toBooking()"
-      >
-        {{ labels.book }}
-      </button>
+      <div class="quote-book-action">
+        <app-context-help topic="quote" />
+        <button
+          mat-flat-button
+          type="button"
+          cwHelp="quote"
+          id="quote-book"
+          data-practice="quote-book"
+          [disabled]="navigating()"
+          (click)="toBooking()"
+        >
+          {{ labels.book }}
+        </button>
+      </div>
     </div>
   </div>
 </section>
