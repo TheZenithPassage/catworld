@@ -80,13 +80,19 @@ identity remains authoritative. Signing out uses `DELETE /api/auth/session`.
 
 The default session has a one-hour idle limit. The server reports the
 remaining time and configured limit on session responses. Status checks
-and passive refreshes cannot extend the deadline. When an ordinary request
-counts as activity, the server uses its arrival time to calculate the deadline.
-A delayed response cannot renew an expired session.
+and passive refreshes cannot extend the deadline. This includes
+`POST /api/stays/quote-preview`, which calculates a price from a request body
+and can run automatically. The calculation still checks authentication and
+pricing permissions, and browser sessions require the matching account ID
+and CSRF token. When an ordinary request counts as activity, the server uses
+its arrival time to calculate the deadline. A delayed response cannot renew
+an expired session.
 
-The browser limits how often it reports activity such as editing an unsaved
-form. The server checks the account and CSRF token on `PUT /api/auth/session`.
-This lets staff continue from the five-minute warning.
+The browser limits how often it reports genuine input such as editing a
+draft. Clicking or using the keyboard to request the current price is
+reported through the same activity mechanism. The server checks the account
+and CSRF token on `PUT /api/auth/session`. This also lets staff continue from
+the five-minute warning.
 
 The browser covers the administration screen at its last known deadline
 even without a network connection. The open tab keeps the editor in

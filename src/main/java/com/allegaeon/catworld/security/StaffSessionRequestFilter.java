@@ -31,6 +31,7 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
     private static final RequestMatcher SIGN_IN = PATH.matcher(HttpMethod.POST, StaffSessions.PATH);
     private static final RequestMatcher ACTIVITY = PATH.matcher(HttpMethod.PUT, StaffSessions.PATH);
     private static final RequestMatcher SIGN_OUT = PATH.matcher(HttpMethod.DELETE, StaffSessions.PATH);
+    private static final RequestMatcher QUOTE_PREVIEW = PATH.matcher(HttpMethod.POST, "/api/stays/quote-preview");
     private static final RequestMatcher CHANGE_PASSWORD = PATH.matcher(HttpMethod.POST, StaffSessions.PASSWORD_PATH);
     private static final RequestMatcher RECOVERY_EMAIL = PATH.matcher(StaffSessions.RECOVERY_EMAIL_PATH);
     private static final RequestMatcher PUBLIC_RECOVERY_ACTIONS = new OrRequestMatcher(
@@ -90,7 +91,8 @@ public class StaffSessionRequestFilter extends OncePerRequestFilter {
                     return;
                 }
                 request.setAttribute(ACCESS_REVOKED, accessRevoked);
-            } else if (!status && !activity && !signOut && !isBackgroundRead(request)) {
+            } else if (!status && !activity && !signOut
+                    && !isBackgroundRead(request) && !QUOTE_PREVIEW.matches(request)) {
                 activeSession = request.getSession(false);
             }
         } else if (status) {
