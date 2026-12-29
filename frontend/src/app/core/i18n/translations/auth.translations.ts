@@ -138,7 +138,8 @@ export const AUTH_TRANSLATIONS = {
     },
     login: {
       passwordChanged: 'Cambiaste tu contraseña. Volvé a ingresar con la nueva.',
-      passwordChangeUnconfirmed: 'No pudimos confirmar el cambio. Probá ingresar con la contraseña nueva.',
+      passwordChangeUnconfirmed:
+        'No pudimos confirmar el cambio. Probá ingresar con la contraseña nueva.',
       logoAlt: 'Logo de CatWorld',
       title: 'Iniciar sesión',
       username: 'Usuario',
@@ -228,7 +229,8 @@ export const AUTH_TRANSLATIONS = {
     },
     login: {
       passwordChanged: 'Your password has changed. Sign in with the new password.',
-      passwordChangeUnconfirmed: 'We couldn’t confirm the change. Try signing in with the new password.',
+      passwordChangeUnconfirmed:
+        'We couldn’t confirm the change. Try signing in with the new password.',
       logoAlt: 'CatWorld logo',
       title: 'Sign in',
       username: 'Username',
