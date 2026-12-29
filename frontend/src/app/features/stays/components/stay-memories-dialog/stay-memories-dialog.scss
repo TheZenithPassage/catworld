@@ -11,6 +11,11 @@ h2[mat-dialog-title] {
   display: none;
 }
 
+.stay-summary {
+  margin-block-end: 1rem;
+  color: var(--color-text-muted);
+}
+
 h3,
 h4,
 p,

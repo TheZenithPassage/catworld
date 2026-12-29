@@ -46,20 +46,25 @@
   gap: 0.5rem 0.75rem;
 }
 
+.quote-options > button,
+.quote-action {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .quote-action {
   display: grid;
-  justify-items: start;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
 }
 
 .quote-adjustment-actions {
   display: grid;
-  justify-items: start;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.quote-adjustment-actions > .quote-options {
-  min-width: 0;
-  max-width: 100%;
+.quote-adjustment-actions > app-context-help {
+  justify-self: center;
 }
 
 .quote-options:has(mat-hint.quote-warning) {
@@ -84,6 +89,13 @@
 
 .quote-summary p {
   align-items: baseline;
+}
+
+@container (max-width: 24rem) {
+  .quote-summary,
+  .quote-summary p {
+    justify-content: center;
+  }
 }
 
 .quote-summary strong {
@@ -147,12 +159,6 @@
 .quote-breakdown,
 .quote-total {
   font-variant-numeric: tabular-nums;
-}
-
-@container (max-width: 30rem) {
-  .quote-options button[mat-stroked-button] {
-    flex: auto;
-  }
 }
 
 @container (max-width: 18rem) {

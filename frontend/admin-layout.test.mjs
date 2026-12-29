@@ -3,7 +3,14 @@ import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { chromium, firefox, webkit } from 'playwright-core';
-import { build, origin, serveBuild, serveGuide, signIn } from './layout-fixtures.mjs';
+import {
+  build,
+  checkActionRows,
+  origin,
+  serveBuild,
+  serveGuide,
+  signIn,
+} from './layout-fixtures.mjs';
 
 const browserName = process.env.CATWORLD_LAYOUT_BROWSER;
 const engine = browserName === 'webkit' ? webkit : browserName === 'firefox' ? firefox : chromium;
@@ -268,6 +275,7 @@ test('Navigation, stays and catalog actions reflow', { timeout: 60_000 }, async 
     await page.setViewportSize({ width, height: 844 });
     await row.scrollIntoViewIfNeeded();
     await checkBookingRow(row, width);
+    await checkActionRows(page.locator('.create-page-actions--bottom'));
     await checkContents(page.locator('.stay-form'), width);
   }
 

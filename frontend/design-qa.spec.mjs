@@ -1,7 +1,14 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
-import { origin, qaRoot, serveBuild, serveGuide, signIn } from './layout-fixtures.mjs';
+import {
+  checkActionRows,
+  origin,
+  qaRoot,
+  serveBuild,
+  serveGuide,
+  signIn,
+} from './layout-fixtures.mjs';
 import { startGallery, gallerySteps } from './review-gallery.mjs';
 
 const publications = new WeakMap();
@@ -24,6 +31,7 @@ async function useJuneCalendar(page) {
 async function inspect(page, name) {
   await test.step(name, async () => {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await checkActionRows(page.locator('.create-page-actions--bottom, .cw-action-row'));
     const screenshot = test.info().outputPath(name + '.png');
     const gallery = await publication(page, name);
     // These are resting states. The last click must not highlight a different action at each width.
@@ -855,6 +863,7 @@ test('Copy an adjusted quote without sharing the breakdown', async ({ page }) =>
     Object.defineProperty(navigator, 'clipboard', {
       value: {
         writeText: async (text) => {
+          if (window.denyCopy) throw new DOMException('Denied by fixture', 'NotAllowedError');
           window.copiedQuote = text;
         },
       },
@@ -897,8 +906,43 @@ test('Copy an adjusted quote without sharing the breakdown', async ({ page }) =>
   await page.getByRole('button', { name: /160\.000/ }).click();
   const total = page.locator('.quote-total-value strong');
   await expect(total).toContainText('160.000');
-  await copy.click();
-  await expect(page.locator('.quote-copy-status')).toHaveText('Cotización copiada.');
+  const viewport = page.viewportSize();
+  const status = page.locator('.quote-copy-status');
+  const footer = page.locator('.quote-actions');
+  const adjustments = page.locator('.quote-adjustment-actions');
+  await expect(footer.getByRole('button')).toHaveCount(2);
+  await expect(adjustments.locator('.context-question')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  for (const width of [195, 320, 390, viewport.width]) {
+    await page.setViewportSize({ ...viewport, width });
+    await checkActionRows(page.locator('.quote-actions, .quote-adjustment-actions > div'));
+    const price = await page.locator('.quote-total').boundingBox();
+    const question = await adjustments.locator('.context-question').boundingBox();
+    const choices = await adjustments.locator('div').first().boundingBox();
+    expect(Math.abs(question.x + question.width / 2 - (price.x + price.width / 2))).toBeLessThan(1);
+    expect(question.y + question.height).toBeLessThanOrEqual(choices.y + 1);
+    const remove = await page.locator('[data-quote-field="adjustment"]').boundingBox();
+    expect(Math.abs(remove.x + remove.width - price.x - price.width)).toBeLessThan(1);
+    await copy.scrollIntoViewIfNeeded();
+    const before = await copy.boundingBox();
+    const bottom = await footer.boundingBox();
+    const formRow = await page.locator('.quote-schedule').boundingBox();
+    expect(Math.abs(bottom.x - formRow.x) + Math.abs(bottom.width - formRow.width)).toBeLessThan(1);
+    for (const target of [choices, before]) {
+      expect(Math.abs(target.x - price.x) + Math.abs(target.width - price.width)).toBeLessThan(1);
+    }
+    for (const denied of [true, false]) {
+      await page.evaluate((deny) => (window.denyCopy = deny), denied);
+      await copy.click();
+      await expect(status).toHaveText(denied ? 'No se pudo copiar.' : 'Cotización copiada.');
+      expect(await copy.boundingBox()).toEqual(before);
+      expect(await footer.boundingBox()).toEqual(bottom);
+      const note = await status.boundingBox();
+      expect(note.y).toBeGreaterThanOrEqual(before.y + before.height);
+      expect(note.y + note.height).toBeLessThanOrEqual(bottom.y);
+      expect(Math.abs(note.x + note.width / 2 - (price.x + price.width / 2))).toBeLessThan(1);
+    }
+  }
   expect(await page.evaluate(() => window.copiedQuote)).toBe(
     [
       'Fecha de ingreso: 15/12/2026',

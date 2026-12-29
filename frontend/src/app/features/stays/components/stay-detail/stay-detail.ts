@@ -241,7 +241,12 @@ export class StayDetail {
       this.memoriesDialog()
     )
       return;
-    const data = { stayId: this.entityId(), accountId: user.accountId };
+    const stay = this.detail()!;
+    const data = {
+      stayId: this.entityId(),
+      accountId: user.accountId,
+      staySummary: `${stay.cats.items.map((cat) => cat.name).join(', ')} — ${stay.owner.fullName} — ${this.date(stay.startAt)} – ${this.date(stay.endAt)}`,
+    };
     const ref = this.dialog.open<StayMemoriesDialog, StayMemoriesDialogData>(StayMemoriesDialog, {
       data,
       panelClass: 'cw-full-dialog',

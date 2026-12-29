@@ -51,6 +51,7 @@ import {
 export interface StayMemoriesDialogData {
   stayId: string;
   accountId: string;
+  staySummary: string;
 }
 
 type VideoError = 'videoRejected' | 'videoRequired';

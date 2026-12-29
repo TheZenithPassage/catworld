@@ -199,6 +199,9 @@ describe('StayDetail scheduled dates and recorded movements', () => {
         );
         expect(request.request.method).toBe('GET');
         request.flush({ configured: false, items: [] });
+        TestBed.tick();
+        const summary = document.querySelector('app-stay-memories-dialog .stay-summary');
+        expect(summary?.textContent).toMatch(/Milo.*Ana.*12 de nov.*15 de nov/s);
       }
     },
   );

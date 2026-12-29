@@ -60,7 +60,7 @@ describe(StayMemoriesDialog.name, () => {
 
   function open(items: StayMemory[] = [], configured = true) {
     TestBed.inject(MatDialog).open(StayMemoriesDialog, {
-      data: { stayId: STAY_ID, accountId: 'operator' },
+      data: { stayId: STAY_ID, accountId: 'operator', staySummary: 'Luna — Ana — 17–21 junio' },
     });
     read().flush({ configured, items });
     TestBed.tick();
@@ -425,7 +425,7 @@ describe(StayMemoriesDialog.name, () => {
   it('reopens a missing attempt with its identifier and requires new file selection', async () => {
     sessionStorage.setItem(STORAGE_KEY, ATTEMPT);
     TestBed.inject(MatDialog).open(StayMemoriesDialog, {
-      data: { stayId: STAY_ID, accountId: 'operator' },
+      data: { stayId: STAY_ID, accountId: 'operator', staySummary: 'Luna — Ana — 17–21 junio' },
     });
     const status = read();
     TestBed.tick();
