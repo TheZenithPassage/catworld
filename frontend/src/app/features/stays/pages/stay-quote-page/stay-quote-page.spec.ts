@@ -167,7 +167,7 @@ describe('StayQuotePage', () => {
       expect(writeText).toHaveBeenCalledExactlyOnceWith(
         expect.stringContaining('Cantidad de gatos: 1\nPrecio final: $\u00a0158.000'),
       );
-      expect(status.textContent).toContain('Esperando al portapapeles');
+      expect(status.textContent).toContain('Copiando cotización…');
       expect(document.activeElement).toBe(copyButton);
 
       window.dispatchEvent(new Event('blur'));
