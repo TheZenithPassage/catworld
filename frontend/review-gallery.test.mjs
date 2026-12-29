@@ -263,6 +263,7 @@ test('only approved synthetic checkpoints have a gallery destination', async () 
     'filtered-day',
     'day-retry',
     'quote-copy',
+    'quote-edit',
     'stay-results',
     'stay-dialog',
     'stay-memory',
@@ -416,6 +417,7 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   assert.equal(jobs, 0);
 
   for (const [key, name, url] of [
+    ['catworld-quote-edit', 'Cotizar', admin + '/stays/quote'],
     ['catworld-filtered-day', 'Calendario', admin + '/calendar'],
     ['catworld-stay-dialog', 'Estadías', admin + '/stays'],
     ['catworld-stay-memory', 'Estadías finalizadas', admin + '/stays?statusFilter=CHECKED_OUT'],

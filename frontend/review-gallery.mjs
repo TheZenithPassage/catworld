@@ -70,6 +70,14 @@ export const gallerySteps = {
     ready: '#quote-copy:not([disabled])',
     frameFrom: '.quote-total-value',
   },
+  'quote-edit': {
+    title: 'Cambiar el importe',
+    area: 'Cotizar',
+    caption: 'Al cambiar el importe, ¿se entiende qué hacer antes de copiarlo?',
+    path: '/stays/quote',
+    ready: '.quote-copy-action:has(#quote-copy)',
+    frameFrom: 'mat-form-field:has(#quote-manual-total:focus)',
+  },
   'stay-results': {
     title: 'Buscar una estadía',
     area: 'Estadías',

@@ -7,6 +7,7 @@ import {
   build,
   checkActionRows,
   checkAdjustedQuote,
+  editRoundedQuote,
   origin,
   serveBuild,
   serveGuide,
@@ -358,20 +359,38 @@ test('Form actions stay with their fields and results as the working space chang
   });
   await checkAdjustedQuote(page);
 
-  // Go directly from a focused price to its action, as on a phone without a Tab key.
   await page.setViewportSize({ width: 390, height: 768 });
-  await page.getByRole('button', { name: 'Ingresar otro importe' }).tap();
-  const amount = page.locator('#quote-manual-total');
-  await amount.fill('155000');
+  const action = await editRoundedQuote(page);
   await page.evaluate(() => (window.copiedQuote = null));
-  const action = page.getByRole('button', { name: 'Actualizar cotización', exact: true });
-  await action.waitFor();
-  assert.ok(await amount.evaluate((field) => field.matches(':focus')));
   assert.ok(await action.isEnabled(), 'The current field must not trap a touch on the next action');
-  await action.tap();
+  await action.tap({ trial: true });
+  const before = await action.boundingBox();
+  const calculation = Promise.withResolvers();
+  await page.route('/api/stays/quote-preview', async (route) => {
+    await calculation.promise;
+    await route.fallback();
+  });
+  const status = page.locator('.quote-copy-status');
+  const copy = page.getByRole('button', { name: 'Copiar cotización', exact: true });
+  const checkPosition = async () => {
+    const box = await copy.boundingBox();
+    assert.ok(
+      Math.abs(box.y - before.y) < 1,
+      `Updating the amount moved the copy action from y=${before.y} to y=${box.y}`,
+    );
+    assert.equal(await page.evaluate(() => window.copiedQuote), null);
+  };
+  try {
+    await action.tap();
+    await status.filter({ hasText: /Calculando/ }).waitFor();
+    await checkPosition();
+  } finally {
+    calculation.resolve();
+  }
   await page.locator('.quote-total-value strong').filter({ hasText: '155.000' }).waitFor();
-  assert.equal(await page.evaluate(() => window.copiedQuote), null);
-  await page.getByRole('button', { name: 'Copiar cotización', exact: true }).tap();
+  await status.filter({ hasText: /actualizado.*Copiar/i }).waitFor();
+  await checkPosition();
+  await copy.tap();
   await page.getByText('Cotización copiada.', { exact: true }).waitFor();
   assert.match(await page.evaluate(() => window.copiedQuote), /155\.000$/);
 

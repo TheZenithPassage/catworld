@@ -224,6 +224,17 @@ export async function checkAdjustedQuote(page) {
   expect([...unexpected]).toEqual([]);
 }
 
+// Keep focus in the edited field. Leaving it would commit the change before the next gesture.
+export async function editRoundedQuote(page) {
+  await page.getByRole('button', { name: 'Ingresar otro importe' }).click();
+  const amount = page.locator('#quote-manual-total');
+  await amount.fill('155000');
+  const update = page.getByRole('button', { name: 'Actualizar cotización', exact: true });
+  await expect(update).toBeVisible();
+  await expect(amount).toBeFocused();
+  return update;
+}
+
 export async function serveGuide(page) {
   const site = fileURLToPath(new URL('../public-site', qaRoot));
   await page.route('**/*', async (route) => {

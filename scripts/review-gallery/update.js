@@ -20,10 +20,12 @@
   ]);
   const calendar = ['/calendar', 'Calendario'];
   const stays = ['/stays', 'Estadías'];
+  const quote = ['/stays/quote', 'Cotizar'];
   const intake = ['/cat-intake', 'Fichas recibidas'];
   const destinations = new Map([
     ['catworld-sign-in', ['/login', 'Iniciar sesión']],
-    ['catworld-quote-copy', ['/stays/quote', 'Cotizar']],
+    ['catworld-quote-copy', quote],
+    ['catworld-quote-edit', quote],
     ['catworld-calendar', calendar],
     ['catworld-filtered-calendar', calendar],
     ['catworld-filtered-day', calendar],

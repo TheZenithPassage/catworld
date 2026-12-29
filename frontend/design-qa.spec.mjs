@@ -4,6 +4,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import {
   checkActionRows,
   checkAdjustedQuote,
+  editRoundedQuote,
   openAdminPage,
   origin,
   qaRoot,
@@ -851,6 +852,9 @@ test.describe('Practice touch', () => {
 test('Copy an adjusted quote without sharing the breakdown @gallery', async ({ page }) => {
   await checkAdjustedQuote(page);
   await inspect(page, 'quote-copy');
+
+  await editRoundedQuote(page);
+  await inspect(page, 'quote-edit');
 });
 
 test('Return to the chosen stay when a family has two reservations @gallery', async ({ page }) => {
