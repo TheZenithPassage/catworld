@@ -219,6 +219,14 @@
         <p class="quote-warning">{{ labels.rateMissing }}</p>
       }
       @if (result.subtotal !== null) {
+        @let suggestionLabel =
+          retainResult || priceEditing()
+            ? labels.previousSuggestion
+            : inlineRefresh
+              ? labels.refreshing
+              : referencePending()
+                ? labels.previousSuggestion
+                : labels.suggestion;
         <div
           class="quote-summary"
           data-practice="quote-suggestion"
@@ -228,15 +236,19 @@
           [attr.tabindex]="inlineRefresh ? '-1' : null"
         >
           <p>
-            <span [attr.role]="inlineRefresh && !retainResult ? 'status' : null">{{
-              retainResult || priceEditing()
-                ? labels.previousSuggestion
-                : inlineRefresh
-                  ? labels.refreshing
-                  : referencePending()
-                    ? labels.previousSuggestion
-                    : labels.suggestion
-            }}</span>
+            <span
+              class="quote-suggestion-label"
+              [attr.data-other-label]="
+                firstPrice()
+                  ? null
+                  : suggestionLabel === labels.previousSuggestion
+                    ? labels.suggestion
+                    : labels.previousSuggestion
+              "
+              [attr.role]="inlineRefresh && !retainResult ? 'status' : null"
+            >
+              <span>{{ suggestionLabel }}</span>
+            </span>
             <strong>{{ formatMoney(result.subtotal) }}</strong>
           </p>
           <button
