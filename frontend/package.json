@@ -11,8 +11,8 @@
     "test:layout": "node --test admin-layout.test.mjs",
     "test:design": "playwright test",
     "gallery": "node review-gallery.mjs",
-    "gallery:capture": "playwright test --grep \"Choose a family and define\" --workers=1",
-    "gallery:test": "node --test ../scripts/review-gallery/publisher.test.mjs review-gallery.test.mjs",
+    "gallery:capture": "playwright test --grep \"Sign in, navigate|Choose a family and define|A visitor can enter|Practice invitation|Family receives|Return to the previous guide|Guide appearance\" --workers=1",
+    "gallery:test": "node --test ../scripts/review-gallery/publisher.test.mjs ../scripts/review-gallery/control.test.mjs review-gallery.test.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -41,6 +41,7 @@
     "@angular/compiler-cli": "^21.2.0",
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.1",
+    "jose": "6.2.3",
     "jsdom": "^28.0.0",
     "playwright-core": "1.66.1",
     "prettier": "^3.8.1",

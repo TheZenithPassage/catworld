@@ -1,9 +1,14 @@
 import { stat } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// The temporary compatibility launcher uses the current checkout's build and assets.
+export const qaRoot =
+  process.env.REVIEW_GALLERY_FROM_CWD === '1'
+    ? pathToFileURL(process.cwd() + sep)
+    : new URL('.', import.meta.url);
 export const origin = 'https://catworld-layout.test';
-export const build = fileURLToPath(new URL('./dist/catworld-frontend/browser', import.meta.url));
+export const build = fileURLToPath(new URL('./dist/catworld-frontend/browser', qaRoot));
 const user = { accountId: 'layout-test', username: 'layout-operator', role: 'ADMIN' };
 
 export async function signIn(page) {
@@ -13,7 +18,7 @@ export async function signIn(page) {
 }
 
 export async function serveGuide(page) {
-  const site = fileURLToPath(new URL('../public-site', import.meta.url));
+  const site = fileURLToPath(new URL('../public-site', qaRoot));
   await page.route('**/*', async (route) => {
     const { origin: host, pathname } = new URL(route.request().url());
     if (host !== origin) return route.abort();

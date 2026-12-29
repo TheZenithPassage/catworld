@@ -6,11 +6,13 @@ const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
   ['/gallery.css', ['gallery.css', 'text/css; charset=utf-8']],
+  ['/update.js', ['update.js', 'text/javascript; charset=utf-8']],
+  ['/update.css', ['update.css', 'text/css; charset=utf-8']],
   ['/gallery.js', ['gallery.js', 'text/javascript; charset=utf-8']],
 ]);
 
-// Serve exactly the static shell and published assets. No commands, uploads, proxy or directory access.
-export function serve(root, port = 4423) {
+// No uploads, proxy, directory access or generic command endpoint.
+export function serve(root, port = 4423, control) {
   const server = createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
@@ -20,6 +22,9 @@ export function serve(root, port = 4423) {
       "default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     const fail = code => res.writeHead(code).end();
     if (req.headers.host !== '127.0.0.1:' + server.address().port) return fail(403);
+    if (control && req.url === '/preview-update') {
+      try { return await control(req, res); } catch { return fail(503); }
+    }
     if (!['GET','HEAD'].includes(req.method)) return fail(405);
     const path = req.url;
     let type, file;

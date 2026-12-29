@@ -1,7 +1,8 @@
 # Local review gallery
 
 A read-only viewer for selected synthetic Design QA journeys. The gallery does not run
-inside CatWorld or its Docker images and cannot start, update or sign in to a product.
+inside CatWorld or its Docker images. Only the separately installed private launcher can
+mount the owner action below. This default local command has no update capability.
 Use a trusted checkout on the designated publishing computer. Use Node 22.13 or newer
 with built-in SQLite and the frontend's existing dependencies and Chromium installation.
 
@@ -17,8 +18,8 @@ npm run gallery -- serve
 Open the loopback address printed by the server. Keep that process running while reading.
 Restart the last command after restarting the computer. Stored comparisons survive a
 restart, new build, test cleanup or removal of the originating worktree. There is no
-scheduled job. Normal `npm run test:design` runs that include the booking journey now
-publish its matching results, even if the viewer is closed. The focused capture command
+scheduled job. Normal `npm run test:design` runs that reach an enrolled checkpoint now
+publish the matching results after that journey passes, even if the viewer is closed. The focused capture command
 runs the same test and reports publication errors as failures. To use installed Chrome
 set `CATWORLD_LAYOUT_BROWSER=chrome` as for Design QA. Run `npm run gallery:test` to
 exercise the publisher and viewer with temporary data.
@@ -34,9 +35,11 @@ for experiments. Keep the normal data folder outside any checkout or shared dire
 - Build the intended revision before QA. The source label identifies the checkout at
   capture and any local frontend edits. A separate fingerprint identifies the actual
   browser output. It does not certify how that output was built or deployed.
-- The booking fixture covers the initial form and the family with a deposit, separately.
-  Only these two declared states of the isolated, synthetic route can supply screenshots.
-  Three real browser viewports use one locale, clock and theme. The test checks the
+- The checkpoint list in `frontend/review-gallery.mjs` covers the blank sign-in, monthly
+  calendar, empty stay and deposit, demo entry, invitation, first practice step, intake,
+  editor and public welcome. Only named synthetic states can supply screenshots.
+  Reuse a journey's existing PNG at the matching viewport. Capture missing sizes on
+  the same page and restore the viewport. The test checks the
   expected state and decodes each PNG. No model, OCR, upload, watcher or image approval
   participates. Snapshots show rendered results. They cannot establish a real save.
 - When changing fixture meaning or framing, bump the scenario revision in
@@ -55,7 +58,43 @@ for experiments. Keep the normal data folder outside any checkout or shared dire
   inspect the checkout and re-run the intended journey against the current reference.
   Then use `npm run gallery -- discard <id>` to close that superseded failed or conflicting
   entry. Never edit the index or overwrite a newer result to resolve a conflict.
-- Serve only on the local machine. The viewer accepts reads of its static files, index
-  and named images. It has no remote authentication. External access and interactive
-  deployments require separate authorization and protection. Keep data, screenshots,
-  operational settings, traces and reports out of Git.
+- Serve on loopback only. The default viewer accepts reads of static assets, index and
+  named images. The visible tab checks for new cards every 45 seconds. Switching to
+  new results is explicit. Never commit private data, captures, settings or traces.
+
+## Earlier linked 1.3 checkouts
+
+Until the gallery branch is integrated, use the gallery checkout's
+`frontend/gallery-qa.mjs` with Node from the **target frontend** immediately after
+building that target. Pass ordinary Playwright filters and worker options. This is
+a replacement for one invocation of `npm run test:design`, never an additional run.
+It checks the shared Git directory and the three original journey definitions,
+then exercises the target's build and assets without writing to tracked files.
+If definitions differ, run that checkout's own suite and reconcile its differences
+before publishing. Retire this temporary launcher once the release contains the hook.
+
+## Existing private host only
+
+Keep the user-specific shell, shortcuts, access settings, image store and database
+outside the checkout. Install a reviewed copy of the viewer, `update.js`, `update.css`,
+`control.mjs`, `host.mjs`, `preview.mjs`, `start-private.mjs` and the frontend's
+`preview-access.mjs` with its locked jose package in a versioned child of the gallery root.
+The private shell loads update.css and deferred update.js ahead of gallery.js.
+The private launcher expects local `access.json` with origin, issuer, audience,
+owner email in `owner` and the absolute Git checkout in `repository`. Configure Access
+for the whole hostname, including the control. Never expose the loopback origin directly.
+
+Open **Abrir CatWorld → Actualizar CatWorld** to request a refresh. Only the owner's
+validated same-origin POST can start work. A reload or a gallery publication cannot.
+The host checks PR 492 against its designated branch, the running private projects,
+image revisions, effective Compose hashes, mounted inputs and local HTTP responses.
+Unchanged units retain their original revision. The pinned preview templates leave
+outbound services disabled. New Compose, Docker build instructions or schema changes
+beyond the reviewed candidate require a host review. No release workflow runs.
+
+Each operation stages immutable sources, backs up the synthetic database before
+migrations and verifies changed services individually. A failed replacement attempts
+to restore the previous unit. Keep previous files, image tags, private data and
+the status receipt in the private host folder. Verify the per-service result after
+an interruption and use the same button to retry. HTTP checks establish availability
+only. A saved booking or form submission needs independent functional evidence.

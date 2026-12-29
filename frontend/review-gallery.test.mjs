@@ -147,3 +147,96 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
   assert.equal(await image.count(), 2);
   assert.deepEqual(errors, []);
 });
+
+test('only approved synthetic checkpoints have a gallery destination', async () => {
+  const { gallerySteps } = await import('./review-gallery.mjs');
+  for (const step of [
+    'sign-in',
+    'calendar',
+    'demo-entry',
+    'invitation',
+    'practice-phone',
+    'family-request',
+    'guide',
+    'guide-editor-return',
+    'empty',
+    'deposit',
+  ]) {
+    assert.ok(gallerySteps[step]?.title, step);
+  }
+  assert.equal(gallerySteps['unknown'], undefined);
+});
+
+test('only an unexpired Access token for this application and owner can manage previews', async () => {
+  const { ownerAccess } = await import('./preview-access.mjs');
+  const { generateKeyPair, SignJWT } = await import('jose');
+  const settings = {
+    issuer: 'https://example.cloudflareaccess.com',
+    audience: 'a'.repeat(64),
+    owner: 'owner@example.test',
+  };
+  const pair = await generateKeyPair('RS256');
+  const authorize = ownerAccess(settings, pair.publicKey);
+  const sign = (override = {}, key = pair.privateKey) =>
+    new SignJWT({
+      type: 'app',
+      email: settings.owner,
+      iss: settings.issuer,
+      aud: [settings.audience],
+      exp: Math.floor(Date.now() / 1000) + 60,
+      ...override,
+    })
+      .setProtectedHeader({ alg: 'RS256' })
+      .sign(key);
+  assert.equal(await authorize(await sign()), true);
+  assert.equal(await authorize(await sign({ email: 'other@example.test' })), false);
+  assert.equal(await authorize(await sign({ type: 'service' })), false);
+  for (const claims of [{ exp: 10 }, { exp: undefined }, { aud: 'wrong' }, { iss: 'wrong' }]) {
+    await assert.rejects(authorize(await sign(claims)));
+  }
+  await assert.rejects(authorize(await sign({}, (await generateKeyPair('RS256')).privateKey)));
+});
+
+test('the mobile update dialog checks status on open, starts on tap and retains the latest result', async (t) => {
+  const browser = await chromium.launch({ channel: process.env.CATWORLD_LAYOUT_BROWSER });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(5000);
+  let jobs = 0;
+  let state = { phase: 'ready', target: 'a'.repeat(40) };
+  await page.route('**/*', (route) => {
+    const path = new URL(route.request().url()).pathname;
+
+    if (path === '/')
+      return route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body: '<button id="openViews" onclick="document.querySelector(\'dialog\').showModal()">Abrir CatWorld</button><dialog id="privateViews"><p id="viewsIntro"></p></dialog><script src="/update.js"></script>',
+      });
+    if (path === '/update.js')
+      return route.fulfill({
+        contentType: 'text/javascript; charset=utf-8',
+        path: '../scripts/review-gallery/update.js',
+      });
+    assert.equal(path, '/preview-update');
+    if (route.request().method() === 'POST') {
+      assert.equal(route.request().headers()['x-catworld-action'], 'update');
+      jobs++;
+      state = { ...state, phase: 'building', service: 'frontend' };
+    }
+    return route.fulfill({ json: state });
+  });
+  await page.goto('https://gallery.example.test/');
+  await page.locator('#openViews').click();
+  const status = page.getByRole('status');
+  await status.filter({ hasText: /Disponible para actualizar/ }).waitFor();
+  assert.equal(jobs, 0);
+  const start = page.getByRole('button', { name: 'Actualizar CatWorld' });
+  await start.click();
+  await status.filter({ hasText: /Preparando/ }).waitFor();
+  assert.equal(await start.isDisabled(), true);
+  state = { ...state, phase: 'done' };
+
+  await status.filter({ hasText: /Actualización lista/ }).waitFor();
+  assert.equal(jobs, 1);
+  assert.equal(await start.isEnabled(), true);
+});

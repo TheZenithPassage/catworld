@@ -13,19 +13,79 @@ import {
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, origin } from './layout-fixtures.mjs';
+import { build, origin, qaRoot } from './layout-fixtures.mjs';
 
 const root =
   process.env.REVIEW_GALLERY_HOME || join(homedir(), '.local/share/private-review-gallery');
 const marker = join(root, 'catworld.enabled');
-const here = fileURLToPath(new URL('.', import.meta.url));
+const here = fileURLToPath(qaRoot);
 const dedicated = process.env.npm_lifecycle_event === 'gallery:capture';
 const git = (...args) => execFileSync('git', args, { cwd: here, encoding: 'utf8' }).trim();
 const repository = () => git('rev-parse', '--path-format=absolute', '--git-common-dir');
 const enabled = () =>
   isAbsolute(root) && existsSync(marker) && readFileSync(marker, 'utf8') === repository();
 
-const questions = {
+// A named, isolated Design QA state is the only input. Never walk a report directory.
+export const gallerySteps = {
+  'sign-in': {
+    title: 'Iniciar sesión',
+    area: 'Acceso',
+    caption: '¿Se entiende cómo entrar y cuándo conviene mantener la sesión?',
+    path: '/login',
+    ready: 'input[autocomplete="username"]',
+  },
+  calendar: {
+    title: 'Calendario mensual',
+    area: 'Calendario',
+    caption: 'Revisá la distribución del mes y las acciones para empezar una reserva.',
+    path: '/calendar',
+    ready: '.fc-daygrid-day',
+  },
+  'demo-entry': {
+    title: 'Entrada a la demo',
+    area: 'Demo',
+    caption: '¿Se distingue cómo empezar sin confundirlo con las opciones de reinicio?',
+    path: '/login',
+    ready: '.demo-schedule',
+  },
+  invitation: {
+    title: 'Invitación a la práctica',
+    area: 'Tutorial',
+    caption: 'Comprobá si se distingue cómo empezar o seguir por tu cuenta.',
+    path: '/practice',
+    ready: 'dialog.practice-overlay--welcome[open]',
+  },
+  'practice-phone': {
+    title: 'Primer paso del tutorial',
+    area: 'Tutorial',
+    caption: 'Mirá si las instrucciones dejan ver el calendario de referencia.',
+    path: '/practice',
+    ready: '.practice-stage-intro',
+  },
+  'family-request': {
+    title: 'Ficha para la familia',
+    area: 'Ficha',
+    caption: '¿Queda claro qué datos del gato hay que completar?',
+    path: '/',
+    ready: '#intake [name="foodBrand"]',
+    assets: './intake-site/',
+  },
+  'guide-editor-return': {
+    title: 'Edición de la presentación',
+    area: 'Web pública',
+    caption: 'Revisá el espacio de lectura junto a la barra de publicación.',
+    path: '/web-publica',
+    ready: '#public-site-descriptor',
+  },
+  guide: {
+    title: 'Portada de la guardería',
+    area: 'Web pública',
+    caption: 'Mirá la bienvenida, la navegación y el acceso al contacto.',
+    path: '/',
+    ready: '.welcome h1',
+    assets: '../public-site/',
+  },
+
   deposit: {
     title: 'Importe y fecha de la seña',
     caption: 'Mirá si el importe queda cerca de la fecha y podés leer los dos de un vistazo.',
@@ -36,7 +96,7 @@ const questions = {
   },
 };
 
-function source() {
+function source(assets = []) {
   const hash = createHash('sha256');
   for (const name of readdirSync(build, { recursive: true, withFileTypes: true })
     .filter((file) => file.isFile())
@@ -47,9 +107,16 @@ function source() {
       .update('\0')
       .update(readFileSync(join(build, name)));
   }
+  for (const dir of assets) {
+    const path = fileURLToPath(new URL(dir, qaRoot));
+    for (const file of readdirSync(path, { recursive: true }).sort()) {
+      if (statSync(join(path, file)).isFile())
+        hash.update(dir + file.replaceAll('\\', '/')).update(readFileSync(join(path, file)));
+    }
+  }
   return {
     head: git('rev-parse', 'HEAD'),
-    dirty: Boolean(git('status', '--porcelain', '--', '.')),
+    dirty: Boolean(git('status', '--porcelain', '--', '.', '../public-site')),
     build: hash.digest('hex'),
     built: statSync(join(build, 'index.html')).mtime.toISOString(),
   };
@@ -58,20 +125,37 @@ function source() {
 function eligible(previous, current) {
   try {
     if (previous.built && current.built < previous.built) return false;
-    git('merge-base', '--is-ancestor', previous.head, current.head);
+    const base = git('merge-base', previous.head, current.head);
+    // A prior capture can be from a QA-only branch with identical product sources.
+    if (base !== previous.head) {
+      if (previous.dirty) return false;
+      git(
+        'diff',
+        '--quiet',
+        base,
+        previous.head,
+        '--',
+        'src',
+        'public',
+        'intake-site',
+        '../public-site',
+        'angular.json',
+        'tsconfig*.json',
+        'package-lock.json',
+      );
+    }
     return true;
   } catch {
     return false;
   }
 }
 
-// Only the isolated booking fixture can reach this hook. Keep a visual defect visible
-// if it is the requested state. Do not rank, crop or classify the screenshot.
-async function image(page, step, [width, height]) {
+async function image(page, step, [width, height], existing) {
+  const definition = gallerySteps[step];
   const deposit = step === 'deposit';
-  await page.setViewportSize({ width, height });
+  if (!existing) await page.setViewportSize({ width, height });
   const ready = await page.evaluate(
-    async ({ width, height, deposit, origin }) => {
+    async ({ width, height, deposit, origin, definition }) => {
       const settle = () =>
         new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       await settle();
@@ -81,6 +165,21 @@ async function image(page, step, [width, height]) {
           .filter((el) => el.currentSrc && el.clientWidth)
           .map((el) => el.decode()),
       );
+      if (definition.ready) {
+        const element = document.querySelector(definition.ready);
+        return (
+          location.origin === origin &&
+          location.pathname === definition.path &&
+          innerWidth === width &&
+          innerHeight === height &&
+          document.fonts.status === 'loaded' &&
+          Boolean(element?.getClientRects().length) &&
+          (definition.path !== '/login' ||
+            [...document.querySelectorAll('input')].every(
+              (input) => !['text', 'password', 'email'].includes(input.type) || input.value === '',
+            ))
+        );
+      }
       const field = document.querySelector('[name="depositAmount"]');
       if (deposit) field?.scrollIntoView({ block: 'center', behavior: 'instant' });
       else
@@ -112,15 +211,16 @@ async function image(page, step, [width, height]) {
             lookup.getBoundingClientRect().top < height)
       );
     },
-    { width, height, deposit, origin },
+    { width, height, deposit, origin, definition },
   );
   if (
     !ready ||
     (deposit && !(await page.getByRole('checkbox', { name: 'Frida' }).isChecked({ timeout: 1000 })))
   ) {
-    throw Error('Unexpected booking state at ' + width);
+    throw Error('Unexpected state ' + step + ' at ' + width);
   }
-  const bytes = await page.screenshot({ animations: 'disabled', scale: 'css', timeout: 5000 });
+  const bytes =
+    existing ?? (await page.screenshot({ animations: 'disabled', scale: 'css', timeout: 5000 }));
   const data = bytes.toString('base64');
   const readable = await page.evaluate(
     async ({ data, width, height }) => {
@@ -145,7 +245,7 @@ function report(error) {
   );
 }
 
-export async function startGallery(page) {
+export async function startGallery(page, firstStep) {
   try {
     if (
       process.env.CI ||
@@ -158,34 +258,49 @@ export async function startGallery(page) {
     }
     const publisher = await import('../scripts/review-gallery/publisher.mjs');
     const previous = publisher.readIndex(root);
+    const assets = gallerySteps[firstStep]?.assets ? [gallerySteps[firstStep].assets] : [];
     const batch = {
       id: randomUUID(),
       captured: new Date().toISOString(),
-      source: source(),
+      source: source(assets),
       cards: [],
     };
     let elapsed = 0;
     let failed = false;
     return {
-      async capture(step) {
-        if (failed) return;
+      async capture(step, original) {
+        if (failed || !Object.hasOwn(gallerySteps, step)) return;
         const before = performance.now();
         const viewport = page.viewportSize();
         try {
-          await page.mouse.move(1, 1);
-          await page.evaluate(() => document.activeElement?.blur());
-          const images = {};
-          for (const view of ['desktop', 'phone', 'laptop']) {
-            images[view] = await image(page, step, publisher.sizes[view]);
+          if (!original) {
+            await page.mouse.move(1, 1);
+            await page.evaluate(() => document.activeElement?.blur());
           }
-          const key = 'catworld-stay-' + step;
+          const images = {};
+          const views = Object.entries(publisher.sizes);
+          const matches = ([, [w, h]]) => original && viewport.width === w && viewport.height === h;
+          for (const entry of [...views.filter(matches), ...views.filter((v) => !matches(v))]) {
+            const [view, dimensions] = entry;
+            images[view] = await image(
+              page,
+              step,
+              dimensions,
+              matches(entry) ? original : undefined,
+            );
+          }
+          const { title, caption, area } = gallerySteps[step];
+          const id = area ? step : 'stay-' + step;
+          const key = 'catworld-' + id;
           batch.cards.unshift({
-            ...questions[step],
+            title,
+            caption,
             key,
             product: 'CatWorld',
-            scenario: 'stay-' + step + '-v1',
-            context:
-              'Crear estadía · Datos ficticios · es-AR · Tema claro · Reloj fijo · Animaciones detenidas',
+            scenario: id + '-v1',
+            context: area
+              ? area + ' · Datos ficticios · es-AR · Animaciones detenidas'
+              : 'Crear estadía · Datos ficticios · es-AR · Tema claro · Reloj fijo · Animaciones detenidas',
             base: previous.cards.find((c) => c.key === key)?.versions[0].id ?? null,
             images,
           });
@@ -207,8 +322,8 @@ export async function startGallery(page) {
         try {
           if (
             !enabled() ||
-            batch.cards.length !== 2 ||
-            JSON.stringify(source()) !== JSON.stringify(batch.source)
+            !batch.cards.length ||
+            JSON.stringify(source(assets)) !== JSON.stringify(batch.source)
           ) {
             publisher.recordFailure(root, batch.id, 'Run changed during capture. Capture again.');
             throw Error('Inconsistent gallery run');

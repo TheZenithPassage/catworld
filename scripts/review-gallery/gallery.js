@@ -72,6 +72,7 @@ function openCard(card, revision, reference) {
   }
 
   showNotice('');
+  document.dispatchEvent(new CustomEvent('gallery-selection', {detail: after.source}));
   $('#title').textContent = after.title;
   $('#caption').textContent = after.caption;
   $('#flow').textContent = card.product + ' / ' + after.context.split(' · ')[0] + ' · Datos ficticios';
@@ -315,3 +316,6 @@ window.addEventListener('hashchange', () => {
 window.addEventListener('focus', refresh);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 refresh();
+
+// Check the small manifest only. Keep the current comparison until the owner opens the new items.
+setInterval(() => { if (!document.hidden) refresh(); }, 45000);

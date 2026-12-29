@@ -1,8 +1,20 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
-import { origin, serveBuild, serveGuide, signIn } from './layout-fixtures.mjs';
-import { startGallery } from './review-gallery.mjs';
+import { origin, qaRoot, serveBuild, serveGuide, signIn } from './layout-fixtures.mjs';
+import { startGallery, gallerySteps } from './review-gallery.mjs';
+
+const publications = new WeakMap();
+async function publication(page, step) {
+  if (!Object.hasOwn(gallerySteps, step)) return;
+  if (!publications.has(page)) publications.set(page, await startGallery(page, step));
+  return publications.get(page);
+}
+
+test.afterEach(async ({ page }, info) => {
+  if (info.status === 'passed' && info.expectedStatus === 'passed')
+    publications.get(page)?.finish();
+});
 
 // Only date-dependent journeys should freeze time. Pointer interactions use the browser clock.
 async function useJuneCalendar(page) {
@@ -13,7 +25,8 @@ async function inspect(page, name) {
   await test.step(name, async () => {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const screenshot = test.info().outputPath(name + '.png');
-    await page.screenshot({ path: screenshot, animations: 'disabled' });
+    const gallery = await publication(page, name);
+    const bytes = await page.screenshot({ path: screenshot, animations: 'disabled', scale: 'css' });
     await test.info().attach(name, { path: screenshot });
     const { violations, incomplete } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -27,6 +40,7 @@ async function inspect(page, name) {
         description: `${name}: ${incomplete.map(({ id }) => id).join(', ')}`,
       });
     }
+    await gallery?.capture(name, bytes);
     // The scan supplies evidence for review. A failed scan or a broken journey fails the run.
     for (const { id, nodes } of violations) {
       const description = `${name}: ${id} on ${nodes.map((node) => node.target).join(', ')}`;
@@ -90,7 +104,7 @@ test('Choose a family and define or defer the price from Stays by keyboard', asy
   context,
   page,
 }) => {
-  const gallery = await startGallery(page);
+  const gallery = await publication(page, 'empty');
   const unexpected = new Set();
   await useJuneCalendar(page);
   await serveBuild(context, unexpected, { practiceEnabled: false });
@@ -176,7 +190,6 @@ test('Choose a family and define or defer the price from Stays by keyboard', asy
   await expect(define).toBeFocused();
   await expect(page.locator('[name="depositAmount"]')).toHaveValue('50000');
   expect([...unexpected]).toEqual([]);
-  gallery?.finish();
 });
 
 test('A visitor can enter the demo before reaching the reset controls', async ({
@@ -792,7 +805,7 @@ test('Guide appearance and shared section', async ({ page }) => {
       }),
   );
   await page.route('/memories.js', async (route) => {
-    const source = await readFile(new URL('../public-site/memories.js', import.meta.url), 'utf8');
+    const source = await readFile(new URL('../public-site/memories.js', qaRoot), 'utf8');
     return route.fulfill({
       contentType: 'text/javascript',
       body: source.replaceAll('https://www.instagram.com', origin),
@@ -1054,9 +1067,7 @@ test('Guide preview shows the public contact row without providing a destination
       path: 'public/guide-preview/' + new URL(route.request().url()).pathname.split('/').pop(),
     }),
   );
-  const guide = JSON.parse(
-    await readFile(new URL('./public/guide-preview/defaults.json', import.meta.url)),
-  );
+  const guide = JSON.parse(await readFile(new URL('./public/guide-preview/defaults.json', qaRoot)));
   const content = {
     descriptor: 'Guardería felina en Mar del Plata',
     introduction: 'Bienvenidos a Cat World.',

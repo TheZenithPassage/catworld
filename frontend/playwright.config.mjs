@@ -1,10 +1,17 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
-import { origin } from './layout-fixtures.mjs';
+import { origin, qaRoot } from './layout-fixtures.mjs';
 
 export default defineConfig({
   testMatch: 'design-qa.spec.mjs',
-  outputDir: 'tmp/design-qa/results',
-  reporter: [['list'], ['html', { open: 'never', outputFolder: 'tmp/design-qa/report' }]],
+  outputDir: fileURLToPath(new URL('tmp/design-qa/results', qaRoot)),
+  reporter: [
+    ['list'],
+    [
+      'html',
+      { open: 'never', outputFolder: fileURLToPath(new URL('tmp/design-qa/report', qaRoot)) },
+    ],
+  ],
   use: {
     baseURL: origin,
     channel: process.env.CATWORLD_LAYOUT_BROWSER === 'chrome' ? 'chrome' : undefined,
