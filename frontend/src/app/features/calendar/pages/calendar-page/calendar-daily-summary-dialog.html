@@ -1,6 +1,6 @@
 @let count = data.count();
 @let loadState = data.staysLoadState();
-@let hiddenStays = staysHiddenByFilters();
+@let hiddenStays = data.staysHiddenByFilters();
 
 <div class="daily-summary-scroll">
   <header class="daily-summary-header">
@@ -24,7 +24,7 @@
       @if (count || (loadState === 'ready' && !hiddenStays)) {
         <p class="daily-summary-total">{{ totalLabel() }}</p>
       }
-      @if (count && hiddenStays) {
+      @if (count && hiddenStays && loadState === 'ready') {
         <p class="daily-summary-message">{{ text().calendar.dailySummary.partiallyFiltered }}</p>
       }
       @switch (loadState) {

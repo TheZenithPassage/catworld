@@ -241,7 +241,7 @@ describe('CalendarDailySummaryDialog', () => {
     expect(element.textContent).not.toContain(calendar.dailySummary.empty);
   });
 
-  it('explains partial and empty filtered results only after a successful read', () => {
+  it('labels retained filtered results and confirms hidden stays only after a successful read', () => {
     const element = fixture.nativeElement as HTMLElement;
     const calendar = fixture.componentInstance.text().calendar;
     const partial = calendar.dailySummary.partiallyFiltered;
@@ -259,12 +259,18 @@ describe('CalendarDailySummaryDialog', () => {
 
     data.count.set(1);
     fixture.detectChanges();
-    expect(total?.textContent?.trim()).toBe(
-      calendar.dailySummary.visibleSingular.replace('{{count}}', '1'),
-    );
+    const visibleSingular = calendar.dailySummary.visibleSingular.replace('{{count}}', '1');
+    expect(total?.textContent?.trim()).toBe(visibleSingular);
+
+    data.staysLoadState.set('loading');
+    fixture.detectChanges();
+    expect(total?.textContent?.trim()).toBe(visibleSingular);
+    expect(element.textContent).toContain(calendar.loading);
+    expect(element.textContent).not.toContain(partial);
 
     data.staysLoadState.set('error');
     fixture.detectChanges();
+    expect(total?.textContent?.trim()).toBe(visibleSingular);
     expect(element.textContent).toContain(calendar.dailySummary.stale);
     expect(element.textContent).not.toContain(partial);
 
@@ -279,6 +285,7 @@ describe('CalendarDailySummaryDialog', () => {
     fixture.detectChanges();
     expect(element.textContent).toContain(calendar.dailySummary.unverified);
     expect(element.textContent).not.toContain(all);
+    expect(element.querySelector('.daily-summary-total')).toBeNull();
 
     data.staysLoadState.set('ready');
     fixture.detectChanges();
