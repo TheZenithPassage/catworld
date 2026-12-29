@@ -299,6 +299,37 @@ class StaffSessionsHttpTest {
     }
 
     @Test
+    void quotePreviewCalculatesWithoutRenewingTheOrdinarySession() throws Exception {
+        var session = openSession(createAccount(UserRole.ADMIN));
+        var previewPath = "/api/stays/quote-preview";
+        var quote = """
+                {"startAt":"2026-03-21T10:00","endAt":"2026-03-23T10:00","catCount":2,"specialNightlyAmount":"53000"}
+                """;
+
+        clock.advance(Duration.ofMinutes(40));
+        var before = owners.count();
+        assertEquals(201, send("POST", "/api/owners", session.cookie(), OWNER, ACCOUNT, session.id(),
+                CSRF, session.csrf(), StaffSessions.BACKGROUND_HEADER, "true").statusCode());
+        assertEquals(before + 1, owners.count());
+        assertEquals(Duration.ofHours(1).toMillis(), idleRemainingMillis(send("GET", SESSION, session.cookie(), null)));
+
+        clock.advance(Duration.ofMinutes(50));
+        assertError(401, "Unauthorized", send("POST", previewPath, null, quote));
+        assertError(401, "Unauthorized", send("POST", previewPath, session.cookie(), quote,
+                ACCOUNT, UUID.randomUUID().toString(), CSRF, session.csrf()));
+        assertError(403, "CSRF_INVALID", send("POST", previewPath, session.cookie(), quote,
+                ACCOUNT, session.id()));
+        var preview = send("POST", previewPath, session.cookie(), quote, ACCOUNT, session.id(), CSRF, session.csrf());
+        assertEquals(200, preview.statusCode(), preview.body());
+        assertEquals("106000", JsonPath.read(preview.body(), "$.total"));
+        assertEquals(Duration.ofMinutes(10).toMillis(), idleRemainingMillis(send("GET", SESSION, session.cookie(), null)));
+
+        clock.advance(Duration.ofMinutes(10));
+        assertError(401, "Unauthorized", send("POST", previewPath, session.cookie(), quote,
+                ACCOUNT, session.id(), CSRF, session.csrf()));
+    }
+
+    @Test
     void explicitActivityRequiresTheCurrentBrowserSessionAccountAndCsrfToken() throws Exception {
         var admin = createAccount(UserRole.ADMIN);
         var session = openSession(admin);
