@@ -359,7 +359,8 @@ test('Form actions stay with their fields and results as the working space chang
   });
   await checkAdjustedQuote(page);
 
-  await page.setViewportSize({ width: 390, height: 768 });
+  // Use a width where the two suggestion labels may take different numbers of lines.
+  await page.setViewportSize({ width: 320, height: 844 });
   const action = await editRoundedQuote(page);
   await page.evaluate(() => (window.copiedQuote = null));
   assert.ok(await action.isEnabled(), 'The current field must not trap a touch on the next action');
