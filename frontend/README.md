@@ -108,7 +108,9 @@ npx playwright show-report tmp/design-qa/report
 
 On the designated local review host, the [private gallery](../scripts/review-gallery/README.md)
 can preserve and publish selected synthetic comparisons during this run. It is off
-by default. The focused `npm run gallery:capture` selects the same seven journeys used by Design QA.
+by default. The focused `npm run gallery:capture` selects the journeys with gallery
+checkpoints, including returning to a calendar day, a balance or the intake queue.
+Keep this selection in sync with the named journeys in `design-qa.spec.mjs`.
 
 Use `npm run test:design -- --grep "Practice"` for a focused rerun. Set
 `CATWORLD_QA_VIDEO=1` for video (`npx playwright install ffmpeg` if needed).

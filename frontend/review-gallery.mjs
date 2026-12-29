@@ -80,6 +80,21 @@ export const gallerySteps = {
     ready: 'app-entity-detail-dialog app-stay-detail .detail-fields',
     revision: 2,
   },
+  'outstanding-balance': {
+    title: 'Saldo por cobrar',
+    area: 'Pagos',
+    caption: '¿Se distinguen el importe acordado, lo que ya se pagó y el saldo que falta cobrar?',
+    path: '/payments',
+    ready: '.payment-results .row-total',
+    frameFrom: '[data-practice="payments-outstanding-total"]',
+  },
+  'intake-inbox': {
+    title: 'Fichas pendientes',
+    area: 'Fichas recibidas',
+    caption: '¿Se reconoce de quién es la ficha y cómo empezar a revisarla?',
+    path: '/cat-intake',
+    ready: '[data-review-item]',
+  },
   'intake-review': {
     title: 'Aprobar una ficha',
     area: 'Fichas recibidas',
