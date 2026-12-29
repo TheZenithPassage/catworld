@@ -32,12 +32,17 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const images = {};
+  const original = {};
   mkdirSync(join(root, 'public/media'), { recursive: true });
   for (const [view, [width, height]] of Object.entries(sizes)) {
     const hash = String(width).padStart(64, '0');
     images[view] = hash;
     await page.setViewportSize({ width, height });
+    await page.setContent('<p>Después</p>');
     await page.screenshot({ path: join(root, 'public/media', hash + '.png') });
+    original[view] = hash.replace(/^0/, '1');
+    await page.setContent('<p>Antes</p>');
+    await page.screenshot({ path: join(root, 'public/media', original[view] + '.png') });
   }
   const version = (id, asset = images) => ({
     id,
@@ -59,7 +64,7 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
           {
             key: 'one',
             product: 'CatWorld',
-            versions: [version(id), version('c'), version('b'), version('a')],
+            versions: [version(id), version('c'), version('b', original), version('a', original)],
           },
           {
             key: 'two',
@@ -67,8 +72,16 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
             versions: [
               version('x'),
               version('c'),
-              version('b'),
+              version('b', original),
               version('w', { desktop: images.desktop }),
+            ],
+          },
+          {
+            key: 'missing-pair',
+            product: 'CatWorld',
+            versions: [
+              version('m', { phone: images.phone }),
+              version('n', { desktop: images.desktop }),
             ],
           },
         ],
@@ -78,12 +91,35 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => localStorage.setItem('gallery.viewed.one', 'a'));
   await page.goto(url);
-  const image = page.locator('#stage img');
+  const image = page.locator('#stage img:visible');
   const current = () => new URL(page.url()).hash;
   await image.evaluate((el) => el.decode());
   assert.match(current(), /version=d&ref=a&device=phone&side=after/);
   assert.equal(await page.evaluate(() => localStorage.getItem('gallery.viewed.two')), null);
   const click = (selector) => page.locator(selector).click();
+  assert.ok((await image.boundingBox()).width >= 350);
+  await page.locator('#viewport').evaluate((el) => {
+    el.scrollTop = 90;
+  });
+  await click('[data-side=before]');
+  assert.equal(await page.locator('#viewport').evaluate((el) => el.scrollTop), 90);
+  await click('[data-side=after]');
+  assert.equal(await page.locator('#viewport').evaluate((el) => el.scrollTop), 90);
+  await click('#fit');
+  assert.equal(await page.locator('#viewport').evaluate((el) => el.scrollTop), 0);
+  await click('#fit');
+  await click('#library');
+  assert.equal(await page.locator('#products').isVisible(), false);
+  assert.match(await page.locator('#list button').last().innerText(), /Sin comparación/);
+  await page.fill('#find', 'pregúnta d');
+  assert.equal(await page.locator('#list button').count(), 1);
+  await page.locator('#browse button[aria-label="Cerrar"]').click();
+  await click('#history');
+  assert.equal(await page.locator('#metadata').isVisible(), false);
+  assert.doesNotMatch(await page.locator('#version').innerText(), /dddddddd/);
+  await click('#technical summary');
+  assert.match(await page.locator('#metadata').innerText(), /dddddddd/);
+  await page.keyboard.press('Escape');
   await click('[data-device=laptop]');
   await click('[data-side=before]');
   await click('[data-device=desktop]');
@@ -119,6 +155,8 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
   await page.locator('#reference').selectOption('c');
   await page.keyboard.press('Escape');
   assert.match(current(), /ref=c/);
+  assert.match(await page.locator('#comparisonNote').innerText(), /Sin cambios en móvil/);
+  assert.equal(await page.locator('#sides').isVisible(), false);
   await click('#history');
   await page.locator('#version').selectOption('c');
   await page.locator('#reference').selectOption('b');
@@ -127,6 +165,16 @@ test('loopback viewer keeps questions, evidence and framing independent', async 
   assert.match(current(), /card=two&version=c&ref=b/);
   await click('#prev');
   assert.match(current(), /card=one&version=c&ref=b/);
+  await page.goto(url + '#card=one&version=c&ref=b&device=phone&side=after&at=100');
+  await page.reload();
+  await image.evaluate((el) => el.decode());
+  assert.ok(
+    await page
+      .locator('#viewport')
+      .evaluate(
+        (el) => el.scrollTop > 0 && Math.abs(el.scrollHeight - el.clientHeight - el.scrollTop) <= 1,
+      ),
+  );
   for (const [width, height] of [
     [320, 640],
     [390, 844],
@@ -233,6 +281,7 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   await page.locator('#openViews').click();
   const status = page.getByRole('status');
   await status.filter({ hasText: /Disponible para actualizar/ }).waitFor();
+  assert.doesNotMatch(await page.locator('#privateViews').innerText(), /aaaaaaaa/);
   assert.equal(jobs, 0);
   const start = page.getByRole('button', { name: 'Actualizar CatWorld' });
   await start.click();
