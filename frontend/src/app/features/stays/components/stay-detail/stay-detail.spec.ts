@@ -354,8 +354,11 @@ describe('StayDetail scheduled dates and recorded movements', () => {
     expect(editor.saveDisabled()).toBe(false);
 
     window.dispatchEvent(new Event('focus'));
+    const previousPricing = http.expectOne(url);
     window.dispatchEvent(new Event('blur'));
     window.dispatchEvent(new Event('focus'));
+    http.expectOne(url).flush(null, { status: 503, statusText: 'Unavailable' });
+    previousPricing.flush({ stayId, agreedAmount: '30000', remainingAmount: '20000' });
     respondWithStay('CHECKED_IN', movements, undefined, false);
     const detail = respondWithStay('CHECKED_OUT', movements, undefined, false);
     expect(fixture.componentInstance.editor()).toBe(editor);
@@ -364,6 +367,47 @@ describe('StayDetail scheduled dates and recorded movements', () => {
     expect(detail.textContent).toContain('Las estadías cerradas no se pueden modificar');
     editor.submit();
     http.expectNone((request) => request.method === 'PUT');
+  });
+
+  it('updates the displayed balance on return and ignores an earlier response', () => {
+    const price = { stayId, agreedAmount: '80000', remainingAmount: '60000' };
+    const root = respondWithStay('CHECKED_OUT', movements, undefined, false);
+    http.expectOne(url).flush(price);
+    fixture.detectChanges();
+    const balance = () => root.querySelector('.stay-balance dd')?.textContent;
+    expect(balance()).toContain('60.000');
+
+    window.dispatchEvent(new Event('focus'));
+    const earlier = http.expectOne(url);
+    respondWithStay('CHECKED_OUT', movements, undefined, false);
+    expect(balance()).toBeUndefined();
+
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+    http.expectOne(url).flush({ ...price, remainingAmount: '30000' });
+    respondWithStay('CHECKED_OUT', movements, undefined, false);
+    expect(balance()).toContain('30.000');
+
+    earlier.flush(price);
+    fixture.detectChanges();
+    expect(balance()).toContain('30.000');
+  });
+
+  it('keeps the refreshed balance when an earlier cancellation lookup finishes', () => {
+    const root = respondWithStay('RESERVED', movements, undefined, false);
+    http.expectOne(url).flush(null, { status: 503, statusText: 'Unavailable' });
+    button(root, 'Cancelar estadía')!.click();
+    const cancellationContext = http.expectOne(url);
+
+    window.dispatchEvent(new Event('focus'));
+    const currentPrice = { stayId, agreedAmount: '80000', remainingAmount: '30000', cats: [cat] };
+    http.expectOne(url).flush(currentPrice);
+    respondWithStay('RESERVED', movements, undefined, false);
+    cancellationContext.flush({ ...currentPrice, remainingAmount: '60000' });
+    fixture.detectChanges();
+
+    expect(root.querySelector('.stay-balance dd')?.textContent).toContain('30.000');
+    expect(TestBed.inject(MatDialog).openDialogs).toHaveLength(1);
   });
 
   it('recovers both stay details and deletion permission after an interrupted unlock', async () => {
@@ -391,18 +435,27 @@ describe('StayDetail scheduled dates and recorded movements', () => {
 
   it('lets the operator retry the price check without closing the stay or exposing unverified actions', () => {
     const root = respondWithStay('RESERVED', movements, undefined, false);
-    http.expectOne(url).flush(null, { status: 503, statusText: 'Unavailable' });
+    http.expectOne(url).flush({ stayId, agreedAmount: '80000', remainingAmount: '60000' });
     fixture.detectChanges();
+    expect(root.querySelector('.stay-balance dd')?.textContent).toContain('60.000');
+
+    window.dispatchEvent(new Event('focus'));
+    http.expectOne(url).flush(null, { status: 503, statusText: 'Unavailable' });
+    respondWithStay('RESERVED', movements, undefined, false);
     expect(button(root, 'Precio y pagos')).toBeUndefined();
     expect(root.querySelector('.permanent-delete-action')).toBeNull();
+    expect(root.querySelector('.stay-balance')).toBeNull();
     expect(root.textContent).toContain(
       fixture.componentInstance.text().stays.pricingPage.loadFailed,
     );
     button(root, 'Reintentar')!.click();
     fixture.detectChanges();
     expect(button(root, 'Reintentar')).toBeUndefined();
-    respondWithStay('RESERVED');
+    respondWithStay('RESERVED', movements, undefined, false);
+    http.expectOne(url).flush({ stayId, agreedAmount: '80000', remainingAmount: '30000' });
+    fixture.detectChanges();
     expect(button(root, 'Precio y pagos')).toBeDefined();
+    expect(root.querySelector('.stay-balance dd')?.textContent).toContain('30.000');
     expect(root.querySelector('.permanent-delete-action')).toBeNull();
   });
 

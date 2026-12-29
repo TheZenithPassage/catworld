@@ -290,6 +290,11 @@ export class StayDetail {
     });
   }
   private refreshStatus(background = false): void {
+    const activeId = this.entityId();
+    if (!background && this.loadedEntityId === activeId && !this.loading() && !this.error()) {
+      // The status read does not include payments made while this tab was away.
+      this.loadPricingGate(activeId);
+    }
     this.statusReads.afterCurrent((queued) => {
       const id = this.entityId();
       if (this.loading()) return;
@@ -325,16 +330,20 @@ export class StayDetail {
   private loadPricingGate(id: string, background = false): void {
     const generation = ++this.pricingGeneration;
     this.pricingStay.set(null);
-    this.api.getStayById(id, background).subscribe({
-      next: (stay) => {
-        if (generation === this.pricingGeneration && id === this.entityId())
-          this.pricingStay.set(stay);
-      },
-      error: () => {
-        if (generation === this.pricingGeneration && id === this.entityId())
-          this.pricingError.set(true);
-      },
-    });
+    this.pricingError.set(false);
+    this.api
+      .getStayById(id, background)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (stay) => {
+          if (generation === this.pricingGeneration && id === this.entityId())
+            this.pricingStay.set(stay);
+        },
+        error: () => {
+          if (generation === this.pricingGeneration && id === this.entityId())
+            this.pricingError.set(true);
+        },
+      });
   }
   openMovementDetails(type: StayMovementType, template: TemplateRef<unknown>): void {
     this.selectedLeg.set(type);
@@ -405,6 +414,7 @@ export class StayDetail {
     }
 
     const generation = ++this.cancellationContextGeneration;
+    const pricingGeneration = this.pricingGeneration;
     const stayId = detail.stayId;
     this.cancellationContextLoading.set(true);
     this.cancellationContextError.set(false);
@@ -416,9 +426,11 @@ export class StayDetail {
           stay.stayId !== stayId
         )
           return;
-        this.pricingGeneration++;
-        this.pricingError.set(false);
-        this.pricingStay.set(stay);
+        if (pricingGeneration === this.pricingGeneration) {
+          this.pricingGeneration++;
+          this.pricingError.set(false);
+          this.pricingStay.set(stay);
+        }
         this.cancellationContextLoading.set(false);
         this.openCancellationDialog(detail, stay);
       },
