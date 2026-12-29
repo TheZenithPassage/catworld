@@ -4,6 +4,7 @@
     [message]="navigating() ? text().auth.login.navigating : text().auth.login.checkingSession"
   />
 } @else {
+  @let openingFromForm = navigating() && !demoMode() && !workspaceRecovery();
   <section class="login-page" [class.login-page--demo]="demoMode()">
     <div class="brand-panel">
       <span class="login-logo">
@@ -83,7 +84,7 @@
         />
       } @else if (logoutState() === 'pending') {
         <app-ui-state kind="loading" [message]="text().auth.login.endingSession"></app-ui-state>
-      } @else if (navigating()) {
+      } @else if (navigating() && !openingFromForm) {
         <app-ui-state kind="loading" [message]="text().auth.login.navigating"></app-ui-state>
       } @else if (workspaceRecovery()) {
         <app-ui-state
@@ -148,83 +149,101 @@
           @if (demoMode()) {
             <h3 class="account-sign-in-title">{{ text().auth.demo.signInWithAccount }}</h3>
           }
-          <form class="login-form" (ngSubmit)="submit()">
-            <mat-form-field appearance="outline">
-              <mat-label>{{ text().auth.login.username }}</mat-label>
-              <input
-                matInput
-                type="text"
-                name="username"
-                autocomplete="username"
-                required
-                appTrimRequired
-                [errorStateMatcher]="usernameErrorStateMatcher"
-                [ngModel]="username()"
-                (ngModelChange)="username.set($event)"
-              />
-              @if (usernameError(); as message) {
-                <mat-error>{{ message }}</mat-error>
-              }
-            </mat-form-field>
+          <div class="login-form-region">
+            <form
+              class="login-form"
+              [attr.inert]="openingFromForm ? '' : null"
+              (ngSubmit)="submit()"
+            >
+              <mat-form-field appearance="outline">
+                <mat-label>{{ text().auth.login.username }}</mat-label>
+                <input
+                  matInput
+                  type="text"
+                  name="username"
+                  autocomplete="username"
+                  required
+                  appTrimRequired
+                  [errorStateMatcher]="usernameErrorStateMatcher"
+                  [ngModel]="username()"
+                  (ngModelChange)="username.set($event)"
+                />
+                @if (usernameError(); as message) {
+                  <mat-error>{{ message }}</mat-error>
+                }
+              </mat-form-field>
 
-            <mat-form-field appearance="outline">
-              <mat-label>{{ text().auth.login.password }}</mat-label>
-              <input
-                #passwordField
-                matInput
-                id="login-password"
-                type="password"
-                name="password"
-                autocomplete="current-password"
-                spellcheck="false"
-                autocapitalize="off"
-                autocorrect="off"
-                required
-                [errorStateMatcher]="passwordErrorStateMatcher"
-                [ngModel]="password()"
-                (ngModelChange)="password.set($event)"
-              />
-              <button
-                matIconSuffix
-                [appPasswordVisibility]="passwordField"
-                [passwordVisibilityDisabled]="submitting() || demoLoginBlocked()"
-              ></button>
-              @if (passwordError(); as message) {
-                <mat-error>{{ message }}</mat-error>
+              <mat-form-field appearance="outline">
+                <mat-label>{{ text().auth.login.password }}</mat-label>
+                <input
+                  #passwordField
+                  matInput
+                  id="login-password"
+                  type="password"
+                  name="password"
+                  autocomplete="current-password"
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocorrect="off"
+                  required
+                  [errorStateMatcher]="passwordErrorStateMatcher"
+                  [ngModel]="password()"
+                  (ngModelChange)="password.set($event)"
+                />
+                <button
+                  matIconSuffix
+                  [appPasswordVisibility]="passwordField"
+                  [passwordVisibilityDisabled]="submitting() || demoLoginBlocked()"
+                ></button>
+                @if (passwordError(); as message) {
+                  <mat-error>{{ message }}</mat-error>
+                }
+              </mat-form-field>
+              @if (!demoMode()) {
+                <div class="remember-session">
+                  <label>
+                    <input
+                      #keepSession
+                      type="checkbox"
+                      name="rememberMe"
+                      [checked]="rememberMe()"
+                      [disabled]="submitting()"
+                      (change)="rememberMe.set(keepSession.checked)"
+                      aria-describedby="remember-session-hint"
+                    />
+                    {{ text().auth.login.rememberMe }}
+                  </label>
+                  <p id="remember-session-hint">{{ text().auth.login.rememberMeHint }}</p>
+                </div>
               }
-            </mat-form-field>
-            @if (!demoMode()) {
-              <div class="remember-session">
-                <label>
-                  <input
-                    #keepSession
-                    type="checkbox"
-                    name="rememberMe"
-                    [checked]="rememberMe()"
-                    [disabled]="submitting()"
-                    (change)="rememberMe.set(keepSession.checked)"
-                    aria-describedby="remember-session-hint"
-                  />
-                  {{ text().auth.login.rememberMe }}
-                </label>
-                <p id="remember-session-hint">{{ text().auth.login.rememberMeHint }}</p>
+              @if (passwordRetrySeconds(); as seconds) {
+                <app-password-retry-notice #signInPause [seconds]="seconds" />
+              }
+              <div class="form-actions">
+                <button
+                  mat-flat-button
+                  type="submit"
+                  [disabled]="submitting() || demoLoginBlocked() || passwordRetrySeconds() > 0"
+                >
+                  {{ submitting() ? text().auth.login.submitting : text().auth.login.submit }}
+                </button>
               </div>
+            </form>
+            @if (openingFromForm) {
+              <app-ui-state
+                class="login-navigation-status"
+                kind="loading"
+                [message]="text().auth.login.navigating"
+              />
             }
-            @if (passwordRetrySeconds(); as seconds) {
-              <app-password-retry-notice #signInPause [seconds]="seconds" />
-            }
-            <div class="form-actions">
-              <button
-                mat-flat-button
-                type="submit"
-                [disabled]="submitting() || demoLoginBlocked() || passwordRetrySeconds() > 0"
-              >
-                {{ submitting() ? text().auth.login.submitting : text().auth.login.submit }}
-              </button>
-            </div>
-          </form>
+          </div>
           @if (!demoMode()) {
-            <a mat-button class="password-recovery-link" routerLink="/login/recover">
+            <a
+              mat-button
+              class="password-recovery-link"
+              [attr.inert]="openingFromForm ? '' : null"
+              routerLink="/login/recover"
+            >
               {{ text().auth.login.forgotPassword }}
             </a>
           }

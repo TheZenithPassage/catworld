@@ -102,7 +102,8 @@ describe('CalendarDailySummaryDialog', () => {
             ],
           }),
           stay('returning', '2099-01-08T18:25:00', '2099-01-10T09:00:00', {
-            cats: [{ catId: 'cat-2', name: 'Alba' }],
+            ownerName: 'Grace',
+            cats: [{ catId: 'cat-5', name: 'Milo' }],
           }),
           stay('cancelled', '2099-01-08T11:00:00', '2099-01-09T15:00:00', { status: 'CANCELLED' }),
         ],
@@ -159,10 +160,17 @@ describe('CalendarDailySummaryDialog', () => {
     expect(continuing.querySelector('time')).toBeNull();
     expect(element.querySelectorAll('.daily-summary-participant')).toHaveLength(4);
 
+    const arrivals = arrival.querySelectorAll<HTMLButtonElement>('button');
+    expect([...arrivals].map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Milo · Ada',
+      'Milo · Grace',
+    ]);
+    arrivals[0].click();
+    expect(openStay).toHaveBeenLastCalledWith('arrival');
     departure.querySelector<HTMLElement>('button[data-practice-open-stay="departure"]')!.click();
     expect(openStay).toHaveBeenCalledWith('departure');
     arrival.querySelectorAll<HTMLElement>('button')[1].click();
-    expect(openStay).toHaveBeenCalledWith('returning');
+    expect(openStay).toHaveBeenLastCalledWith('returning');
   });
 
   it('links visible notices to their resolution and prefills booking actions with the selected date', () => {
