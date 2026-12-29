@@ -57,10 +57,13 @@ interface DiscardChangesContext {
       margin: 0;
     }
 
+    mat-dialog-content.discard-with-context {
+      overflow-wrap: anywhere;
+    }
+
     .discard-subject {
       margin: 0 0 0.45rem;
       font-weight: 650;
-      overflow-wrap: anywhere;
     }
 
     @media (max-height: 23rem) {
