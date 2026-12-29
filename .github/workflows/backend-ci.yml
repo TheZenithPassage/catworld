@@ -22,8 +22,14 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Make maven wrapper executable
-        run: chmod +x mvnw
+      - name: Prepare Maven before running tests
+        run: |
+          chmod +x mvnw
+          # Retry the wrapper bootstrap once, never a test or a build.
+          if ! ./mvnw --version; then
+            sleep 5
+            ./mvnw --version
+          fi
 
       - name: Validate release and production safety fixtures
         run: python3 -m unittest discover -s scripts -p 'test_*.py' -v

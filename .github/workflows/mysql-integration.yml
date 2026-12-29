@@ -30,6 +30,15 @@ jobs:
           java-version: "25"
           cache: maven
 
+      - name: Prepare Maven before running tests
+        run: |
+          chmod +x mvnw
+          # Retry the wrapper bootstrap once, never a test or a build.
+          if ! ./mvnw --version; then
+            sleep 5
+            ./mvnw --version
+          fi
+
       - name: Prepare disposable databases on the hosted runner
         run: |
           set -euo pipefail
@@ -65,7 +74,6 @@ jobs:
             printf "GRANT ALL ON \`catworld\\_practice\\_%s\`.* TO 'cw_practice'@'127.0.0.1';\n" "$index" |
               MYSQL_PWD=root mysql --user=root --protocol=socket
           done
-          chmod +x mvnw
 
       - name: Check family submissions and operational tasks
         env:
