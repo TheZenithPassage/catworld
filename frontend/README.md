@@ -106,6 +106,10 @@ npm run test:design
 npx playwright show-report tmp/design-qa/report
 ```
 
+On the designated local review host, the [private gallery](../scripts/review-gallery/README.md)
+can preserve and publish selected synthetic comparisons during this run. It is off
+by default. The focused `npm run gallery:capture` selects the same seven journeys used by Design QA.
+
 Use `npm run test:design -- --grep "Practice"` for a focused rerun. Set
 `CATWORLD_QA_VIDEO=1` for video (`npx playwright install ffmpeg` if needed).
 Use `--trace on` after the npm argument separator to investigate a successful

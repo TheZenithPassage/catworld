@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, mkdirSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { enqueue, publish, pending, readIndex, sizes } from './publisher.mjs';
+
+// Tiny shaped fixtures exercise the publisher. The browser test checks actual PNG decoding.
+function batch(label, base = null) {
+  const images = {};
+  for (const [view, [w, h]] of Object.entries(sizes)) {
+    const bytes = Buffer.alloc(60);
+    Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').copy(bytes);
+    bytes.writeUInt32BE(w, 16);
+    bytes.writeUInt32BE(h, 20);
+    bytes.write(label, 30);
+    Buffer.from('0000000049454e44ae426082', 'hex').copy(bytes, 48);
+    images[view] = bytes.toString('base64');
+  }
+  return {
+    id: randomUUID(), captured: new Date().toISOString(),
+    source: { head: 'a'.repeat(40), build: label.toLowerCase().repeat(64), dirty: false },
+    cards: [{ key: 'demo-deposit', product: 'Demo', title: 'Seña', caption: 'Fecha',
+      scenario: 'deposit-1', context: 'synthetic · es-AR', base, images }]
+  };
+}
+
+function sandbox(t) {
+  const root = mkdtempSync(join(tmpdir(), 'review-test-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+test('replays a durable proposal once, rejects a competing writer and reuses assets', t => {
+  const root = sandbox(t);
+  const a = batch('A');
+  enqueue(root, a);
+  assert.equal(pending(root).length, 1);
+  assert.equal(readIndex(root).cards.length, 0);
+  assert.equal(publish(root).added, 1);
+  const b = batch('B', a.id);
+  const late = batch('C', a.id);
+  enqueue(root, b);
+  enqueue(root, b);
+  enqueue(root, late);
+  const result = publish(root);
+  assert.equal(result.added, 1);
+  assert.equal(pending(root)[0].id, late.id);
+  const noise = batch('A', b.id);
+  noise.source.build = b.source.build;
+  enqueue(root, noise);
+  enqueue(root, batch('B', b.id));
+  assert.equal(publish(root).added, 0);
+  assert.deepEqual(readIndex(root).cards[0].versions.map(v => v.id), [b.id, a.id]);
+  assert.equal(readdirSync(join(root, 'public/media')).length, 6);
+  assert.equal(readFileSync(join(root, 'public/index.json'), 'utf8').includes('base64'), false);
+});
+
+test('interrupted publication leaves the current index and a retryable proposal', t => {
+  const root = sandbox(t);
+  const a = batch('A');
+  enqueue(root, a);
+  publish(root);
+  const previous = readIndex(root);
+  enqueue(root, batch('B', a.id));
+  const obstruction = join(root, 'public/index.next');
+  mkdirSync(obstruction);
+  assert.throws(() => publish(root));
+  assert.deepEqual(readIndex(root), previous);
+  rmdirSync(obstruction);
+  assert.equal(publish(root).added, 1);
+  assert.equal(pending(root).length, 0);
+});
+
+test('a checkout outside the accepted lineage cannot replace the current revision', t => {
+  const root = sandbox(t);
+  const a = batch('A');
+  enqueue(root, a);
+  publish(root);
+  const stale = batch('B', a.id);
+  enqueue(root, stale);
+  assert.equal(publish(root, () => false).conflicts, 1);
+  assert.equal(readIndex(root).cards[0].versions[0].id, a.id);
+  assert.equal(pending(root)[0].id, stale.id);
+});
+
+test('a publisher draining another run returns each caller its own durable outcome', t => {
+  const root = sandbox(t);
+  const a = batch('A');
+  enqueue(root, a);
+  publish(root);
+  const late = batch('B', a.id);
+  const c = batch('C', a.id);
+  enqueue(root, c);
+  publish(root);
+  const d = batch('D', c.id);
+  d.cards.push({ ...d.cards[0], key: 'demo-empty', base: null });
+  enqueue(root, late);
+  enqueue(root, d);
+  assert.deepEqual(publish(root, undefined, d.id), {state: 'done', added: 2});
+  assert.deepEqual(publish(root, undefined, late.id), {state: 'conflict', added: 0});
+  assert.deepEqual(publish(root, undefined, d.id), {state: 'done', added: 2});
+  const [first, second] = readIndex(root).cards;
+  assert.equal(first.versions[0].published, second.versions[0].published);
+});
+
+test('invalid image geometry cannot replace any published card', t => {
+  const root = sandbox(t);
+  const a = batch('A');
+  a.cards[0].images.phone = a.cards[0].images.desktop;
+  assert.throws(() => enqueue(root, a));
+  assert.equal(pending(root)[0].state, 'failed');
+  assert.equal(readIndex(root).cards.length, 0);
+});
