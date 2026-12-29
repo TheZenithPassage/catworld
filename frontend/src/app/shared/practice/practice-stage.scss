@@ -205,6 +205,14 @@
   }
 }
 
+@media (max-height: 24rem) {
+  // Leave the final price and the booking action readable together in the quote lesson.
+  .practice-stage-active:has([data-practice='quote-book'].driver-active-element)
+    .driver-popover.practice-stage-card {
+    padding-block: 0.25rem;
+  }
+}
+
 .practice-stage-card.practice-stage-form-scroll .practice-stage-label::after {
   content: '↕' / '';
   color: var(--color-nav-accent);
