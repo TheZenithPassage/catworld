@@ -82,6 +82,63 @@ describe('StayQuotePage', () => {
 
   afterEach(() => http.verify());
 
+  it('copies only the current dates, cat count and adjusted total after recalculation', async () => {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const copyButton = element<HTMLButtonElement>('quote-copy');
+      const host = fixture.nativeElement as HTMLElement;
+      inputCatCount('');
+      expect(copyButton.disabled).toBe(true);
+      copyButton.click();
+      expect(writeText).not.toHaveBeenCalled();
+
+      inputCatCount('2');
+      expect(copyButton.disabled).toBe(true);
+      element('quote-cat-count').dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      const recalculating = request();
+      expect(copyButton.disabled).toBe(true);
+      copyButton.click();
+      expect(writeText).not.toHaveBeenCalled();
+      recalculating.flush(response);
+      fixture.detectChanges();
+
+      click('quote-custom-total');
+      const manual = element<HTMLInputElement>('quote-manual-total');
+      manual.value = '158000';
+      manual.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(copyButton.disabled).toBe(true);
+      change('quote-manual-total', '158000');
+      request().flush({ ...discounted(), adjustmentReason: null });
+      fixture.detectChanges();
+      change('quote-adjustment-reason', 'discount');
+      expect(copyButton.disabled).toBe(true);
+      request().flush(discounted());
+      fixture.detectChanges();
+
+      expect(copyButton.disabled).toBe(false);
+      copyButton.click();
+      await fixture.whenStable();
+      const visiblePrice = host.querySelector('.quote-total-value strong')?.textContent.trim();
+      expect(visiblePrice).toContain('158.000');
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(
+        [
+          'Fecha de ingreso: 15/12/2026',
+          'Fecha de salida: 18/12/2026',
+          'Cantidad de gatos: 2',
+          `Precio final: ${visiblePrice}`,
+        ].join('\n'),
+      );
+      expect(host.querySelector('.quote-copy-status')?.textContent).toContain('Cotización copiada');
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('recalculates the quote when the displayed dates and times are edited', () => {
     change('quote-end-date', '2026-12-19');
     const changedDate = request();
