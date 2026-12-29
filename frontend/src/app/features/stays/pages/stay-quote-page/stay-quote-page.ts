@@ -1,7 +1,9 @@
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
+import { DOCUMENT } from '@angular/common';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
@@ -11,8 +13,10 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { CREATION_FLOW_QUERY_PARAM } from '../../../../core/creation-flow/creation-flow.models';
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
+import { foregroundReturns } from '../../../../shared/foreground-returns';
 import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import { StayQuotePricing } from '../../components/stay-quote-pricing/stay-quote-pricing';
 import { STAY_QUOTE_TRANSLATIONS } from '../../components/stay-quote-pricing/stay-quote.translations';
@@ -48,7 +52,7 @@ export class StayQuotePage {
     quote: StayQuoteDraft;
     message: 'quoteCopied' | 'quoteCopyFailed';
   } | null>(null);
-  private copyingQuote = false;
+  protected readonly copyingQuote = signal(false);
 
   private readonly params = this.route.snapshot.queryParamMap;
   readonly returningQuote = this.creationFlow.consumeStayQuote();
@@ -145,14 +149,32 @@ export class StayQuotePage {
     return quote?.preview.total != null ? quote : null;
   });
   protected readonly copyFeedback = computed(() => {
+    if (this.copyingQuote()) return 'quoteCopyPending';
     const result = this.clipboardResult();
     return result && result.quote === this.copyableQuote() ? result.message : null;
   });
 
+  constructor() {
+    const practice = inject(PracticeAccess, { optional: true });
+    foregroundReturns(inject(DOCUMENT))
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        const pricing = this.pricing();
+        // A settled quote can already have been shared. Replace only a pending calculation.
+        if (
+          pricing?.loading() &&
+          !this.navigating() &&
+          (!practice || (practice.current === 'ordinary' && !practice.returning()))
+        ) {
+          pricing.refresh();
+        }
+      });
+  }
+
   protected async copyQuote(): Promise<void> {
     const quote = this.copyableQuote();
     const total = quote?.preview.total;
-    if (!quote || total == null || this.navigating() || this.copyingQuote) return;
+    if (!quote || total == null || this.navigating() || this.copyingQuote()) return;
 
     const { request } = quote;
     const labels = this.copy();
@@ -165,7 +187,7 @@ export class StayQuotePage {
       `${labels.total}: ${formatPesos(total, locale)}`,
     ].join('\n');
 
-    this.copyingQuote = true;
+    this.copyingQuote.set(true);
     this.clipboardResult.set(null);
     try {
       await navigator.clipboard.writeText(text);
@@ -173,7 +195,7 @@ export class StayQuotePage {
     } catch {
       this.clipboardResult.set({ quote, message: 'quoteCopyFailed' });
     } finally {
-      this.copyingQuote = false;
+      this.copyingQuote.set(false);
     }
   }
 

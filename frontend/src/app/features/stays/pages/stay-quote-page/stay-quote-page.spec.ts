@@ -139,6 +139,99 @@ describe('StayQuotePage', () => {
     }
   });
 
+  it('restarts a pending quote on return and keeps an earlier clipboard write tied to its quote', async () => {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    let completeWrite!: () => void;
+    const writeText = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (completeWrite = resolve)))
+      .mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    try {
+      const flow = vi.spyOn(TestBed.inject(CreationFlowService), 'startStayFromQuote');
+      const navigation = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const copyButton = element<HTMLButtonElement>('quote-copy');
+      const host = fixture.nativeElement as HTMLElement;
+      const status = host.querySelector('.quote-copy-status')!;
+      click('quote-custom-total');
+      change('quote-manual-total', '158000');
+      request().flush({ ...discounted(), adjustmentReason: null });
+      fixture.detectChanges();
+      change('quote-adjustment-reason', 'discount');
+      request().flush(discounted());
+      fixture.detectChanges();
+
+      copyButton.focus();
+      click('quote-copy');
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('Cantidad de gatos: 1\nPrecio final: $\u00a0158.000'),
+      );
+      expect(status.textContent).toContain('Copiando cotización…');
+      expect(document.activeElement).toBe(copyButton);
+
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      fixture.detectChanges();
+      http.expectNone('/api/stays/quote-preview');
+
+      inputCatCount('2');
+      change('quote-cat-count', '2');
+      const earlier = request();
+      expect(earlier.request.body).toMatchObject({ catCount: 2, adjustmentAmount: '-1000' });
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      fixture.detectChanges();
+      expect(earlier.cancelled).toBe(true);
+      const current = request();
+      expect(current.request.body).toEqual(earlier.request.body);
+      click('quote-book');
+      expect(flow).not.toHaveBeenCalled();
+
+      const refreshed = {
+        ...discounted(),
+        version: 'v2',
+        accommodationAmount: '240000',
+        subtotal: '240000',
+        total: '239000',
+      };
+      current.flush(refreshed);
+      fixture.detectChanges();
+      expect(copyButton.getAttribute('aria-disabled')).toBe('true');
+      click('quote-copy');
+      expect(writeText).toHaveBeenCalledTimes(1);
+
+      completeWrite();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(status.textContent).toBe('');
+      expect(copyButton.disabled).toBe(false);
+      expect(copyButton.getAttribute('aria-disabled')).toBeNull();
+      click('quote-copy');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(writeText).toHaveBeenLastCalledWith(
+        [
+          'Fecha de ingreso: 15/12/2026',
+          'Fecha de salida: 18/12/2026',
+          'Cantidad de gatos: 2',
+          'Precio final: $\u00a0239.000',
+        ].join('\n'),
+      );
+      expect(status.textContent).toContain('Cotización copiada');
+
+      click('quote-book');
+      expect(flow).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ request: current.request.body, preview: refreshed }),
+        false,
+      );
+      expect(navigation).toHaveBeenCalledOnce();
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('recalculates the quote when the displayed dates and times are edited', () => {
     change('quote-end-date', '2026-12-19');
     const changedDate = request();
