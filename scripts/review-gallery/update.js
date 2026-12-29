@@ -30,13 +30,20 @@
 
   let timer, pending, selected, state;
   function showSource() {
-    const target = state?.target;
-    const local = selected && (selected.dirty || state?.outside?.includes(selected.head));
-    info.textContent = local
-      ? 'La captura puede mostrar cambios que todavía no se pueden probar.'
-      : selected && target && selected.head !== target
-        ? 'La versión para probar puede verse distinta a la captura.'
-        : 'Actualizar la aplicación no cambia las capturas.';
+    info.textContent = '';
+    if (!selected || !state?.target || !['ready', 'current', 'done'].includes(state.phase)) return;
+    if (selected.historical)
+      info.textContent = 'Estás viendo una captura anterior. Actualizar instala la última versión disponible.';
+    else if (selected.dirty)
+      info.textContent = 'La captura incluye cambios locales que pueden faltar en la aplicación.';
+    else if (state.outside?.includes(selected.head))
+      info.textContent = 'La actualización disponible todavía no incluye la versión de esta captura.';
+    else if (selected.head !== state.target)
+      info.textContent = 'La versión para probar puede verse distinta a la captura.';
+    else
+      info.textContent = state.phase === 'ready'
+        ? 'La captura corresponde a la actualización disponible. Los datos pueden variar.'
+        : 'La captura corresponde a la versión instalada. Los datos pueden variar.';
   }
   document.addEventListener('gallery-selection', (event) => {
     selected = event.detail;
@@ -92,7 +99,12 @@
     clearTimeout(timer);
     pending = true;
     button.disabled = true;
-    status.textContent = start ? progress.checking : status.textContent || 'Consultando el estado…';
+    if (start || !progress[state?.phase]) {
+      state = undefined;
+      showSource();
+      services.replaceChildren();
+      status.textContent = start ? progress.checking : 'Consultando el estado…';
+    }
     try {
       const response = await fetch('/preview-update', {
         method: start ? 'POST' : 'GET',
