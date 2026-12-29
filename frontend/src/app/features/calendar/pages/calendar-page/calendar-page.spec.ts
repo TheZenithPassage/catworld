@@ -23,6 +23,7 @@ import { CALENDAR_PRACTICE, CalendarPage, CalendarPracticeTargets } from './cale
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { EntityDetailUpdate } from '../../../../shared/entity-detail/entity-reference';
 import { CalendarDailyAggregate } from './calendar-daily-aggregate';
+import { CalendarDailySummaryData } from './calendar-daily-summary-dialog';
 import { FullCalendarComponent } from '@fullcalendar/angular';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
@@ -1346,6 +1347,61 @@ describe('CalendarPage', () => {
     );
   });
 
+  it('detects hidden daily stays by booking after applied filters and refreshed results', () => {
+    const date = '2099-01-09';
+    const departure: Stay = { ...stay, status: 'CHECKED_OUT' };
+    const nextStay: Stay = {
+      ...stay,
+      stayId: 'consecutive-stay',
+      status: 'RESERVED',
+      startAt: '2099-01-09T15:00:00',
+      endAt: '2099-01-10T10:00:00',
+    };
+    const cancelled: Stay = { ...nextStay, stayId: 'cancelled-stay', status: 'CANCELLED' };
+    const released: Stay = {
+      ...stay,
+      stayId: 'released-stay',
+      status: 'CHECKED_OUT',
+      endAt: '2099-01-11T10:00:00',
+      effectiveEndAt: '2099-01-08T10:00:00',
+    };
+    const refreshed = new Subject<HttpResponse<Stay[]>>();
+    localStorage.setItem(
+      'catworld.calendar.preferences',
+      JSON.stringify({ visibleMonth: '2099-01-01' }),
+    );
+    stayApiService.getStays
+      .mockReturnValueOnce(of(stayResponse([departure, nextStay, cancelled, released])))
+      .mockReturnValueOnce(refreshed);
+    createComponent();
+    component.setStatusVisibility('checked-out', true);
+    component.openDay(date);
+    const day: CalendarDailySummaryData = materialDialog.open.mock.calls[0][1].data;
+
+    expect(day.staysHiddenByFilters()).toBe(false);
+    expect(day.count()).toBe(1);
+    expect(day.stays().departure.map(({ stay }) => stay.stayId)).toEqual([departure.stayId]);
+
+    component.setStatusVisibility('checked-out', false);
+    expect(day.staysHiddenByFilters()).toBe(true);
+    expect(day.count()).toBe(1);
+    expect(day.stays().departure).toEqual([]);
+
+    component.setStatusVisibility('checked-out', true);
+    component.setSearchFilters({ catId: null, ownerId: 'different-owner' });
+    expect(day.staysHiddenByFilters()).toBe(false);
+    component.applyFilters();
+    expect(day.staysHiddenByFilters()).toBe(true);
+    expect(day.count()).toBe(0);
+    expect(stayApiService.getStays).toHaveBeenCalledOnce();
+
+    component.refreshCalendar();
+    refreshed.next(stayResponse([cancelled, released]));
+    expect(day.staysHiddenByFilters()).toBe(false);
+    expect(day.count()).toBe(0);
+    expect(stayApiService.getStays).toHaveBeenCalledTimes(2);
+  });
+
   it('passes the filtered month or the actual daily summary as the pricing return origin', async () => {
     const harness = await RouterTestingHarness.create();
     component = await harness.navigateByUrl('/calendar?month=2099-01&catId=cat-1', CalendarPage);
@@ -1561,6 +1617,7 @@ describe('CalendarPage', () => {
     expect(component.searchFilters().catId).toBe('cat-1');
     expect(materialDialog.open).toHaveBeenCalledOnce();
     expect(materialDialog.open.mock.calls[0][1].data.date).toBe('2099-01-09');
+    expect(materialDialog.open.mock.calls[0][1].data.staysHiddenByFilters()).toBe(true);
   });
 
   it('restores the selected day on browser back and clears it when the dialog is closed', async () => {

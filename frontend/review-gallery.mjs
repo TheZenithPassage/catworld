@@ -48,6 +48,13 @@ export const gallerySteps = {
     path: '/calendar',
     ready: '#calendar-applied-filters:not(:empty)',
   },
+  'filtered-day': {
+    title: 'Día con estadías ocultas',
+    area: 'Calendario',
+    caption: 'Al abrir un día que parece vacío, ¿queda claro cómo volver a ver las salidas?',
+    path: '/calendar',
+    ready: '.daily-summary-body app-ui-state[kind="empty"]',
+  },
   'day-retry': {
     title: 'Reintentar la consulta del día',
     area: 'Calendario',

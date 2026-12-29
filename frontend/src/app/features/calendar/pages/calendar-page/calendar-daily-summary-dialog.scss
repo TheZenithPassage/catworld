@@ -1,6 +1,10 @@
 @use '@angular/material' as mat;
 
 .calendar-day-panel {
+  .daily-summary-scroll {
+    display: contents;
+  }
+
   --daily-summary-padding: clamp(0.75rem, 5vw, 1.25rem);
 
   @include mat.dialog-overrides(
@@ -95,7 +99,7 @@ html[data-theme='dark'] .calendar-day-backdrop {
     font-size: 0.87rem;
   }
 
-  .daily-summary-refresh-message {
+  .daily-summary-message {
     margin: 0.45rem 0 0;
     font-size: 0.87rem;
   }
@@ -111,6 +115,7 @@ html[data-theme='dark'] .calendar-day-backdrop {
   }
 
   mat-dialog-content.daily-summary-body {
+    container-type: inline-size;
     flex: 1 1 auto;
     max-height: none;
     min-height: 0;
@@ -125,6 +130,20 @@ html[data-theme='dark'] .calendar-day-backdrop {
 
     > app-ui-state[kind='error'] {
       width: 100%;
+    }
+  }
+
+  @media (max-height: 34em) {
+    .daily-summary-scroll {
+      display: block;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
+    }
+
+    mat-dialog-content.daily-summary-body {
+      overflow: visible;
     }
   }
 

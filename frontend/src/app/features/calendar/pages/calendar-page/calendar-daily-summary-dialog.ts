@@ -44,6 +44,7 @@ export interface CalendarDailySummaryData {
   reviewId?: string;
   count: Signal<number>;
   stays: Signal<Record<CalendarDailyMovementKind, CalendarDailyMovement[]>>;
+  staysHiddenByFilters: Signal<boolean>;
   staysLoadState: Signal<CalendarStaysLoadState>;
   retryStays(): void;
   openStay(stayId: string): void;
@@ -108,9 +109,11 @@ export class CalendarDailySummaryDialog implements OnDestroy {
   readonly totalLabel = computed(() => {
     const translations = this.text().calendar.dailySummary;
     const count = this.data.count();
-    const template = count === 1 ? translations.totalSingular : translations.totalPlural;
+    const visibleOnly = this.data.staysHiddenByFilters();
+    const singular = visibleOnly ? translations.visibleSingular : translations.totalSingular;
+    const plural = visibleOnly ? translations.visiblePlural : translations.totalPlural;
 
-    return template.replace('{{count}}', String(count));
+    return (count === 1 ? singular : plural).replace('{{count}}', String(count));
   });
 
   constructor() {
