@@ -267,6 +267,32 @@ describe('AccountManagementPage', () => {
     expect(component.password()).toBe('');
   });
 
+  it('shows a localized password policy error on the field and allows correction', async () => {
+    TestBed.inject(I18nService).language.set('es');
+    const page = fixture.componentInstance;
+    const failure = new HttpErrorResponse({
+      status: 400,
+      error: { password: 'PASSWORD_TOO_SHORT' },
+    });
+    userAccountApiService.createAccount.mockReturnValue(throwError(() => failure));
+    page.username.set('example-staff');
+    page.password.set('synthetic');
+
+    page.createAccount();
+    fixture.detectChanges();
+
+    const password = fixture.nativeElement.querySelector('[name="password"]') as HTMLInputElement;
+    expect(password.closest('mat-form-field')?.querySelector('mat-error')?.textContent).toContain(
+      page.text().accounts.create.passwordPolicy.PASSWORD_TOO_SHORT,
+    );
+    expect(page.password()).toBe('synthetic');
+    await fixture.whenStable();
+    password.value = 'frase de prueba corregida';
+    password.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(page.passwordError()).toBeNull();
+  });
+
   it('requires a non-empty password before creating an account', () => {
     component.username.set('new-user');
     component.password.set('');

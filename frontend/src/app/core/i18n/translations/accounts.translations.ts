@@ -10,6 +10,15 @@ export interface AccountsTranslations {
     title: string;
     username: string;
     password: string;
+    passwordHint: string;
+    passwordPolicy: Record<
+      | 'PASSWORD_REQUIRED'
+      | 'PASSWORD_TOO_SHORT'
+      | 'PASSWORD_TOO_LONG'
+      | 'PASSWORD_INVALID_CHARACTERS'
+      | 'PASSWORD_TOO_COMMON',
+      string
+    >;
     role: string;
     submit: string;
     submitting: string;
@@ -68,6 +77,16 @@ export const ACCOUNTS_TRANSLATIONS = {
       title: 'Nueva cuenta',
       username: 'Usuario',
       password: 'Contraseña',
+      passwordHint: 'Usá al menos 15 caracteres.',
+      passwordPolicy: {
+        PASSWORD_REQUIRED: 'Ingresá una contraseña.',
+        PASSWORD_TOO_SHORT: 'Ingresá al menos 15 caracteres.',
+        PASSWORD_TOO_LONG:
+          'La contraseña es demasiado larga. Algunos caracteres ocupan más espacio. Probá con una frase más corta.',
+        PASSWORD_INVALID_CHARACTERS:
+          'La contraseña contiene un carácter que CatWorld no puede guardar.',
+        PASSWORD_TOO_COMMON: 'Esa contraseña es muy común. Elegí otra.',
+      },
       role: 'Nivel de acceso',
       submit: 'Crear cuenta',
       submitting: 'Creando…',
@@ -125,6 +144,15 @@ export const ACCOUNTS_TRANSLATIONS = {
       title: 'Create account',
       username: 'Username',
       password: 'Password',
+      passwordHint: 'Use at least 15 characters.',
+      passwordPolicy: {
+        PASSWORD_REQUIRED: 'Enter a password.',
+        PASSWORD_TOO_SHORT: 'Enter at least 15 characters.',
+        PASSWORD_TOO_LONG:
+          'The password is too long. Some characters take up more space. Try a shorter phrase.',
+        PASSWORD_INVALID_CHARACTERS: 'The password contains a character CatWorld cannot save.',
+        PASSWORD_TOO_COMMON: 'That password is too common. Choose another.',
+      },
       role: 'Role',
       submit: 'Create account',
       submitting: 'Creating…',

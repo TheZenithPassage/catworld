@@ -122,7 +122,7 @@ class OperationsArrivalsControllerTest {
         closed.setMovementStatus(StayStatus.CHECKED_OUT);
 
         mvc.perform(get(PREPARATION)).andExpect(status().isUnauthorized());
-        mvc.perform(get(PREPARATION).with(httpBasic("test-admin", "test-password")))
+        mvc.perform(get(PREPARATION).with(httpBasic("test-admin", "bootstrap-test-fixture")))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andExpect(jsonPath("$", hasSize(2)))
@@ -154,7 +154,7 @@ class OperationsArrivalsControllerTest {
         var pending = review(owner, booked.getId());
         stay("2026-11-13T00:00", "2026-11-14T08:00", null, cat("Tomorrow"));
         Stay afterMidnight = stay("2026-11-13T00:01", "2026-11-14T08:00", null, cat("After midnight"));
-        var admin = httpBasic("test-admin", "test-password");
+        var admin = httpBasic("test-admin", "bootstrap-test-fixture");
         var today = get(PREPARATION).param("daysAhead", "0").with(admin);
 
         mvc.perform(today).andExpect(status().isOk())
@@ -263,7 +263,7 @@ class OperationsArrivalsControllerTest {
         String singleCatRow = "$[%d]".formatted(tiedIds.indexOf(earlier.getId().toString()));
 
         mvc.perform(get(DEPARTURES)).andExpect(status().isUnauthorized());
-        mvc.perform(get(DEPARTURES).with(httpBasic("test-admin", "test-password")))
+        mvc.perform(get(DEPARTURES).with(httpBasic("test-admin", "bootstrap-test-fixture")))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andExpect(header().string("X-Arrivals-Refresh-After-Ms", "7200000"))
@@ -286,7 +286,7 @@ class OperationsArrivalsControllerTest {
 
         mvc.perform(get(DEPARTURES).param("daysAhead", "0").with(httpBasic("arrivals-staff", "arrivals-staff-password")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
-        mvc.perform(get(DEPARTURES).param("daysAhead", "-1").with(httpBasic("test-admin", "test-password")))
+        mvc.perform(get(DEPARTURES).param("daysAhead", "-1").with(httpBasic("test-admin", "bootstrap-test-fixture")))
                 .andExpect(status().isBadRequest());
     }
 
@@ -387,7 +387,7 @@ class OperationsArrivalsControllerTest {
         review(owner, milo.getId()).approve(milo.getId(), NOW);
 
         mvc.perform(get(ARRIVALS)).andExpect(status().isUnauthorized());
-        mvc.perform(get(ARRIVALS).with(httpBasic("test-admin", "test-password")))
+        mvc.perform(get(ARRIVALS).with(httpBasic("test-admin", "bootstrap-test-fixture")))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andExpect(jsonPath("$[0].cats[0].pendingReviews", hasSize(1)))
@@ -415,7 +415,7 @@ class OperationsArrivalsControllerTest {
         Stay checkedIn = stay("2026-11-11T09:00", "2026-11-14T08:00", null, cat);
         checkedIn.setMovementStatus(StayStatus.CHECKED_IN);
         Owner other = owner("Another tutor");
-        var adminCredentials = httpBasic("test-admin", "test-password");
+        var adminCredentials = httpBasic("test-admin", "bootstrap-test-fixture");
         var staffCredentials = httpBasic("arrivals-staff", "arrivals-staff-password");
 
         mvc.perform(post(INVITATIONS).with(staffCredentials).contentType(MediaType.APPLICATION_JSON)
@@ -433,7 +433,7 @@ class OperationsArrivalsControllerTest {
     }
 
     private MockHttpServletRequestBuilder invitationCandidatesFor(Stay stay) {
-        return get(INVITATIONS + "/eligible").with(httpBasic("test-admin", "test-password"))
+        return get(INVITATIONS + "/eligible").with(httpBasic("test-admin", "bootstrap-test-fixture"))
                 .param("ownerId", owner.getId().toString()).param("stayId", stay.getId().toString());
     }
 

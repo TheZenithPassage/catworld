@@ -404,6 +404,6 @@ class OperationsTaskControllerTest {
     }
 
     private RequestPostProcessor admin() {
-        return httpBasic(ADMIN, "test-password");
+        return httpBasic(ADMIN, "bootstrap-test-fixture");
     }
 }

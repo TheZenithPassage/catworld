@@ -2599,7 +2599,7 @@ class CatIntakeControllerTest {
     }
 
     private org.springframework.test.web.servlet.request.RequestPostProcessor admin() {
-        return httpBasic("test-admin", "test-password");
+        return httpBasic("test-admin", "bootstrap-test-fixture");
     }
 
     private void dismiss(JsonNode row, int status) throws Exception {

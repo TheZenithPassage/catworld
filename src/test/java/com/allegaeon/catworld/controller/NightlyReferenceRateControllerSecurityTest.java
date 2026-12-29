@@ -28,7 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "catworld.security.username=test-admin",
-        "catworld.security.password=test-password",
+        "catworld.security.password=bootstrap-test-fixture",
         "catworld.security.cors-allowed-origins=http://localhost:4200"
 })
 @AutoConfigureMockMvc

@@ -37,7 +37,7 @@ Install Docker Desktop or Docker Engine with Docker Compose. Copy `.env.example`
 docker compose up --build
 ```
 
-Open `http://localhost:4200`. On a fresh database, the configured bootstrap credentials create the first administrator. This is the local development stack; production uses the image-only procedure in [Operations](docs/OPERATIONS.md).
+Open `http://localhost:4200`. On a fresh database, the configured bootstrap credentials create the first administrator. Choose a password of at least 15 characters. This is the local development stack; production uses the image-only procedure in [Operations](docs/OPERATIONS.md).
 
 For a local feature preview, read `CATWORLD_SECURITY_USERNAME` and `CATWORLD_SECURITY_PASSWORD` from the main checkout's ignored `.env`. Keep the preview's ports, origins and test database separate. On a populated database, changing the bootstrap configuration leaves existing accounts untouched. Use Accounts to provision the configured local login if it is missing.
 

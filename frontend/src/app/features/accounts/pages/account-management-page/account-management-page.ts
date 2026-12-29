@@ -3,7 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { MatError, MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
+import { MatError, MatFormField, MatHint, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatTableModule } from '@angular/material/table';
 import { Router } from '@angular/router';
@@ -38,6 +38,7 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
     MatButton,
     MatError,
     MatFormField,
+    MatHint,
     MatInput,
     MatLabel,
     MatSuffix,
@@ -65,6 +66,12 @@ export class AccountManagementPage {
   readonly actionError = createLanguageResetError(this.i18nService.language);
   readonly username = signal('');
   readonly password = signal('');
+  private readonly passwordPolicyError = signal<string | null>(null);
+
+  protected updatePassword(value: string): void {
+    this.password.set(value);
+    this.passwordPolicyError.set(null);
+  }
   private readonly duplicateUsername = signal<string | null>(null);
   private readonly usernameRequiredError = computed(() =>
     this.feedback.attempted() && !this.username().trim()
@@ -79,11 +86,14 @@ export class AccountManagementPage {
         : null),
   );
   readonly usernameErrorStateMatcher = fieldErrorMatcher(this.usernameError);
-  readonly passwordError = computed(() =>
-    this.feedback.attempted() && !this.password()
+  readonly passwordError = computed(() => {
+    const policy = this.text().accounts.create.passwordPolicy;
+    const failure = this.passwordPolicyError();
+    if (failure && Object.hasOwn(policy, failure)) return policy[failure as keyof typeof policy];
+    return this.feedback.attempted() && !this.password()
       ? this.text().accounts.create.errors.passwordRequired
-      : null,
-  );
+      : null;
+  });
   readonly passwordErrorStateMatcher = fieldErrorMatcher(this.passwordError);
   readonly newAccountRole = signal<UserRole>('STAFF');
   readonly creating = signal(false);
@@ -141,7 +151,7 @@ export class AccountManagementPage {
       })
       .pipe(
         finalize(() => {
-          this.password.set('');
+          if (!this.passwordPolicyError()) this.password.set('');
           this.creating.set(false);
         }),
       )
@@ -158,6 +168,16 @@ export class AccountManagementPage {
         error: (error: unknown) => {
           if (error instanceof HttpErrorResponse && error.status === 409) {
             this.duplicateUsername.set(username.trim().toLowerCase());
+            return;
+          }
+          if (
+            error instanceof HttpErrorResponse &&
+            error.status === 400 &&
+            this.isValidationErrorMap(error.error) &&
+            Object.hasOwn(this.text().accounts.create.passwordPolicy, error.error['password'])
+          ) {
+            this.passwordPolicyError.set(error.error['password']);
+            this.feedback.report('#new-account-password');
             return;
           }
           this.actionError.set(

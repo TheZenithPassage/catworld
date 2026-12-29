@@ -50,7 +50,7 @@
         required
         [errorStateMatcher]="passwordErrorStateMatcher"
         [ngModel]="password()"
-        (ngModelChange)="password.set($event)"
+        (ngModelChange)="updatePassword($event)"
       />
       <button
         matIconSuffix
@@ -59,6 +59,8 @@
       ></button>
       @if (passwordError(); as message) {
         <mat-error>{{ message }}</mat-error>
+      } @else {
+        <mat-hint>{{ text().accounts.create.passwordHint }}</mat-hint>
       }
     </mat-form-field>
 

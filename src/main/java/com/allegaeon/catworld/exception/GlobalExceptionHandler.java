@@ -71,6 +71,11 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(exception.getErrors());
     }
 
+    @ExceptionHandler(PasswordPolicyException.class)
+    public ResponseEntity<Map<String, String>> handlePasswordPolicy(PasswordPolicyException exception) {
+        return ResponseEntity.badRequest().body(Map.of("password", exception.getReason().name()));
+    }
+
     @ExceptionHandler(BadRequestException.class)
     public ResponseEntity<String> handleBadRequest(BadRequestException exception) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(exception.getMessage());

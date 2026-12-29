@@ -52,7 +52,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfEnvironmentVariable(named = "CATWORLD_MIGRATION_MYSQL_URL", matches = ".+")
 class PendingPriceMigrationMySqlIntegrationTest {
-    private static final String V13_ACCOUNT_PASSWORD = "fictional-pre-upgrade-password";
+    private static final String V13_ACCOUNT_PASSWORD = "legacy-test";
     private static final Map<String, Set<String>> LITTER_PRICING_COLUMNS = Map.of(
             "stays", Set.of("retained_litter_rate_per_kg"),
             "stay_cat", Set.of("litter_choice"),
