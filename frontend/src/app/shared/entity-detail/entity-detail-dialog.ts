@@ -110,6 +110,7 @@ export class EntityDetailDialog {
   private requestGeneration = 0;
   private geometryGeneration = 0;
   private contentResolved = false;
+  private stayDetailScrollTop?: number;
   private photoSubscription: Subscription | null = null;
   private readonly contentRegion = viewChild<ElementRef<HTMLElement>>('contentRegion');
   private readonly catDetail = viewChild(CatDetail);
@@ -138,6 +139,10 @@ export class EntityDetailDialog {
   readonly hasCatDraft = computed(
     () => this.editing() && this.catDetail()?.hasUnsavedChanges() === true,
   );
+  readonly stayEditor = computed(() => (this.editing() ? this.stayDetail()?.editor() : undefined));
+  private readonly hasDraft = computed(
+    () => this.hasCatDraft() || this.stayEditor()?.hasUnsavedChanges() === true,
+  );
   readonly text = inject(I18nService).text;
   readonly entityUpdated = output<EntityDetailUpdate>();
   readonly submitting = signal(false);
@@ -161,9 +166,9 @@ export class EntityDetailDialog {
     });
     effect((onCleanup) => {
       const window = this.element.nativeElement.ownerDocument.defaultView;
-      if (!window || !this.hasCatDraft()) return;
+      if (!window || !this.hasDraft()) return;
       const beforeUnload = (event: BeforeUnloadEvent) => {
-        if (this.closing || !this.hasCatDraft()) return;
+        if (this.closing || !this.hasDraft()) return;
         event.preventDefault();
         event.returnValue = true;
       };
@@ -191,6 +196,7 @@ export class EntityDetailDialog {
       return `${label} — ${entry.catName} (${entry.ownerName})`;
     }
     const text = this.text();
+    if (this.reference().entityType === 'stay' && this.editing()) return text.stays.edit.title;
     return this.reference().entityType === 'owner'
       ? text.owners.detail.title
       : this.reference().entityType === 'cat'
@@ -219,7 +225,7 @@ export class EntityDetailDialog {
   }
   showReference(reference: EntityReference): void {
     if (this.submitting()) return;
-    this.leaveCatDraft(() => this.loadReference(reference));
+    this.leaveDraft(() => this.loadReference(reference));
   }
   private loadReference(reference: EntityReference): void {
     this.leavePhoto();
@@ -234,7 +240,7 @@ export class EntityDetailDialog {
   }
   openCats(parent: EntityReference): void {
     if (this.submitting()) return;
-    this.leaveCatDraft(() => this.showCats(parent));
+    this.leaveDraft(() => this.showCats(parent));
   }
   private showCats(parent: EntityReference): void {
     this.leavePhoto();
@@ -256,7 +262,7 @@ export class EntityDetailDialog {
   }
   openStays(parent: EntityReference): void {
     if (this.submitting()) return;
-    this.leaveCatDraft(() => this.showStays(parent));
+    this.leaveDraft(() => this.showStays(parent));
   }
   private showStays(parent: EntityReference): void {
     this.leavePhoto();
@@ -275,7 +281,7 @@ export class EntityDetailDialog {
   back(): void {
     if (this.submitting()) return;
     if (this.history().length <= 1) return;
-    this.leaveCatDraft(() => this.returnToPreviousEntry());
+    this.leaveDraft(() => this.returnToPreviousEntry());
   }
   private returnToPreviousEntry(): void {
     const leaving = this.entry();
@@ -487,6 +493,9 @@ export class EntityDetailDialog {
     );
   }
   enterEdit(): void {
+    this.stayDetailScrollTop = this.stayDetail()
+      ? this.contentRegion()?.nativeElement.scrollTop
+      : undefined;
     this.editing.set(true);
     this.focusContent();
     afterNextRender(
@@ -501,11 +510,23 @@ export class EntityDetailDialog {
   }
   leaveEdit(): void {
     if (!this.editing()) return;
+    const scrollTop = this.stayDetailScrollTop;
+    this.stayDetailScrollTop = undefined;
     this.editing.set(false);
     this.focusContent();
+    if (scrollTop === undefined) return;
+    afterNextRender(
+      {
+        write: () => {
+          const content = this.contentRegion()?.nativeElement;
+          if (content && !this.editing() && this.stayDetail()) content.scrollTop = scrollTop;
+        },
+      },
+      { injector: this.injector },
+    );
   }
   cancelEdit(): void {
-    if (!this.submitting()) this.leaveCatDraft(() => this.leaveEdit());
+    if (!this.submitting()) this.leaveDraft(() => this.leaveEdit());
   }
   saveEdit(): void {
     if (!this.editing() || this.editor()?.saveDisabled() !== false) return;
@@ -518,16 +539,16 @@ export class EntityDetailDialog {
       this.back();
       return false;
     }
-    if (!this.hasCatDraft()) return true;
-    this.leaveCatDraft(() => this.closeImmediately());
+    if (!this.hasDraft()) return true;
+    this.leaveDraft(() => this.closeImmediately());
     return false;
   }
-  confirmCatNavigation(destination: string): boolean | Observable<boolean> {
+  confirmDraftNavigation(destination: string): boolean | Observable<boolean> {
     const navigation = this.router.currentNavigation();
     if (navigation?.trigger === 'popstate' && this.catEditor()?.closeGalleryPreview()) {
       return false;
     }
-    if (!this.hasCatDraft()) {
+    if (!this.hasDraft()) {
       if (navigation?.trigger === 'popstate') this.closeImmediately();
       return true;
     }
@@ -575,8 +596,8 @@ export class EntityDetailDialog {
       }),
     );
   }
-  private leaveCatDraft(leave: () => void): void {
-    if (!this.hasCatDraft()) {
+  private leaveDraft(leave: () => void): void {
+    if (!this.hasDraft()) {
       leave();
       return;
     }
