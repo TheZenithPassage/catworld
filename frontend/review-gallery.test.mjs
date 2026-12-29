@@ -263,6 +263,8 @@ test('only approved synthetic checkpoints have a gallery destination', async () 
     'quote-copy',
     'stay-results',
     'stay-dialog',
+    'outstanding-balance',
+    'intake-inbox',
     'intake-review',
     'demo-entry',
     'invitation',

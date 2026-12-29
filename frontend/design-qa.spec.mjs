@@ -131,6 +131,16 @@ test('Sign in, navigate and start a reservation', async ({ context, page }) => {
   expect([...unexpected]).toEqual([]);
 });
 
+async function returnToTab(page) {
+  await page.evaluate(() => {
+    for (const value of ['hidden', 'visible']) {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+    delete document.visibilityState;
+  });
+}
+
 test('Recheck an open calendar day after a failed refresh on the phone', async ({
   context,
   page,
@@ -196,13 +206,7 @@ test('Recheck an open calendar day after a failed refresh on the phone', async (
       ],
     });
   });
-  await page.evaluate(() => {
-    for (const value of ['hidden', 'visible']) {
-      Object.defineProperty(document, 'visibilityState', { configurable: true, value });
-      document.dispatchEvent(new Event('visibilitychange'));
-    }
-    delete document.visibilityState;
-  });
+  await returnToTab(page);
   const retry = day.getByRole('button', { name: 'Reintentar calendario' });
   await expect(retry).toBeInViewport({ ratio: 0.98 });
   await expect(empty).toHaveCount(0);
@@ -951,6 +955,68 @@ test('Return to the chosen stay when a family has two reservations', async ({ pa
   expect([...unexpected]).toEqual([]);
 });
 
+test('Return to the latest outstanding balance on the phone', async ({ page }) => {
+  const unexpected = new Set();
+  const stay = {
+    stayId: 'mora',
+    ownerId: 'ana',
+    ownerName: 'Ana Ruiz',
+    cats: ['Mora'],
+    status: 'RESERVED',
+    arrival: '2026-06-22T10:00:00',
+    agreedAmount: '120000',
+    started: false,
+  };
+  let paid = 30000;
+  const reads = [];
+  let release;
+  const pending = new Promise((resolve) => (release = resolve));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/payments/outstanding?*', async (route) => {
+    const request = route.request();
+    reads.push(request.headers()['x-catworld-background'] === 'true');
+    const balance = String(120000 - paid);
+    if (reads.length === 2) await pending;
+    await route.fulfill({
+      json: {
+        knownTotal: balance,
+        pendingPriceCount: 0,
+        stays: {
+          items: [{ ...stay, paidAmount: String(paid), remainingAmount: balance }],
+          page: 0,
+          pageSize: 10,
+          totalElements: 1,
+          totalPages: 1,
+        },
+      },
+    });
+  });
+  await openAdminPage(page, '/payments?month=2026-06&tab=outstanding', unexpected);
+  const total = page.locator('[data-practice="payments-outstanding-total"]');
+  const balance = page.locator('.payment-results .row-total');
+  const action = page.locator('#outstanding-payment-mora');
+  await expect(balance).toContainText('90.000');
+  await action.focus();
+  paid += 40000; // Received on another device while this view was away.
+  try {
+    await returnToTab(page);
+    await expect(balance).not.toContainText('90.000');
+    await expect(total).not.toContainText('90.000');
+    await expect(action).toBeFocused();
+  } finally {
+    release();
+  }
+  await expect(balance).toContainText('50.000');
+  await expect(total).toContainText('50.000');
+  await expect(action).toBeFocused();
+  expect(reads).toEqual([false, true]);
+  await total.evaluate((element) =>
+    element.scrollIntoView({ block: 'start', behavior: 'instant' }),
+  );
+  await inspect(page, 'outstanding-balance');
+  expect([...unexpected]).toEqual([]);
+});
+
 test('Resolve a family change before approving a received form', async ({ page }) => {
   const unexpected = new Set();
   const item = {
@@ -961,7 +1027,10 @@ test('Resolve a family change before approving a received form', async ({ page }
     catName: 'Mora',
     submittedAt: '2026-06-15T14:10:00Z',
   };
-  await page.route('/api/cat-intake/review', (route) => route.fulfill({ json: [item] }));
+  let submitted = false;
+  await page.route('/api/cat-intake/review', (route) =>
+    route.fulfill({ json: submitted ? [item] : [] }),
+  );
   await page.route('/api/cat-intake/review/mora-review', (route) =>
     route.fulfill({
       json: {
@@ -981,6 +1050,13 @@ test('Resolve a family change before approving a received form', async ({ page }
     }),
   );
   await openAdminPage(page, '/cat-intake', unexpected);
+  const empty = page.getByText('No hay fichas pendientes.');
+  await expect(empty).toBeVisible();
+  submitted = true;
+  await returnToTab(page);
+  await expect(page.locator('[data-review-item="mora-review"]')).toBeVisible();
+  await expect(empty).toHaveCount(0);
+  await inspect(page, 'intake-inbox');
   await page.locator('[data-review-item="mora-review"]').click();
   const approve = page.getByRole('button', { name: 'Aprobar cambios' });
   await expect(approve).toBeDisabled();
