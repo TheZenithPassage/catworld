@@ -1,5 +1,6 @@
 import type { AppTranslations } from '../../core/i18n/app-translations';
 import type { AppLanguage } from '../../core/i18n/app-language';
+import { STAY_QUOTE_TRANSLATIONS } from '../../features/stays/components/stay-quote-pricing/stay-quote.translations';
 
 function tip(title: string, body: string, groupBody?: string) {
   return { title, body, groupBody };
@@ -210,7 +211,7 @@ function es({ calendar, monthlyPayments: payments, stays, owners }: AppTranslati
       ),
       quote: tip(
         '¿Te preguntaron cuánto sale?',
-        'Podés calcular un precio sin reservar. Si la familia confirma, usá esa cotización para crear la estadía con los datos que ya ingresaste.',
+        `Podés calcular un precio sin reservar. Si la familia confirma, elegí «${STAY_QUOTE_TRANSLATIONS.es.book}» en la cotización para crear la estadía con los datos que ya ingresaste.`,
       ),
       filters: tip(
         'Encontrá una estadía',
@@ -493,7 +494,7 @@ function en({
       ),
       quote: tip(
         'Someone asked for a price?',
-        'Work out a price without booking. If the family confirms, use the quote to create the stay with the details you already entered.',
+        `Work out a price without booking. If the family confirms, choose “${STAY_QUOTE_TRANSLATIONS.en.book}” in the quote to create the stay with the details you already entered.`,
       ),
       filters: tip(
         'Find a stay',

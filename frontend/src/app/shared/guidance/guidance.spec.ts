@@ -4,8 +4,11 @@ import { TestBed } from '@angular/core/testing';
 import { MatMenuHarness } from '@angular/material/menu/testing';
 import { vi } from 'vitest';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
+import { APP_TRANSLATIONS } from '../../core/i18n/app-translations';
 import { PracticeAccess } from '../../core/practice/practice-access';
+import { STAY_QUOTE_TRANSLATIONS } from '../../features/stays/components/stay-quote-pricing/stay-quote.translations';
 import { ContextHelp } from './context-help';
+import { GUIDE_TEXT } from './guidance.translations';
 import { SectionHelp } from './section-help';
 import { Guidance, HelpPreferences } from './guidance';
 
@@ -14,6 +17,14 @@ describe('Administration help', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+  });
+
+  it('identifies the quote action in each language', () => {
+    for (const language of ['es', 'en'] as const) {
+      expect(GUIDE_TEXT[language](APP_TRANSLATIONS[language]).topics.quote.body).toContain(
+        STAY_QUOTE_TRANSLATIONS[language].book,
+      );
+    }
   });
 
   it('remembers each introduction and the global opt-out for that account in this browser', () => {
