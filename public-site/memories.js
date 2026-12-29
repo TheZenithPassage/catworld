@@ -161,7 +161,6 @@ export function appendMemories(sections) {
   const request = new AbortController();
   let section;
   let resize;
-  let visibleCards;
   publishedMemories(request.signal).then((items) => {
     if (!items.length || !sections.isConnected) return;
 
@@ -179,7 +178,10 @@ export function appendMemories(sections) {
       if (event.currentTarget.getAttribute('aria-disabled') === 'true') return;
       const first = strip.firstElementChild;
       const second = first.nextElementSibling;
-      if (second) strip.scrollBy({ left: direction * (second.offsetLeft - first.offsetLeft) });
+      if (second) {
+        strip.scrollBy({ left: direction * (second.offsetLeft - first.offsetLeft) });
+        updateControls();
+      }
     }
 
     const previous = button('memory-previous', 'Ver recuerdos anteriores', (event) => move(-1, event));
@@ -187,14 +189,7 @@ export function appendMemories(sections) {
     controls.append(previous, next);
     top.append(title, controls);
 
-    // Tab through the current view without scrolling back to the first memory.
-    // Partially visible cards remain available by touch and via the arrow buttons.
-    visibleCards = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        entry.target.tabIndex = entry.intersectionRatio >= 0.99 ? 0 : -1;
-      }
-    }, { root: strip, threshold: 0.99 });
-
+    const cards = [];
     for (const memory of items) {
       const item = element('li');
       const trigger = button('memory-card', 'Ver video · ' + memory.title, () => {
@@ -206,11 +201,19 @@ export function appendMemories(sections) {
       trigger.append(cover(memory.id, 'lazy'), caption);
       item.append(trigger);
       strip.append(item);
-      visibleCards.observe(trigger);
+      cards.push(trigger);
     }
 
     function updateControls() {
       const last = strip.scrollWidth - strip.clientWidth;
+      // Update keyboard order with the arrows so Tab never takes the visitor back
+      // to the previous view while waiting for an observer notification.
+      const bounds = strip.getBoundingClientRect();
+      for (const card of cards) {
+        const { left, right } = card.getBoundingClientRect();
+        const tabIndex = left >= bounds.left - 1 && right <= bounds.right + 1 ? 0 : -1;
+        if (card.tabIndex !== tabIndex) card.tabIndex = tabIndex;
+      }
       controls.hidden = last <= 1;
       previous.setAttribute('aria-disabled', String(strip.scrollLeft <= 1));
       next.setAttribute('aria-disabled', String(strip.scrollLeft >= last - 1));
@@ -233,7 +236,6 @@ export function appendMemories(sections) {
   return () => {
     request.abort();
     resize?.disconnect();
-    visibleCards?.disconnect();
     section?.querySelector('dialog[open]')?.close();
   };
 }

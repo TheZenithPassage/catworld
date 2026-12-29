@@ -3,11 +3,14 @@ import { expect, test } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
 import {
   checkActionRows,
+  checkAdjustedQuote,
+  openAdminPage,
   origin,
   qaRoot,
   serveBuild,
   serveGuide,
   signIn,
+  useJuneCalendar,
 } from './layout-fixtures.mjs';
 import { startGallery, gallerySteps } from './review-gallery.mjs';
 
@@ -22,11 +25,6 @@ test.afterEach(async ({ page }, info) => {
   if (info.status === 'passed' && info.expectedStatus === 'passed')
     publications.get(page)?.finish();
 });
-
-// Only date-dependent journeys should freeze time. Pointer interactions use the browser clock.
-async function useJuneCalendar(page) {
-  await page.clock.setFixedTime(new Date('2026-06-15T15:00:00Z'));
-}
 
 async function inspect(page, name) {
   await test.step(name, async () => {
@@ -736,112 +734,9 @@ test.describe('Practice touch', () => {
   });
 });
 
-async function openAdminPage(page, path, unexpected) {
-  await useJuneCalendar(page);
-  await serveBuild(page.context(), unexpected, { practiceEnabled: false });
-  await page.addInitScript(() =>
-    localStorage.setItem('catworld.help.layout-operator.disabled', '1'),
-  );
-  await page.goto('/login?returnUrl=' + encodeURIComponent(path));
-  await signIn(page);
-}
-
 test('Copy an adjusted quote without sharing the breakdown', async ({ page }) => {
-  const unexpected = new Set();
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'clipboard', {
-      value: {
-        writeText: async (text) => {
-          if (window.denyCopy) throw new DOMException('Denied by fixture', 'NotAllowedError');
-          window.copiedQuote = text;
-        },
-      },
-    });
-  });
-  await page.route('/api/stays/quote-preview', async (route) => {
-    const request = route.request().postDataJSON();
-    const adjustment = request.adjustmentAmount ?? '0';
-    await route.fulfill({
-      json: {
-        version: 'sample',
-        numberOfNights: 3,
-        rateOptions: [{ effectiveFrom: '2026-01-01', nights: 3, nightlyRate: '53000' }],
-        rateTie: false,
-        selectedRateEffectiveFrom: '2026-01-01',
-        nightlyAmount: '53000',
-        accommodationAmount: '159000',
-        transferRate: '5000',
-        transferAmount: '0',
-        transferRateUnavailable: false,
-        litterMode: 'OMITTED',
-        litterAmount: '0',
-        litterEstimate: null,
-        adjustmentAmount: adjustment,
-        adjustmentReason: request.adjustmentReason ?? null,
-        subtotal: '159000',
-        total: (159000n + BigInt(adjustment)).toString(),
-        rounding: {
-          includesLitterEstimate: false,
-          lower: { total: '155000', adjustmentAmount: '-4000' },
-          upper: { total: '160000', adjustmentAmount: '1000' },
-        },
-      },
-    });
-  });
-  await openAdminPage(page, '/stays/quote?startAt=2026-12-15&endAt=2026-12-18', unexpected);
-  const copy = page.getByRole('button', { name: 'Copiar cotización', exact: true });
-  await expect(copy).toBeEnabled();
-  await page.getByRole('button', { name: 'Redondear', exact: true }).click();
-  await page.getByRole('button', { name: /160\.000/ }).click();
-  const total = page.locator('.quote-total-value strong');
-  await expect(total).toContainText('160.000');
-  const viewport = page.viewportSize();
-  const status = page.locator('.quote-copy-status');
-  const footer = page.locator('.quote-actions');
-  const adjustments = page.locator('.quote-adjustment-actions');
-  await expect(footer.getByRole('button')).toHaveCount(2);
-  await expect(adjustments.locator('.context-question')).toBeVisible();
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  for (const width of [195, 320, 390, viewport.width]) {
-    await page.setViewportSize({ ...viewport, width });
-    await checkActionRows(page.locator('.quote-actions, .quote-adjustment-actions > div'));
-    const price = await page.locator('.quote-total').boundingBox();
-    const question = await adjustments.locator('.context-question').boundingBox();
-    const choices = await adjustments.locator('div').first().boundingBox();
-    expect(Math.abs(question.x + question.width / 2 - (price.x + price.width / 2))).toBeLessThan(1);
-    expect(question.y + question.height).toBeLessThanOrEqual(choices.y + 1);
-    const remove = await page.locator('[data-quote-field="adjustment"]').boundingBox();
-    expect(Math.abs(remove.x + remove.width - price.x - price.width)).toBeLessThan(1);
-    await copy.scrollIntoViewIfNeeded();
-    const before = await copy.boundingBox();
-    const bottom = await footer.boundingBox();
-    const formRow = await page.locator('.quote-schedule').boundingBox();
-    expect(Math.abs(bottom.x - formRow.x) + Math.abs(bottom.width - formRow.width)).toBeLessThan(1);
-    for (const target of [choices, before]) {
-      expect(Math.abs(target.x - price.x) + Math.abs(target.width - price.width)).toBeLessThan(1);
-    }
-    for (const denied of [true, false]) {
-      await page.evaluate((deny) => (window.denyCopy = deny), denied);
-      await copy.click();
-      await expect(status).toHaveText(denied ? 'No se pudo copiar.' : 'Cotización copiada.');
-      expect(await copy.boundingBox()).toEqual(before);
-      expect(await footer.boundingBox()).toEqual(bottom);
-      const note = await status.boundingBox();
-      expect(note.y).toBeGreaterThanOrEqual(before.y + before.height);
-      expect(note.y + note.height).toBeLessThanOrEqual(bottom.y);
-      expect(Math.abs(note.x + note.width / 2 - (price.x + price.width / 2))).toBeLessThan(1);
-    }
-  }
-  expect(await page.evaluate(() => window.copiedQuote)).toBe(
-    [
-      'Fecha de ingreso: 15/12/2026',
-      'Fecha de salida: 18/12/2026',
-      'Cantidad de gatos: 1',
-      'Precio final: ' + (await total.innerText()).trim(),
-    ].join('\n'),
-  );
+  await checkAdjustedQuote(page);
   await inspect(page, 'quote-copy');
-  expect([...unexpected]).toEqual([]);
 });
 
 test('Return to the chosen stay when a family has two reservations', async ({ page }) => {
@@ -1166,8 +1061,18 @@ test('Guide appearance and shared section', async ({ page }) => {
 
   const next = page.getByRole('button', { name: 'Ver más recuerdos' });
   await next.focus();
+  // Capture the first frame in which the forward arrow announces the end of the strip.
+  await page.locator('.memory-strip').evaluate((strip) => {
+    strip.addEventListener('scroll', () => {
+      if (document.querySelector('.memory-next').getAttribute('aria-disabled') === 'true') {
+        window.tabOrderAtEnd ??= [...strip.querySelectorAll('button')].map((item) => item.tabIndex);
+      }
+    });
+  });
   await page.keyboard.press('Enter');
   await expect(next).toHaveAttribute('aria-disabled', 'true');
+  await page.waitForFunction(() => window.tabOrderAtEnd);
+  expect(await page.evaluate(() => window.tabOrderAtEnd)).toEqual([-1, 0, 0]);
   await page.keyboard.press('Tab');
   // Firefox also makes the scrolling list itself keyboard accessible.
   if (await page.locator('.memory-strip:focus').count()) await page.keyboard.press('Tab');
