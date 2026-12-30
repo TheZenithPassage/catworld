@@ -15,13 +15,25 @@
 }
 
 .price-submit-status {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: 100%;
   grid-column: 1 / -1;
   margin: 0;
   color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
   font-size: 0.875rem;
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+.price-submit-status > span {
+  grid-area: 1 / 1;
+}
+
+.price-submit-status-space {
+  // Keep the result's full space visible from the first activation.
+  visibility: hidden;
 }
 
 .stay-form {

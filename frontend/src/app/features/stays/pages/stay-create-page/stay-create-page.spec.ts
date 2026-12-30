@@ -1931,10 +1931,21 @@ describe('StayCreatePage', () => {
     expect(component.price.request()).toEqual({ agreedAmount: '158000', reasonCode: 'DISCOUNT' });
   });
 
-  it('requires a new create action when the updated price arrives during the first gesture', () => {
+  it.each([
+    { action: 'header', delayed: false },
+    { action: 'footer', delayed: true },
+  ])('reveals $action price feedback before a fresh save', ({ action, delayed }) => {
     TestBed.inject(I18nService).language.set('es');
+    const pending = new Subject<StayQuotePreview>();
+    const updated = {
+      ...refreshedQuote,
+      litterAmount: '20000',
+      subtotal: '370000',
+      total: '370000',
+    };
     stayApiService.previewQuote.mockImplementation((request: StayQuoteDraft['request']) => {
       const litterAmount = request.litterAmount ?? '0';
+      if (delayed && litterAmount === updated.litterAmount) return pending;
       const total = (350000n + BigInt(litterAmount)).toString();
       return of({ ...refreshedQuote, litterAmount, subtotal: total, total });
     });
@@ -1963,15 +1974,36 @@ describe('StayCreatePage', () => {
     amount.value = '20000';
     amount.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(host.querySelector('#header-price-submit-status')?.textContent).toContain(
-      'Primero se actualiza el precio',
-    );
-    top.dispatchEvent(new Event('pointerdown'));
+    const status = host.querySelector<HTMLElement>(`#${action}-price-submit-status`)!;
+    expect(status.textContent).toContain('Primero se actualiza el precio');
+    const reveal = vi.fn();
+    status.scrollIntoView = reveal;
+    const button = action === 'header' ? top : bottom;
+    button.dispatchEvent(new Event('pointerdown'));
     amount.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    expect(component.price.decision().agreedAmount).toBe('370000');
-    top.dispatchEvent(new MouseEvent('click', { detail: 1, cancelable: true }));
+    if (!delayed) expect(component.price.decision().agreedAmount).toBe('370000');
+    expect(reveal).not.toHaveBeenCalled();
+    button.dispatchEvent(new MouseEvent('click', { detail: 1, cancelable: true }));
+    fixture.detectChanges();
+    expect(reveal).toHaveBeenCalledExactlyOnceWith({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: 'instant',
+    });
     expect(stayApiService.createStay).not.toHaveBeenCalled();
+
+    if (delayed) {
+      const notes = host.querySelector<HTMLTextAreaElement>('[name="notes"]')!;
+      notes.focus();
+      notes.value = 'Confirmar horario de llegada';
+      notes.dispatchEvent(new Event('input', { bubbles: true }));
+      pending.next(updated);
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(notes);
+      expect(reveal).toHaveBeenCalledTimes(1);
+    }
+
     for (const id of ['header-price-submit-status', 'footer-price-submit-status']) {
       expect(host.querySelector(`#${id}`)?.textContent).toContain('Precio final actualizado');
       expect(host.querySelector(`#${id}`)?.textContent).toContain('370.000');
