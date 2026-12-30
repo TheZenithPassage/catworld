@@ -152,6 +152,26 @@
   content: '';
 }
 
+.quote-copy-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.quote-copy-text > * {
+  grid-area: 1 / 1;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+// Size the field to its wrapped text while keeping the textarea's native selection.
+.quote-copy-text-size {
+  visibility: hidden;
+}
+
+.quote-copy-text > textarea {
+  resize: none;
+}
+
 .quote-book-note-reserve {
   visibility: hidden;
 }

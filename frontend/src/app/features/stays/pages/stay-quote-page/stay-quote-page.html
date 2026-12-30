@@ -195,15 +195,18 @@
     @if (manualCopyText(); as text) {
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ labels.quoteCopyText }}</mat-label>
-        <textarea
-          matInput
-          #manualCopyField
-          id="quote-copy-text"
-          rows="4"
-          readonly
-          [value]="text"
-          (focus)="manualCopyField.select()"
-        ></textarea>
+        <div class="quote-copy-text">
+          <div class="quote-copy-text-size" aria-hidden="true">{{ text }}</div>
+          <textarea
+            matInput
+            #manualCopyField
+            id="quote-copy-text"
+            rows="1"
+            readonly
+            [value]="text"
+            (focus)="manualCopyField.select()"
+          ></textarea>
+        </div>
         <mat-hint>{{ labels.quoteCopyInstructions }}</mat-hint>
       </mat-form-field>
     }
