@@ -261,6 +261,10 @@ export class StayQuotePage {
     button: HTMLButtonElement,
     focused: Element | null,
   ): void {
+    const rememberScroll =
+      this.awaitingQuote() === destination && !this.scheduleIssue()
+        ? this.pricing()?.revealFailureAfterRecalculation(button)
+        : undefined;
     afterNextRender(
       () => {
         const copying = destination === 'copy';
@@ -283,7 +287,10 @@ export class StayQuotePage {
           inline: 'nearest',
           behavior: 'instant',
         });
-        if (message === 'loading') this.pricing()?.revealFailureAfterRecalculation(button);
+        if (message === 'loading') {
+          if (rememberScroll) rememberScroll();
+          else this.pricing()?.revealFailureAfterRecalculation(button);
+        }
       },
       { injector: this.injector },
     );

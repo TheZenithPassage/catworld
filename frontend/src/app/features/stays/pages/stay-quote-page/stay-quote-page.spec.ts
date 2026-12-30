@@ -438,6 +438,34 @@ describe('StayQuotePage', () => {
     },
   );
 
+  it.each(['quote-copy', 'quote-book'])(
+    'reveals recovery when the calculation fails before %s feedback renders',
+    (actionId) => {
+      change('quote-litter-mode', 'AMOUNT');
+      request().flush(response);
+      fixture.detectChanges();
+      const input = element<HTMLInputElement>('quote-litter-amount');
+      const action = element<HTMLButtonElement>(actionId);
+      input.value = '10000';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      action.dispatchEvent(new Event('pointerdown'));
+      input.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      const pending = request();
+      action.focus();
+      action.dispatchEvent(new MouseEvent('click', { detail: 1 }));
+      pending.flush(null, { status: 503, statusText: 'Service Unavailable' });
+      fixture.detectChanges();
+
+      const host = fixture.nativeElement as HTMLElement;
+      const recovery = host.querySelector('[data-quote-field="preview"]')!;
+      expect(recovery.textContent).toContain('No pudimos calcular la cotización');
+      expect(recovery.querySelector('button')?.textContent).toContain('Volver a calcular');
+      expect(document.activeElement).toBe(recovery);
+    },
+  );
+
   it('recalculates the quote when the displayed dates and times are edited', () => {
     change('quote-end-date', '2026-12-19');
     const changedDate = request();

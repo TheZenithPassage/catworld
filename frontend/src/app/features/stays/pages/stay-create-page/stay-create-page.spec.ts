@@ -1935,11 +1935,14 @@ describe('StayCreatePage', () => {
     ['header', 'immediate', null],
     ['footer', 'moved on', null],
     ['header', 'waiting', 503],
+    ['header', 'before render', 503],
     ['footer', 'waiting', 400],
     ['footer', 'moved on', 503],
   ] as const)('handles %s price feedback (%s, HTTP %s)', (action, outcome, errorStatus) => {
     const delayed = outcome !== 'immediate';
     const movedOn = outcome === 'moved on';
+    const failedBeforeRender = outcome === 'before render';
+    const priceError = errorStatus === null ? null : new HttpErrorResponse({ status: errorStatus });
     TestBed.inject(I18nService).language.set('es');
     const pending = new Subject<StayQuotePreview>();
     let delayNextEdit = delayed;
@@ -1994,12 +1997,16 @@ describe('StayCreatePage', () => {
     if (!delayed) expect(component.price.decision().agreedAmount).toBe('370000');
     expect(reveal).not.toHaveBeenCalled();
     button.dispatchEvent(new MouseEvent('click', { detail: 1, cancelable: true }));
+    if (failedBeforeRender) pending.error(priceError);
     fixture.detectChanges();
-    expect(reveal).toHaveBeenCalledExactlyOnceWith({
-      block: 'nearest',
-      inline: 'nearest',
-      behavior: 'instant',
-    });
+    if (failedBeforeRender) expect(reveal).not.toHaveBeenCalled();
+    else {
+      expect(reveal).toHaveBeenCalledExactlyOnceWith({
+        block: 'nearest',
+        inline: 'nearest',
+        behavior: 'instant',
+      });
+    }
     expect(stayApiService.createStay).not.toHaveBeenCalled();
 
     if (delayed) {
@@ -2009,11 +2016,13 @@ describe('StayCreatePage', () => {
         notes.value = 'Confirmar horario de llegada';
         notes.dispatchEvent(new Event('input', { bubbles: true }));
       }
-      if (errorStatus !== null) pending.error(new HttpErrorResponse({ status: errorStatus }));
-      else pending.next(updated);
-      fixture.detectChanges();
+      if (!failedBeforeRender) {
+        if (priceError) pending.error(priceError);
+        else pending.next(updated);
+        fixture.detectChanges();
+      }
       if (movedOn) expect(document.activeElement).toBe(notes);
-      expect(reveal).toHaveBeenCalledTimes(1);
+      expect(reveal).toHaveBeenCalledTimes(failedBeforeRender ? 0 : 1);
 
       if (errorStatus !== null) {
         const recovery = host.querySelector<HTMLElement>('[data-quote-field="preview"]')!;

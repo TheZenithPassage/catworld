@@ -541,13 +541,20 @@ export class StayQuotePricing implements OnInit {
   revealFailureAfterRecalculation(
     origin: HTMLButtonElement,
     scrollContainer = origin.ownerDocument.scrollingElement,
-  ): void {
+  ): (() => void) | undefined {
     if (!this.calculating()) return;
-    this.failureReveal = {
+    const reveal = {
       origin,
       focused: origin.ownerDocument.activeElement,
       scrollContainer,
       scrollTop: scrollContainer?.scrollTop ?? 0,
+    };
+    this.failureReveal = reveal;
+    // The calling action can deliberately scroll to its waiting feedback after rendering it.
+    return () => {
+      if (this.failureReveal === reveal && this.calculating()) {
+        reveal.scrollTop = scrollContainer?.scrollTop ?? 0;
+      }
     };
   }
 
