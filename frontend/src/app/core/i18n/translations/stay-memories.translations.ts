@@ -75,6 +75,10 @@ export const STAY_MEMORIES_TRANSLATIONS = {
     changingVisibility: 'Actualizando la web…',
     visibilityNotConfirmed: 'No pudimos confirmar el cambio en la web. Consultá el estado actual.',
     visibilityUnchanged: 'La visibilidad sigue igual. Podés cambiarla de nuevo.',
+    websiteVisibilityNotConfirmed: 'No pudimos confirmar el cambio en la web.',
+    visibilityUnknown: 'Visibilidad sin confirmar',
+    visibilityStillOn: 'Sigue visible en la web.',
+    visibilityStillOff: 'Sigue oculto en la web.',
   },
   en: {
     open: 'Stay memories',
@@ -151,5 +155,9 @@ export const STAY_MEMORIES_TRANSLATIONS = {
     changingVisibility: 'Updating the website…',
     visibilityNotConfirmed: 'We couldn’t confirm the website change. Check its current status.',
     visibilityUnchanged: 'Website visibility stayed the same. You can change it again.',
+    websiteVisibilityNotConfirmed: 'We couldn’t confirm the website change.',
+    visibilityUnknown: 'Visibility unconfirmed',
+    visibilityStillOn: 'Still visible on the website.',
+    visibilityStillOff: 'Still hidden from the website.',
   },
 } as const;

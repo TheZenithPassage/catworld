@@ -1,4 +1,13 @@
-import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import {
@@ -18,7 +27,10 @@ import {
   StayMemoryApiService,
 } from '../stays/services/stay-memory-api.service';
 
-type VisibilityChange = Pick<PublishedStayMemory, 'id' | 'onWebsite'>;
+type VisibilityChange = Pick<PublishedStayMemory, 'id' | 'title' | 'onWebsite'>;
+type VisibilityFeedback = VisibilityChange & {
+  state: 'saving' | 'checking' | 'confirmed' | 'unchanged';
+};
 type LinkCheck = { id: string; state: 'checking' | 'pending' | 'unavailable' };
 
 @Component({
@@ -40,6 +52,10 @@ export class PublicSiteMemoriesDialog {
   private readonly auth = inject(AuthSessionService);
   private readonly api = inject(StayMemoryApiService);
   private readonly i18n = inject(I18nService);
+  private readonly checkButton = viewChild('checkButton', { read: ElementRef<HTMLButtonElement> });
+  private readonly backButton = viewChild.required('backButton', {
+    read: ElementRef<HTMLButtonElement>,
+  });
   private readonly accountId = this.auth.getAccountId();
   private readonly hasAccess = computed(
     () => this.auth.hasRole('ADMIN') && this.auth.getAccountId() === this.accountId,
@@ -50,11 +66,13 @@ export class PublicSiteMemoriesDialog {
   protected readonly loading = signal(false);
   protected readonly loadFailed = signal(false);
   protected readonly saving = signal(false);
-  protected readonly visibilityCheck = signal<VisibilityChange | null>(null);
-  protected readonly visibilityUnchanged = signal(false);
+  protected readonly visibilityFeedback = signal<VisibilityFeedback | null>(null);
+  protected readonly checkingVisibility = computed(
+    () => this.visibilityFeedback()?.state === 'checking',
+  );
   protected readonly linkCheck = signal<LinkCheck | null>(null);
   protected readonly canAct = computed(
-    () => !this.loading() && !this.saving() && !this.loadFailed() && !this.visibilityCheck(),
+    () => !this.loading() && !this.saving() && !this.loadFailed() && !this.checkingVisibility(),
   );
 
   constructor() {
@@ -79,12 +97,19 @@ export class PublicSiteMemoriesDialog {
       .subscribe({
         next: ({ items }) => {
           this.items.set(items);
-          const check = this.visibilityCheck();
-          if (check) {
-            const item = items.find(({ id }) => id === check.id);
-            this.visibilityUnchanged.set(item !== undefined && item.onWebsite !== check.onWebsite);
-            this.visibilityCheck.set(null);
+          const change = this.visibilityFeedback();
+          if (change?.state === 'checking') {
+            const checkButton = this.checkButton()?.nativeElement;
+            if (checkButton && checkButton.ownerDocument.activeElement === checkButton) {
+              this.backButton().nativeElement.focus({ preventScroll: true });
+            }
+            const item = items.find(({ id }) => id === change.id);
+            if (item) {
+              this.reportVisibility(change, item.onWebsite);
+              return;
+            }
           }
+          this.visibilityFeedback.set(null);
         },
         error: () => this.loadFailed.set(true),
       });
@@ -97,12 +122,19 @@ export class PublicSiteMemoriesDialog {
     else this.retrievePermalink(item.id);
   }
 
+  private reportVisibility(change: VisibilityChange, onWebsite: boolean): void {
+    this.visibilityFeedback.set({
+      ...change,
+      state: onWebsite === change.onWebsite ? 'confirmed' : 'unchanged',
+    });
+  }
+
   private setVisibility(item: PublishedStayMemory): void {
-    const change = { id: item.id, onWebsite: !item.onWebsite };
+    const change = { id: item.id, title: item.title, onWebsite: !item.onWebsite };
     let confirmed = false;
     this.saving.set(true);
     this.ref.disableClose = true;
-    this.visibilityUnchanged.set(false);
+    this.visibilityFeedback.set({ ...change, state: 'saving' });
     this.api
       .setVisibility(change.id, change.onWebsite)
       .pipe(
@@ -112,7 +144,7 @@ export class PublicSiteMemoriesDialog {
           this.saving.set(false);
           this.ref.disableClose = false;
           if (!confirmed && !this.destroyRef.destroyed) {
-            this.visibilityCheck.set(change);
+            this.visibilityFeedback.set({ ...change, state: 'checking' });
             this.load(true);
           }
         }),
@@ -125,14 +157,14 @@ export class PublicSiteMemoriesDialog {
               row.id === change.id ? { ...row, onWebsite: updated.onWebsite } : row,
             ) ?? null,
         );
-        this.visibilityUnchanged.set(updated.onWebsite !== change.onWebsite);
+        this.reportVisibility(change, updated.onWebsite);
       });
   }
 
   private retrievePermalink(id: string): void {
     this.saving.set(true);
     this.ref.disableClose = true;
-    this.visibilityUnchanged.set(false);
+    this.visibilityFeedback.set(null);
     this.linkCheck.set({ id, state: 'checking' });
     this.api
       .retrievePermalink(id)
