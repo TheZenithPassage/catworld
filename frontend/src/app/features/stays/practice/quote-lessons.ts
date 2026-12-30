@@ -53,6 +53,21 @@ function matchesName(value: string | null | undefined, expected: string): boolea
   return value?.trim().replace(/\s+/g, ' ').toLowerCase() === expected.toLowerCase();
 }
 
+function withQuoteRecovery(ctx: LessonContext, steps: Instruction[]): Instruction[] {
+  const { retry } = STAY_QUOTE_TRANSLATIONS[ctx.es ? 'es' : 'en'];
+  const find = (target: string) =>
+    onRoute(ctx, quotePath) || onRoute(ctx, bookingPath) ? ctx.find(target) : null;
+  const recovery = {
+    target: () => find('quote-preview-recovery'),
+    pending: () => find('quote-preview-pending'),
+    body: ctx.es
+      ? `Elegí «${retry}» para retomar la cotización con los mismos datos.`
+      : `Select “${retry}” to resume the quote with the same details.`,
+  };
+  for (const step of steps) step.recovery = recovery;
+  return steps;
+}
+
 /** The sample records already have a birth date and a recent vaccine history. */
 function prefillCatHistory(ctx: LessonContext): boolean {
   const birth = control(ctx, 'cat-create-birth', 'input[type=date]');
@@ -166,7 +181,7 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
     ];
   }
 
-  return [
+  return withQuoteRecovery(ctx, [
     {
       title: say('¿Cuánto saldría la estadía?', 'How much would the stay cost?'),
       body: say(
@@ -467,7 +482,7 @@ function quoteSteps(ctx: LessonContext): Instruction[] {
       presentation: 'success',
       gesture: { kind: 'together' },
     },
-  ];
+  ]);
 }
 
 const quoteAndBook: Exercise = {
@@ -491,7 +506,7 @@ const adjustQuote: Exercise = {
     const quote = STAY_QUOTE_TRANSLATIONS[ctx.es ? 'es' : 'en'];
     const price = new Intl.NumberFormat(ctx.es ? 'es-AR' : 'en-GB').format(78000);
     const total = () => ctx.find('quote-final-total');
-    return [
+    return withQuoteRecovery(ctx, [
       {
         title: adjustQuote.title[ctx.es ? 'es' : 'en'],
         body: ctx.es
@@ -525,7 +540,7 @@ const adjustQuote: Exercise = {
         target: 'quote-final-total',
         context: ['quote-suggestion', 'quote-reason'],
       },
-    ];
+    ]);
   },
 };
 

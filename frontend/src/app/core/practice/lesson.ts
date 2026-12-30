@@ -62,6 +62,8 @@ export interface Instruction {
   /** Facts to read alongside the target. Only extra grants additional interaction. */
   context?: Target[];
   extra?: Target[];
+  /** While this recovery control is present, guide it without completing the instruction. */
+  recovery?: { target: Target; body: string; pending?: Target };
   /** A missing optional explanation is omitted once the page is ready. */
   optional?: boolean;
   /** Explanations have Continue. Actions must supply a real result. */

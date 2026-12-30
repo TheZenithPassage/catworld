@@ -567,6 +567,161 @@ test('Practice departure stays readable while typing on a short screen', async (
 test.describe('Practice touch', () => {
   test.use({ hasTouch: true });
 
+  test('Retries interrupted quote calculations and keeps the practice booking draft', async ({
+    context,
+    page,
+  }) => {
+    const unexpected = new Set();
+    const handle = 'layout-practice';
+    await serveBuild(context, unexpected);
+    await page.clock.setFixedTime(new Date('2026-12-29T15:00:00Z'));
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('/api/practice/runs', (route) =>
+      route.fulfill({ status: 201, json: { handle } }),
+    );
+    await page.route(
+      (url) => url.pathname === '/api/practice/runs/current/scenario',
+      (route) => route.fulfill({ json: {} }),
+    );
+    const failedRequests = [];
+    const retries = [];
+    let failNext = false;
+    await page.route(
+      (url) => url.pathname === '/api/stays/quote-preview',
+      (route) => {
+        const request = route.request();
+        const quote = request.postDataJSON();
+        if (failNext) {
+          failNext = false;
+          failedRequests.push(quote);
+          return route.fulfill({ status: 503, json: {} });
+        }
+        if (failedRequests.length > retries.length) {
+          retries.push(quote);
+          expect(request.headers()['x-catworld-practice']).toBe(handle);
+        }
+        const nights = (Date.parse(quote.endAt + 'Z') - Date.parse(quote.startAt + 'Z')) / 86400000;
+        const nightly = quote.catCount === 1 ? 20000 : 34000;
+        const transfer = quote.arrivalTransferRequired ? 4500 : 0;
+        const litterMode = quote.litterMode ?? 'OMITTED';
+        const litter = litterMode === 'ESTIMATE_ACCEPTED' ? 12000 : 0;
+        const subtotal = nights * nightly + transfer + litter;
+        const adjustment = Number(quote.adjustmentAmount ?? 0);
+        return route.fulfill({
+          json: {
+            version: 'sample',
+            numberOfNights: nights,
+            rateOptions: [{ effectiveFrom: '2000-01-01', nights, nightlyRate: String(nightly) }],
+            rateTie: false,
+            selectedRateEffectiveFrom: '2000-01-01',
+            nightlyAmount: String(nightly),
+            accommodationAmount: String(nights * nightly),
+            transferRate: '4500',
+            transferAmount: String(transfer),
+            transferRateUnavailable: false,
+            litterMode,
+            litterAmount: String(litter),
+            litterEstimate: litterMode.startsWith('ESTIMATE')
+              ? quote.litterQuantityKg
+                ? { quantityKg: '4', ratePerKg: '3000', amount: '12000' }
+                : { quantityKg: '5', ratePerKg: '3000', amount: '15000' }
+              : null,
+            adjustmentAmount: String(adjustment),
+            adjustmentReason: quote.adjustmentReason ?? null,
+            subtotal: String(subtotal),
+            total: String(subtotal + adjustment),
+            rounding: {
+              baseAmount: String(subtotal),
+              includesLitterEstimate: false,
+              upper: { total: '190000', adjustmentAmount: String(190000 - subtotal) },
+            },
+          },
+        });
+      },
+    );
+
+    const card = page.locator('.practice-stage-card');
+    const step = (key) => page.locator(`[data-practice="${key}"].driver-active-element`);
+    const next = () => card.getByRole('button', { name: 'Continuar', exact: true }).tap();
+    const enterDay = async (target, value) => {
+      const day = step(target)
+        .locator('app-temporal-picker')
+        .first()
+        .locator('input[data-part=day]');
+      await day.click();
+      await day.pressSequentially(value);
+    };
+    const retry = async () => {
+      const feedback = step('quote-preview-recovery');
+      await expect(feedback.getByRole('alert')).toHaveText(/No pudimos calcular la cotización/);
+      await expect(card).toContainText('retomar la cotización con los mismos datos');
+      await expect(card.getByRole('button', { name: 'Salir de la práctica' })).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Continuar' })).toHaveCount(0);
+      const button = feedback.getByRole('button', { name: 'Volver a calcular' });
+      let point;
+      await expect
+        .poll(async () => {
+          point = await button.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            const x = box.x + box.width / 2;
+            const y = box.y + box.height / 2;
+            return element.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+          });
+          return point;
+        })
+        .not.toBeNull();
+      await page.touchscreen.tap(point.x, point.y);
+    };
+
+    await page.goto('/login');
+    await signIn(page);
+    await page.locator('button[aria-describedby=practice-work-data]').tap();
+    await page.locator('.fc-daygrid-day').first().waitFor();
+    await page.goto('/stays/quote');
+    await page.locator('.help-entry').tap();
+    await page.getByText('Practicar esta sección', { exact: true }).tap();
+    await next();
+    await enterDay('quote-arrival', '31');
+    await enterDay('quote-departure', '04');
+    await next();
+    const cats = step('quote-cat-count').locator('input');
+    await cats.fill('2');
+    failNext = true;
+    await cats.press('Enter');
+    await retry();
+    await expect(step('quote-suggestion')).toBeVisible();
+    await expect(page.locator('#quote-cat-count')).toHaveValue('2');
+    await next();
+    await enterDay('quote-departure', '05');
+    await next();
+    await step('quote-arrival-transfer').locator('label').tap();
+    await step('quote-litter').selectOption('ESTIMATE_PENDING');
+    const kilos = step('quote-litter-quantity').locator('input');
+    await kilos.fill('4');
+    await kilos.press('Enter');
+    await step('quote-include-estimate').tap();
+    await step('quote-show-breakdown').tap();
+    await next();
+    await step('quote-open-rounding').tap();
+    failNext = true;
+    await step('quote-rounding-options')
+      .getByRole('button', { name: /190\.000/ })
+      .tap();
+    await retry();
+    await expect(page.locator('[data-practice=quote-final-total]')).toHaveAttribute(
+      'data-practice-amount',
+      '190000',
+    );
+    await step('quote-book').tap();
+    await expect(page).toHaveURL(/\/stays\/new/);
+    await expect(step('stay-create-owner')).toBeVisible();
+    await expect(page.locator('[data-practice=agreement-amount] input')).toHaveValue('190000');
+    expect(retries).toHaveLength(2);
+    expect(retries).toEqual(failedRequests);
+    expect([...unexpected]).toEqual([]);
+  });
+
   test('Keeps the payment view action within the visible practice frame', async ({
     context,
     page,
