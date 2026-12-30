@@ -678,12 +678,14 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   private revealPriceSubmitStatus(button: HTMLButtonElement): void {
     const document = button.ownerDocument;
     const focused = document.activeElement;
+    const rememberScroll = this.quotePricing()?.revealFailureAfterRecalculation(button);
     afterNextRender(
       () => {
         if (this.parked || !button.isConnected || document.activeElement !== focused) return;
         const status = this.priceSubmitStatusFor(button);
         if (!status) return;
         status.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+        rememberScroll?.();
         if (
           status.id === 'footer-price-submit-status' &&
           this.quotePricing()?.priceActionState() === 'calculating'

@@ -1932,11 +1932,20 @@ describe('StayCreatePage', () => {
   });
 
   it.each([
-    { action: 'header', delayed: false },
-    { action: 'footer', delayed: true },
-  ])('reveals $action price feedback before a fresh save', ({ action, delayed }) => {
+    ['header', 'immediate', null],
+    ['footer', 'moved on', null],
+    ['header', 'waiting', 503],
+    ['header', 'before render', 503],
+    ['footer', 'waiting', 400],
+    ['footer', 'moved on', 503],
+  ] as const)('handles %s price feedback (%s, HTTP %s)', (action, outcome, errorStatus) => {
+    const delayed = outcome !== 'immediate';
+    const movedOn = outcome === 'moved on';
+    const failedBeforeRender = outcome === 'before render';
+    const priceError = errorStatus === null ? null : new HttpErrorResponse({ status: errorStatus });
     TestBed.inject(I18nService).language.set('es');
     const pending = new Subject<StayQuotePreview>();
+    let delayNextEdit = delayed;
     const updated = {
       ...refreshedQuote,
       litterAmount: '20000',
@@ -1945,7 +1954,10 @@ describe('StayCreatePage', () => {
     };
     stayApiService.previewQuote.mockImplementation((request: StayQuoteDraft['request']) => {
       const litterAmount = request.litterAmount ?? '0';
-      if (delayed && litterAmount === updated.litterAmount) return pending;
+      if (delayNextEdit && litterAmount === updated.litterAmount) {
+        delayNextEdit = false;
+        return pending;
+      }
       const total = (350000n + BigInt(litterAmount)).toString();
       return of({ ...refreshedQuote, litterAmount, subtotal: total, total });
     });
@@ -1985,23 +1997,46 @@ describe('StayCreatePage', () => {
     if (!delayed) expect(component.price.decision().agreedAmount).toBe('370000');
     expect(reveal).not.toHaveBeenCalled();
     button.dispatchEvent(new MouseEvent('click', { detail: 1, cancelable: true }));
+    if (failedBeforeRender) pending.error(priceError);
     fixture.detectChanges();
-    expect(reveal).toHaveBeenCalledExactlyOnceWith({
-      block: 'nearest',
-      inline: 'nearest',
-      behavior: 'instant',
-    });
+    if (failedBeforeRender) expect(reveal).not.toHaveBeenCalled();
+    else {
+      expect(reveal).toHaveBeenCalledExactlyOnceWith({
+        block: 'nearest',
+        inline: 'nearest',
+        behavior: 'instant',
+      });
+    }
     expect(stayApiService.createStay).not.toHaveBeenCalled();
 
     if (delayed) {
       const notes = host.querySelector<HTMLTextAreaElement>('[name="notes"]')!;
-      notes.focus();
-      notes.value = 'Confirmar horario de llegada';
-      notes.dispatchEvent(new Event('input', { bubbles: true }));
-      pending.next(updated);
-      fixture.detectChanges();
-      expect(document.activeElement).toBe(notes);
-      expect(reveal).toHaveBeenCalledTimes(1);
+      if (movedOn) {
+        notes.focus();
+        notes.value = 'Confirmar horario de llegada';
+        notes.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      if (!failedBeforeRender) {
+        if (priceError) pending.error(priceError);
+        else pending.next(updated);
+        fixture.detectChanges();
+      }
+      if (movedOn) expect(document.activeElement).toBe(notes);
+      expect(reveal).toHaveBeenCalledTimes(failedBeforeRender ? 0 : 1);
+
+      if (errorStatus !== null) {
+        const recovery = host.querySelector<HTMLElement>('[data-quote-field="preview"]')!;
+        if (!movedOn) expect(document.activeElement).toBe(recovery);
+        expect(recovery.textContent).toContain(
+          errorStatus === 400 ? 'Revisá los importes' : 'No pudimos calcular la cotización',
+        );
+        expect(stayApiService.createStay).not.toHaveBeenCalled();
+        const retry = recovery.querySelector('button')!;
+        expect(retry.textContent).toContain('Volver a calcular');
+        retry.click();
+        fixture.detectChanges();
+        expect(stayApiService.createStay).not.toHaveBeenCalled();
+      }
     }
 
     for (const id of ['header-price-submit-status', 'footer-price-submit-status']) {

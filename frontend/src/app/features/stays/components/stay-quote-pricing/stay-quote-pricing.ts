@@ -74,6 +74,12 @@ function sameQuoteReference(before: QuoteReference | null, after: QuoteReference
 
 @Component({
   selector: 'app-stay-quote-pricing',
+  host: {
+    '(document:pointerdown)': 'failureReveal = null',
+    '(document:keydown)': 'failureReveal = null',
+    '(document:input)': 'failureReveal = null',
+    '(window:blur)': 'failureReveal = null',
+  },
   imports: [ContextHelp, MatButton, MatFormField, MatHint, MatInput, MatLabel, UiStateComponent],
   templateUrl: './stay-quote-pricing.html',
   styleUrl: './stay-quote-pricing.scss',
@@ -127,6 +133,12 @@ export class StayQuotePricing implements OnInit {
   readonly loading = signal(false);
   readonly error = signal<'loadError' | 'invalidAmounts' | 'unavailable' | null>(null);
   readonly unavailable = computed(() => this.error() === 'unavailable');
+  protected failureReveal: {
+    origin: HTMLButtonElement;
+    focused: Element | null;
+    scrollContainer: Element | null;
+    scrollTop: number;
+  } | null = null;
 
   readonly selectedRateEffectiveFrom = computed(() => {
     const selection = this.selectedRate();
@@ -397,6 +409,7 @@ export class StayQuotePricing implements OnInit {
                 this.manualTotalEdit.set({ ...manualTotal, phase: 'reconfirm' });
               }
             }
+            if (!this.calculating()) this.finishRecalculation(this.manualTotalNeedsConfirmation());
           });
         },
         error: (error: unknown) => {
@@ -421,11 +434,12 @@ export class StayQuotePricing implements OnInit {
               (error instanceof HttpErrorResponse && [403, 404].includes(error.status)))
           ) {
             this.error.set('unavailable');
-            return;
+          } else {
+            const invalidAmounts = error instanceof HttpErrorResponse && error.status === 400;
+            if (invalidAmounts && untracked(() => this.recoverManualTotalReference())) return;
+            this.error.set(invalidAmounts ? 'invalidAmounts' : 'loadError');
           }
-          const invalidAmounts = error instanceof HttpErrorResponse && error.status === 400;
-          if (invalidAmounts && untracked(() => this.recoverManualTotalReference())) return;
-          this.error.set(invalidAmounts ? 'invalidAmounts' : 'loadError');
+          untracked(() => this.finishRecalculation(true));
         },
       });
       onCleanup(() => subscription.unsubscribe());
@@ -505,11 +519,13 @@ export class StayQuotePricing implements OnInit {
   }
 
   refresh(): void {
+    this.failureReveal = null;
     this.result.set(null);
     this.refreshCount.update((count) => count + 1);
   }
 
   setPreviewSuspended(suspended: boolean): void {
+    this.failureReveal = null;
     this.suspended.set(suspended);
     // A parked view may not run its effects until it is attached again.
     if (suspended) this.stopPreview.next();
@@ -520,6 +536,56 @@ export class StayQuotePricing implements OnInit {
     const draft = this.draft();
     if (draft) this.recheckingReference.set(draft);
     this.refresh();
+  }
+
+  revealFailureAfterRecalculation(
+    origin: HTMLButtonElement,
+    scrollContainer = origin.ownerDocument.scrollingElement,
+  ): (() => void) | undefined {
+    if (!this.calculating()) return;
+    const reveal = {
+      origin,
+      focused: origin.ownerDocument.activeElement,
+      scrollContainer,
+      scrollTop: scrollContainer?.scrollTop ?? 0,
+    };
+    this.failureReveal = reveal;
+    // The calling action can deliberately scroll to its waiting feedback after rendering it.
+    return () => {
+      if (this.failureReveal === reveal && this.calculating()) {
+        reveal.scrollTop = scrollContainer?.scrollTop ?? 0;
+      }
+    };
+  }
+
+  private finishRecalculation(revealIssue: boolean): void {
+    const reveal = this.failureReveal;
+    if (!reveal) return;
+    const { origin, focused, scrollContainer, scrollTop } = reveal;
+    const document = origin.ownerDocument;
+    const issue = revealIssue ? this.issue() : null;
+    // Compare before rendering the result, since the changed layout can move the viewport.
+    if (
+      !issue ||
+      document.activeElement !== focused ||
+      (scrollContainer?.scrollTop ?? 0) !== scrollTop
+    ) {
+      this.failureReveal = null;
+      return;
+    }
+
+    this.feedback.report(`[data-quote-field="${issue.field}"]`, () => {
+      if (this.failureReveal !== reveal) return false;
+      this.failureReveal = null;
+      const active = document.activeElement;
+      const disabledOriginLostFocus =
+        origin.disabled && focused === origin && active === document.body;
+      return (
+        origin.isConnected &&
+        (active === focused || disabledOriginLostFocus) &&
+        this.issue()?.field === issue.field
+      );
+    });
   }
 
   validate({ focusPending = true } = {}): StayQuoteDraft | null {
