@@ -850,7 +850,7 @@ test.describe('Practice touch', () => {
 });
 
 test('Copy an adjusted quote without sharing the breakdown @gallery', async ({ page }) => {
-  await checkAdjustedQuote(page);
+  await checkAdjustedQuote(page, () => inspect(page, 'quote-copy-recovery'));
   await inspect(page, 'quote-copy');
 
   await editRoundedQuote(page);
