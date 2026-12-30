@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   inject,
   signal,
@@ -90,6 +91,7 @@ export class AgreedAmountCorrectionDialog {
   private readonly destroyRef = inject(DestroyRef);
   private readonly feedback = new FormFeedback();
   private readonly quotePricing = viewChild(StayQuotePricing);
+  private readonly content = viewChild(MatDialogContent, { read: ElementRef<HTMLElement> });
   protected readonly quoteAction = new QuoteAction(() => this.quotePricing()?.draft() ?? null);
   private readonly firstPriceFields = viewChild(FirstPriceFields);
   readonly firstPriceUnavailable = computed(() => this.quotePricing()?.unavailable() ?? false);
@@ -275,14 +277,14 @@ export class AgreedAmountCorrectionDialog {
     const pricing = this.quotePricing();
     if (this.quoteAction.changed(event) || pricing?.priceEditing() || pricing?.calculating()) {
       event.preventDefault();
-      this.submit(false);
+      this.submit(event.currentTarget as HTMLButtonElement);
     }
   }
 
-  submit(allowWrite = true): void {
+  submit(updateFrom?: HTMLButtonElement): void {
     if (this.confirmationBlocked() || this.updatedAmountNeedsEntry()) return;
     if (this.firstPrice) {
-      this.agreeFirstPrice(allowWrite);
+      this.agreeFirstPrice(updateFrom);
       return;
     }
     const preview = this.preview();
@@ -329,18 +331,17 @@ export class AgreedAmountCorrectionDialog {
       });
   }
 
-  private agreeFirstPrice(allowWrite: boolean): void {
+  private agreeFirstPrice(updateFrom?: HTMLButtonElement): void {
     if (this.submitting() || this.firstPriceUnavailable()) return;
     const pricing = this.quotePricing();
     const fields = this.firstPriceFields();
     if (!pricing || !fields) return;
     const updatingPrice = pricing.priceEditing() || pricing.calculating();
-    if (
-      !this.price.validate(pricing, fields, !pricing.priceActionState()) ||
-      !allowWrite ||
-      updatingPrice
-    )
-      return;
+    const valid = this.price.validate(pricing, fields, !pricing.priceActionState());
+    if (updateFrom) {
+      pricing.revealFailureAfterRecalculation(updateFrom, this.content()?.nativeElement);
+    }
+    if (!valid || updateFrom || updatingPrice) return;
     const draft = this.price.quote();
     const pricingDecision = this.price.request();
     if (!draft || !pricingDecision) return;

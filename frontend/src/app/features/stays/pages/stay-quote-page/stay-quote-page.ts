@@ -283,6 +283,7 @@ export class StayQuotePage {
           inline: 'nearest',
           behavior: 'instant',
         });
+        if (message === 'loading') this.pricing()?.revealFailureAfterRecalculation(button);
       },
       { injector: this.injector },
     );
