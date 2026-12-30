@@ -82,6 +82,101 @@ describe('StayQuotePage', () => {
 
   afterEach(() => http.verify());
 
+  it('lets the operator select the exact adjusted quote when automatic copying fails', async () => {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi.fn().mockRejectedValueOnce(new Error('Clipboard denied'));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      click('quote-custom-total');
+      change('quote-manual-total', '158000');
+      request().flush({ ...discounted(), adjustmentReason: null });
+      fixture.detectChanges();
+      change('quote-adjustment-reason', 'discount');
+      request().flush(discounted());
+      fixture.detectChanges();
+
+      const copyButton = element<HTMLButtonElement>('quote-copy');
+      copyButton.focus();
+      click('quote-copy');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(writeText).toHaveBeenCalledOnce();
+      expect(document.activeElement).toBe(copyButton);
+      expect(element('quote-copy-text')).toBeNull();
+      expect(element('quote-copy-recovery')).not.toBeNull();
+      click('quote-copy-recovery');
+      await fixture.whenStable();
+
+      const text = element<HTMLTextAreaElement>('quote-copy-text');
+      expect(text).not.toBeNull();
+      expect(text.readOnly).toBe(true);
+      expect(text.labels?.[0].textContent).toBe('Texto de la cotización');
+      expect(text.value).toBe(
+        [
+          'Fecha de ingreso: 15/12/2026',
+          'Fecha de salida: 18/12/2026',
+          'Cantidad de gatos: 1',
+          'Precio final: $\u00a0158.000',
+        ].join('\n'),
+      );
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(text.value);
+      expect(document.activeElement).toBe(text);
+      expect([text.selectionStart, text.selectionEnd]).toEqual([0, text.value.length]);
+      expect(writeText).toHaveBeenCalledOnce();
+
+      const manual = element<HTMLInputElement>('quote-manual-total');
+      manual.focus();
+      manual.value = '157000';
+      manual.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(element('quote-copy-text')).toBeNull();
+
+      click('quote-copy');
+      const recalculating = request();
+      expect(element('quote-copy-text')).toBeNull();
+      recalculating.flush({ ...discounted(), adjustmentAmount: '-2000', total: '157000' });
+      fixture.detectChanges();
+      expect(element('quote-copy-text')).toBeNull();
+
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+      TestBed.inject(I18nService).language.set('en');
+      fixture.detectChanges();
+      request().flush({
+        ...discounted(),
+        adjustmentReason: 'Discount',
+        adjustmentAmount: '-2000',
+        total: '157000',
+      });
+      fixture.detectChanges();
+      click('quote-copy');
+      expect(element('quote-copy-recovery').textContent?.trim()).toBe('Copy failed. View text');
+      click('quote-copy-recovery');
+      await fixture.whenStable();
+      const englishText = element<HTMLTextAreaElement>('quote-copy-text');
+      expect(englishText.labels?.[0].textContent).toBe('Quote text');
+      expect(englishText.value).toBe(
+        [
+          'Arrival date: 15/12/2026',
+          'Departure date: 18/12/2026',
+          'Number of cats: 1',
+          'Final price: $157,000',
+        ].join('\n'),
+      );
+
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+      writeText.mockResolvedValueOnce(undefined);
+      click('quote-copy');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(element('quote-copy-text')).toBeNull();
+      expect(element('quote-copy-recovery')).toBeNull();
+      expect(writeText).toHaveBeenLastCalledWith(englishText.value);
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('copies only the current dates, cat count and adjusted total after recalculation', async () => {
     const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = vi.fn().mockResolvedValue(undefined);

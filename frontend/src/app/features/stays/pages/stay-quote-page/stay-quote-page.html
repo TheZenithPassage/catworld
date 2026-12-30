@@ -139,14 +139,29 @@
             <span>{{ quoteEditPending() ? labels.calculateQuote : labels.copyQuote }}</span>
           </span>
         </button>
-        <div class="quote-copy-note" id="quote-copy-note">
+        <div
+          #copyNote
+          class="quote-copy-note"
+          id="quote-copy-note"
+          [class.quote-copy-note-awaiting]="awaitingQuote() === 'copy'"
+        >
           <span [style.visibility]="message ? 'hidden' : null">{{ labels.copyScope }}</span>
-          <span
-            class="quote-copy-status"
-            role="status"
-            [class.quote-warning]="message === 'quoteCopyFailed'"
-            >{{ message ? labels[message] : '' }}</span
-          >
+          <span class="quote-copy-status" role="status">
+            @if (message === 'quoteCopyFailed') {
+              <button
+                class="quote-copy-recovery quote-warning"
+                id="quote-copy-recovery"
+                type="button"
+                [attr.aria-expanded]="!!manualCopyText()"
+                [attr.aria-controls]="manualCopyText() ? 'quote-copy-text' : null"
+                (click)="revealManualCopy()"
+              >
+                {{ labels.quoteCopyFailed }}
+              </button>
+            } @else if (message) {
+              {{ labels[message] }}
+            }
+          </span>
         </div>
       </div>
     </app-stay-quote-pricing>
@@ -170,12 +185,27 @@
       </button>
     </div>
     @if (quoteEditPending() || awaitingQuote()) {
-      <div class="quote-book-note" id="quote-book-note">
+      <div #bookingNote class="quote-book-note" id="quote-book-note">
         <span class="quote-book-note-reserve" aria-hidden="true">{{
           labels.quoteReadyToBook
         }}</span>
         <span role="status">{{ bookingMessage ? labels[bookingMessage] : '' }}</span>
       </div>
+    }
+    @if (manualCopyText(); as text) {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ labels.quoteCopyText }}</mat-label>
+        <textarea
+          matInput
+          #manualCopyField
+          id="quote-copy-text"
+          rows="4"
+          readonly
+          [value]="text"
+          (focus)="manualCopyField.select()"
+        ></textarea>
+        <mat-hint>{{ labels.quoteCopyInstructions }}</mat-hint>
+      </mat-form-field>
     }
   </div>
 </section>
