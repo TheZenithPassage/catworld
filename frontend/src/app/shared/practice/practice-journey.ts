@@ -119,6 +119,7 @@ export class PracticeJourney {
   private missingTimer?: number;
   private instruction?: Instruction;
   private presented = false;
+  private recovering = false;
   private displayed?: PracticeCard;
   private completeStep?: () => void;
   private previousRoutes: string[] = [];
@@ -345,6 +346,7 @@ export class PracticeJourney {
 
   private stopStep() {
     this.presented = false;
+    this.recovering = false;
     this.instruction = undefined;
     this.displayed = undefined;
     this.setupDone = false;
@@ -373,13 +375,21 @@ export class PracticeJourney {
       this.missingTimer = undefined;
       return;
     }
-    if (step.skipIf?.() || (this.presented && step.done?.())) {
+    const recovery = step.recovery;
+    const recoveryTarget = recovery && resolveTarget(recovery.target);
+    const recovering = recoveryTarget ? recovery : undefined;
+    // Keep the focus on recovery until the retry returns. The normal controls
+    // can still be in the DOM while the result they need is being calculated.
+    if (!recovering && this.recovering && recovery?.pending && resolveTarget(recovery.pending))
+      return;
+    this.recovering = !!recovering;
+    if (step.skipIf?.() || (!recovering && this.presented && step.done?.())) {
       this.completeStep?.();
       return;
     }
-    if (!this.setupDone) this.setupDone = step.setup?.() !== false;
-    const target = step.target ? resolveTarget(step.target) : null;
-    if (!this.setupDone || (step.target && !target?.isConnected)) {
+    if (!recovering && !this.setupDone) this.setupDone = step.setup?.() !== false;
+    const target = recoveryTarget ?? (step.target ? resolveTarget(step.target) : null);
+    if (!recovering && (!this.setupDone || (step.target && !target?.isConnected))) {
       if (step.optional && !step.done && !step.saved) {
         this.completeStep?.();
         return;
@@ -392,13 +402,12 @@ export class PracticeJourney {
     }
     window.clearTimeout(this.missingTimer);
     this.missingTimer = undefined;
+    const copy: Instruction = recovering ?? this.describe?.(step) ?? step;
     const extraTargets =
-      step.extra?.map(resolveTarget).filter((node): node is HTMLElement => !!node?.isConnected) ??
+      copy.extra?.map(resolveTarget).filter((node): node is HTMLElement => !!node?.isConnected) ??
       [];
-    const copy = this.describe?.(step) ?? step;
     const old = this.displayed;
     if (
-      this.presented &&
       old &&
       old.target === target &&
       old.body === copy.body &&
@@ -406,8 +415,8 @@ export class PracticeJourney {
       extraTargets.every((node, i) => old.extraTargets![i] === node)
     )
       return;
-    this.presented = true;
-    const interactive = !!(step.done || step.saved);
+    if (!recovering) this.presented = true;
+    const interactive = !!(recovering || step.done || step.saved);
     const context = copy.context;
     this.displayed = {
       title: copy.title,
@@ -419,15 +428,21 @@ export class PracticeJourney {
       // Only a displayed instruction establishes a new objective. A skipped
       // action or a route change inside this lesson never introduces one.
       objective: this.list[this.index]?.episode ?? 'finish',
-      presentation: step.presentation,
-      gesture: step.gesture,
+      presentation: copy.presentation,
+      gesture: copy.gesture,
       action: interactive ? undefined : (step.action ?? this.text.next),
     };
     this.card.set(this.displayed);
   }
 
   advance() {
-    if (this.presented && !this.instruction?.done && !this.instruction?.saved && !this.cover())
+    if (
+      this.presented &&
+      this.displayed?.action &&
+      !this.instruction?.done &&
+      !this.instruction?.saved &&
+      !this.cover()
+    )
       this.completeStep?.();
   }
 

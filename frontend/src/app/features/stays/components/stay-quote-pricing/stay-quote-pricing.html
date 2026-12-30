@@ -1,4 +1,7 @@
-<section class="quote-pricing">
+<section
+  class="quote-pricing"
+  [attr.data-practice]="calculating() ? 'quote-preview-pending' : null"
+>
   @let labels = copy();
   @let current = preview();
   @let shown = displayedPreview();
@@ -197,6 +200,7 @@
         @if (previewError) {
           <app-ui-state
             kind="error"
+            [attr.data-practice]="unavailable() ? null : 'quote-preview-recovery'"
             [message]="labels[previewError]"
             [actionLabel]="unavailable() ? null : labels.retry"
             (actionTriggered)="refresh()"
