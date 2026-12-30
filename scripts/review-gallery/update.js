@@ -25,6 +25,7 @@
   const destinations = new Map([
     ['catworld-sign-in', ['/login', 'Iniciar sesión']],
     ['catworld-quote-copy', quote],
+    ['catworld-quote-copy-recovery', quote],
     ['catworld-quote-edit', quote],
     ['catworld-calendar', calendar],
     ['catworld-filtered-calendar', calendar],

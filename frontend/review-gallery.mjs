@@ -70,6 +70,15 @@ export const gallerySteps = {
     ready: '#quote-copy:not([disabled])',
     frameFrom: '.quote-total-value',
   },
+  'quote-copy-recovery': {
+    title: 'Ver texto de la cotización',
+    area: 'Cotizar',
+    caption: 'Si el navegador no permite copiar, el texto queda seleccionado para copiar a mano.',
+    path: '/stays/quote',
+    ready: 'mat-form-field:has(#quote-copy-text:focus)',
+    frameFrom: '.quote-total-value',
+    selectedText: '#quote-copy-text',
+  },
   'quote-edit': {
     title: 'Cambiar el importe',
     area: 'Cotizar',
@@ -294,6 +303,7 @@ async function image(page, step, [width, height], existing) {
           )
             return false;
         }
+        const selected = definition.selectedText && document.querySelector(definition.selectedText);
         return (
           location.origin === origin &&
           location.pathname === definition.path &&
@@ -301,6 +311,10 @@ async function image(page, step, [width, height], existing) {
           innerHeight === height &&
           document.fonts.status === 'loaded' &&
           Boolean(element?.getClientRects().length) &&
+          (!definition.selectedText ||
+            (selected?.value &&
+              selected.selectionStart === 0 &&
+              selected.selectionEnd === selected.value.length)) &&
           (definition.path !== '/login' ||
             [...document.querySelectorAll('input')].every(
               (input) => !['text', 'password', 'email'].includes(input.type) || input.value === '',

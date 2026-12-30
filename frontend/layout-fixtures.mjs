@@ -108,7 +108,7 @@ async function checkCenteredText(label, reference) {
 }
 
 // Both the layout gate and Design QA exercise the same adjusted quote, always with a fake clipboard.
-export async function checkAdjustedQuote(page) {
+export async function checkAdjustedQuote(page, inspectManualCopy) {
   const unexpected = new Set();
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
@@ -265,6 +265,7 @@ export async function checkAdjustedQuote(page) {
     0,
     copiedQuote.length,
   ]);
+  await inspectManualCopy?.();
   // Leave the fixture at the settled quote for callers that continue editing.
   await page.evaluate(() => (window.denyCopy = false));
   await copy.click();
