@@ -252,6 +252,18 @@ export async function checkAdjustedQuote(page) {
   const manualCopy = page.getByRole('textbox', { name: 'Texto de la cotización' });
   await expect(manualCopy).toHaveCount(0);
   await page.getByRole('button', { name: 'No se copió. Ver texto' }).click();
+  const hiddenTextHeight = await manualCopy.evaluate((node) => {
+    const { dataset } = node.ownerDocument.documentElement;
+    const previousSize = dataset.readingSize;
+    dataset.readingSize = 'larger';
+    try {
+      return node.scrollHeight - node.clientHeight;
+    } finally {
+      if (previousSize === undefined) delete dataset.readingSize;
+      else dataset.readingSize = previousSize;
+    }
+  });
+  expect(hiddenTextHeight, 'Larger text must fit in the quote field').toBe(0);
   await expect(manualCopy).toBeFocused();
   const field = page.locator('mat-form-field').filter({ has: manualCopy });
   await expect(field).toBeInViewport({ ratio: 1 });
