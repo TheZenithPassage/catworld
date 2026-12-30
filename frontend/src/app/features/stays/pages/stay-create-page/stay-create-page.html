@@ -31,7 +31,12 @@
         {{ submitting() ? text().stays.create.submitting : text().stays.create.submit }}
       </button>
       @if (priceSubmitStatus(); as status) {
-        <p class="price-submit-status" id="header-price-submit-status">{{ status }}</p>
+        <p class="price-submit-status" id="header-price-submit-status">
+          <span class="price-submit-status-space" aria-hidden="true">{{
+            priceSubmitStatusSpace()
+          }}</span>
+          <span>{{ status }}</span>
+        </p>
       }
     </div>
   </header>
@@ -493,7 +498,10 @@
       </button>
       @if (priceSubmitStatus(); as status) {
         <p class="price-submit-status" id="footer-price-submit-status" role="status">
-          {{ status }}
+          <span class="price-submit-status-space" aria-hidden="true">{{
+            priceSubmitStatusSpace()
+          }}</span>
+          <span>{{ status }}</span>
         </p>
       }
     </div>

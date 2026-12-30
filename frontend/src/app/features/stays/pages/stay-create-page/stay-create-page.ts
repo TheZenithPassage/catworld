@@ -102,6 +102,11 @@ import { ContextHelp } from '../../../../shared/guidance/context-help';
 
 @Component({
   selector: 'app-stay-create-page',
+  host: {
+    '(document:pointerdown)': 'priceSubmitReveal.set(null)',
+    '(document:keydown)': 'priceSubmitReveal.set(null)',
+    '(input)': 'priceSubmitReveal.set(null)',
+  },
   imports: [
     TemporalPicker,
     ContextHelp,
@@ -140,6 +145,12 @@ export class StayCreatePage implements OnInit, AfterViewInit {
   private readonly dialog = inject(MatDialog);
   private readonly quotePricing = viewChild(StayQuotePricing);
   protected readonly quoteAction = new QuoteAction(() => this.quoteDraft());
+  protected readonly priceSubmitReveal = signal<{
+    button: HTMLButtonElement;
+    focused: Element | null;
+    scrollTop: number;
+    bottom: number;
+  } | null>(null);
   private readonly feedback = new FormFeedback();
   private readonly priceFields = viewChild(FirstPriceFields);
   private readonly depositDatePicker = viewChild<TemporalPicker>('depositDatePicker');
@@ -213,6 +224,12 @@ export class StayCreatePage implements OnInit, AfterViewInit {
       ? copy.updatedPrice(formatPesos(amount, this.i18nService.formattingLocale()))
       : null;
   });
+  // Whole peso amounts can have up to 19 digits.
+  protected readonly priceSubmitStatusSpace = computed(() =>
+    this.bookingText().updatedPrice(
+      formatPesos('9'.repeat(19), this.i18nService.formattingLocale()),
+    ),
+  );
   readonly expectedCatCount = computed(
     () => this.quotedCatCount() ?? this.sourceQuote()?.request.catCount ?? null,
   );
@@ -356,12 +373,14 @@ export class StayCreatePage implements OnInit, AfterViewInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((parked) => {
         this.parked = parked;
+        this.priceSubmitReveal.set(null);
         this.quotePricing()?.setPreviewSuspended(parked);
       });
     foregroundReturns(inject(DOCUMENT))
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         if (!this.parked && !this.practice() && !this.submitting() && !this.confirmingVaccines) {
+          this.priceSubmitReveal.set(null);
           this.quotePricing()?.refreshReference();
         }
       });
@@ -371,6 +390,7 @@ export class StayCreatePage implements OnInit, AfterViewInit {
         if (card) untracked(() => this.instruction.emit(card));
       },
     });
+    afterRenderEffect(() => this.keepPriceSubmitStatusVisible());
   }
 
   ngOnInit(): void {
@@ -610,26 +630,26 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     const pricing = this.quotePricing();
     if (this.quoteAction.changed(event) || pricing?.priceEditing() || pricing?.calculating()) {
       event.preventDefault();
-      this.submit(false);
+      this.submit(event.currentTarget as HTMLButtonElement);
     }
   }
 
-  submit(allowWrite = true): void {
+  submit(updateFrom?: HTMLButtonElement): void {
+    this.priceSubmitReveal.set(null);
     if (this.submitting()) return;
     if (this.practice()) {
-      if (allowWrite) this.submitPractice();
+      if (!updateFrom) this.submitPractice();
       return;
     }
     this.error.set(null);
     const pricing = this.quotePricing();
     const updatingPrice = pricing?.priceEditing() || pricing?.calculating();
     const focusPendingPrice = !pricing?.priceActionState();
-    if (
-      !STAY_SECTIONS.every((step) => this.validateStep(step, focusPendingPrice)) ||
-      !allowWrite ||
-      updatingPrice
-    )
-      return;
+    const invalidStep = STAY_SECTIONS.find((step) => !this.validateStep(step, focusPendingPrice));
+    if (updateFrom && (!invalidStep || invalidStep === 'price')) {
+      this.revealPriceSubmitStatus(updateFrom);
+    }
+    if (invalidStep || updateFrom || updatingPrice) return;
 
     const quote = this.price.quote();
     const pricingDecision = this.price.request();
@@ -653,6 +673,57 @@ export class StayCreatePage implements OnInit, AfterViewInit {
     };
 
     this.saveStay(request, !overrideVaccineConflicts, basis, this.ownerResetGeneration);
+  }
+
+  private revealPriceSubmitStatus(button: HTMLButtonElement): void {
+    const document = button.ownerDocument;
+    const focused = document.activeElement;
+    afterNextRender(
+      () => {
+        if (this.parked || !button.isConnected || document.activeElement !== focused) return;
+        const status = this.priceSubmitStatusFor(button);
+        if (!status) return;
+        status.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+        if (
+          status.id === 'footer-price-submit-status' &&
+          this.quotePricing()?.priceActionState() === 'calculating'
+        ) {
+          this.priceSubmitReveal.set({
+            button,
+            focused,
+            scrollTop: document.scrollingElement?.scrollTop ?? 0,
+            bottom: status.getBoundingClientRect().bottom,
+          });
+        }
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private keepPriceSubmitStatusVisible(): void {
+    const reveal = this.priceSubmitReveal();
+    if (!reveal) return;
+    const state = this.quotePricing()?.priceActionState();
+    if (state === 'calculating' || (state === 'review' && !this.priceSubmitStatus())) return;
+    this.priceSubmitReveal.set(null);
+
+    // At very narrow widths, restoring the breakdown can move the footer below the viewport.
+    const { button, focused, scrollTop, bottom } = reveal;
+    const document = button.ownerDocument;
+    const status = this.priceSubmitStatusFor(button);
+    if (
+      state === 'review' &&
+      status &&
+      document.activeElement === focused &&
+      (document.scrollingElement?.scrollTop ?? 0) === scrollTop &&
+      status.getBoundingClientRect().bottom > bottom + 1
+    ) {
+      status.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    }
+  }
+
+  private priceSubmitStatusFor(button: HTMLButtonElement): HTMLElement | null {
+    return button.parentElement?.querySelector('.price-submit-status') ?? null;
   }
 
   cancel(): void {
