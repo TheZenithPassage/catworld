@@ -22,6 +22,12 @@ jobs:
           java-version: '25'
           cache: maven
 
+      - name: Cache Maven Wrapper distribution
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.m2/wrapper/dists
+          key: ${{ runner.os }}-${{ runner.arch }}-maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
       - name: Prepare Maven before running tests
         run: |
           chmod +x mvnw
