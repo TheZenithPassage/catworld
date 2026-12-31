@@ -110,7 +110,7 @@ describe('VetCreatePage', () => {
     await submitRenderedForm();
 
     expect(vetApiService.createVet).not.toHaveBeenCalled();
-    expect(component.nameError()).toBe(component.text().vets.create.errors.nameRequired);
+    expect(component.fields.name.error()).toBe(component.text().vets.create.errors.nameRequired);
     expect(getMaterialErrorText()).toContain(component.text().vets.create.errors.nameRequired);
     expect(component.error()).toBeNull();
   });
@@ -244,7 +244,23 @@ describe('VetCreatePage', () => {
     });
   });
 
-  it('shows backend validation errors through shared Material error state', () => {
+  it('checks optional text and phone limits before saving', () => {
+    component.name.set('Dr. Whiskers');
+    component.address.set('A'.repeat(101));
+    component.phoneNumber.set('0'.repeat(21));
+    component.submit();
+    fixture.detectChanges();
+    const { validation, vets } = component.text();
+    expect(vetApiService.createVet).not.toHaveBeenCalled();
+    expect(getMaterialErrorText()).toContain(validation.maxLength(vets.form.address, 100));
+    expect(getMaterialErrorText()).toContain(validation.maxLength(vets.form.phoneNumber, 20));
+    component.address.set('A'.repeat(100));
+    component.phoneNumber.set('0'.repeat(20));
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe('');
+  });
+
+  it('keeps a validation rejection beside the submitted answer', () => {
     vetApiService.createVet.mockReturnValue(
       throwError(
         () =>
@@ -260,10 +276,26 @@ describe('VetCreatePage', () => {
     component.submit();
     fixture.detectChanges();
 
-    expect(component.error()).toBe('name: already exists');
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      'name: already exists',
-    );
+    const message = component.text().validation.checkField(component.text().vets.form.name);
+    expect(component.error()).toBeNull();
+    expect(getMaterialErrorText()).toBe(message);
+    component.name.set('Another name');
+    fixture.detectChanges();
+    expect(getMaterialErrorText()).toBe('');
+  });
+
+  it('keeps the draft and explains an unconfirmed create without resending', () => {
+    vetApiService.createVet.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    component.name.set('Dr. Vet');
+    component.submit();
+    fixture.detectChanges();
+    expect(component.error()).toBe(component.text().vets.create.errors.createUnconfirmed);
+    expect(fixture.nativeElement.textContent).toContain(component.error());
+    expect(vetApiService.createVet).toHaveBeenCalledOnce();
+    const link = fixture.nativeElement.querySelector('a[target="_blank"]') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/vets');
+    expect(link.getAttribute('rel')).toContain('noopener');
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 
   it('renders equivalent header and bottom actions through one submit path', () => {

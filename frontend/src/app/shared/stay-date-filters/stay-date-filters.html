@@ -1,41 +1,31 @@
-<mat-form-field appearance="outline" subscriptSizing="dynamic">
+<mat-form-field appearance="outline" subscriptSizing="dynamic" data-practice="stay-date-from">
   <mat-label>{{ text().stays.filters.dateFrom }}</mat-label>
-  <input
+  <app-temporal-picker
     #fromInput
     #fromModel="ngModel"
-    matInput
-    appNativeBadInput
     type="date"
     min="2000-01-01"
     max="2200-12-31"
     [ngModel]="filters().dateFrom ?? ''"
     [ngModelOptions]="{ standalone: true }"
-    (input)="dateInput('dateFrom', $event)"
-    (keyup)="dateInput('dateFrom', $event)"
-    (change)="dateInput('dateFrom', $event)"
-    (blur)="dateInput('dateFrom', $event)"
+    (ngModelChange)="dateInput('dateFrom', $event)"
     [errorStateMatcher]="fromMatcher"
   />
   <mat-error>{{
-    outOfRange().dateFrom ? text().stays.filters.dateOutOfRange : text().stays.filters.invalidDate
+    outOfRange().dateFrom ? text().stays.filters.dateOutOfRange : text().validation.invalidDate
   }}</mat-error>
 </mat-form-field>
-<mat-form-field appearance="outline" subscriptSizing="dynamic">
+<mat-form-field appearance="outline" subscriptSizing="dynamic" data-practice="stay-date-to">
   <mat-label>{{ text().stays.filters.dateTo }}</mat-label>
-  <input
+  <app-temporal-picker
     #toInput
     #toModel="ngModel"
-    matInput
-    appNativeBadInput
     type="date"
     min="2000-01-01"
     max="2200-12-31"
     [ngModel]="filters().dateTo ?? ''"
     [ngModelOptions]="{ standalone: true }"
-    (input)="dateInput('dateTo', $event)"
-    (keyup)="dateInput('dateTo', $event)"
-    (change)="dateInput('dateTo', $event)"
-    (blur)="dateInput('dateTo', $event)"
+    (ngModelChange)="dateInput('dateTo', $event)"
     [errorStateMatcher]="toMatcher"
   />
   <mat-error>{{
@@ -43,29 +33,36 @@
       ? text().stays.filters.invalidDateRange
       : outOfRange().dateTo
         ? text().stays.filters.dateOutOfRange
-        : text().stays.filters.invalidDate
+        : text().validation.invalidDate
   }}</mat-error>
 </mat-form-field>
-<mat-form-field appearance="outline" subscriptSizing="dynamic" class="date-mode-filter">
-  <mat-label>{{ text().stays.filters.dateMatchMode }}</mat-label>
-  <mat-select
-    [disabled]="!modeAvailable()"
-    [ngModel]="filters().dateMatchMode ?? 'OVERLAPS'"
-    [ngModelOptions]="{ standalone: true }"
-    (ngModelChange)="setMode($event)"
-  >
-    <mat-select-trigger>
-      {{ text().stays.filters.dateModes[filters().dateMatchMode ?? 'OVERLAPS'] }}
-    </mat-select-trigger>
-    @for (mode of modes; track mode) {
-      <mat-option [value]="mode">
-        <span class="date-option-copy">
-          <span>{{ text().stays.filters.dateModes[mode] }}</span>
-          @if (explanations(); as help) {
-            <span class="date-explanation">{{ help[mode] }}</span>
-          }
-        </span>
-      </mat-option>
-    }
-  </mat-select>
-</mat-form-field>
+<div class="date-mode-filter">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" cwHelp="period">
+    <mat-label>{{ text().stays.filters.dateMatchMode }}</mat-label>
+    <mat-select
+      panelClass="cw-period-options"
+      data-practice="stay-date-match-mode"
+      [attr.data-practice-date-mode]="filters().dateMatchMode ?? 'OVERLAPS'"
+      panelWidth="min(26rem, calc(100vw - 3rem))"
+      [disabled]="!modeAvailable()"
+      [ngModel]="filters().dateMatchMode ?? 'OVERLAPS'"
+      [ngModelOptions]="{ standalone: true }"
+      (ngModelChange)="setMode($event)"
+    >
+      <mat-select-trigger>
+        {{ text().stays.filters.dateModes[filters().dateMatchMode ?? 'OVERLAPS'] }}
+      </mat-select-trigger>
+      @for (mode of modes; track mode) {
+        <mat-option [value]="mode">
+          <span class="date-option-copy">
+            <span>{{ text().stays.filters.dateModes[mode] }}</span>
+            @if (explanations(); as help) {
+              <span class="date-explanation">{{ help[mode] }}</span>
+            }
+          </span>
+        </mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+  <app-context-help topic="period" />
+</div>

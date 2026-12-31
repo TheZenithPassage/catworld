@@ -1,0 +1,68 @@
+.practice-stage-overview-copy {
+  display: contents;
+}
+
+.driver-popover.practice-stage-card.practice-stage-overview-docked {
+  --practice-card-display: grid;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+
+  .practice-stage-overview-copy {
+    display: block;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-nav-accent) transparent;
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+
+  .driver-popover-footer {
+    margin-block-start: 0.4rem;
+  }
+
+  &:has(.practice-stage-overview-copy[tabindex]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.3rem;
+
+    .practice-stage-bar,
+    .driver-popover-footer {
+      grid-column: 1 / -1;
+    }
+
+    &::after {
+      content: '↕' / '';
+      grid-area: 2 / 2;
+      align-self: center;
+      color: var(--color-nav-accent);
+    }
+  }
+}
+
+.driver-popover.practice-stage-card.practice-stage-overview-actions {
+  padding-block: 0.25rem;
+
+  .practice-stage-bar {
+    margin-block-end: 0.25rem;
+  }
+
+  .driver-popover-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block-start: 0.25rem;
+  }
+
+  .driver-popover-close-btn {
+    text-align: start;
+  }
+
+  .driver-popover-next-btn {
+    padding-inline: 0.65rem;
+    white-space: nowrap;
+  }
+}

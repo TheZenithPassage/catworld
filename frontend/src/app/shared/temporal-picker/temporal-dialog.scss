@@ -1,0 +1,357 @@
+app-temporal-dialog {
+  --dialog-gutter: clamp(0.5rem, 4vw, 1.25rem);
+  --choice-gap: clamp(0.22rem, 1.5vw, 0.4rem);
+  --target-color: var(--color-primary-hover);
+
+  flex: 1 1 auto;
+  min-block-size: 0;
+  min-inline-size: 0;
+  flex-direction: column;
+
+  &.mat-mdc-dialog-component-host {
+    display: flex;
+  }
+
+  h2.mat-mdc-dialog-title {
+    flex: none;
+    margin: 0;
+    padding: 0.85rem var(--dialog-gutter) 0.5rem;
+    color: var(--color-text-heading);
+    font-family: var(--font-display);
+    font-size: clamp(1.15rem, 5vw, 1.5rem);
+    line-height: 1.16;
+    overflow-wrap: anywhere;
+  }
+
+  h2.mat-mdc-dialog-title::before {
+    display: none;
+  }
+
+  h2.mat-mdc-dialog-title:focus {
+    outline: none;
+  }
+
+  &:has(.temporal-summary button:nth-child(3)) {
+    min-block-size: min(32rem, calc(100dvh - 2rem));
+    @media (max-height: 32rem), (max-width: 22rem) {
+      min-block-size: 0;
+    }
+  }
+
+  &.mat-mdc-dialog-component-host mat-dialog-content.mat-mdc-dialog-content {
+    min-block-size: 0;
+    max-block-size: none;
+    padding: 0.25rem var(--dialog-gutter) 0.85rem;
+    color: var(--color-text);
+    container-type: inline-size;
+    overscroll-behavior: contain;
+  }
+
+  mat-dialog-actions.mat-mdc-dialog-actions {
+    flex: none;
+    gap: 0.3rem;
+    padding: 0.5rem var(--dialog-gutter);
+    border-top: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+  }
+
+  mat-dialog-actions button.mat-mdc-button-base {
+    margin: 0;
+    min-inline-size: 0;
+    min-block-size: 2.5rem;
+    padding-inline: clamp(0.48rem, 3vw, 1rem);
+  }
+
+  [data-practice-instruction] {
+    margin: 0 0 0.5rem;
+    padding: 0.55rem 0.65rem;
+    border-radius: var(--radius-md);
+    background: var(--color-surface-blue);
+    color: var(--color-text);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    line-height: 1.35;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  .temporal-summary {
+    display: flex;
+    flex: none;
+    gap: var(--choice-gap);
+    padding: 0.15rem var(--dialog-gutter) 0.6rem;
+
+    button.mat-mdc-button {
+      flex: 1 1 0;
+      min-inline-size: 0;
+      min-block-size: 2.8rem;
+      block-size: auto;
+      padding: 0.32rem 0.28rem;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-sm);
+      background-color: var(--color-surface-alt);
+      color: var(--color-text);
+      letter-spacing: normal;
+    }
+
+    button[aria-pressed='true'] {
+      border-color: var(--color-arrival);
+      background-color: var(--color-secondary-soft);
+    }
+
+    @media (max-width: 16rem) {
+      flex-wrap: wrap;
+      button:first-child:nth-last-child(3) {
+        flex-basis: 100%;
+        min-block-size: 2rem;
+        .mdc-button__label {
+          flex-direction: row;
+          gap: 0.45rem;
+        }
+      }
+    }
+    button:first-child:nth-last-child(3) {
+      flex-grow: 1.85;
+    }
+
+    .mdc-button__label {
+      display: flex;
+      min-inline-size: 0;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.08rem;
+      overflow-wrap: anywhere;
+      line-height: 1.12;
+    }
+
+    span:not(.mdc-button__label) {
+      font-size: 0.75rem;
+    }
+
+    strong {
+      font-size: clamp(0.72rem, 3.6vw, 0.95rem);
+      font-variant-numeric: tabular-nums;
+      font-weight: 650;
+    }
+  }
+
+  mat-calendar {
+    display: block;
+
+    .mat-calendar-content {
+      padding: 0 0 0.25rem;
+    }
+
+    mat-month-view .mat-calendar-body-label {
+      visibility: hidden;
+    }
+
+    mat-month-view tr:has(> .mat-calendar-body-label[colspan='7']) {
+      display: none;
+    }
+
+    .mat-calendar-body-cell-content {
+      font-weight: 560;
+    }
+
+    .mat-calendar-body-cell:focus-visible {
+      outline: 2px solid var(--color-plum);
+      outline-offset: -2px;
+      border-radius: var(--radius-sm);
+    }
+
+    .temporal-reference .mat-calendar-body-cell-content::after {
+      position: absolute;
+      inset-inline-start: 50%;
+      transform: translateX(-50%);
+      inset-block-end: 4%;
+      inline-size: clamp(0.21rem, 1.4vw, 0.35rem);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: var(--color-arrival);
+      box-shadow: 0 0 0 1px var(--color-surface);
+      content: '';
+    }
+
+    .temporal-date-target .mat-calendar-body-cell-content {
+      outline: 2px dashed var(--target-color);
+      outline-offset: -2px;
+    }
+  }
+
+  .calendar-reference {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    margin: 0.18rem 0 0;
+    color: var(--color-text-muted);
+    font-size: 0.79rem;
+    line-height: 1.25;
+
+    span {
+      flex: none;
+      inline-size: 0.36rem;
+      block-size: 0.36rem;
+      border-radius: 50%;
+      background-color: var(--color-arrival);
+    }
+  }
+
+  .choice-grid {
+    --choice-columns: 3;
+
+    display: grid;
+    grid-template-columns: repeat(var(--choice-columns), minmax(0, 1fr));
+    gap: var(--choice-gap);
+    margin-block-start: 0.1rem;
+
+    @container (min-width: 13rem) {
+      --choice-columns: 4;
+    }
+
+    @container (min-width: 19rem) {
+      --choice-columns: 6;
+    }
+
+    button.mat-mdc-button {
+      min-inline-size: 0;
+      min-block-size: 2.75rem;
+      padding: 0;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-sm);
+      background-color: var(--color-surface-alt);
+      color: var(--color-text);
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+    }
+
+    button[aria-pressed='true'] {
+      border-color: var(--color-arrival);
+      background-color: var(--color-secondary);
+      color: var(--mat-sys-on-secondary);
+    }
+
+    button[aria-disabled='true'] {
+      color: var(--color-text-muted);
+      opacity: 0.65;
+    }
+  }
+
+  :is(.choice-grid, .calendar-navigation, .temporal-summary) .mat-mdc-button-touch-target {
+    max-inline-size: 100%;
+    max-block-size: 100%;
+  }
+
+  .choice-keypad {
+    --choice-columns: 3;
+    inline-size: min(100%, 16rem);
+    margin-inline: auto;
+  }
+
+  .temporal-keypad-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    column-gap: 0.55rem;
+    margin-block-end: 0.4rem;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+
+    output {
+      padding-inline: 0.45rem;
+      border-radius: var(--radius-sm);
+      background-color: var(--color-secondary-soft);
+      color: var(--color-text-heading);
+      font-size: 1.1rem;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.12em;
+    }
+  }
+
+  .minute-mode.mat-mdc-button {
+    display: flex;
+    margin: 0.55rem auto 0;
+    min-inline-size: 0;
+    min-block-size: 2.35rem;
+    padding-inline: 0.65rem;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-heading);
+    white-space: normal;
+  }
+
+  .temporal-target {
+    outline: 2px dashed var(--target-color);
+    outline-offset: -3px;
+  }
+
+  button.mat-mdc-button-base:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--color-plum);
+  }
+
+  .temporal-validation {
+    margin: 0.4rem 0 0;
+    color: var(--color-danger);
+    font-size: 0.85rem;
+    line-height: 1.35;
+  }
+
+  @media (max-height: 30rem) {
+    .choice-grid button.mat-mdc-button {
+      min-block-size: 2.45rem;
+    }
+  }
+
+  // On a phone in landscape the calendar and clock need the full height.
+  @media (max-height: 27rem) and (min-width: 32rem) {
+    &.mat-mdc-dialog-component-host {
+      display: grid;
+      grid-template-columns: minmax(12rem, 38%) minmax(0, 1fr);
+      grid-template-rows: auto 1fr auto;
+      max-width: 48rem;
+      width: 100%;
+      margin: auto;
+    }
+    mat-dialog-content {
+      grid-column: 2;
+      grid-row: 1 / -1;
+      min-width: 0;
+      align-self: stretch;
+    }
+    mat-calendar {
+      max-width: max(15rem, 80dvh);
+      margin: auto;
+    }
+    .temporal-summary {
+      flex-wrap: wrap;
+      align-content: start;
+      button:first-child:nth-last-child(3) {
+        flex-basis: 100%;
+      }
+    }
+    mat-dialog-actions.mat-mdc-dialog-actions {
+      grid-row: 3;
+      padding-inline: 0.45rem;
+    }
+    mat-dialog-actions button.mat-mdc-button-base {
+      padding-inline: 0.6rem;
+    }
+  }
+
+  @media (max-height: 27rem) {
+    h2.mat-mdc-dialog-title {
+      padding-block: 0.5rem 0.35rem;
+    }
+
+    .temporal-summary {
+      padding-block: 0 0.35rem;
+    }
+
+    mat-dialog-actions.mat-mdc-dialog-actions {
+      padding-block: 0.3rem;
+    }
+  }
+}

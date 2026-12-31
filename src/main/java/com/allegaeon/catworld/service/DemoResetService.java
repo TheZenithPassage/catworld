@@ -47,7 +47,8 @@ public class DemoResetService {
             LocalDate quotaDay = now.atZone(QUOTA_ZONE).toLocalDate();
             resets.accept(clientIp, LocalDateTime.ofInstant(now, ZoneOffset.UTC),
                     quotaDay, quotaDay.equals(state.quotaDay()));
-            return new DemoStatusResponseDTO(status.hasAdditionalAccounts(), status.nextScheduledCheckAt(), QUEUED, null);
+            return new DemoStatusResponseDTO(status.hasAdditionalAccounts(), status.nextScheduledCheckAt(),
+                    QUEUED, null, status.refreshAfterMs());
         }
         return status;
     }
@@ -56,23 +57,32 @@ public class DemoResetService {
         boolean hasAdditionalAccounts = accounts.existsByUsernameNot(activity.sharedUsername());
         Instant nextScheduledCheck = now.truncatedTo(ChronoUnit.HOURS).plus(1, ChronoUnit.HOURS);
         if (state.queued()) {
-            return new DemoStatusResponseDTO(hasAdditionalAccounts, nextScheduledCheck, QUEUED, null);
+            return statusResponse(hasAdditionalAccounts, nextScheduledCheck, QUEUED, null, now);
         }
         if (!activity.needsReset()) {
-            return new DemoStatusResponseDTO(hasAdditionalAccounts, nextScheduledCheck, CLEAN, null);
+            return statusResponse(hasAdditionalAccounts, nextScheduledCheck, CLEAN, null, now);
         }
         LocalDate quotaDay = now.atZone(QUOTA_ZONE).toLocalDate();
         if (quotaDay.equals(state.quotaDay())
                 && (state.acceptedCount() >= DAILY_GLOBAL_LIMIT || resets.acceptedFromIp(clientIp) >= DAILY_IP_LIMIT)) {
             Instant midnight = quotaDay.plusDays(1).atStartOfDay(QUOTA_ZONE).toInstant();
-            return new DemoStatusResponseDTO(hasAdditionalAccounts, nextScheduledCheck, LIMIT_REACHED, midnight);
+            return statusResponse(hasAdditionalAccounts, nextScheduledCheck, LIMIT_REACHED, midnight, now);
         }
         if (state.acceptedAt() != null) {
             Instant cooldownEnd = state.acceptedAt().toInstant(ZoneOffset.UTC).plus(COOLDOWN_DURATION);
             if (now.isBefore(cooldownEnd)) {
-                return new DemoStatusResponseDTO(hasAdditionalAccounts, nextScheduledCheck, COOLDOWN, cooldownEnd);
+                return statusResponse(hasAdditionalAccounts, nextScheduledCheck, COOLDOWN, cooldownEnd, now);
             }
         }
-        return new DemoStatusResponseDTO(hasAdditionalAccounts, nextScheduledCheck, AVAILABLE, null);
+        return statusResponse(hasAdditionalAccounts, nextScheduledCheck, AVAILABLE, null, now);
+    }
+
+    private DemoStatusResponseDTO statusResponse(boolean hasAdditionalAccounts, Instant nextScheduledCheck,
+                                                DemoStatusResponseDTO.ResetState resetState, Instant resetAvailableAt,
+                                                Instant now) {
+        Instant refreshAt = resetAvailableAt != null && resetAvailableAt.isBefore(nextScheduledCheck)
+                ? resetAvailableAt : nextScheduledCheck;
+        return new DemoStatusResponseDTO(hasAdditionalAccounts, nextScheduledCheck, resetState, resetAvailableAt,
+                Duration.between(now, refreshAt).toMillis());
     }
 }

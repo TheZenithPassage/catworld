@@ -20,14 +20,35 @@ describe('I18nService', () => {
     TestBed.resetTestingModule();
   });
 
-  it('uses Spanish by default when no language preference is stored', () => {
+  it('uses Rioplatense Spanish by default when no language preference is stored', () => {
     service = TestBed.inject(I18nService);
     TestBed.tick();
 
     expect(service.language()).toBe('es');
     expect(service.dateLocale()).toBe('es-AR');
-    expect(localStorage.getItem(storageKey)).toBe('es');
+    expect(localStorage.getItem(storageKey)).toBe('es-AR');
     expect(document.documentElement.lang).toBe('es-AR');
+  });
+
+  it('upgrades the historical Spanish preference to es-AR and uses its catalog', () => {
+    localStorage.setItem(storageKey, 'es');
+
+    service = TestBed.inject(I18nService);
+    TestBed.tick();
+
+    expect(service.text().app.nav.owners).toBe('Dueños');
+    expect(localStorage.getItem(storageKey)).toBe('es-AR');
+    expect(document.documentElement.lang).toBe('es-AR');
+  });
+
+  it('loads the canonical Rioplatense Spanish preference', () => {
+    localStorage.setItem(storageKey, 'es-AR');
+
+    service = TestBed.inject(I18nService);
+    TestBed.tick();
+
+    expect(service.language()).toBe('es');
+    expect(localStorage.getItem(storageKey)).toBe('es-AR');
   });
 
   it('reads English from localStorage when stored preference exists', () => {
@@ -37,6 +58,8 @@ describe('I18nService', () => {
     TestBed.tick();
 
     expect(service.language()).toBe('en');
+    expect(service.interfaceLocale()).toBe('en');
+    expect(service.formattingLocale()).toBe('en-GB');
     expect(service.dateLocale()).toBe('en-GB');
     expect(document.documentElement.lang).toBe('en');
   });
@@ -49,7 +72,7 @@ describe('I18nService', () => {
 
     expect(service.language()).toBe('es');
     expect(service.dateLocale()).toBe('es-AR');
-    expect(localStorage.getItem(storageKey)).toBe('es');
+    expect(localStorage.getItem(storageKey)).toBe('es-AR');
     expect(document.documentElement.lang).toBe('es-AR');
   });
 
@@ -70,7 +93,7 @@ describe('I18nService', () => {
 
     expect(service.language()).toBe('es');
     expect(service.dateLocale()).toBe('es-AR');
-    expect(localStorage.getItem(storageKey)).toBe('es');
+    expect(localStorage.getItem(storageKey)).toBe('es-AR');
     expect(document.documentElement.lang).toBe('es-AR');
   });
 });

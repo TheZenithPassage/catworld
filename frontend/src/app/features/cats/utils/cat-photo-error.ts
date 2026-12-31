@@ -13,12 +13,16 @@ const errorKeys = {
 } as const satisfies Record<string, keyof PhotoErrors>;
 
 export function catPhotoErrorMessage(error: unknown, errors: PhotoErrors): string | null {
+  const key = catPhotoErrorKey(error);
+  return key ? errors[key] : null;
+}
+
+export function catPhotoErrorKey(error: unknown): keyof PhotoErrors | null {
   if (!(error instanceof HttpErrorResponse)) return null;
-  if (error.status === 413) return errors.requestTooLarge;
+  if (error.status === 413) return 'requestTooLarge';
   const body: unknown = error.error;
   if (!isErrorBody(body)) return null;
-  const key = errorKeys[body.code as keyof typeof errorKeys];
-  return key ? errors[key] : null;
+  return errorKeys[body.code as keyof typeof errorKeys] ?? null;
 }
 
 function isErrorBody(value: unknown): value is { code: string } {

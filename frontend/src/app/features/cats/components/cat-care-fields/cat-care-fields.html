@@ -11,6 +11,9 @@
     <option value="shared">{{ text().cats.form.sharedLitter }}</option>
     <option value="own">{{ text().cats.form.ownLitter }}</option>
   </select>
+  @if (litterPreference() === null && litterBrand()) {
+    <mat-hint>{{ text().cats.form.legacyLitter }}: {{ litterBrand() }}</mat-hint>
+  }
 </mat-form-field>
 @if (choice() === 'own') {
   <app-cat-profile-option-field
@@ -19,7 +22,11 @@
     [disabled]="disabled()"
     [label]="text().cats.form.ownLitterDetail"
     [value]="ownDetail()"
-    (valueChange)="changeOwnDetail($event)"
-    [(optionId)]="litterOptionId"
+    [retainEquivalentSelection]="true"
+    (textEdited)="changeOwnDetail($event)"
+    (optionChosen)="chooseOwnDetail($event)"
+    [optionId]="litterOptionId()"
+    [selectionUnavailable]="selectionUnavailable()"
+    [selectionChanged]="selectionChanged()"
   />
 }

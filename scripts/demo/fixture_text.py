@@ -1,4 +1,4 @@
-"""Fictional Spanish names and descriptions for the CatWorld demo."""
+"""Fictional Argentine Spanish names and descriptions for the CatWorld demo."""
 
 GIVEN_NAMES = (
     "Agustina", "Alma", "Amalia", "Andrés", "Belén", "Bruno", "Camila", "Carolina",
@@ -30,6 +30,37 @@ CAT_NAMES = {
         "Pixel", "Pongo", "Pucho", "Simón", "Tango", "Tilo", "Trigo", "Yuyo",
     ),
 }
+
+# The active households have names shared by stays, payments, intake and tasks.
+HOUSEHOLDS = (
+    ("Valentina Vilar", ("Caléndula",)),
+    ("Manuel Castañares", ("Chispa", "Anís")),
+    ("Joaquín del Prado", ("Selva", "Copito")),
+    ("Raúl del Prado", ("Yuyo", "Menta")),
+    ("Agustina Montemiel", ("Amapola",)),
+    ("Alma Larralde", ("Tilo", "Miga")),
+    ("Amalia Barrenechea", ("Lino",)),
+    ("Paula Belmonte", ("Canela", "Mora", "Cacao")),
+    ("Andrés Cabrera", ("Oliva",)),
+    ("Florencia Buenarroyo", ("Bruma", "Milo")),
+    ("Julia Ferrero", ("Nube",)),
+    ("Diego Roldán", ("Higo", "Pimienta", "Pongo")),
+    ("Elena Quiroga", ("Pepa", "Bongo", "Trufa")),
+    ("Camila Galván", ("Lila", "Tango", "Lupo")),
+    ("Tomás Nogales", ("Dante", "Greta", "Chía")),
+    ("Renata Valverde", ("Miso", "Almendra")),
+    ("Belén Cantero", ("Duna",)),
+    ("Bruno Saavedra", ("Pixel", "Samba")),
+    ("Cecilia Arce", ("Vainilla",)),
+    ("Gabriel Ribera", ("Pipo", "Luna")),
+    ("Mariana Caldén", ("Clementina",)),
+    ("Sofía Bermejo", ("Simón",)),
+    ("Carolina Ferrero", ("Ciruela",)),
+    ("Nicolás Salvatierra", ("Canelo",)),
+    ("Inés Losada", ("Jazmín", "Bambú")),
+    ("Martín Ravel", ("Nilo",)),
+    ("Lucía Olmedo", ("Tita", "Pucho")),
+)
 
 VET_NAMES = (
     "Huella Lunar", "Bigotes del Sur", "Casa Jacarandá", "Ronda Felina", "Pata Mansa",

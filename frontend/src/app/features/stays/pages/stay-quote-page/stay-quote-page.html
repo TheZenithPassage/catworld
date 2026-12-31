@@ -1,0 +1,214 @@
+<section class="stay-quote-page cw-page cw-page--work">
+  @let labels = copy();
+  <header class="page-header">
+    <div class="heading-with-help">
+      <h2>{{ labels.title }}</h2>
+      <app-section-help [questions]="[{ topic: 'quote' }, { topic: 'estimate' }]" section="quote" />
+    </div>
+  </header>
+
+  <div class="quote-form">
+    <div class="quote-schedule">
+      <div cwHelp="estimate" class="quote-dates" data-practice="quote-arrival">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
+          <mat-label>{{ labels.startDate }}</mat-label>
+          <app-temporal-picker
+            id="quote-start-date"
+            type="date"
+            [value]="startDate()"
+            (valueChange)="startDate.set($event)"
+          />
+          @if (scheduleValidation('quote-start-date'); as message) {
+            <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
+          <mat-label>{{ labels.startTime }}</mat-label>
+          <app-temporal-picker
+            id="quote-start-time"
+            type="time"
+            [value]="startTime()"
+            (valueChange)="startTime.set($event)"
+          />
+          @if (scheduleValidation('quote-start-time'); as message) {
+            <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+          }
+        </mat-form-field>
+      </div>
+      <div class="quote-dates" data-practice="quote-departure">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
+          <mat-label>{{ labels.endDate }}</mat-label>
+          <app-temporal-picker
+            id="quote-end-date"
+            [reference]="startDate()"
+            type="date"
+            [value]="endDate()"
+            (valueChange)="endDate.set($event)"
+          />
+          @if (scheduleValidation('quote-end-date'); as message) {
+            <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" floatLabel="always">
+          <mat-label>{{ labels.endTime }}</mat-label>
+          <app-temporal-picker
+            id="quote-end-time"
+            type="time"
+            [value]="endTime()"
+            (valueChange)="endTime.set($event)"
+          />
+          @if (scheduleValidation('quote-end-time'); as message) {
+            <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+          }
+        </mat-form-field>
+      </div>
+      <mat-form-field
+        appearance="outline"
+        subscriptSizing="dynamic"
+        data-practice="quote-cat-count"
+      >
+        <mat-label>{{ labels.catCount }}</mat-label>
+        <input
+          matInput
+          #cats
+          id="quote-cat-count"
+          type="text"
+          inputmode="numeric"
+          pattern="[0-9]+"
+          [value]="catCount()"
+          [attr.aria-invalid]="catCountError() ? 'true' : null"
+          (focus)="focusCatCount()"
+          (click)="focusCatCount()"
+          (keydown.backspace)="focusCatCount()"
+          (beforeinput)="beforeCatCountInput(cats, $event)"
+          (paste)="pasteCatCount(cats, $event)"
+          (input)="updateCatCount(cats.value, $event)"
+          (change)="confirmCatCount()"
+          (blur)="confirmCatCount()"
+          (keydown.enter)="confirmCatCount()"
+        />
+        @if (catCountError(); as message) {
+          <mat-hint class="quote-warning" role="alert">{{ message }}</mat-hint>
+        }
+      </mat-form-field>
+    </div>
+
+    @let transferCopy = pricingCopy();
+    <fieldset class="quote-transfers">
+      <legend>{{ transferCopy.transferLegs }}</legend>
+      <mat-checkbox
+        data-practice="quote-arrival-transfer"
+        [checked]="arrivalTransfer()"
+        (change)="changeTransfer('arrival', $event.checked)"
+      >
+        {{ transferCopy.arrivalTransfer }}
+      </mat-checkbox>
+      <mat-checkbox
+        [checked]="departureTransfer()"
+        (change)="changeTransfer('departure', $event.checked)"
+      >
+        {{ transferCopy.departureTransfer }}
+      </mat-checkbox>
+      @if (hasTransfer()) {
+        <mat-checkbox [checked]="transferWaived()" (change)="transferWaived.set($event.checked)">
+          {{ transferCopy.transferWaived }}
+        </mat-checkbox>
+      }
+    </fieldset>
+
+    <app-stay-quote-pricing
+      [basis]="basis()"
+      [initialRequest]="returningQuote?.draft?.request"
+      [initialPreview]="returningQuote?.draft?.preview"
+      [initialShowBreakdown]="returningQuote?.showBreakdown ?? false"
+    >
+      <div quoteCopyAction class="quote-copy-action">
+        @let message = copyFeedback();
+        <button
+          mat-stroked-button
+          type="button"
+          id="quote-copy"
+          aria-describedby="quote-copy-note"
+          [disabled]="navigating() || copyingQuote()"
+          [disabledInteractive]="copyingQuote() && !navigating()"
+          (pointerdown)="startQuoteAction($event, 'copy')"
+          (keydown)="startQuoteAction($event, 'copy')"
+          (click)="copyQuote($event)"
+        >
+          <span class="quote-copy-label" [attr.data-size-label]="labels.calculateQuote">
+            <span>{{ quoteEditPending() ? labels.calculateQuote : labels.copyQuote }}</span>
+          </span>
+        </button>
+        <div
+          #copyNote
+          class="quote-copy-note"
+          id="quote-copy-note"
+          [class.quote-copy-note-awaiting]="awaitingQuote() === 'copy'"
+        >
+          <span [style.visibility]="message ? 'hidden' : null">{{ labels.copyScope }}</span>
+          <span class="quote-copy-status" role="status">
+            @if (message === 'quoteCopyFailed') {
+              <button
+                class="quote-copy-recovery quote-warning"
+                id="quote-copy-recovery"
+                type="button"
+                [attr.aria-expanded]="!!manualCopyText()"
+                [attr.aria-controls]="manualCopyText() ? 'quote-copy-text' : null"
+                (click)="revealManualCopy()"
+              >
+                {{ labels.quoteCopyFailed }}
+              </button>
+            } @else if (message) {
+              {{ labels[message] }}
+            }
+          </span>
+        </div>
+      </div>
+    </app-stay-quote-pricing>
+
+    @let bookingMessage = bookingFeedback();
+    <div class="quote-actions cw-action-row">
+      <button mat-stroked-button type="button" (click)="goBack()">{{ labels.back }}</button>
+      <button
+        mat-flat-button
+        type="button"
+        cwHelp="quote"
+        id="quote-book"
+        data-practice="quote-book"
+        [attr.aria-describedby]="bookingMessage ? 'quote-book-note' : null"
+        [disabled]="navigating()"
+        (pointerdown)="startQuoteAction($event, 'book')"
+        (keydown)="startQuoteAction($event, 'book')"
+        (click)="toBooking($event)"
+      >
+        {{ labels.book }}
+      </button>
+    </div>
+    @if (quoteEditPending() || awaitingQuote()) {
+      <div #bookingNote class="quote-book-note" id="quote-book-note">
+        <span class="quote-book-note-reserve" aria-hidden="true">{{
+          labels.quoteReadyToBook
+        }}</span>
+        <span role="status">{{ bookingMessage ? labels[bookingMessage] : '' }}</span>
+      </div>
+    }
+    @if (manualCopyText(); as text) {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ labels.quoteCopyText }}</mat-label>
+        <div class="quote-copy-text">
+          <div class="quote-copy-text-size" aria-hidden="true">{{ text }}</div>
+          <textarea
+            matInput
+            #manualCopyField
+            id="quote-copy-text"
+            rows="1"
+            readonly
+            [value]="text"
+            (focus)="manualCopyField.select()"
+          ></textarea>
+        </div>
+        <mat-hint>{{ labels.quoteCopyInstructions }}</mat-hint>
+      </mat-form-field>
+    }
+  </div>
+</section>

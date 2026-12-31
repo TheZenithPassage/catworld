@@ -1,40 +1,7 @@
-.owner-create-page {
-  display: grid;
-  gap: 1.5rem;
-}
+@use '../../../../shared/profile-form';
 
-.page-header h2,
-.page-header p {
-  margin-bottom: 0;
-}
+@include profile-form.page;
 
 .owner-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-  width: 100%;
-  padding: 1.35rem;
-  border: 1px solid color-mix(in srgb, var(--color-border) 95%, transparent);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
-
-.owner-form mat-form-field {
-  width: 100%;
-}
-
-.owner-form .form-actions,
-.owner-form app-ui-state {
-  grid-column: 1 / -1;
-}
-
-@media (max-width: 700px) {
-  .owner-form {
-    grid-template-columns: 1fr;
-  }
-
-  .owner-form .form-actions,
-  .owner-form app-ui-state {
-    grid-column: auto;
-  }
+  @include profile-form.layout;
 }

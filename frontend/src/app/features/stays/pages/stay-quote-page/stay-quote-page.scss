@@ -1,0 +1,177 @@
+.stay-quote-page,
+.quote-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.quote-form {
+  min-width: 0;
+  padding: clamp(0.5rem, 3cqi, 1.5rem);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  container-type: inline-size;
+}
+
+.quote-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.quote-schedule > mat-form-field {
+  flex: 0 1 9.5rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.quote-dates {
+  flex: 1 1 min(100%, 20rem);
+  min-inline-size: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 0.5rem;
+}
+
+.quote-dates mat-form-field {
+  flex: 1 1 8.25rem;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.quote-dates mat-form-field:first-child {
+  flex: 1.4 1 11.5rem;
+}
+
+@container (width < 20rem) {
+  .quote-schedule > mat-form-field {
+    flex-basis: 100%;
+  }
+}
+
+.quote-warning {
+  color: var(--mat-sys-error);
+}
+
+.quote-transfers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.quote-transfers mat-checkbox {
+  flex: 0 1 min(100%, 12rem);
+  min-width: 0;
+}
+
+.quote-transfers legend {
+  padding-inline: 0.35rem;
+  color: var(--color-text-heading);
+  font-weight: 650;
+}
+
+.quote-actions {
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--color-border);
+}
+
+.quote-copy-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+}
+
+.quote-copy-action > button {
+  min-block-size: 2.75rem;
+}
+
+.quote-copy-label {
+  display: grid;
+}
+
+.quote-copy-label > span,
+.quote-copy-label::after {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+
+.quote-copy-label::after {
+  content: attr(data-size-label);
+  visibility: hidden;
+}
+
+.quote-copy-note,
+.quote-book-note {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+// Keep the explanation's space while reporting success or failure.
+.quote-copy-note > span,
+.quote-book-note > span {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+
+// The ready message can wrap onto an extra line after the calculation settles.
+.quote-copy-note-awaiting {
+  scroll-margin-block-end: 1lh;
+}
+
+.quote-copy-recovery {
+  position: relative;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+// Extend the tap target into the surrounding gap without moving the actions.
+.quote-copy-recovery::after {
+  position: absolute;
+  inset: -3px 0;
+  content: '';
+}
+
+.quote-copy-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.quote-copy-text > * {
+  grid-area: 1 / 1;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+// Size the field to its wrapped text while keeping the textarea's native selection.
+.quote-copy-text-size {
+  visibility: hidden;
+}
+
+.quote-copy-text > textarea {
+  resize: none;
+}
+
+.quote-book-note-reserve {
+  visibility: hidden;
+}

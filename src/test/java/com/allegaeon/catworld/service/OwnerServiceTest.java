@@ -386,6 +386,7 @@ class OwnerServiceTest {
         UUID ownerId = UUID.randomUUID();
         Owner owner = owner(ownerId, creator("staff"));
         OwnerRequestDTO request = OwnerRequestDTO.builder()
+                .expectedEditVersion(0L)
                 .fullName("Updated Owner")
                 .primaryPhone("987654321")
                 .build();
@@ -395,9 +396,8 @@ class OwnerServiceTest {
                 .canDelete(true)
                 .build();
 
-        when(ownerRepository.findById(ownerId)).thenReturn(Optional.of(owner));
+        when(ownerRepository.findByIdForUpdate(ownerId)).thenReturn(Optional.of(owner));
         when(ownerMapper.updateEntity(owner, request)).thenReturn(owner);
-        when(ownerRepository.save(owner)).thenReturn(owner);
         when(deletionAuthorizationPolicy.canDelete(owner.getCreatedBy(), CREATED_AT)).thenReturn(true);
         when(ownerRepository.existsByIdAndCatsIsNotEmpty(ownerId)).thenReturn(false);
         when(stayRepository.existsByOwner_Id(ownerId)).thenReturn(false);

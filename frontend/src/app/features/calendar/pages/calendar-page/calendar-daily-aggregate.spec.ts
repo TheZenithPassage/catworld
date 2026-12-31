@@ -1,5 +1,5 @@
 import { Stay } from '../../../stays/models/stay.model';
-import { getCalendarDailyAggregates } from './calendar-daily-aggregate';
+import { getCalendarDailyAggregates, getCalendarDailyStays } from './calendar-daily-aggregate';
 
 describe('getCalendarDailyAggregates', () => {
   it('counts unique cats and locale-sorts accented names across inclusive local dates', () => {
@@ -60,6 +60,33 @@ describe('getCalendarDailyAggregates', () => {
     expect(
       getCalendarDailyAggregates([cancelledStay]).find(({ date }) => date === '2099-01-31'),
     ).toBeUndefined();
+  });
+
+  it('respects a historical early release for attendance and keeps the scheduled departure', () => {
+    const released = createStay({
+      status: 'CHECKED_OUT',
+      endAt: '2099-02-04T17:00:00',
+      effectiveEndAt: '2099-02-01T10:00:00',
+    });
+    const consecutive = createStay({
+      stayId: 'stay-2',
+      startAt: '2099-02-01T11:00:00',
+      endAt: '2099-02-04T18:00:00',
+    });
+
+    expect(
+      getCalendarDailyStays([released, consecutive], '2099-02-02').continuing.map(
+        ({ stay }) => stay.stayId,
+      ),
+    ).toEqual(['stay-2']);
+    const aggregates = getCalendarDailyAggregates([released]);
+    expect(aggregates.some(({ date }) => date === '2099-02-02')).toBe(false);
+    expect(aggregates.find(({ date }) => date === '2099-02-04')?.participants[0].hasExit).toBe(
+      true,
+    );
+    expect(getCalendarDailyStays([released], '2099-02-04').departure[0].scheduledAt).toBe(
+      released.endAt,
+    );
   });
 
   it('uses owner names and stable IDs as deterministic tie-breakers', () => {

@@ -1,45 +1,191 @@
-<header class="daily-summary-header">
-  <h2 mat-dialog-title>{{ text().calendar.dailySummary.title }}</h2>
-  <p class="daily-summary-date">
-    <span>{{ text().calendar.dailySummary.dateLabel }}:</span>
-    <strong>{{ formattedDate() }}</strong>
-  </p>
-  <p class="daily-summary-total">{{ totalLabel() }}</p>
-</header>
+@let count = data.count();
+@let loadState = data.staysLoadState();
+@let hiddenStays = data.staysHiddenByFilters();
 
-<mat-dialog-content>
-  <ul class="daily-summary-participants">
-    @for (participant of data.participants; track participant.catId) {
-      <li class="daily-summary-participant">
-        <span class="daily-summary-participant__identity">
-          {{ participant.catName }} — {{ participant.ownerName }}
-        </span>
-        @if (participant.hasEntry || participant.hasExit) {
-          <span class="daily-summary-participant__movements">
-            @if (participant.hasEntry) {
-              <span class="daily-summary-movement daily-summary-movement--entry">
-                {{ text().calendar.dailySummary.entry }}
-              </span>
-            }
-            @if (participant.hasExit) {
-              <span class="daily-summary-movement daily-summary-movement--exit">
-                {{ text().calendar.dailySummary.exit }}
-              </span>
-            }
-          </span>
+<div class="daily-summary-scroll">
+  <header class="daily-summary-header">
+    <div class="daily-summary-heading">
+      <p>{{ text().calendar.dailySummary.title }}</p>
+      <button
+        mat-icon-button
+        type="button"
+        class="daily-summary-close cw-dismiss"
+        data-practice-close
+        [aria-label]="text().calendar.dailySummary.close"
+        [mat-dialog-close]="true"
+      >
+        <span class="clear-glyph" aria-hidden="true"></span>
+      </button>
+    </div>
+    <h2 #dayTitle id="calendar-day-title" class="daily-summary-date" tabindex="-1">
+      {{ formattedDate() }}
+    </h2>
+    <div role="status">
+      @if (count || (loadState === 'ready' && !hiddenStays)) {
+        <p class="daily-summary-total">{{ totalLabel() }}</p>
+      }
+      @if (count && hiddenStays && loadState === 'ready') {
+        <p class="daily-summary-message">{{ text().calendar.dailySummary.partiallyFiltered }}</p>
+      }
+      @switch (loadState) {
+        @case ('loading') {
+          <p class="daily-summary-message">{{ text().calendar.loading }}</p>
         }
-      </li>
+        @case ('error') {
+          @if (count) {
+            <p id="calendar-day-refresh-status" class="daily-summary-message">
+              {{ text().calendar.dailySummary.stale }}
+            </p>
+          }
+        }
+      }
+    </div>
+    @if (count && loadState === 'error') {
+      <button
+        mat-stroked-button
+        type="button"
+        class="daily-summary-retry"
+        aria-describedby="calendar-day-refresh-status"
+        (click)="dayTitle.focus(); data.retryStays()"
+      >
+        {{ text().calendar.dailySummary.retryCalendar }}
+      </button>
     }
-  </ul>
-</mat-dialog-content>
+  </header>
+
+  <mat-dialog-content class="daily-summary-body">
+    @if (!count) {
+      @if (loadState === 'error') {
+        <app-ui-state
+          kind="error"
+          [message]="text().calendar.dailySummary.unverified"
+          [actionLabel]="text().calendar.dailySummary.retryCalendar"
+          (actionTriggered)="dayTitle.focus(); data.retryStays()"
+        />
+      } @else if (loadState === 'ready') {
+        <app-ui-state
+          kind="empty"
+          [message]="
+            hiddenStays
+              ? text().calendar.dailySummary.emptyFiltered
+              : text().calendar.dailySummary.empty
+          "
+        />
+      }
+    }
+    @for (kind of movementKinds; track kind) {
+      @if (data.stays()[kind]; as movements) {
+        @if (movements.length) {
+          <section class="daily-summary-section" [attr.data-movement]="kind">
+            <h3>
+              {{
+                kind === 'continuing'
+                  ? text().calendar.dailySummary.movements.continuing
+                  : text().calendar.dailySummary.scheduled[kind]
+              }}
+            </h3>
+            <ul class="daily-summary-participants">
+              @for (movement of movements; track movement.stay.stayId) {
+                <li class="daily-summary-participant">
+                  @if (kind === 'arrival' && guide.saved() === movement.stay.stayId) {
+                    <p class="guided-arrival" tabindex="-1">{{ guide.text().day }}</p>
+                  }
+                  <div class="daily-summary-participant__identity">
+                    <button
+                      mat-button
+                      type="button"
+                      class="summary-link cw-inline-link"
+                      [attr.data-practice-open-stay]="movement.stay.stayId"
+                      [attr.aria-label]="catNames(movement) + ' · ' + movement.stay.ownerName"
+                      (click)="data.openStay(movement.stay.stayId)"
+                    >
+                      {{ catNames(movement) }}
+                    </button>
+                    <span>{{ movement.stay.ownerName }}</span>
+                  </div>
+                  @if (movement.scheduledAt; as scheduledAt) {
+                    <span class="daily-summary-participant__movements">
+                      <time [attr.datetime]="scheduledAt">{{ scheduledTime(scheduledAt) }}</time>
+                      @if (movement.transfer && kind !== 'continuing') {
+                        <span class="cw-transfer-label">
+                          <span class="cw-transfer-icon" aria-hidden="true"></span>
+                          {{ text().calendar.transferIndicators[kind] }}
+                        </span>
+                      }
+                    </span>
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+        }
+      }
+    }
+    @if (preparationError() && loadState === 'ready') {
+      <app-ui-state
+        kind="error"
+        [message]="text().calendar.dailySummary.preparationError"
+        [actionLabel]="text().calendar.actions.retry"
+        (actionTriggered)="dayTitle.focus(); loadPreparation()"
+      />
+    }
+    @if (actionableStays().length) {
+      <section class="daily-summary-section daily-summary-notices">
+        <h3>{{ text().calendar.dailySummary.notices }}</h3>
+        <ul class="daily-summary-participants">
+          @for (stay of actionableStays(); track stay.id) {
+            @for (cat of stay.cats; track cat.id) {
+              @let reviews = cat.pendingReviews ?? [];
+              @if (cat.vaccineWarnings.length || reviews.length) {
+                @let subject = cat.name + ' · ' + stay.owner.fullName;
+                <li class="daily-summary-notice">
+                  <div class="daily-summary-notice__identity">
+                    @if (cat.vaccineWarnings.length) {
+                      <button
+                        mat-button
+                        type="button"
+                        class="summary-link cw-inline-link"
+                        [attr.aria-label]="subject"
+                        (click)="openCat(cat.id)"
+                      >
+                        {{ cat.name }}
+                      </button>
+                    } @else {
+                      <strong>{{ cat.name }}</strong>
+                    }
+                    <span>{{ stay.owner.fullName }}</span>
+                  </div>
+                  @for (warning of cat.vaccineWarnings; track warning.vaccineType) {
+                    <span>{{ vaccineLabel(warning) }}</span>
+                  }
+                  @for (review of reviews; track review.id) {
+                    <a
+                      class="summary-link cw-inline-link"
+                      routerLink="/cat-intake"
+                      [queryParams]="{ reviewId: review.id, returnUrl: data.returnUrl }"
+                      [attr.data-review-id]="review.id"
+                      [attr.aria-label]="
+                        text().calendar.dailySummary.pendingReview + ' · ' + subject
+                      "
+                    >
+                      {{ text().calendar.dailySummary.pendingReview }}
+                    </a>
+                  }
+                </li>
+              }
+            }
+          }
+        </ul>
+      </section>
+    }
+  </mat-dialog-content>
+</div>
 
 <mat-dialog-actions align="end">
-  <button
-    mat-flat-button
-    type="button"
-    [aria-label]="text().calendar.dailySummary.close"
-    [mat-dialog-close]="true"
-  >
-    {{ text().calendar.dailySummary.close }}
-  </button>
+  <a mat-stroked-button routerLink="/stays/quote" [queryParams]="bookingParams">
+    {{ text().calendar.actions.quote }}
+  </a>
+  <a mat-flat-button routerLink="/stays/new" [queryParams]="bookingParams">
+    {{ text().calendar.actions.createStay }}
+  </a>
 </mat-dialog-actions>

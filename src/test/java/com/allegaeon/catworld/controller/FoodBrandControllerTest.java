@@ -38,6 +38,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -321,6 +322,197 @@ class FoodBrandControllerTest {
         var updated = update(cat, confirmed);
         assertThat(updated.get("litterDetail").asText()).isEqualTo("Own mixed litter");
         assertThat(updated.get("catalogOptionIds").has("litterDetail")).isFalse();
+    }
+
+    @Test
+    void confirmsTheHiddenBrandAndItsVarietyTogetherAndRechecksTheirAvailability() throws Exception {
+        String brand = "Selected brand " + UUID.randomUUID();
+        String variety = "Selected variety";
+        String brandId = publish(admin, Map.of("field", "foodBrand", "name", brand)).get("id").asText();
+        String varietyId = publish(admin, Map.of("field", "foodDetail", "name", variety, "brandId", brandId))
+                .get("id").asText();
+        String otherBrandId = publish(admin, Map.of("field", "foodBrand", "name", "Other " + UUID.randomUUID()))
+                .get("id").asText();
+        String otherVarietyId = publish(admin, Map.of("field", "foodDetail", "name", variety, "brandId", otherBrandId))
+                .get("id").asText();
+        var selected = Map.of("foodBrand", brand, "foodBrandId", brandId, "foodDetail", variety,
+                "foodVarietyId", varietyId);
+        var confirmation = Map.of("foodBrand", brand, "foodDetail", variety);
+        var retry = new LinkedHashMap<String, Object>(selected);
+        retry.put("confirmedCatalogText", confirmation);
+
+        mvc.perform(catalogChange(admin, "foodBrand", brandId, Map.of("active", false))).andExpect(status().isOk());
+        mvc.perform(createRequest(staff, selected)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED"))
+                .andExpect(jsonPath("$.fields.foodBrand").value(brand))
+                .andExpect(jsonPath("$.fields.foodDetail").value(variety));
+        var invalid = new LinkedHashMap<>(retry);
+        invalid.put("foodVarietyId", otherVarietyId);
+        mvc.perform(createRequest(staff, invalid)).andExpect(status().isBadRequest());
+        invalid.put("foodVarietyId", varietyId);
+        invalid.put("foodDetail", "Unrelated description");
+        mvc.perform(createRequest(staff, invalid)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED"))
+                .andExpect(jsonPath("$.fields.foodDetail").value("Unrelated description"));
+
+        mvc.perform(catalogChange(admin, "foodBrand", brandId, Map.of("active", true))).andExpect(status().isOk());
+        mvc.perform(createRequest(staff, retry)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_SELECTION_CHANGED"))
+                .andExpect(jsonPath("$.field").value("foodBrand"))
+                .andExpect(jsonPath("$.reason").value("selectAgain"));
+        var linked = create(staff, selected);
+        assertThat(linked.get("foodBrandId").asText()).isEqualTo(brandId);
+        assertThat(linked.get("catalogOptionIds").get("foodDetail").asText()).isEqualTo(varietyId);
+
+        mvc.perform(catalogChange(admin, "foodDetail", varietyId, Map.of("active", false))).andExpect(status().isOk());
+        mvc.perform(createRequest(staff, selected)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.fields.foodDetail").value(variety))
+                .andExpect(jsonPath("$.fields.foodBrand").doesNotExist());
+        mvc.perform(catalogChange(admin, "foodDetail", varietyId, Map.of("active", true))).andExpect(status().isOk());
+        var observedRetirement = new LinkedHashMap<String, Object>(selected);
+        observedRetirement.put("unavailableCatalogFields", List.of("foodDetail"));
+        mvc.perform(createRequest(staff, observedRetirement)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_SELECTION_CHANGED"))
+                .andExpect(jsonPath("$.field").value("foodDetail"));
+
+        mvc.perform(catalogChange(admin, "foodBrand", brandId, Map.of("active", false))).andExpect(status().isOk());
+        var local = create(staff, retry);
+        assertThat(local.get("foodBrandId").isNull()).isTrue();
+        assertThat(local.get("catalogOptionIds").has("foodDetail")).isFalse();
+        assertThat(local.get("foodBrand").asText()).isEqualTo(brand);
+        assertThat(local.get("foodDetail").asText()).isEqualTo(variety);
+    }
+
+    @Test
+    void deletedFoodSelectionsCanBeConfirmedAsTextAfterHomonymsArePublishedDuringEdit() throws Exception {
+        String brand = "Deleted brand " + UUID.randomUUID();
+        String variety = "Same variety";
+        String retiredBrandId = publish(admin, Map.of("field", "foodBrand", "name", brand)).get("id").asText();
+        String retiredVarietyId = publish(admin, Map.of("field", "foodDetail", "name", variety, "brandId", retiredBrandId))
+                .get("id").asText();
+        var cat = create(staff, Map.of("color", "Black"));
+        var selected = Map.of("foodBrand", brand, "foodBrandId", retiredBrandId, "foodDetail", variety,
+                "foodVarietyId", retiredVarietyId, "foodVarietyBrandId", retiredBrandId, "color", "Grey");
+        mvc.perform(delete(PROFILE_OPTIONS + "/manage/foodBrand/{id}", retiredBrandId)
+                .with(httpBasic(admin.getUsername(), PASSWORD))).andExpect(status().isNoContent());
+        mvc.perform(updateRequest(cat, selected)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED"))
+                .andExpect(jsonPath("$.fields.foodBrand").value(brand))
+                .andExpect(jsonPath("$.fields.foodDetail").value(variety));
+
+        String replacement = publish(admin, Map.of("field", "foodBrand", "name", brand)).get("id").asText();
+        String replacementVariety = publish(admin, Map.of("field", "foodDetail", "name", variety, "brandId", replacement))
+                .get("id").asText();
+        var converted = new LinkedHashMap<String, Object>(selected);
+        converted.put("confirmedCatalogText", Map.of("foodBrand", brand, "foodDetail", "Other wording"));
+        mvc.perform(updateRequest(cat, converted)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED"));
+        assertThat(cats.findById(UUID.fromString(cat.get("id").asText())).orElseThrow().getColor()).isEqualTo("Black");
+
+        converted.put("confirmedCatalogText", Map.of("foodBrand", brand, "foodDetail", variety));
+        var mismatched = new LinkedHashMap<>(converted);
+        mismatched.put("foodVarietyBrandId", replacement);
+        mvc.perform(updateRequest(cat, mismatched)).andExpect(status().isBadRequest());
+        mismatched.put("foodVarietyBrandId", retiredBrandId);
+        mismatched.put("foodVarietyId", replacementVariety);
+        mvc.perform(updateRequest(cat, mismatched)).andExpect(status().isBadRequest());
+
+        var local = update(cat, converted);
+        assertThat(local.get("foodBrand").asText()).isEqualTo(brand);
+        assertThat(local.get("foodDetail").asText()).isEqualTo(variety);
+        assertThat(local.get("foodBrandId").isNull()).isTrue();
+        assertThat(local.get("catalogOptionIds").has("foodDetail")).isFalse();
+        var updated = update(local, Map.of("foodBrandId", replacement, "foodVarietyId", replacementVariety));
+        assertThat(updated.get("foodBrandId").asText()).isEqualTo(replacement);
+        assertThat(updated.get("catalogOptionIds").get("foodDetail").asText()).isEqualTo(replacementVariety);
+    }
+
+    @Test
+    void retypingTheSameVarietyUnderAnotherBrandUsesThatBrandsCatalogOrRequiresConfirmation() throws Exception {
+        String first = publish(admin, Map.of("field", "foodBrand", "name", "Old diet " + UUID.randomUUID()))
+                .get("id").asText();
+        String second = publish(admin, Map.of("field", "foodBrand", "name", "New diet " + UUID.randomUUID()))
+                .get("id").asText();
+        String detail = "Adult sensitive";
+        String originalVariety = publish(admin, Map.of("field", "foodDetail", "name", detail, "brandId", first))
+                .get("id").asText();
+        var localDraft = create(staff, Map.of("foodBrandId", first, "foodVarietyId", originalVariety));
+        var matchDraft = create(staff, Map.of("foodBrandId", first, "foodVarietyId", originalVariety));
+        var omittedDraft = create(staff, Map.of("foodBrandId", first, "foodVarietyId", originalVariety));
+        var change = Map.of("foodBrandId", second, "foodDetail", detail);
+
+        mvc.perform(updateRequest(localDraft, change)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED"))
+                .andExpect(jsonPath("$.fields.foodDetail").value(detail));
+        var local = update(localDraft, Map.of("foodBrandId", second, "foodDetail", detail,
+                "confirmedCatalogText", Map.of("foodDetail", detail)));
+        assertThat(local.get("foodDetail").asText()).isEqualTo(detail);
+        assertThat(local.get("catalogOptionIds").has("foodDetail")).isFalse();
+
+        String newVariety = publish(admin, Map.of("field", "foodDetail", "name", detail, "brandId", second))
+                .get("id").asText();
+        var matched = update(matchDraft, change);
+        assertThat(matched.get("catalogOptionIds").get("foodDetail").asText()).isEqualTo(newVariety);
+        var omitted = update(omittedDraft, Map.of("foodBrandId", second));
+        assertThat(omitted.get("foodDetail").asText()).isEqualTo(detail);
+        assertThat(omitted.get("catalogOptionIds").has("foodDetail")).isFalse();
+    }
+
+    @Test
+    void renamedAndHiddenProfileOptionRetainsConfirmedWordingAndExistingLinks() throws Exception {
+        String field = "lastInternalDewormerName";
+        String literal = "Historic treatment " + UUID.randomUUID();
+        String id = publish(admin, Map.of("field", field, "name", literal)).get("id").asText();
+        var selected = Map.of(field, literal, "catalogOptionIds", Map.of(field, id));
+        var linked = create(staff, selected);
+        String renamed = "New " + literal;
+        mvc.perform(catalogChange(admin, field, id, Map.of("name", renamed))).andExpect(status().isOk());
+        mvc.perform(catalogChange(admin, field, id, Map.of("active", false))).andExpect(status().isOk());
+        publish(admin, Map.of("field", field, "name", literal));
+        var retained = update(linked, Map.of(field, literal, "catalogOptionIds", Map.of(field, id), "color", "Gray"));
+        assertThat(retained.get("catalogOptionIds").get(field).asText()).isEqualTo(id);
+        assertThat(retained.get(field).asText()).isEqualTo(renamed);
+
+        mvc.perform(createRequest(staff, selected)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED"))
+                .andExpect(jsonPath("$.fields." + field).value(literal));
+        mvc.perform(createRequest(staff, Map.of("breed", literal, "catalogOptionIds", Map.of("breed", id))))
+                .andExpect(status().isBadRequest());
+        var retry = new LinkedHashMap<String, Object>(selected);
+        retry.put("confirmedCatalogText", Map.of(field, "Different wording"));
+        mvc.perform(createRequest(staff, retry)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.fields." + field).value(literal));
+        retry.put("confirmedCatalogText", Map.of(field, literal));
+        var local = create(staff, retry);
+        assertThat(local.get(field).asText()).isEqualTo(literal);
+        assertThat(local.get("catalogOptionIds").has(field)).isFalse();
+    }
+
+    @Test
+    void deletedOwnLitterRetainsItsLiteralAndAFlagAloneDoesNotChangeNormalMatching() throws Exception {
+        String literal = "Deleted litter " + UUID.randomUUID();
+        String id = publish(admin, Map.of("field", "litterDetail", "name", literal)).get("id").asText();
+        mvc.perform(delete(PROFILE_OPTIONS + "/manage/litterDetail/{id}", id)
+                .with(httpBasic(admin.getUsername(), PASSWORD))).andExpect(status().isNoContent());
+        var retry = new LinkedHashMap<String, Object>();
+        retry.put("litterDetail", literal);
+        retry.put("litterPreference", "OWN");
+        retry.put("catalogOptionIds", Map.of("litterDetail", id));
+        mvc.perform(createRequest(staff, retry)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAT_CATALOG_TEXT_CONFIRMATION_REQUIRED"))
+                .andExpect(jsonPath("$.fields.litterDetail").value(literal));
+        String replacement = publish(admin, Map.of("field", "litterDetail", "name", literal)).get("id").asText();
+        retry.put("confirmedCatalogText", Map.of("litterDetail", literal));
+        var local = create(staff, retry);
+        assertThat(local.get("litterDetail").asText()).isEqualTo(literal);
+        assertThat(local.get("catalogOptionIds").has("litterDetail")).isFalse();
+
+        mvc.perform(createRequest(staff, Map.of("foodBrandId", replacement, "foodBrand", literal,
+                        "confirmedCatalogText", Map.of("foodBrand", literal))))
+                .andExpect(status().isBadRequest());
+        var typed = create(staff, Map.of("litterDetail", literal, "litterPreference", "OWN",
+                "unavailableCatalogFields", List.of("litterDetail")));
+        assertThat(typed.get("catalogOptionIds").get("litterDetail").asText()).isEqualTo(replacement);
     }
 
     @Test

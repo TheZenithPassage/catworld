@@ -21,6 +21,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
 
@@ -236,15 +237,15 @@ class NightlyReferenceRateMigrationTest {
         migrateFromVersionThree(dataSource);
 
         assertEquals(new java.math.BigDecimal("42"), jdbc.queryForObject(
-                "select nightly_rate from nightly_reference_rates where category = 'ONE_CAT'",
-                java.math.BigDecimal.class));
+                "select nightly_rate from nightly_reference_rates where category = 'ONE_CAT' and effective_from = ?",
+                java.math.BigDecimal.class, LocalDate.of(1000, 1, 1)));
         assertEquals(1, jdbc.queryForObject(
                 """
                 select count(*)
                 from nightly_reference_rate_changes
-                where category = 'ONE_CAT'
+                where category = 'ONE_CAT' and effective_from = ?
                 """,
-                Integer.class));
+                Integer.class, LocalDate.of(1000, 1, 1)));
     }
 
     private byte[] uuidBytes(UUID id) {

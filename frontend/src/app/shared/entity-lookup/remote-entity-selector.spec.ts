@@ -280,6 +280,32 @@ describe('RemoteEntitySelector', () => {
     expect(component.items()).toEqual([]);
   });
 
+  it('associates the initial instruction only with the empty lookup and restores it on clear', () => {
+    const { fixture, component } = setup(true);
+    const hint = 'Find an owner to see their cats';
+    fixture.componentRef.setInput('initialHint', hint);
+    fixture.detectChanges();
+
+    const description = () =>
+      (inputFor(fixture).getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(' ');
+    expect(description()).toContain(hint);
+
+    type(fixture, 'Al');
+    expect(description()).not.toContain(hint);
+    component.select({ id: '1', label: 'Alma' });
+    fixture.detectChanges();
+    expect(description()).not.toContain(hint);
+    component.clear();
+    fixture.detectChanges();
+    expect(description()).toContain(hint);
+    component.markSubmitted();
+    fixture.detectChanges();
+    expect(description()).not.toContain(hint);
+  });
+
   it('requires explicit selection, preserves submit-time required/optional rules, invalidates and clears', () => {
     const { fixture, component } = setup(true);
     const values: Array<Item | null> = [];
@@ -303,6 +329,7 @@ describe('RemoteEntitySelector', () => {
     expect(inputFor(fixture).getAttribute('aria-invalid')).toBe('false');
     vi.advanceTimersByTime(300);
     expect(requests).toHaveLength(0);
+    expect(component.awaitingSelection()).toBe(true);
     expect(component.markSubmitted()).toBe(false);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('mat-error')?.textContent).toContain(
@@ -336,7 +363,9 @@ describe('RemoteEntitySelector', () => {
       fixture.nativeElement.querySelector('.clear-button')?.closest('.lookup-suffix'),
     );
     expect(fixture.nativeElement.querySelector('.lookup-spinner')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.clear-glyph')?.textContent?.trim()).toBe('×');
+    const clear = fixture.nativeElement.querySelector('.clear-button');
+    expect(clear.getAttribute('aria-label')).toBe(component.text().entityLookup.clear);
+    expect(clear.querySelector('.clear-glyph')?.getAttribute('aria-hidden')).toBe('true');
     expect(fixture.nativeElement.querySelector('mat-icon')).toBeNull();
 
     type(fixture, 'Exact label!');

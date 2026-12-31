@@ -14,6 +14,7 @@ describe('VetDetail permanent deletion', () => {
   const detail = (canDelete?: boolean): VetDetailResponse => ({
     vet: {
       id: vetId,
+      editVersion: 0,
       canDelete,
       name: 'Vet Central',
       address: null,

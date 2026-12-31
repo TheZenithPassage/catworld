@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 
 import { API_BASE_URL } from '../../../core/config/api.config';
+import { backgroundReadContext } from '../../../core/auth/background-read';
 import type { StayRelationshipItem } from '../../../shared/entity-detail/relationship.models';
 import type { CatLookup } from '../../cats/models/cat.model';
 import type { OwnerLookup, OwnerLookupCat } from '../../owners/models/owner.model';
@@ -52,6 +53,13 @@ export interface OperationsTaskStayLink extends Pick<
   cats: OwnerLookupCat[];
 }
 
+export interface OperationsTaskStaySummary extends Pick<
+  OperationsTaskStayLink,
+  'startAt' | 'endAt' | 'cats'
+> {
+  owner: { fullName: string };
+}
+
 export interface OperationsTaskLinkResults<T> {
   items: T[];
   hasMore: boolean;
@@ -69,8 +77,10 @@ export class OperationsTaskApiService {
   private readonly http = inject(HttpClient);
   private readonly url = API_BASE_URL + '/operations/tasks';
 
-  list() {
-    return this.http.get<OperationsTask[]>(this.url);
+  list(background = false) {
+    return this.http.get<OperationsTask[]>(this.url, {
+      context: backgroundReadContext(background),
+    });
   }
 
   create(task: CreateOperationsTask) {
@@ -80,6 +90,12 @@ export class OperationsTaskApiService {
   searchLinks(q: string, group?: OperationsTaskLinkKind, page = 0) {
     return this.http.get<OperationsTaskLinkOptions>(this.url + '/link-options', {
       params: group ? { q, group, page } : { q },
+    });
+  }
+
+  staySummary(id: string) {
+    return this.http.get<OperationsTaskStaySummary>(`${API_BASE_URL}/stays/${id}/lookup`, {
+      context: backgroundReadContext(true),
     });
   }
 

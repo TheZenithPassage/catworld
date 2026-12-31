@@ -14,6 +14,12 @@ public enum LitterPreference {
         return legacyValue;
     }
 
+    public static LitterPreference explicitFromLegacyValue(String value) {
+        if (OWN.legacyValue.equals(value)) return OWN;
+        if (SHARED.legacyValue.equals(value)) return SHARED;
+        return null;
+    }
+
     public static LitterPreference fromLegacyValue(String value) {
         if (value == null || value.isBlank()) return null;
         return SHARED.legacyValue.equals(value) ? SHARED : OWN;

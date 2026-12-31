@@ -16,9 +16,12 @@ export function catLitterLabel(
   preference?: CatLitterPreference | null,
   ownDetail?: string | null,
 ): string {
+  if (preference === undefined && value && value !== OWN_LITTER && value !== CATWORLD_LITTER) {
+    return value;
+  }
   const choice = preference === undefined ? catLitterChoice(value) : preference?.toLowerCase();
   if (choice === 'shared') return labels.sharedLitter;
-  if (!choice) return labels.unconfirmedLitter;
+  if (!choice) return value?.trim() || labels.unconfirmedLitter;
   const detail = preference === undefined ? catOwnLitterDetail(value) : ownDetail;
   return detail ? labels.ownLitter + ' · ' + detail : labels.ownLitter;
 }

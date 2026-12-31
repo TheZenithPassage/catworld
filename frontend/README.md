@@ -4,16 +4,24 @@ Angular frontend for the CatWorld cat boarding management application.
 
 ## Features
 
-- Authenticated application shell.
+- Role-aware navigation with a remembered desktop sidebar preference and a phone layout.
 - Owner, cat and vet management screens.
-- Stay creation, editing, cancellation and filtering.
-- Stay detail, backend pricing previews, explicit agreement confirmation,
-  individual payment management and derived payment summaries.
-- Cat profile photo upload and authenticated display; ADMIN-only nightly and
-  transfer rate configuration and sensitive economic activity views.
+- Monthly calendar home with a daily agenda, scheduled stay status and
+  access to upcoming arrivals that need preparation.
+- Stay quotes, reservations with an optional deposit, agreement confirmation
+  and payment management. Stay details and ordinary edits open in dialogs.
+- Internal tasks and administrator-only price and payment history.
+  The [shell](src/app/app.ts) moves destinations to the overflow menu as space changes.
+- Private household intake with per-cat requests, staged vaccination evidence
+  and administrator review. Cat profiles and internal galleries remain protected.
+- ADMIN-only configuration of dated nightly rates, transfer rates and litter rates.
 - Paginated operational overviews and complete record details.
-- Monthly FullCalendar integration.
-- Responsive monthly Calendar foundation with daily-label, daily-count and entry/exit modes; status, Owner and Cat filters preserve the selected representation.
+- Responsive FullCalendar with daily-label, daily-count and entry/exit modes.
+  Status, owner, cat and date filters apply across views. Opening or closing
+  the filter panel preserves drafts and keeps the applied criteria visible.
+  Closing a daily summary returns to the same calendar.
+- [Contextual help](../docs/ARCHITECTURE.md#contextual-help-and-stay-guidance)
+  during ordinary work and optional [isolated practice](../docs/ARCHITECTURE.md#administration-practice-data-and-recovery).
 - English and Spanish interface.
 - Light/dark mode in the public and authenticated shells, with a local browser preference.
 - Angular Material foundation for interactive UI components and application-wide theming.
@@ -54,13 +62,96 @@ npm run build
 npm run test:ci
 ```
 
+### Browser layout check
+
+From `frontend/` with Node.js 22, run:
+
+```bash
+npm ci
+npx playwright-core install chromium
+npm run build
+npm run test:layout
+```
+
+With Chrome already installed, set `CATWORLD_LAYOUT_BROWSER=chrome` in the
+environment to use it and skip the Chromium installation. Rebuild whenever the
+application under test changes.
+
+For browser-specific changes such as replacing a populated date segment,
+run the same checks with a second engine. Install the selected test browser
+with `npx playwright-core install webkit` or `npx playwright-core install firefox`.
+Set `CATWORLD_LAYOUT_BROWSER` to `webkit` or `firefox` for `npm run test:layout`.
+Firefox uses a narrow viewport and touch input without mobile emulation.
+These checks do not exercise a physical phone keyboard.
+
+The check serves the built Angular files inside an isolated browser context and
+intercepts API calls with fictional data. It requires no server, open port or
+credentials and blocks requests to other origins. It signs in, declines the
+practice invitation, signs out and checks the next entrance in motion.
+It restores the session on a direct link and checks the sidebar controls in
+both desktop states, and checks the relative position of the booking dates and
+transfer checkbox. It checks fields inside the form and the payment dialog
+at desktop and phone widths, including the 195 CSS pixel stress case.
+Frontend CI runs the same check in Chrome after the build and unit tests.
+
+### Design QA for a candidate
+
+Run on demand after the build above. Playwright Test defaults to Chromium
+or the same `CATWORLD_LAYOUT_BROWSER=chrome` setting. It uses fictional data,
+the local build, family intake files and the public guide. No live services,
+accounts or private links are needed.
+
+```bash
+npm run test:design
+npx playwright show-report tmp/design-qa/report
+```
+
+On the designated local review host, the [private gallery](../scripts/review-gallery/README.md)
+can preserve and publish selected synthetic comparisons during this run. It is off
+by default. The focused `npm run gallery:capture` selects the journeys with gallery
+checkpoints, including returning to a calendar day, a balance or the intake queue.
+Tag each selected journey with `@gallery` in `design-qa.spec.mjs`. Its checkpoint
+must also be declared in `gallerySteps` in `review-gallery.mjs`. Check the selection
+with `npm run gallery:capture -- --list`. Renaming a journey preserves the selection
+as long as it keeps the tag. Adding a question no longer requires a package change.
+
+Use `npm run test:design -- --grep "Practice"` for a focused rerun. Set
+`CATWORLD_QA_VIDEO=1` for video (`npx playwright install ffmpeg` if needed).
+Use `--trace on` after the npm argument separator to investigate a successful
+interaction. Failures retain traces by default.
+
+For browser-sensitive changes, repeat the affected journey with another
+installed engine. Unset `CATWORLD_LAYOUT_BROWSER` before selecting WebKit or
+Firefox with Playwright Test. For example, check keyboard return under the
+sticky toolbar with `npm run test:design -- --browser=webkit --grep "previous guide field"`.
+The engine flag applies to Design QA. The layout tests use the environment
+variable described above.
+
+The report pairs screenshots with axe findings at sign-in, on the calendar,
+while starting a reservation, entering practice, opening a family request,
+editing the guide and reading it. The editor check moves back by keyboard
+under the publication toolbar. A passed run means the scripted actions and
+scans completed.
+Check the console warnings and the report's violations and incomplete checks.
+They require assessment. Inspect ordinary states too. For a motion judgment,
+replay the interaction with normal motion. Captures can finish animations early.
+The practice test enters on a narrow viewport with reduced motion, then
+resizes the same step to desktop. Its video cannot verify a normal-motion
+transition or an independent desktop entry.
+
+Keep the revision, local differences, browser and scope with the review. The
+next run replaces the local results under `tmp/design-qa/`. Keep useful evidence
+locally before rerunning. Use [the shared review method](https://github.com/TheZenithPassage/product-context/blob/main/skills/design-user-interfaces/SKILL.md#design-qa)
+before accepting any image as a visual reference. These checks complement the
+layout tests and cannot verify real session or data boundaries.
+
 ## Structure
 
 ```text
 src/app/
   core/       authentication, configuration and infrastructure
   features/   feature-specific screens and logic
-  layout/     application shell and navigation
+  app.*       application shell and navigation
   shared/     reusable UI and helpers
 ```
 
@@ -70,60 +161,20 @@ Angular Material and Angular CDK are the default foundation for interactive UI
 components, theming and shared UI behavior in the authenticated administration
 interface.
 
-The global Material theme lives in:
-
-```text
-src/styles.scss
-```
-
-Use component SCSS for local layout, responsive composition and
-product-specific presentation. Keep FullCalendar-specific styling separate
-where Material does not provide the relevant interaction or structure.
-
-Authenticated administration controls should use Angular Material when
-Material provides the matching interaction role. Do not recreate a global
-native-control styling system, create a broad global Material module, or add a
-separate design-system package for CatWorld.
-
-The authenticated application shell is Material-based in `src/app/app.*` and
-keeps the existing route and guard structure. Shared loading, empty and error
-presentation lives in `src/app/shared/ui-state/`; pages still own their data
-fetching, filtering and retry behavior. Material overlays and shell
-interactions use the Angular animations provider configured in
-`src/app/app.config.ts`.
-
-Login, account management, owner create/edit, vet create/edit, cat create/edit
-and stay create/edit forms are Material-based. Keep form state, payload
-shaping, submit behavior and responsive layout in the routed page component
-that owns the form. Use Material field errors for field-level validation and
-`src/app/shared/ui-state/` for page-level loading, backend-error, cross-field
-or selection-error presentation where it matches the current behavior.
-
-Native `<select>` elements may remain only inside `mat-form-field` with
-`matNativeControl`, where Angular Material explicitly supports the native
-select and the short option list does not require the custom `mat-select`
-overlay. Calendar app-owned filters, display options, stays overview status
-filters and shared stay search filters are Material-based. FullCalendar
-vendor-owned controls remain a documented integration boundary.
+Start with [frontend responsibilities](../docs/ARCHITECTURE.md#frontend-ui-foundation)
+when changing shared controls, overlay behavior or an integration with
+FullCalendar. Pages own their form state, payloads, validation timing and
+navigation. Consult the [shared layout](../docs/ARCHITECTURE.md#styling-responsibilities)
+before changing local spacing. [Date and time entry](../docs/ARCHITECTURE.md#date-and-time-entry)
+is shared between administration and practice.
 
 ## Theme preference
 
-Use the **Dark mode / Modo oscuro** toggle beside the language action on login
-or in the authenticated header. Its pressed state indicates dark mode. It works
-for both ADMIN and STAFF and does not change navigation, forms or authentication.
-
-An explicit light/dark selection is stored as `catworld.theme` in this browser
-and survives reload, login and logout. It is not an account setting. Without a
-valid saved choice the app follows the OS, including live changes; unavailable
-OS detection falls back to light. Inferred themes are not saved. Clearing that
-storage key restores OS-following behavior on the next load. When storage fails,
-an explicit choice still applies for the current page.
-
-`src/index.html` resolves the first visible theme synchronously, before Angular.
-`src/app/core/theme/theme.service.ts` maintains the same policy while running.
-`src/styles.scss` defines both Material palettes and application tokens at the
-document root so menus, dialogs and other CDK overlays inherit the active theme.
-Keep local surfaces token-based; FullCalendar owns its event/status color pairs.
+The theme choice belongs to the browser and applies across sign-in and
+sign-out. [Theme initialization and updates](../docs/ARCHITECTURE.md#material-theming)
+must agree across first paint, the running application and overlays. The
+standalone intake site has independent styles and receives shared artwork
+and fonts through the [frontend image build](Dockerfile).
 
 ## Production
 

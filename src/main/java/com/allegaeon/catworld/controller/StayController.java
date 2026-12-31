@@ -16,6 +16,9 @@ import com.allegaeon.catworld.dto.StayCreationPricingPreviewRequestDTO;
 import com.allegaeon.catworld.dto.StayDatePricingPreviewRequestDTO;
 import com.allegaeon.catworld.dto.StayPricingPreviewResponseDTO;
 import com.allegaeon.catworld.dto.StayDatePricingPreviewResponseDTO;
+import com.allegaeon.catworld.dto.StayQuoteCommitRequestDTO;
+import com.allegaeon.catworld.dto.StayQuoteRequestDTO;
+import com.allegaeon.catworld.dto.StayQuoteResponseDTO;
 import com.allegaeon.catworld.service.IStayService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +27,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.UUID;
 import com.allegaeon.catworld.dto.relationship.CatRelationshipItem;
 import com.allegaeon.catworld.dto.relationship.RelationshipPage;
@@ -40,6 +44,8 @@ import com.allegaeon.catworld.dto.StayDateMatchMode;
 @RestController
 @RequestMapping("/api/stays")
 public class StayController {
+
+    public static final String STAYS_REFRESH_HEADER = "X-Stays-Refresh-After-Ms";
 
     private final IStayService stayService;
 
@@ -65,7 +71,8 @@ public class StayController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
             @RequestParam(required = false) StayDateMatchMode dateMatchMode) {
         StayDateFilter dates = new StayDateFilter(dateFrom, dateTo, dateMatchMode);
-        return ResponseEntity.ok(dates.active() ? stayService.getAllStays(dates) : stayService.getAllStays());
+        List<StayResponseDTO> stays = dates.active() ? stayService.getAllStays(dates) : stayService.getAllStays();
+        return withScheduledRefresh(stays, stayService.nextScheduledRefreshDelayMillis(stays));
     }
 
     @GetMapping("/overview")
@@ -77,18 +84,28 @@ public class StayController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
             @RequestParam(required = false) StayDateMatchMode dateMatchMode) {
-        return ResponseEntity.ok(stayService.getStayOverview(page, statuses, ownerId, catId,
-                new StayDateFilter(dateFrom, dateTo, dateMatchMode)));
+        StayDateFilter dates = new StayDateFilter(dateFrom, dateTo, dateMatchMode);
+        // Calculate before reading the page so a boundary crossed during the read cannot be missed.
+        OptionalLong refreshDelay = stayService.nextScheduledOverviewRefreshDelayMillis(statuses, ownerId, catId, dates);
+        return withScheduledRefresh(stayService.getStayOverview(page, statuses, ownerId, catId, dates), refreshDelay);
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<StayResponseDTO> getStay(@PathVariable UUID id) {
-        return ResponseEntity.ok(stayService.getStay(id));
+        StayResponseDTO stay = stayService.getStay(id);
+        return withScheduledRefresh(stay, stayService.nextScheduledRefreshDelayMillis(List.of(stay)));
     }
 
     @GetMapping("/{id}/detail")
     public ResponseEntity<StayDetailResponse> getStayDetail(@PathVariable UUID id) {
-        return ResponseEntity.ok(stayService.getStayDetail(id));
+        StayDetailResponse stay = stayService.getStayDetail(id);
+        return withScheduledRefresh(stay, stayService.nextScheduledRefreshDelayMillis(stay));
+    }
+
+    private static <T> ResponseEntity<T> withScheduledRefresh(T body, OptionalLong refreshDelay) {
+        var response = ResponseEntity.ok();
+        refreshDelay.ifPresent(delay -> response.header(STAYS_REFRESH_HEADER, Long.toString(delay)));
+        return response.body(body);
     }
 
     @GetMapping("/{id}/cats")
@@ -129,6 +146,18 @@ public class StayController {
     public PendingPricePreviewDTO previewPendingPrice(@PathVariable UUID id,
             @RequestBody PendingPricePreviewRequestDTO request) {
         return stayService.previewPendingPrice(id, request);
+    }
+
+    @PostMapping("/{id}/first-price-preview")
+    public StayQuoteResponseDTO previewFirstPrice(@PathVariable UUID id,
+            @Valid @RequestBody StayQuoteRequestDTO quote) {
+        return stayService.previewFirstPrice(id, quote);
+    }
+
+    @PatchMapping("/{id}/first-price")
+    public StayResponseDTO agreeFirstPrice(@PathVariable UUID id,
+            @Valid @RequestBody StayQuoteCommitRequestDTO request) {
+        return stayService.agreeFirstPrice(id, request);
     }
 
     @PatchMapping("/{id}/agreed-amount")

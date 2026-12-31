@@ -4,6 +4,7 @@ import com.allegaeon.catworld.dto.relationship.*;
 import com.allegaeon.catworld.exception.BadRequestException;
 import com.allegaeon.catworld.model.Cat;
 import com.allegaeon.catworld.model.Stay;
+import com.allegaeon.catworld.model.StaySchedule;
 import org.springframework.data.domain.Page;
 
 import java.util.List;
@@ -28,8 +29,8 @@ final class RelationshipResponses {
                 cat.getOwner().isDeceased());
     }
 
-    static StayRelationshipItem stay(Stay stay) {
-        return new StayRelationshipItem(stay.getId(), stay.getStartAt(), stay.getEndAt(), stay.status());
+    static StayRelationshipItem stay(Stay stay, StaySchedule schedule) {
+        return new StayRelationshipItem(stay.getId(), stay.getStartAt(), stay.getEndAt(), stay.statusAt(schedule));
     }
 
     static <S, T> RelationshipPreview<T> preview(Page<S> source, Function<S, T> mapper) {

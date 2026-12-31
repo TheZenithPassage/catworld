@@ -1,3 +1,6 @@
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { ActivitySummarySnapshot, composeActivitySummary } from '../../models/filter-summary';
 import { ACTIVITY_SUMMARY_TRANSLATIONS } from '../../../../core/i18n/translations/sensitive-activity-summary.translations';
 import { StayDateFiltersComponent } from '../../../../shared/stay-date-filters/stay-date-filters';
@@ -15,6 +18,7 @@ import {
   inject,
   signal,
   viewChild,
+  viewChildren,
   afterRenderEffect,
   computed,
   effect,
@@ -24,17 +28,18 @@ import { MatButton } from '@angular/material/button';
 import { MatCard, MatCardContent } from '@angular/material/card';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
-import { MatInput } from '@angular/material/input';
 import { MatDialog } from '@angular/material/dialog';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 
+import { formatRecordedPesos } from '../../../stays/utils/stay-money.util';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
-import { NativeBadInputDirective } from '../../../../shared/forms/native-bad-input.directive';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
+import { nightlyRatePeriodLabel } from '../../../nightly-rates/models/nightly-reference-rate.model';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { SensitiveActivityDetailDialog } from '../../components/sensitive-activity-detail-dialog/sensitive-activity-detail-dialog';
 import { SensitiveEconomicActivityApiService } from '../../data-access/sensitive-economic-activity-api.service';
@@ -82,9 +87,15 @@ interface ResolvedTemporalFilter {
 const ID_FILTER_KEYS: readonly IdFilterKey[] = ['actorId', 'ownerId', 'catId', 'stayId'];
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-sensitive-activity-page',
   imports: [
+    TemporalPicker,
+    ContextHelp,
+    SectionHelp,
+    HelpTarget,
     FormsModule,
     RemoteEntitySelector,
     StayDateFiltersComponent,
@@ -96,10 +107,9 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
     MatCardContent,
     MatError,
     MatFormField,
-    MatInput,
     MatLabel,
     MatPaginator,
-    NativeBadInputDirective,
+    PaginatorLayout,
     UiStateComponent,
   ],
   templateUrl: './sensitive-activity-page.html',
@@ -130,6 +140,7 @@ export class SensitiveActivityPage {
   readonly exactLoading = signal(false);
   readonly exactError = signal(false);
   readonly stayDates = viewChild(StayDateFiltersComponent);
+  private readonly occurrenceEditors = viewChildren(TemporalPicker);
   readonly nativeOccurrenceInvalid = signal(false);
   readonly unresolvedSelectors = signal({ actorId: false, ownerId: false, catId: false });
   readonly dateFilters = computed<StayDateFilters>(() => ({
@@ -210,6 +221,7 @@ export class SensitiveActivityPage {
   private candidateCriteria = '';
 
   readonly text = this.i18n.text;
+
   readonly dateLocale = this.i18n.dateLocale;
   readonly eventTypes = SENSITIVE_EVENT_TYPES;
   readonly filters = signal<SensitiveActivityFilters>({ ...EMPTY_SENSITIVE_ACTIVITY_FILTERS });
@@ -358,15 +370,6 @@ export class SensitiveActivityPage {
     });
   }
 
-  captureOccurrenceValidity(event: Event): void {
-    const form = event.currentTarget as HTMLFormElement;
-    this.nativeOccurrenceInvalid.set(
-      Array.from(form.querySelectorAll<HTMLInputElement>('input[type="datetime-local"]')).some(
-        (input) => !input.validity.valid,
-      ),
-    );
-  }
-
   updateFilter(key: keyof SensitiveActivityFilters, value: string): void {
     if (
       ['ownerId', 'catId', 'stayFrom', 'stayTo', 'stayDateMatchMode'].includes(key) &&
@@ -377,6 +380,7 @@ export class SensitiveActivityPage {
 
     this.selectionConflict.set(Boolean(this.filters().ownerId && this.filters().catId));
     if (key === 'occurredFrom' || key === 'occurredTo') {
+      this.nativeOccurrenceInvalid.set(this.occurrenceEditors().some((editor) => editor.badInput));
       this.editedTemporalFilters.add(key);
       this.clearFilterError(key);
       this.clearFilterError('occurredTo', 'invalidPeriod');
@@ -444,6 +448,8 @@ export class SensitiveActivityPage {
 
   clearFilters(): void {
     this.invalidateStay();
+    for (const editor of this.occurrenceEditors())
+      editor.ngControl?.control?.reset('', { emitEvent: false });
     this.nativeOccurrenceInvalid.set(false);
     this.advancedExpanded.set(false);
     this.initializingSelectors = true;
@@ -757,9 +763,10 @@ export class SensitiveActivityPage {
   openDetail(event: SensitiveEconomicActivityEvent): void {
     this.dialog.open(SensitiveActivityDetailDialog, {
       data: event,
+      panelClass: 'cw-full-dialog',
       width: 'min(42rem, calc(100vw - 2rem))',
       maxWidth: 'calc(100vw - 2rem)',
-      maxHeight: 'calc(100vh - 2rem)',
+      maxHeight: 'calc(100dvh - 2rem)',
       autoFocus: 'first-tabbable',
       restoreFocus: true,
     });
@@ -791,8 +798,11 @@ export class SensitiveActivityPage {
     return this.text().sensitiveActivity.categories[category];
   }
 
-  display(value: string | null | undefined): string {
-    return value ?? this.text().sensitiveActivity.unavailable;
+  rateLabel(value: string | null): string {
+    return (
+      formatRecordedPesos(value, this.i18n.formattingLocale()) ??
+      this.text().sensitiveActivity.unavailable
+    );
   }
 
   suggestedAmount(event: { retainedNightlyRate: string; numberOfNights: number }): string {
@@ -815,6 +825,14 @@ export class SensitiveActivityPage {
 
   formatPaymentDate(value: string): string {
     return formatLocalDate(value, this.dateLocale());
+  }
+
+  ratePeriodLabel(value: string): string {
+    return nightlyRatePeriodLabel(
+      value,
+      this.text().nightlyRates.periods.initial,
+      this.dateLocale(),
+    );
   }
 
   formatStayDateTime(value: string): string {

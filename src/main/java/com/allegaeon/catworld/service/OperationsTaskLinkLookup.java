@@ -8,6 +8,7 @@ import com.allegaeon.catworld.dto.operations.OperationsTaskLinkOptions.Results;
 import com.allegaeon.catworld.dto.operations.OperationsTaskLinkOptions.StayOption;
 import com.allegaeon.catworld.exception.BadRequestException;
 import com.allegaeon.catworld.model.Stay;
+import com.allegaeon.catworld.model.StaySchedule;
 import com.allegaeon.catworld.repository.OperationsTaskLinkRepository;
 import com.allegaeon.catworld.repository.OperationsTaskLinkRepository.OwnerMatch;
 import com.allegaeon.catworld.repository.StayCatRepository;
@@ -18,7 +19,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -67,7 +67,8 @@ public class OperationsTaskLinkLookup {
     }
 
     private Results<StayOption> searchStays(String pattern, PageRequest page) {
-        Slice<Stay> matches = links.searchStays(pattern, LocalDate.now(clock).atStartOfDay(), page);
+        StaySchedule schedule = StaySchedule.at(clock);
+        Slice<Stay> matches = links.searchStays(pattern, schedule.cutoff(), schedule.includesCutoff(), page);
         if (matches.isEmpty()) return new Results<>(List.of(), false);
 
         Map<UUID, List<CurrentCatLookupItem>> catsByStay = new HashMap<>();
@@ -77,7 +78,7 @@ public class OperationsTaskLinkLookup {
                     .add(new CurrentCatLookupItem(cat.getId(), cat.getName(), cat.isDeceased()));
         });
         List<StayOption> items = matches.stream().map(stay -> new StayOption(
-                stay.getId(), stay.getStartAt(), stay.getEndAt(), stay.status(),
+                stay.getId(), stay.getStartAt(), stay.getEndAt(), stay.statusAt(schedule),
                 stay.getOwner().getFullName(), stay.getOwner().isDeceased(),
                 catsByStay.getOrDefault(stay.getId(), List.of()))).toList();
         return new Results<>(items, matches.hasNext());

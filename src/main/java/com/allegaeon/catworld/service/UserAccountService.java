@@ -26,6 +26,7 @@ import com.allegaeon.catworld.repository.StayPaymentRemovalRepository;
 import com.allegaeon.catworld.repository.UserAccountRepository;
 import com.allegaeon.catworld.repository.VetRepository;
 import com.allegaeon.catworld.security.CurrentUserAccountService;
+import com.allegaeon.catworld.security.NewPasswordPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -99,6 +100,7 @@ public class UserAccountService implements IUserAccountService {
             throw new ConflictException("User account with username " + username + " already exists");
         }
 
+        NewPasswordPolicy.validate(request.getPassword());
         UserAccount userAccount = userAccountMapper.toEntity(
                 request,
                 username,

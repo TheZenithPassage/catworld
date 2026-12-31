@@ -1,25 +1,27 @@
 package com.allegaeon.catworld.repository;
 
+import com.allegaeon.catworld.dto.MonthlyCollections;
 import com.allegaeon.catworld.dto.PaymentEditRequestDTO;
 import com.allegaeon.catworld.dto.PaymentRegistrationRequestDTO;
 import com.allegaeon.catworld.dto.PricingDecisionRequestDTO;
-import com.allegaeon.catworld.dto.StayActualMovementRequest;
+import com.allegaeon.catworld.dto.StayRequestDTO;
+import com.allegaeon.catworld.dto.StayUpdateDTO;
 import com.allegaeon.catworld.exception.ConflictException;
 import com.allegaeon.catworld.exception.ForbiddenException;
+import com.allegaeon.catworld.exception.StayBookingConflictException;
 import com.allegaeon.catworld.model.Cat;
 import com.allegaeon.catworld.model.Owner;
 import com.allegaeon.catworld.model.Sex;
 import com.allegaeon.catworld.model.Stay;
 import com.allegaeon.catworld.model.StayCat;
-import com.allegaeon.catworld.model.StayMovementType;
 import com.allegaeon.catworld.model.StayStatus;
 import com.allegaeon.catworld.model.StayPayment;
 import com.allegaeon.catworld.model.StayPaymentEdit;
 import com.allegaeon.catworld.model.UserAccount;
 import com.allegaeon.catworld.model.UserRole;
 import com.allegaeon.catworld.security.CurrentUserAccountService;
+import com.allegaeon.catworld.service.MonthlyPaymentsService;
 import com.allegaeon.catworld.service.StayService;
-import com.allegaeon.catworld.service.StayActualMovementService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -39,6 +41,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -94,13 +97,7 @@ class StayPaymentMySqlIntegrationTest {
     private StayService stayService;
 
     @Autowired
-    private StayActualMovementService movements;
-
-    @Autowired
-    private CatRepository cats;
-
-    @Autowired
-    private StayCatRepository stayCats;
+    private MonthlyPaymentsService monthlyPaymentsService;
 
     @Autowired
     private UserAccountRepository userAccountRepository;
@@ -109,7 +106,13 @@ class StayPaymentMySqlIntegrationTest {
     private OwnerRepository ownerRepository;
 
     @Autowired
+    private CatRepository catRepository;
+
+    @Autowired
     private StayRepository stayRepository;
+
+    @Autowired
+    private StayCatRepository stayCatRepository;
 
     @Autowired
     private StayAgreedAmountCorrectionRepository correctionRepository;
@@ -174,6 +177,159 @@ class StayPaymentMySqlIntegrationTest {
                 .agreedAmount(new BigDecimal("80")).reason("Price confirmed").build());
         assertFalse(confirmed.isPricePending());
         assertEquals(new BigDecimal("50"), confirmed.getRemainingAmount());
+    }
+
+    @Test
+    void correctedDepositReopensOutstandingBalanceInTheRescheduledMonth() {
+        BigDecimal originalAgreement = new BigDecimal("100000");
+        BigDecimal originalDeposit = new BigDecimal("25000");
+        BigDecimal correctedDeposit = new BigDecimal("20000");
+        var fixture = createFixture(originalAgreement, LocalDateTime.of(2026, 8, 31, 12, 0));
+        Stay stay = fixture.stay();
+        UUID stayId = stay.getId();
+        when(currentUserAccountService.getCurrentUserAccount()).thenReturn(fixture.actor());
+        Cat cat = catRepository.saveAndFlush(Cat.builder().name("Mora").birthDate(LocalDate.of(2023, 5, 1))
+                .sex(Sex.FEMALE).owner(stay.getOwner()).createdBy(fixture.actor()).build());
+        stayCatRepository.saveAndFlush(StayCat.builder().stay(stay).cat(cat).build());
+        var paid = stayService.registerPayment(stayId, registration(originalDeposit));
+        var originalPayment = paid.getPayments().getFirst();
+        assertEquals("75000", outstanding("2026-08", cat.getId()).knownTotal());
+
+        var newArrival = stay.getStartAt().plusDays(1);
+        var rescheduled = stayService.updateStay(stayId, StayUpdateDTO.builder().expectedEditRevision(paid.getEditRevision())
+                .startAt(newArrival).endAt(stay.getEndAt()).keepAgreedPrice(true).build());
+        assertEquals(1, rescheduled.getNumberOfNights());
+        assertEquals(2, rescheduled.getPricingNumberOfNights());
+        assertEquals(originalAgreement, rescheduled.getAgreedAmount());
+        assertEquals(originalDeposit, rescheduled.getTotalPaid());
+        assertTrue(outstanding("2026-08", cat.getId()).stays().items().isEmpty());
+        assertEquals("75000", outstanding("2026-09", cat.getId()).knownTotal());
+
+        stayService.correctAgreedAmount(stayId, PricingDecisionRequestDTO.builder().agreedAmount(originalDeposit)
+                .reason("Family accepted the revised price").build());
+        assertTrue(outstanding("2026-09", cat.getId()).stays().items().isEmpty());
+        var receipt = monthlyPaymentsService.getReceipts("2026-07", "month", null, cat.getId(), 0)
+                .payments().items().getFirst();
+        assertEquals(originalPayment.getPaymentId(), receipt.id());
+        assertEquals(originalPayment.getPaymentDate(), receipt.paymentDate());
+        assertEquals("25000", receipt.amount());
+
+        stayService.editPayment(receipt.stayId(), receipt.id(), PaymentEditRequestDTO.builder().amount(correctedDeposit)
+                .reason("Deposit corrected against the receipt").build());
+        var reloaded = stayService.getStay(stayId);
+        assertEquals(originalDeposit, reloaded.getAgreedAmount());
+        assertEquals(correctedDeposit, reloaded.getTotalPaid());
+        assertEquals(new BigDecimal("5000"), reloaded.getRemainingAmount());
+        assertEquals(1, reloaded.getPayments().size());
+
+        var september = outstanding("2026-09", cat.getId());
+        var row = september.stays().items().getFirst();
+        assertEquals(stayId, row.stayId());
+        assertEquals(newArrival, row.arrival());
+        assertEquals("5000", row.remainingAmount());
+        assertEquals("5000", september.knownTotal());
+        assertTrue(outstanding("2026-08", cat.getId()).stays().items().isEmpty());
+
+        var july = monthlyPaymentsService.getReceipts("2026-07", "month", null, cat.getId(), 0);
+        assertEquals("20000", july.totalAmount());
+        assertEquals(1, july.payments().totalElements());
+        assertEquals(receipt.id(), july.payments().items().getFirst().id());
+        assertEquals(receipt.paymentDate(), july.payments().items().getFirst().paymentDate());
+        assertEquals("0", monthlyPaymentsService.getReceipts("2026-09", "month", null, cat.getId(), 0).totalAmount());
+
+        var correction = correctionRepository.findAllByStayId(stayId).getFirst();
+        assertEquals(originalAgreement, correction.getPreviousAgreedAmount());
+        assertEquals(originalDeposit, correction.getNewAgreedAmount());
+        var edit = stayPaymentEditRepository.findAllByStayIdOrderByEditedAtAsc(stayId).getFirst();
+        assertEquals(receipt.id(), edit.getPaymentId());
+        assertEquals(receipt.paymentDate(), edit.getPaymentDate());
+        assertEquals(originalDeposit, edit.getPreviousAmount());
+        assertEquals(correctedDeposit, edit.getNewAmount());
+    }
+
+    @Test
+    void overlappingBookingAndRetryLeaveOnePendingReservationWithItsDeposit() throws Exception {
+        UserAccount actor = createActor();
+        Owner owner = createOwner(actor);
+        LocalDateTime start = LocalDateTime.of(2026, 8, 1, 12, 0);
+        Cat cat = catRepository.saveAndFlush(Cat.builder()
+                .name("Native Booking Cat")
+                .birthDate(start.toLocalDate().minusYears(3))
+                .sex(Sex.FEMALE)
+                .owner(owner)
+                .createdBy(actor)
+                .lastRabiesDate(start.toLocalDate().minusMonths(1))
+                .lastTripleFelineDate(start.toLocalDate().minusMonths(1))
+                .build());
+        BigDecimal deposit = new BigDecimal("30");
+        StayRequestDTO original = StayRequestDTO.builder()
+                .startAt(start).endAt(start.plusDays(2)).catIds(Set.of(cat.getId()))
+                .deposit(registration(deposit)).build();
+        StayRequestDTO overlapping = StayRequestDTO.builder()
+                .startAt(start.plusDays(1)).endAt(start.plusDays(3)).catIds(Set.of(cat.getId()))
+                .deposit(registration(new BigDecimal("20"))).build();
+
+        var firstBookingThread = new AtomicReference<Thread>();
+        var firstBookingCheckedAvailability = new CountDownLatch(1);
+        var releaseFirstBooking = new CountDownLatch(1);
+        when(currentUserAccountService.getCurrentUserAccount()).thenAnswer(invocation -> {
+            if (Thread.currentThread() == firstBookingThread.get()) {
+                firstBookingCheckedAvailability.countDown();
+                assertTrue(releaseFirstBooking.await(15, TimeUnit.SECONDS));
+            }
+            return actor;
+        });
+
+        UUID bookedStayId;
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            var firstBooking = executor.submit(() -> {
+                firstBookingThread.set(Thread.currentThread());
+                return stayService.createStay(original);
+            });
+            assertTrue(firstBookingCheckedAvailability.await(5, TimeUnit.SECONDS));
+            var competingBooking = executor.submit(() -> assertThrows(
+                    StayBookingConflictException.class, () -> stayService.createStay(overlapping)));
+            awaitCatLockWait();
+            releaseFirstBooking.countDown();
+
+            bookedStayId = firstBooking.get(10, TimeUnit.SECONDS).getStayId();
+            assertEquals(cat.getName(), competingBooking.get(10, TimeUnit.SECONDS).getCatName());
+        } finally {
+            releaseFirstBooking.countDown();
+            executor.shutdownNow();
+        }
+
+        // The operator repeats the original request after losing its response.
+        assertThrows(StayBookingConflictException.class, () -> stayService.createStay(original));
+        assertEquals(1, stayRepository.count());
+        assertEquals(1, stayPaymentRepository.count());
+        StayPayment storedDeposit = payments(bookedStayId).getFirst();
+        assertEquals(deposit, storedDeposit.getAmount());
+        assertEquals(original.getDeposit().getPaymentDate(), storedDeposit.getPaymentDate());
+        var reloaded = stayService.getStay(bookedStayId);
+        assertTrue(reloaded.isPricePending());
+        assertEquals(deposit, reloaded.getTotalPaid());
+        assertNull(reloaded.getRemainingAmount());
+    }
+
+    private void awaitCatLockWait() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+        while (System.nanoTime() < deadline) {
+            Integer waits = jdbcTemplate.queryForObject("""
+                    select count(*)
+                    from performance_schema.data_lock_waits w
+                    join performance_schema.data_locks l
+                      on l.engine_lock_id = w.requesting_engine_lock_id
+                    where l.object_schema = database() and l.object_name = 'cats'
+                      and l.lock_type = 'RECORD'
+                    """, Integer.class);
+            if (waits != null && waits > 0) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Expected the overlapping booking to wait for the cat row lock");
     }
 
     @Test
@@ -422,63 +578,38 @@ class StayPaymentMySqlIntegrationTest {
     }
 
     @Test
-    void concurrentArrivalsForAdjacentBookingsAdmitTheCatOnlyOnce() throws Exception {
-        Fixture fixture = createFixture(new BigDecimal("100"));
-        when(currentUserAccountService.getCurrentUserAccount()).thenReturn(fixture.actor());
-        LocalDateTime first = LocalDateTime.of(2026, 7, 30, 6, 0);
-        Cat cat = cats.save(Cat.builder().name("Race cat").sex(Sex.FEMALE)
-                .birthDate(LocalDate.of(2020, 1, 1)).owner(fixture.stay().getOwner())
-                .createdBy(fixture.actor()).build());
-        Stay previous = movementStay(fixture, first, first.plusHours(1), StayStatus.RESERVED);
-        Stay following = movementStay(fixture, first.plusHours(1), first.plusHours(2), StayStatus.RESERVED);
-        stayCats.save(StayCat.builder().stay(previous).cat(cat).build());
-        stayCats.save(StayCat.builder().stay(following).cat(cat).build());
-        CountDownLatch ready = new CountDownLatch(2);
-        CountDownLatch start = new CountDownLatch(1);
-
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var one = executor.submit(() -> arrivalOutcome(previous, ready, start));
-            var other = executor.submit(() -> arrivalOutcome(following, ready, start));
-            assertTrue(ready.await(5, TimeUnit.SECONDS));
-            start.countDown();
-            var outcomes = List.of(one.get(10, TimeUnit.SECONDS), other.get(10, TimeUnit.SECONDS));
-            assertEquals(1, Collections.frequency(outcomes, StayStatus.CHECKED_IN));
-            assertEquals(1, Collections.frequency(outcomes, StayStatus.RESERVED));
-        }
-
-        assertEquals(1, jdbcTemplate.queryForObject("select count(*) from stay_actual_movements", Integer.class));
-    }
-
-    @Test
-    void staffPaymentWaitingForCheckoutUsesTheCommittedLifecycle() throws Exception {
+    void staffPaymentWaitingForTheStayLockUsesTheTimeAtAuthorization() throws Exception {
         Fixture fixture = createFixture(new BigDecimal("100"));
         UserAccount staff = userAccountRepository.save(UserAccount.builder()
-                .username("native-movement-staff").role(UserRole.STAFF).passwordHash("unused").build());
-        LocalDateTime start = LocalDateTime.of(2026, 7, 30, 6, 0);
-        Stay stay = movementStay(fixture, start, start.plusHours(1), StayStatus.CHECKED_IN);
-        var closing = new AtomicReference<Thread>();
-        var checkoutHasLock = new CountDownLatch(1);
-        var allowCheckout = new CountDownLatch(1);
+                .username("native-scheduled-staff").role(UserRole.STAFF).passwordHash("unused").build());
+        Stay stay = fixture.stay();
+        stay.setStartAt(LocalDateTime.of(2026, 7, 30, 6, 0));
+        stay.setEndAt(LocalDateTime.of(2026, 7, 30, 9, 0));
+        stayRepository.saveAndFlush(stay);
+        var now = new AtomicReference<>(MUTATED_AT.minusSeconds(1));
+        when(clock.instant()).thenAnswer(invocation -> now.get());
+        var adminThread = new AtomicReference<Thread>();
+        var adminHasLock = new CountDownLatch(1);
+        var releaseAdmin = new CountDownLatch(1);
         var paymentStarted = new CountDownLatch(1);
         var paymentHasLock = new CountDownLatch(1);
         when(currentUserAccountService.getCurrentUserAccount()).thenAnswer(invocation -> {
-            if (Thread.currentThread() == closing.get()) {
-                checkoutHasLock.countDown();
-                await(allowCheckout);
-            } else {
-                paymentHasLock.countDown();
+            if (Thread.currentThread() == adminThread.get()) {
+                adminHasLock.countDown();
+                await(releaseAdmin);
+                return fixture.actor();
             }
+            paymentHasLock.countDown();
             return staff;
         });
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
-            var checkout = executor.submit(() -> {
-                closing.set(Thread.currentThread());
-                return movements.recordMovement(stay.getId(), StayMovementType.DEPARTURE,
-                        new StayActualMovementRequest(0L, null)).status();
+            var adminPayment = executor.submit(() -> {
+                adminThread.set(Thread.currentThread());
+                return stayService.registerPayment(stay.getId(), registration(BigDecimal.TEN));
             });
-            assertTrue(checkoutHasLock.await(5, TimeUnit.SECONDS));
+            assertTrue(adminHasLock.await(5, TimeUnit.SECONDS));
             var payment = executor.submit(() -> {
                 paymentStarted.countDown();
                 assertThrows(ForbiddenException.class, () -> stayService.registerPayment(stay.getId(),
@@ -486,35 +617,16 @@ class StayPaymentMySqlIntegrationTest {
             });
             assertTrue(paymentStarted.await(5, TimeUnit.SECONDS));
             assertFalse(paymentHasLock.await(250, TimeUnit.MILLISECONDS));
-            allowCheckout.countDown();
-            assertEquals(StayStatus.CHECKED_OUT, checkout.get(10, TimeUnit.SECONDS));
+            now.set(MUTATED_AT);
+            releaseAdmin.countDown();
+            assertEquals(StayStatus.CHECKED_OUT, adminPayment.get(10, TimeUnit.SECONDS).getStatus());
             payment.get(10, TimeUnit.SECONDS);
         } finally {
-            allowCheckout.countDown();
+            releaseAdmin.countDown();
             executor.shutdownNow();
         }
 
-        assertEquals(0, payments(stay.getId()).size());
-        when(currentUserAccountService.getCurrentUserAccount()).thenReturn(fixture.actor());
-        stayService.registerPayment(stay.getId(), registration(BigDecimal.TEN));
         assertEquals(1, payments(stay.getId()).size());
-    }
-
-    private StayStatus arrivalOutcome(Stay stay, CountDownLatch ready, CountDownLatch start) {
-        ready.countDown();
-        await(start);
-        try {
-            return movements.recordMovement(stay.getId(), StayMovementType.ARRIVAL,
-                    new StayActualMovementRequest(0L, null)).status();
-        } catch (ConflictException exception) {
-            assertTrue(exception.getMessage().contains("overlapping actual occupancy"));
-            return stayRepository.findById(stay.getId()).orElseThrow().status();
-        }
-    }
-
-    private Stay movementStay(Fixture fixture, LocalDateTime start, LocalDateTime end, StayStatus status) {
-        return stayRepository.save(Stay.builder().startAt(start).endAt(end).movementStatus(status)
-                .owner(fixture.stay().getOwner()).createdBy(fixture.actor()).agreedAmount(BigDecimal.valueOf(100)).build());
     }
 
     private Future<String> registrationTask(
@@ -558,22 +670,12 @@ class StayPaymentMySqlIntegrationTest {
     }
 
     private Fixture createFixture(BigDecimal agreedAmount) {
-        UserAccount actor = userAccountRepository.saveAndFlush(
-                UserAccount.builder()
-                        .username("native-payment-admin-" + UUID.randomUUID())
-                        .passwordHash(passwordEncoder.encode("password"))
-                        .role(UserRole.ADMIN)
-                        .enabled(true)
-                        .build()
-        );
-        Owner owner = ownerRepository.saveAndFlush(
-                Owner.builder()
-                        .fullName("Native Payment Owner")
-                        .primaryPhone("555-0197")
-                        .createdBy(actor)
-                        .build()
-        );
-        LocalDateTime startAt = LocalDateTime.of(2026, 8, 1, 12, 0);
+        return createFixture(agreedAmount, LocalDateTime.of(2026, 8, 1, 12, 0));
+    }
+
+    private Fixture createFixture(BigDecimal agreedAmount, LocalDateTime startAt) {
+        UserAccount actor = createActor();
+        Owner owner = createOwner(actor);
         Stay stay = stayRepository.saveAndFlush(
                 Stay.builder()
                         .startAt(startAt)
@@ -587,11 +689,36 @@ class StayPaymentMySqlIntegrationTest {
         return new Fixture(actor, stay);
     }
 
+    private UserAccount createActor() {
+        return userAccountRepository.saveAndFlush(
+                UserAccount.builder()
+                        .username("native-payment-admin-" + UUID.randomUUID())
+                        .passwordHash(passwordEncoder.encode("password"))
+                        .role(UserRole.ADMIN)
+                        .enabled(true)
+                        .build()
+        );
+    }
+
+    private Owner createOwner(UserAccount actor) {
+        return ownerRepository.saveAndFlush(
+                Owner.builder()
+                        .fullName("Native Payment Owner")
+                        .primaryPhone("555-0197")
+                        .createdBy(actor)
+                        .build()
+        );
+    }
+
     private PaymentRegistrationRequestDTO registration(BigDecimal amount) {
         return PaymentRegistrationRequestDTO.builder()
                 .amount(amount)
                 .paymentDate(LocalDate.of(2026, 7, 30))
                 .build();
+    }
+
+    private MonthlyCollections outstanding(String month, UUID catId) {
+        return monthlyPaymentsService.getCollections(month, "month", false, null, catId, 0);
     }
 
     private List<StayPayment> payments(UUID stayId) {

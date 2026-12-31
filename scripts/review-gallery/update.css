@@ -1,0 +1,54 @@
+#privateViews {
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#privateViews a#testStay:not([data-preview-destination]) {
+  color: var(--accent);
+  background: var(--paper);
+  border-color: var(--line);
+}
+#privateViews a[data-preview-destination],
+#privateViews a#testStay[data-preview-destination] {
+  color: var(--on);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+#privateViews .preview-update {
+  margin-block: 1rem;
+  padding-block: 0.9rem;
+  border-block: 1px solid var(--line);
+}
+#privateViews .preview-update button {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 1rem;
+  font-weight: 650;
+  color: var(--accent);
+  background: var(--quiet);
+}
+#privateViews .preview-update button[disabled] {
+  opacity: 0.7;
+  cursor: wait;
+}
+#privateViews .preview-update p,
+#privateViews .preview-update ul {
+  margin: 0.55rem 0 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.45;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+#privateViews .preview-update li {
+  margin-block: 0.18rem;
+}
+#privateViews .preview-update p[role='status'] {
+  font-weight: 650;
+}
+#privateViews .preview-update summary {
+  color: var(--soft);
+  cursor: pointer;
+  line-height: 44px;
+  font-size: 0.9rem;
+}

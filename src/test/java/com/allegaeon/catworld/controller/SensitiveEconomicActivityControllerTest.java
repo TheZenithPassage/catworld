@@ -40,6 +40,7 @@ class SensitiveEconomicActivityControllerTest {
                         new SensitiveActorDTO(actorId, "admin"),
                         null,
                         com.allegaeon.catworld.model.NightlyReferenceRateKey.ONE_CAT,
+                        java.time.LocalDate.of(2026, 9, 1),
                         new BigDecimal("9999999999999999998"),
                         new BigDecimal("9999999999999999999"))), 0, 1));
 
@@ -55,6 +56,7 @@ class SensitiveEconomicActivityControllerTest {
                 .andExpect(jsonPath("$.items[0].eventId").value(eventId.toString()))
                 .andExpect(jsonPath("$.items[0].eventType")
                         .value("NIGHTLY_RATE_CHANGED"))
+                .andExpect(jsonPath("$.items[0].effectiveFrom").value("2026-09-01"))
                 .andExpect(jsonPath("$.items[0].actor.id").value(actorId.toString()))
                 .andExpect(jsonPath("$.items[0].previousRate")
                         .value("9999999999999999998"))

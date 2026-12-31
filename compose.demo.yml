@@ -30,6 +30,9 @@ services:
       DB_NAME: catworld_demo
       DB_USER: catworld_demo
       DB_PASSWORD: ${CATWORLD_DEMO_DB_PASSWORD:?Demo database password is required}
+      PRACTICE_DB_USER: ${CATWORLD_DEMO_PRACTICE_DB_USER:-}
+      PRACTICE_DB_PASSWORD: ${CATWORLD_DEMO_PRACTICE_DB_PASSWORD:-}
+      PRACTICE_MAX_RUNS: ${CATWORLD_DEMO_PRACTICE_MAX_RUNS:-10}
       CATWORLD_DEMO_MODE: "true"
       CATWORLD_SECURITY_USERNAME: demo
       CATWORLD_SECURITY_PASSWORD: ${CATWORLD_DEMO_APP_PASSWORD:?Demo service credential is required}

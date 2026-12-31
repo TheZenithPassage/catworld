@@ -80,6 +80,8 @@ package "MySQL schema" {
     start_at <<NN>>
     end_at <<NN>>
     cancelled_at
+    movement_status varchar(11) <<NN>>
+    movement_revision bigint <<NN>>
     notes
     retained_nightly_rate decimal(19,0)
     arrival_transfer_required boolean <<NN>>
@@ -87,6 +89,8 @@ package "MySQL schema" {
     retained_transfer_rate decimal(19,0)
     transfer_waived boolean <<NN>>
     agreed_amount decimal(19,0)
+    price_pending boolean <<NN>>
+    quote_price_captured boolean <<NN>>
     created_by_id <<FK,NN>>
     --
     created_at <<NN>>
@@ -111,6 +115,7 @@ package "MySQL schema" {
   }
 
   class nightly_reference_rates <<table>> {
+    +effective_from date <<PK,NN>>
     +category varchar(20) <<PK,NN>>
     --
     nightly_rate decimal(19,0)
@@ -122,6 +127,7 @@ package "MySQL schema" {
   class nightly_reference_rate_changes <<table>> {
     +id binary(16) <<PK,NN>>
     --
+    effective_from date <<NN>>
     category varchar(20) <<NN>>
     previous_nightly_rate decimal(19,0)
     new_nightly_rate decimal(19,0)
@@ -278,15 +284,15 @@ package "MySQL schema" {
 }
 
 note right of stays
-There is no status column.
-The app computes it.
+The app computes scheduled status.
+movement_status preserves earlier closures.
 
 The relationship with cats is
 resolved through stay_cat.
 
-Pricing amounts are nullable for
-legacy rows. No rate category or
-suggested total is persisted.
+A null amount with price_pending marks a reservation
+awaiting an agreement. Captured quote evidence lives
+in stay_pricing_decisions.
 Transfer legs and captured basis are separate
 from accommodation pricing.
 end note
@@ -325,9 +331,9 @@ Append-only pricing confirmations.
 stay_id deliberately has no foreign key,
 so evidence survives stay deletion.
 The actor FK is restrictive.
-Captured transfer legs, waiver, and rate allow
-historical component reconstruction without
-reading the live Stay or current transfer rate.
+Quoted agreements capture scheduled dates, the
+pricing basis, component amounts and any adjustment.
+Earlier decision evidence remains readable.
 end note
 
 note bottom of stay_agreed_amount_corrections

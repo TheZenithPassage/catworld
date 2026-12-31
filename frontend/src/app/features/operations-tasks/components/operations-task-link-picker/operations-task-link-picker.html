@@ -1,16 +1,15 @@
-<mat-form-field appearance="outline" subscriptSizing="dynamic">
-  <mat-label>{{ copy().link }}</mat-label>
+<label [id]="linkControl.id + '-label'" [for]="linkControl.id">{{ copy().link }}</label>
+<mat-form-field appearance="outline" subscriptSizing="dynamic" [hidden]="!!selected()">
   <input
     #linkInput
+    #linkControl="matInput"
     matInput
     type="text"
     name="taskLinkLookup"
     autocomplete="off"
     maxlength="255"
     [placeholder]="copy().linkPlaceholder"
-    [value]="selectedLabel()"
-    [attr.title]="selected() ? selectedLabel() : null"
-    [readonly]="selected() !== null"
+    [value]="query()"
     [disabled]="disabled()"
     [matAutocomplete]="suggestions"
     [matAutocompleteDisabled]="disabled() || selected() !== null"
@@ -19,19 +18,6 @@
   @if (loading()) {
     <span matSuffix class="link-searching" role="status">{{ copy().linkSearching }}</span>
   }
-  @if (selected()) {
-    <button
-      mat-icon-button
-      matSuffix
-      type="button"
-      [attr.aria-label]="copy().clearLink"
-      [disabled]="disabled()"
-      (click)="clear()"
-    >
-      <span class="clear-glyph" aria-hidden="true">×</span>
-    </button>
-  }
-
   <mat-autocomplete
     #suggestions="matAutocomplete"
     class="operations-task-link-options"
@@ -88,3 +74,26 @@
     }
   </mat-autocomplete>
 </mat-form-field>
+
+@if (selected()) {
+  <div
+    #selectionSummary
+    class="selected-task-link"
+    role="group"
+    tabindex="-1"
+    [attr.aria-labelledby]="linkControl.id + '-label'"
+    [attr.aria-describedby]="linkControl.id + '-selection'"
+  >
+    <span [id]="linkControl.id + '-selection'">{{ selectedLabel() }}</span>
+    <button
+      mat-icon-button
+      class="cw-dismiss"
+      type="button"
+      [attr.aria-label]="copy().clearLink"
+      [disabled]="disabled()"
+      (click)="clear()"
+    >
+      <span class="clear-glyph" aria-hidden="true"></span>
+    </button>
+  </div>
+}

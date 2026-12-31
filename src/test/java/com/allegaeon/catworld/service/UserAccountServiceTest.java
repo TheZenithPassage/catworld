@@ -129,7 +129,7 @@ class UserAccountServiceTest {
     void createsEnabledUserWithNormalizedUsernameAndEncodedPassword() {
         UserAccountCreateRequestDTO request = UserAccountCreateRequestDTO.builder()
                 .username(" New.Staff ")
-                .password("plain-password")
+                .password(" a fictional test secret ")
                 .role(UserRole.STAFF)
                 .build();
         when(userAccountRepository.existsByUsername("new.staff")).thenReturn(false);
@@ -147,8 +147,8 @@ class UserAccountServiceTest {
         assertEquals("new.staff", storedAccount.getUsername());
         assertEquals(UserRole.STAFF, storedAccount.getRole());
         assertTrue(storedAccount.isEnabled());
-        assertNotEquals("plain-password", storedAccount.getPasswordHash());
-        assertTrue(passwordEncoder.matches("plain-password", storedAccount.getPasswordHash()));
+        assertNotEquals(" a fictional test secret ", storedAccount.getPasswordHash());
+        assertTrue(passwordEncoder.matches(" a fictional test secret ", storedAccount.getPasswordHash()));
         assertEquals("new.staff", response.getUsername());
     }
 

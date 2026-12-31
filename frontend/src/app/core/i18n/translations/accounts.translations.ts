@@ -2,16 +2,23 @@ import { AppLanguage } from '../app-language';
 
 export interface AccountsTranslations {
   title: string;
-  description: string;
   loading: string;
   errorLoading: string;
   retry: string;
   empty: string;
   create: {
     title: string;
-    demoCredentials: string;
     username: string;
     password: string;
+    passwordHint: string;
+    passwordPolicy: Record<
+      | 'PASSWORD_REQUIRED'
+      | 'PASSWORD_TOO_SHORT'
+      | 'PASSWORD_TOO_LONG'
+      | 'PASSWORD_INVALID_CHARACTERS'
+      | 'PASSWORD_TOO_COMMON',
+      string
+    >;
     role: string;
     submit: string;
     submitting: string;
@@ -62,30 +69,38 @@ export interface AccountsTranslations {
 export const ACCOUNTS_TRANSLATIONS = {
   es: {
     title: 'Cuentas de acceso',
-    description: 'Desde aquí podés administrar las cuentas y su nivel de acceso.',
     loading: 'Cargando cuentas…',
     errorLoading: 'No se pudieron cargar las cuentas.',
     retry: 'Reintentar',
-    empty: 'No hay cuentas disponibles.',
+    empty: 'No hay cuentas para mostrar.',
     create: {
       title: 'Nueva cuenta',
-      demoCredentials: 'Usá un nombre de usuario y una contraseña inventados para esta demo.',
-      username: 'Nombre de usuario',
+      username: 'Usuario',
       password: 'Contraseña',
+      passwordHint: 'Usá al menos 15 caracteres.',
+      passwordPolicy: {
+        PASSWORD_REQUIRED: 'Ingresá una contraseña.',
+        PASSWORD_TOO_SHORT: 'Ingresá al menos 15 caracteres.',
+        PASSWORD_TOO_LONG:
+          'La contraseña es demasiado larga. Algunos caracteres ocupan más espacio. Probá con una frase más corta.',
+        PASSWORD_INVALID_CHARACTERS:
+          'La contraseña contiene un carácter que CatWorld no puede guardar.',
+        PASSWORD_TOO_COMMON: 'Esa contraseña es muy común. Elegí otra.',
+      },
       role: 'Nivel de acceso',
       submit: 'Crear cuenta',
       submitting: 'Creando…',
       errors: {
-        usernameRequired: 'El nombre de usuario es obligatorio.',
-        passwordRequired: 'La contraseña es obligatoria.',
-        invalidUsername: 'El nombre de usuario contiene caracteres inválidos o es demasiado largo.',
+        usernameRequired: 'Elegí un nombre de usuario.',
+        passwordRequired: 'Ingresá una contraseña.',
+        invalidUsername: 'Ingresá un nombre de usuario de hasta 255 caracteres.',
         invalidPassword: 'La contraseña debe contener al menos un carácter válido.',
-        duplicateUsername: 'Ya existe una cuenta con ese nombre.',
+        duplicateUsername: 'Ya existe una cuenta con ese usuario. Elegí otro.',
         createFailed: 'No se pudo crear la cuenta.',
       },
     },
     table: {
-      username: 'Nombre de usuario',
+      username: 'Usuario',
       role: 'Nivel de acceso',
       enabled: 'Estado',
       actions: 'Acciones',
@@ -110,36 +125,43 @@ export const ACCOUNTS_TRANSLATIONS = {
     },
     errors: {
       updateFailed: 'No se pudo actualizar la cuenta.',
-      lastEnabledAdmin: 'Debe existir al menos una cuenta administradora habilitada.',
+      lastEnabledAdmin: 'Tiene que quedar al menos una cuenta administradora habilitada.',
       notFound: 'La cuenta ya no existe.',
-      invalidInput: 'Los datos enviados no son válidos.',
+      invalidInput: 'Revisá los datos de la cuenta y volvé a intentar.',
       deletionNotFound: 'La cuenta que intentabas eliminar ya no existe.',
       deletionConflict:
-        'Esta cuenta no se puede eliminar porque protege registros existentes o porque debe permanecer al menos una cuenta administradora habilitada.',
+        'No pudimos eliminar la cuenta. Puede estar vinculada a registros o ser la última cuenta administradora habilitada.',
       deletionFailed: 'No se pudo eliminar la cuenta. Intentá de nuevo.',
     },
   },
   en: {
     title: 'Accounts',
-    description: 'Here you can manage existing accounts and create new ones.',
     loading: 'Loading accounts…',
     errorLoading: 'Accounts could not be loaded.',
     retry: 'Retry',
-    empty: 'No accounts are available.',
+    empty: 'There are no accounts to show.',
     create: {
       title: 'Create account',
-      demoCredentials: 'Use a made-up username and password for this demo.',
       username: 'Username',
       password: 'Password',
+      passwordHint: 'Use at least 15 characters.',
+      passwordPolicy: {
+        PASSWORD_REQUIRED: 'Enter a password.',
+        PASSWORD_TOO_SHORT: 'Enter at least 15 characters.',
+        PASSWORD_TOO_LONG:
+          'The password is too long. Some characters take up more space. Try a shorter phrase.',
+        PASSWORD_INVALID_CHARACTERS: 'The password contains a character CatWorld cannot save.',
+        PASSWORD_TOO_COMMON: 'That password is too common. Choose another.',
+      },
       role: 'Role',
       submit: 'Create account',
       submitting: 'Creating…',
       errors: {
-        usernameRequired: 'Username is required.',
-        passwordRequired: 'Password is required.',
-        invalidUsername: 'Username has invalid characters or is too long.',
+        usernameRequired: 'Enter a username.',
+        passwordRequired: 'Enter a password.',
+        invalidUsername: 'Enter a username of up to 255 characters.',
         invalidPassword: 'Password must contain at least one valid character.',
-        duplicateUsername: 'An account with that username already exists.',
+        duplicateUsername: 'That username is taken. Choose another.',
         createFailed: 'The account could not be created.',
       },
     },
@@ -169,12 +191,12 @@ export const ACCOUNTS_TRANSLATIONS = {
     },
     errors: {
       updateFailed: 'The account could not be updated.',
-      lastEnabledAdmin: 'At least one enabled administrator account is required.',
+      lastEnabledAdmin: 'Keep at least one administrator account enabled.',
       notFound: 'The account no longer exists.',
-      invalidInput: 'The submitted data is invalid.',
+      invalidInput: 'Check the account details and try again.',
       deletionNotFound: 'The account you tried to delete no longer exists.',
       deletionConflict:
-        'This account cannot be deleted because it protects existing records or because at least one enabled administrator account must remain.',
+        'We couldn’t delete the account. It may be linked to other records or be the last enabled administrator account.',
       deletionFailed: 'The account could not be deleted. Try again.',
     },
   },

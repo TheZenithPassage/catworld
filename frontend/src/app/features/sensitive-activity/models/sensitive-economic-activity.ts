@@ -59,6 +59,7 @@ export type SensitiveEconomicActivityEvent =
   | (NightlyRateEventBase & {
       eventType: 'NIGHTLY_RATE_CHANGED';
       category: NightlyReferenceRateKey;
+      effectiveFrom?: string;
       previousRate: string | null;
       newRate: string | null;
     })
@@ -163,6 +164,9 @@ function parseEvent(value: unknown): SensitiveEconomicActivityEvent {
         affectedContext: absentContext(item['affectedContext']),
         eventType,
         category: category(item['category']),
+        ...(item['effectiveFrom'] == null
+          ? {}
+          : { effectiveFrom: localDate(item['effectiveFrom']) }),
         previousRate: money(item['previousRate'], true),
         newRate: money(item['newRate'], true),
       };

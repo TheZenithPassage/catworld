@@ -12,6 +12,14 @@ import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 
 import { I18nService } from '../../core/i18n/i18n.service';
+import { UiStateComponent } from '../ui-state/ui-state';
+
+export interface DeletionConfirmationBlock {
+  kind: 'loading' | 'error';
+  message: string;
+  actionLabel?: string;
+  retry?: () => void;
+}
 
 export interface PermanentDeletionConfirmationDialogData {
   subject: string;
@@ -19,6 +27,7 @@ export interface PermanentDeletionConfirmationDialogData {
   reasonLabel?: string;
   reasonRequiredMessage?: string;
   initialReason?: string;
+  confirmationBlock?: () => DeletionConfirmationBlock | null;
 }
 
 export interface PermanentDeletionConfirmationResult {
@@ -45,6 +54,7 @@ export function isPermanentDeletionConfirmed(
     MatFormField,
     MatInput,
     MatLabel,
+    UiStateComponent,
   ],
   templateUrl: './permanent-deletion-confirmation-dialog.html',
   styleUrl: './permanent-deletion-confirmation-dialog.scss',
@@ -60,5 +70,8 @@ export class PermanentDeletionConfirmationDialog {
   readonly confirmationResult = computed<true | PermanentDeletionConfirmationResult>(() =>
     this.reasonRequired() ? { confirmed: true, reason: this.reason().trim() } : true,
   );
-  readonly canConfirm = computed(() => !this.reasonRequired() || this.reason().trim().length > 0);
+  readonly block = computed(() => this.data.confirmationBlock?.() ?? null);
+  readonly canConfirm = computed(
+    () => !this.block() && (!this.reasonRequired() || this.reason().trim().length > 0),
+  );
 }

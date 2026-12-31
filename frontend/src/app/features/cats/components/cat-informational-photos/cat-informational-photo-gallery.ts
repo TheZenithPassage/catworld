@@ -23,6 +23,7 @@ import {
   MatDialogClose,
   MatDialogContent,
   MatDialogRef,
+  MatDialogState,
   MatDialogTitle,
 } from '@angular/material/dialog';
 import { Subscription } from 'rxjs';
@@ -39,9 +40,12 @@ interface DraftPhoto {
   url: string;
 }
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-cat-informational-photo-gallery',
   imports: [
+    ContextHelp,
     MatButton,
     MatDialogActions,
     MatDialogClose,
@@ -75,6 +79,7 @@ export class CatInformationalPhotoGallery {
   readonly catId = input<string | null>(null);
   readonly editable = input(false);
   readonly disabled = input(false);
+  readonly closePreviewOnNavigation = input(true);
   readonly openPhoto = output<string>();
   readonly text = this.i18n.text;
   readonly acceptedFormats = CAT_PHOTO_ACCEPT;
@@ -233,11 +238,20 @@ export class CatInformationalPhotoGallery {
     this.openPreview();
   }
 
+  closePreview(): boolean {
+    const preview = this.previewRef;
+    if (!preview) return false;
+    if (preview.getState() === MatDialogState.OPEN) preview.close();
+    return true;
+  }
+
   private openPreview(): void {
     const ref = this.dialog.open(this.previewTemplate(), {
+      panelClass: 'cw-full-dialog',
       width: '44rem',
       maxWidth: 'calc(100vw - 2rem)',
       maxHeight: 'calc(100dvh - 2rem)',
+      closeOnNavigation: this.closePreviewOnNavigation(),
     });
     this.previewRef = ref;
     ref

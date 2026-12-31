@@ -6,7 +6,8 @@ public record DemoStatusResponseDTO(
         boolean hasAdditionalAccounts,
         Instant nextScheduledCheckAt,
         ResetState resetState,
-        Instant resetAvailableAt
+        Instant resetAvailableAt,
+        long refreshAfterMs
 ) {
     public enum ResetState {
         AVAILABLE, CLEAN, QUEUED, COOLDOWN, LIMIT_REACHED

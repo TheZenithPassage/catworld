@@ -18,7 +18,7 @@ public interface CatIntakeInvitationRepository extends JpaRepository<CatIntakeIn
     @Query("""
             select i.id as id, i.owner.id as ownerId, i.allowNewCats as allowNewCats,
                    i.scopeSnapshot as scopeSnapshot, i.requestedFieldsSnapshot as requestedFieldsSnapshot,
-                   i.expiresAt as expiresAt
+                   i.expiresAt as expiresAt, i.explicitRequests as explicitRequests
             from CatIntakeInvitation i
             where i.tokenHash = :tokenHash and i.revokedAt is null and i.submittedAt is null and i.expiresAt > :now
             """)
@@ -53,5 +53,6 @@ public interface CatIntakeInvitationRepository extends JpaRepository<CatIntakeIn
         String getScopeSnapshot();
         String getRequestedFieldsSnapshot();
         Instant getExpiresAt();
+        boolean getExplicitRequests();
     }
 }

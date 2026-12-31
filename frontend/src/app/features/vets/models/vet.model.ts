@@ -1,5 +1,6 @@
 export interface Vet {
   id: string;
+  editVersion: number;
   canDelete?: boolean;
   name: string;
   address: string | null;
@@ -16,7 +17,9 @@ export interface CreateVetRequest {
   notes: string | null;
 }
 
-export type UpdateVetRequest = CreateVetRequest;
+export interface UpdateVetRequest extends CreateVetRequest {
+  expectedEditVersion: number;
+}
 
 export interface VetLookup {
   id: string;

@@ -1,10 +1,16 @@
+import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { HelpTarget } from '../../../../shared/guidance/guidance';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import {
   afterRenderEffect,
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
+  Signal,
   signal,
   untracked,
   viewChild,
@@ -13,14 +19,18 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-toggle';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
-import { MatInput } from '@angular/material/input';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { catchError, EMPTY, map, of, startWith, switchMap } from 'rxjs';
+import { catchError, filter, map, merge, of, startWith, switchMap } from 'rxjs';
 
+import { AuthSessionService } from '../../../../core/auth/auth-session.service';
+import { backgroundReadContext } from '../../../../core/auth/background-read';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { API_BASE_URL } from '../../../../core/config/api.config';
 import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
+import { DeceasedMarker } from '../../../../shared/deceased-marker/deceased-marker';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import {
   CatLookupAdapter,
@@ -29,21 +39,31 @@ import {
 import { EntityLookupState } from '../../../../shared/entity-lookup/entity-lookup.models';
 import { RemoteEntitySelector } from '../../../../shared/entity-lookup/remote-entity-selector';
 import { OverviewPage } from '../../../../shared/pagination/overview-page';
+import { RecordList } from '../../../../shared/record-list';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { CatLookup } from '../../../cats/models/cat.model';
-import { OwnerLookup } from '../../../owners/models/owner.model';
+import { OwnerLookup, OwnerLookupCat } from '../../../owners/models/owner.model';
+import type { StayOverviewStatus } from '../../../stays/models/stay.model';
+import { foregroundReturns } from '../../../../shared/foreground-returns';
+import { formatPesos } from '../../../stays/utils/stay-money.util';
+import { BACKEND_STAY_STATUS } from '../../../stays/utils/stay-status.util';
 
 const MONTH_FORMAT = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/;
 // The API uses a signed 32-bit offset and ten records per page.
 const MAX_PAGE = Math.floor(2_147_483_647 / 10);
 
-interface Receipt {
+interface PaymentStayIdentity {
+  stayId: string;
+  ownerName: string;
+  ownerDeceased?: boolean;
+  cats: string[];
+  catDetails?: OwnerLookupCat[];
+}
+
+interface Receipt extends PaymentStayIdentity {
   id: string;
   paymentDate: string;
   amount: string;
-  stayId: string;
-  ownerName: string;
-  cats: string[];
   note: string | null;
 }
 
@@ -52,16 +72,14 @@ interface MonthlyReceipts {
   totalAmount: string;
 }
 
-interface OutstandingStay {
-  stayId: string;
+interface OutstandingStay extends PaymentStayIdentity {
   arrival: string;
-  ownerName: string;
-  cats: string[];
   agreedAmount: string | null;
   paidAmount: string;
   remainingAmount: string | null;
   notes: string | null;
   started: boolean;
+  status: StayOverviewStatus;
 }
 
 interface MonthlyCollections {
@@ -89,6 +107,7 @@ type LoadedPayments = {
   status: 'loaded';
   query: PaymentQuery;
   pricingState: { stayPricingOrigin: string };
+  refreshing?: true;
 } & (
   | { view: 'received'; data: MonthlyReceipts }
   | { view: 'outstanding'; data: MonthlyCollections }
@@ -109,18 +128,27 @@ export function businessMonth(now: Date, timeZone: string): string {
   );
 }
 
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-monthly-payments-page',
   imports: [
+    TemporalPicker,
+    ContextHelp,
+    SectionHelp,
+    HelpTarget,
+    DeceasedMarker,
+    NgTemplateOutlet,
     MatButton,
     MatButtonToggle,
     MatButtonToggleGroup,
     MatFormField,
     MatLabel,
-    MatInput,
     MatPaginator,
+    PaginatorLayout,
     RemoteEntitySelector,
     RouterLink,
+    RecordList,
     UiStateComponent,
   ],
   templateUrl: './monthly-payments-page.html',
@@ -128,10 +156,14 @@ export function businessMonth(now: Date, timeZone: string): string {
 })
 export class MonthlyPaymentsPage {
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthSessionService);
+  private readonly practice = inject(PracticeAccess, { optional: true });
   private readonly i18n = inject(I18nService);
   private readonly config = inject(RuntimeConfigService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
   private readonly retryCount = signal(0);
   private loadedQuery: PaymentQuery | null = null;
@@ -139,8 +171,18 @@ export class MonthlyPaymentsPage {
   readonly catAdapter = inject(CatLookupAdapter);
   private readonly ownerSelector = viewChild<RemoteEntitySelector<OwnerLookup>>('ownerSelector');
   private readonly catSelector = viewChild<RemoteEntitySelector<CatLookup>>('catSelector');
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+  private readonly results = viewChild<ElementRef<HTMLElement>>('results');
+  private returnLink = this.captureReturnLink();
+  private refreshFocus: Element | null = null;
 
   readonly text = computed(() => this.i18n.text().monthlyPayments);
+  readonly lookupText = computed(() => this.i18n.text().entityLookup);
+  readonly awaitingEntitySelection = computed(
+    () => this.ownerSelector()?.awaitingSelection() || this.catSelector()?.awaitingSelection(),
+  );
+  private readonly entityFilterNavigation = signal<Promise<boolean> | null>(null);
+  readonly entityFilterUpdating = computed(() => this.entityFilterNavigation() !== null);
   readonly month = computed(() => {
     const value = this.params().get('month');
     return value && MONTH_FORMAT.test(value)
@@ -158,6 +200,14 @@ export class MonthlyPaymentsPage {
   readonly pricePendingOnly = computed(
     () => this.view() === 'outstanding' && this.params().get('pricePendingOnly') === 'true',
   );
+
+  appliedPeriod(query: PaymentQuery): string {
+    const period =
+      query.scope === 'all'
+        ? this.text().allHistory
+        : `${query.month.slice(5, 7)}/${query.month.slice(0, 4)}`;
+    return this.text().appliedPeriod(period);
+  }
   private readonly page = computed(() => {
     const value = this.params().get('page');
     if (!value || !/^\d+$/.test(value)) return 0;
@@ -175,13 +225,29 @@ export class MonthlyPaymentsPage {
     retry: this.retryCount(),
   }));
 
-  readonly state = toSignal(
-    toObservable(this.query).pipe(
-      switchMap((query) => {
+  readonly state: Signal<LoadState> = toSignal(
+    merge(
+      toObservable(this.query).pipe(map((query) => ({ query, refresh: false }))),
+      merge(
+        foregroundReturns(this.document).pipe(
+          filter(
+            () =>
+              this.document.visibilityState === 'visible' &&
+              !!this.auth.authenticated() &&
+              !this.auth.idle.locked() &&
+              this.auth.logoutState() === 'idle',
+          ),
+        ),
+        this.auth.sessionResumed,
+      ).pipe(
+        filter(() => (this.practice?.current ?? 'ordinary') === 'ordinary'),
+        map(() => ({ query: this.query(), refresh: true })),
+      ),
+    ).pipe(
+      map(({ query, refresh }) => {
         const { month, tab, page, scope, ownerId, catId, pricePendingOnly, retry } = query;
         const loaded = this.loadedQuery;
-        // Replacing the URL after clamping can reuse the response already showing that page.
-        if (
+        const samePage =
           loaded?.month === month &&
           loaded.tab === tab &&
           loaded.page === page &&
@@ -189,19 +255,33 @@ export class MonthlyPaymentsPage {
           loaded.ownerId === ownerId &&
           loaded.catId === catId &&
           loaded.pricePendingOnly === pricePendingOnly &&
-          loaded.retry === retry
-        ) {
-          return EMPTY;
+          loaded.retry === retry;
+        return { query, refresh, samePage };
+      }),
+      // Replacing the URL after clamping can reuse the page without canceling a refresh.
+      filter(({ refresh, samePage }) => refresh || !samePage),
+      switchMap(({ query, refresh, samePage }) => {
+        const { month, tab, page, scope, ownerId, catId, pricePendingOnly } = query;
+        const previous = refresh && samePage ? untracked(this.state) : null;
+        let loading: LoadState = { status: 'loading' };
+        if (previous?.status === 'loaded') {
+          // Keep the focused row mounted while its balance is being checked.
+          const active = this.document.activeElement;
+          this.refreshFocus = this.results()?.nativeElement.contains(active) ? active : null;
+          loading = { ...previous, refreshing: true };
+        } else {
+          this.refreshFocus = null;
+          this.loadedQuery = null;
         }
-        this.loadedQuery = null;
         const params: Record<string, string | number | boolean> =
           scope === 'all' ? { page, scope } : { month, page };
         if (pricePendingOnly) params['pricePendingOnly'] = true;
         if (ownerId) params['ownerId'] = ownerId;
         if (catId) params['catId'] = catId;
+        const options = { params, context: backgroundReadContext(refresh) };
         const request =
           tab === 'received'
-            ? this.http.get<MonthlyReceipts>(`${API_BASE_URL}/payments/received`, { params }).pipe(
+            ? this.http.get<MonthlyReceipts>(`${API_BASE_URL}/payments/received`, options).pipe(
                 map(
                   (data): LoadedPayments => ({
                     status: 'loaded',
@@ -213,7 +293,7 @@ export class MonthlyPaymentsPage {
                 ),
               )
             : this.http
-                .get<MonthlyCollections>(`${API_BASE_URL}/payments/outstanding`, { params })
+                .get<MonthlyCollections>(`${API_BASE_URL}/payments/outstanding`, options)
                 .pipe(
                   map(
                     (data): LoadedPayments => ({
@@ -226,8 +306,11 @@ export class MonthlyPaymentsPage {
                   ),
                 );
         return request.pipe(
-          startWith({ status: 'loading' } as const),
-          catchError(() => of({ status: 'error' } as const)),
+          startWith(loading),
+          catchError(() => {
+            this.loadedQuery = null;
+            return of({ status: 'error' } as const);
+          }),
         );
       }),
     ),
@@ -254,6 +337,7 @@ export class MonthlyPaymentsPage {
       if (
         this.router.currentNavigation() ||
         result.status !== 'loaded' ||
+        result.refreshing ||
         result.query !== this.query()
       ) {
         return;
@@ -263,9 +347,41 @@ export class MonthlyPaymentsPage {
         void this.router.navigateByUrl(stayPricingOrigin, { replaceUrl: true });
       }
     });
+    afterRenderEffect(() => {
+      const result = this.state();
+      if (result.status === 'loading' || (result.status === 'loaded' && result.refreshing)) return;
+      const focused = this.refreshFocus;
+      this.refreshFocus = null;
+      if (focused && !focused.isConnected && this.document.activeElement === this.document.body) {
+        this.results()?.nativeElement.focus();
+      }
+      if (!this.returnLink || result.status !== 'loaded') return;
+      const linkId = this.returnLink;
+      // Let the router's initial scroll settle after it has rendered the new page.
+      setTimeout(() => {
+        const host = this.element.nativeElement;
+        if (!host.isConnected || this.state() !== result) return;
+        this.returnLink = null;
+        if (this.document.activeElement !== this.document.body) return;
+        const link = this.document.getElementById(linkId);
+        const target = link && host.contains(link) ? link : this.heading()?.nativeElement;
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView?.({ block: 'center' });
+      });
+    });
   }
 
-  selectMonth(value: string, field: HTMLInputElement): void {
+  private captureReturnLink(): string | null {
+    const navigation = this.router.currentNavigation();
+    const state = navigation?.previousNavigation?.extras.state;
+    const link = state?.['monthlyPaymentLink'];
+    return typeof link === 'string' &&
+      state?.['stayPricingOrigin'] === navigation?.initialUrl.toString()
+      ? link
+      : null;
+  }
+
+  selectMonth(value: string, field: Pick<HTMLInputElement, 'value'>): void {
     if (!MONTH_FORMAT.test(value)) {
       field.value = this.month();
       return;
@@ -291,7 +407,7 @@ export class MonthlyPaymentsPage {
   selectEntity(key: 'ownerId' | 'catId', state: EntityLookupState<OwnerLookup | CatLookup>): void {
     const { selectedId, rawContentPresent } = state;
     if ((!selectedId && rawContentPresent) || selectedId === this.query()[key]) return;
-    this.navigateWithFilters({
+    this.updateEntityFilter({
       ...this.query(),
       ownerId: key === 'ownerId' ? selectedId : null,
       catId: key === 'catId' ? selectedId : null,
@@ -300,7 +416,7 @@ export class MonthlyPaymentsPage {
   }
 
   clearEntity(): void {
-    this.navigateWithFilters({ ...this.query(), ownerId: null, catId: null, page: 0 });
+    this.updateEntityFilter({ ...this.query(), ownerId: null, catId: null, page: 0 });
   }
 
   togglePricePendingOnly(): void {
@@ -323,12 +439,24 @@ export class MonthlyPaymentsPage {
     return formatLocalDate(value, this.i18n.dateLocale());
   }
 
-  arrival(value: string): string {
-    return this.date(value.slice(0, 10)) + ' ' + value.slice(11, 16);
+  arrival(value: string): { date: string; time: string } {
+    return { date: this.date(value.slice(0, 10)), time: value.slice(11, 16) };
   }
 
-  amount(value: string): string {
-    return new Intl.NumberFormat(this.i18n.dateLocale()).format(BigInt(value));
+  amount(value: string | null, refreshing = false): string {
+    return refreshing || value === null ? '—' : formatPesos(value, this.i18n.formattingLocale());
+  }
+
+  statusLabel(status: StayOverviewStatus): string {
+    return this.i18n.text().stays.status[BACKEND_STAY_STATUS[status]];
+  }
+
+  private updateEntityFilter(filters: PaymentFilters): void {
+    const navigation = this.router.navigateByUrl(this.filtersUrl(filters), { replaceUrl: true });
+    this.entityFilterNavigation.set(navigation);
+    void navigation.finally(() => {
+      if (this.entityFilterNavigation() === navigation) this.entityFilterNavigation.set(null);
+    });
   }
 
   private navigateWithFilters(filters: PaymentFilters): void {

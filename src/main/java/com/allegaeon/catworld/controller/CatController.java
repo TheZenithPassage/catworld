@@ -5,6 +5,8 @@ import com.allegaeon.catworld.dto.CatResponseDTO;
 import com.allegaeon.catworld.dto.relationship.*;
 import com.allegaeon.catworld.dto.lookup.*;
 import com.allegaeon.catworld.dto.overview.*;
+import com.allegaeon.catworld.exception.ForbiddenException;
+import com.allegaeon.catworld.practice.PracticeContext;
 import com.allegaeon.catworld.service.DemoActivityService;
 import com.allegaeon.catworld.service.ICatService;
 import jakarta.validation.groups.Default;
@@ -65,10 +67,11 @@ public class CatController {
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<CatResponseDTO> createCat(
-            @Validated({Default.class, CatRequestDTO.Create.class}) @RequestPart("cat") CatRequestDTO catRequestDTO,
+            @Validated({Default.class, CatRequestDTO.Create.class, CatRequestDTO.DateLimits.class})
+            @RequestPart("cat") CatRequestDTO catRequestDTO,
             @RequestPart(value = "photo", required = false) MultipartFile photo,
             @RequestPart(value = "informationalPhotos", required = false) List<MultipartFile> informationalPhotos) {
-        demoActivity.ifPresent(activity -> activity.reservePhotoUpload(photo, informationalPhotos));
+        checkPhotoChanges(catRequestDTO, photo, informationalPhotos, false);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(catService.createCat(catRequestDTO, photo, informationalPhotos));
     }
@@ -79,8 +82,22 @@ public class CatController {
             @RequestPart(value = "photo", required = false) MultipartFile photo,
             @RequestPart(value = "informationalPhotos", required = false) List<MultipartFile> informationalPhotos,
             @RequestParam(defaultValue = "false") boolean removePhoto) {
-        demoActivity.ifPresent(activity -> activity.reservePhotoUpload(photo, informationalPhotos));
+        checkPhotoChanges(catRequestDTO, photo, informationalPhotos, removePhoto);
         return ResponseEntity.ok(catService.updateCat(id, catRequestDTO, photo, removePhoto, informationalPhotos));
+    }
+
+    private void checkPhotoChanges(CatRequestDTO request, MultipartFile photo,
+                                   List<MultipartFile> informationalPhotos, boolean removePhoto) {
+        if (PracticeContext.active()) {
+            var removals = request.getRemovedInformationalPhotoIds();
+            if (photo != null || removePhoto || request.getPhotoFrame() != null
+                    || (informationalPhotos != null && !informationalPhotos.isEmpty())
+                    || (removals != null && !removals.isEmpty())) {
+                throw new ForbiddenException("Attachment changes are unavailable during practice");
+            }
+            return;
+        }
+        demoActivity.ifPresent(activity -> activity.reservePhotoUpload(photo, informationalPhotos));
     }
 
     @PostMapping(value = "/photo-preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
@@ -101,7 +118,7 @@ public class CatController {
                     photo.frame().frameX(), photo.frame().frameY(), photo.frame().frameZoom()));
             headers.add(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "X-Cat-Photo-Frame");
         }
-        headers.setCacheControl("private, no-cache");
+        headers.setCacheControl(PracticeContext.active() ? "no-store" : "private, no-cache");
         if (matches(ifNoneMatch, photo.etag())) return new ResponseEntity<>(null, headers, HttpStatus.NOT_MODIFIED);
         return new ResponseEntity<>(photo.bytes(), headers, HttpStatus.OK);
     }

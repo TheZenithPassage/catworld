@@ -1,23 +1,24 @@
-<section class="cats-overview-page">
-  <header class="page-header">
-    <div>
+<section class="cats-overview-page cw-page cw-directory">
+  <header class="page-header page-header--split">
+    <div class="heading-with-help">
       <h2>{{ text().cats.overview.title }}</h2>
-      <p>{{ text().cats.overview.description }}</p>
+      <app-section-help section="cats" />
     </div>
     <a mat-flat-button routerLink="/cats/new" class="page-action">{{
       text().cats.overview.create
     }}</a>
   </header>
   <div class="overview-search">
-    <mat-form-field appearance="outline" class="search-field"
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field"
       ><mat-label>{{ text().cats.overview.searchLabel }}</mat-label
       ><input
         matInput
         #q
+        data-practice="cat-search"
         type="search"
         [value]="searchText()"
         [placeholder]="text().cats.overview.searchPlaceholder"
-        (input)="setSearchText(q.value)"
+        (input)="setSearchText(q.value)" /><app-context-help matIconSuffix topic="catLookup"
     /></mat-form-field>
     @if (searchText()) {
       <button mat-stroked-button type="button" class="clear-action" (click)="clearSearch()">
@@ -44,6 +45,7 @@
       @for (cat of cats(); track cat.id) {
         <article
           class="overview-card cat-card"
+          [attr.data-practice]="'cat-row-' + cat.id"
           tabindex="0"
           [attr.aria-label]="
             text().cats.detail.openDetails +
@@ -51,7 +53,7 @@
             cat.name +
             (cat.deceased ? ', ' + text().entityDetail.deceased : '')
           "
-          (click)="openCat(cat)"
+          (click)="openCat(cat, $event.currentTarget)"
           (keydown)="activateCat($event, cat)"
         >
           <div class="cat-photo" [attr.data-cat-photo]="cat.hasPhoto" [attr.data-cat-id]="cat.id">
@@ -71,7 +73,7 @@
           <div>
             <h3>{{ cat.name }}<app-deceased-marker [deceased]="cat.deceased" /></h3>
             <a
-              class="owner-search-link"
+              class="owner-search-link cw-inline-link"
               routerLink="/owners"
               [queryParams]="{ search: cat.ownerName, selectedOwnerId: cat.ownerId }"
               (click)="$event.stopPropagation()"
@@ -83,11 +85,13 @@
       }
     </div>
   }
-  <mat-paginator
-    [length]="totalElements()"
-    [pageIndex]="page()"
-    [pageSize]="pageSize"
-    [hidePageSize]="true"
-    (page)="changePage($event)"
-  ></mat-paginator>
+  <app-paginator-layout>
+    <mat-paginator
+      [length]="totalElements()"
+      [pageIndex]="page()"
+      [pageSize]="pageSize"
+      [hidePageSize]="true"
+      (page)="changePage($event)"
+    ></mat-paginator>
+  </app-paginator-layout>
 </section>

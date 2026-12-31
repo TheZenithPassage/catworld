@@ -22,8 +22,20 @@ jobs:
           java-version: '25'
           cache: maven
 
-      - name: Make maven wrapper executable
-        run: chmod +x mvnw
+      - name: Cache Maven Wrapper distribution
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.m2/wrapper/dists
+          key: ${{ runner.os }}-${{ runner.arch }}-maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Prepare Maven before running tests
+        run: |
+          chmod +x mvnw
+          # Retry the wrapper bootstrap once, never a test or a build.
+          if ! ./mvnw --version; then
+            sleep 5
+            ./mvnw --version
+          fi
 
       - name: Validate release and production safety fixtures
         run: python3 -m unittest discover -s scripts -p 'test_*.py' -v

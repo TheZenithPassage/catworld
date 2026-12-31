@@ -5,6 +5,7 @@ business_time_zone=${BUSINESS_TIME_ZONE:-America/Argentina/Buenos_Aires}
 build_id=$(sha256sum /usr/share/nginx/html/index.html)
 build_id=${build_id%% *}
 demo_mode=${CATWORLD_DEMO_MODE:-false}
+public_site_editing=false
 
 case "$demo_mode" in
   true)
@@ -27,6 +28,9 @@ case "$demo_mode" in
     sed -i 's/id="demo-data-notice" hidden>/id="demo-data-notice">/' /usr/share/nginx/intake-site/index.html
     ;;
   false)
+    if [ "${CATWORLD_PUBLIC_SITE_ENABLED:-false}" = true ]; then
+      public_site_editing=true
+    fi
     printf 'default $http_authorization;\n' > /etc/nginx/catworld-authorization.conf
     : > /etc/nginx/catworld-api-settings.conf
     printf 'client_max_body_size 33m;\n' > /etc/nginx/catworld-intake-settings.conf
@@ -43,6 +47,7 @@ cat > /usr/share/nginx/html/runtime-config.json <<EOF
 {
   "businessTimeZone": "${business_time_zone}",
   "buildId": "${build_id}",
-  "demoMode": ${demo_mode}
+  "demoMode": ${demo_mode},
+  "publicSiteEditing": ${public_site_editing}
 }
 EOF

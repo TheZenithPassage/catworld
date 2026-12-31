@@ -37,3 +37,8 @@ jobs:
 
       - name: Test frontend
         run: npm run test:ci
+
+      - name: Check navigation and booking layout in Chrome
+        env:
+          CATWORLD_LAYOUT_BROWSER: chrome
+        run: npm run test:layout

@@ -1,0 +1,115 @@
+<section class="cw-page recovery-page">
+  <h1>{{ text().title }}</h1>
+  <p>{{ text().intro }}</p>
+
+  @if (loading() && !state()) {
+    <app-ui-state kind="loading" [message]="text().loading" />
+  }
+  @if (loadFailed()) {
+    <app-ui-state
+      kind="error"
+      [message]="text().loadFailed"
+      [actionLabel]="text().retry"
+      (actionTriggered)="refresh()"
+    />
+  }
+
+  @if (state(); as recovery) {
+    <div class="address-status" aria-live="polite">
+      @if (recovery.address.verifiedEmail; as verified) {
+        <p>
+          <strong>{{ text().verified }}</strong
+          ><br />{{ verified }}
+        </p>
+      } @else {
+        <p>{{ text().noAddress }}</p>
+      }
+      @if (recovery.address.pendingEmail; as pending) {
+        <p>
+          <strong>{{ text().pending }}</strong
+          ><br />{{ pending }}
+        </p>
+        <p>{{ text().verifyInstructions }}</p>
+      }
+    </div>
+
+    @if (recovery.available) {
+      <form (ngSubmit)="send()" [attr.aria-busy]="sending()">
+        @if (sendFailure(); as failure) {
+          <app-ui-state kind="error" [message]="text()[failure]" />
+        }
+        @if (pauseSeconds(); as seconds) {
+          <app-password-retry-notice [seconds]="seconds" />
+        }
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ text().email }}</mat-label>
+          <input
+            matInput
+            type="email"
+            name="recoveryEmail"
+            autocomplete="email"
+            required
+            maxlength="254"
+            [ngModel]="email()"
+            (ngModelChange)="setEmail($event)"
+            [readonly]="sending()"
+            [errorStateMatcher]="emailMatcher"
+          />
+          @if (emailError(); as error) {
+            <mat-error>{{ error }}</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ text().current }}</mat-label>
+          <input
+            #currentField
+            matInput
+            type="password"
+            name="currentPassword"
+            autocomplete="current-password"
+            spellcheck="false"
+            autocapitalize="off"
+            autocorrect="off"
+            required
+            [ngModel]="current()"
+            (ngModelChange)="setCurrent($event)"
+            [readonly]="sending()"
+            [errorStateMatcher]="currentMatcher"
+          />
+          <button
+            matIconSuffix
+            [appPasswordVisibility]="currentField"
+            [passwordVisibilityDisabled]="sending()"
+          ></button>
+          @if (currentError(); as error) {
+            <mat-error>{{ error }}</mat-error>
+          }
+        </mat-form-field>
+
+        <div class="form-actions">
+          <button
+            mat-flat-button
+            type="submit"
+            [disabled]="sending() || loading() || !!pauseSeconds()"
+          >
+            {{ sending() ? text().sending : text().send }}
+          </button>
+          @if (recovery.address.pendingEmail || sendFailure() === 'sendFailed') {
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="sending() || loading()"
+              (click)="refresh()"
+            >
+              {{ text().refresh }}
+            </button>
+          }
+        </div>
+      </form>
+    } @else {
+      <p>{{ text().unavailable }}</p>
+    }
+  }
+  <a class="back-link" mat-stroked-button routerLink="/settings">{{ text().cancel }}</a>
+</section>

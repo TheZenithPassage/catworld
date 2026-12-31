@@ -3,7 +3,10 @@ import type { CatCatalogSelection, CreateCatRequest } from '../models/cat.model'
 export function catCatalogSelectionRequest(
   selection: CatCatalogSelection,
   initial: CatCatalogSelection = {},
-): Pick<CreateCatRequest, 'catalogOptionIds' | 'foodBrandId' | 'foodVarietyId'> {
+): Pick<
+  CreateCatRequest,
+  'catalogOptionIds' | 'foodBrandId' | 'foodVarietyId' | 'foodVarietyBrandId'
+> {
   const { foodBrand, foodDetail, ...other } = selection;
   const catalogOptionIds = Object.fromEntries(
     Object.entries(other).filter(
@@ -14,7 +17,7 @@ export function catCatalogSelectionRequest(
     ...(Object.keys(catalogOptionIds).length ? { catalogOptionIds } : {}),
     ...(foodBrand && initial.foodBrand !== foodBrand ? { foodBrandId: foodBrand } : {}),
     ...(foodDetail && (initial.foodDetail !== foodDetail || initial.foodBrand !== foodBrand)
-      ? { foodVarietyId: foodDetail }
+      ? { foodVarietyId: foodDetail, ...(foodBrand ? { foodVarietyBrandId: foodBrand } : {}) }
       : {}),
   };
 }

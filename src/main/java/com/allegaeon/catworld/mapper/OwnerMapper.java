@@ -20,6 +20,7 @@ public class OwnerMapper {
 
         return OwnerResponseDTO.builder()
                 .id(owner.getId())
+                .editVersion(owner.getEditVersion())
                 .fullName(owner.getFullName())
                 .deceased(owner.isDeceased())
                 .address(owner.getAddress())

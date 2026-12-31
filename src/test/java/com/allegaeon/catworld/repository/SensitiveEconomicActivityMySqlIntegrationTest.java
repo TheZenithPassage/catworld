@@ -225,9 +225,6 @@ class SensitiveEconomicActivityMySqlIntegrationTest {
         UUID closedId = closed.stay().getId();
         UUID openId = open.stay().getId();
         UUID reservedId = reserved.stay().getId();
-        closed.stay().setMovementStatus(StayStatus.CHECKED_OUT);
-        open.stay().setMovementStatus(StayStatus.CHECKED_IN);
-        stayRepository.saveAllAndFlush(List.of(closed.stay(), open.stay()));
         when(clock.getZone()).thenReturn(ZoneId.of("Europe/Madrid"));
         UserAccount staff = UserAccount.builder().role(UserRole.STAFF).enabled(true).build();
         when(currentUserAccountService.getCurrentUserAccount()).thenReturn(staff);
@@ -243,6 +240,7 @@ class SensitiveEconomicActivityMySqlIntegrationTest {
             assertThrows(ForbiddenException.class, () -> stayService.registerPayment(closedId, registration("40")));
         }
         assertThrows(ConflictException.class, () -> stayService.updateStay(closedId, StayUpdateDTO.builder()
+                .expectedEditRevision(stayService.getStay(closedId).getEditRevision())
                 .startAt(closed.stay().getStartAt()).endAt(firstDeparture.plusMinutes(5)).build()));
         assertThrows(ConflictException.class, () -> stayService.cancelStay(closedId));
         assertThrows(ConflictException.class, () -> stayService.cancelStay(openId));
@@ -264,6 +262,7 @@ class SensitiveEconomicActivityMySqlIntegrationTest {
         when(currentUserAccountService.getCurrentUserAccount()).thenReturn(fixture.actor());
 
         var updated = stayService.updateStay(stayId, StayUpdateDTO.builder()
+                .expectedEditRevision(stayService.getStay(stayId).getEditRevision())
                 .startAt(correctedArrival).endAt(correctedDeparture).build());
 
         assertEquals(correctedArrival, updated.getStartAt());

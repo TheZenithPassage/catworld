@@ -20,7 +20,6 @@ public class UserAccountCreateRequestDTO {
     @Size(max = 255, message = "Username must not exceed 255 characters")
     private String username;
 
-    @NotBlank(message = "Password is required")
     private String password;
 
     @NotNull(message = "Role is required")

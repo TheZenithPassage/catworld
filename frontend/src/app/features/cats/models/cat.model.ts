@@ -81,6 +81,8 @@ export interface CreateCatRequest {
   foodBrandId?: string;
   foodDetail?: string | null;
   foodVarietyId?: string;
+  foodVarietyBrandId?: string;
+  unavailableCatalogFields?: CatCatalogSelectionField[];
   confirmedCatalogText?: CatCatalogText;
   catalogOptionIds?: Partial<
     Record<Exclude<CatCatalogSelectionField, 'foodBrand' | 'foodDetail'>, string>

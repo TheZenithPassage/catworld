@@ -1,0 +1,93 @@
+<input
+  #native
+  hidden
+  tabindex="-1"
+  aria-hidden="true"
+  [id]="id"
+  [type]="type"
+  [name]="name"
+  [required]="required"
+  [disabled]="disabled"
+  [readOnly]="readOnly"
+  [attr.min]="min"
+  [attr.max]="max"
+  (input)="nativeEdit(false)"
+  (change)="nativeEdit(true)"
+/>
+@let label = fieldLabel;
+<div
+  class="editor"
+  [class.short]="type === 'time' || type === 'month'"
+  [class.combined]="type === 'datetime-local'"
+>
+  <div class="parts">
+    @for (group of groups[type]; track group) {
+      <div class="part-group">
+        @for (part of group; track part) {
+          @if (!$first) {
+            <span aria-hidden="true">{{ part === 'minute' ? ':' : '/' }}</span>
+          }
+          <input
+            #segment
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.data-part]="part"
+            [size]="width(part)"
+            [attr.aria-label]="label + ', ' + labels[part]"
+            [class.rejected]="rejectedCompletions.has(part)"
+            [attr.aria-invalid]="
+              rejectedCompletions.size ? rejectedCompletions.has(part) : errorState
+            "
+            [attr.aria-describedby]="describedBy() || userAriaDescribedBy || null"
+            [attr.aria-required]="required"
+            [value]="parts()[part]"
+            [placeholder]="labels[part][0].toLowerCase().repeat(width(part))"
+            [disabled]="disabled"
+            [readOnly]="readOnly"
+            (mousedown)="focusForReplacement($event, segment)"
+            (focus)="selectPart(segment)"
+            (click)="selectPart(segment)"
+            (input)="typePart(part, segment, $event)"
+            (compositionend)="typePart(part, segment, $event)"
+            (blur)="finish(part)"
+            (paste)="paste($event, part)"
+            (keydown)="key($event, part)"
+          />
+        }
+      </div>
+    }
+  </div>
+  <button
+    mat-button
+    type="button"
+    aria-haspopup="dialog"
+    [disabled]="disabled || readOnly"
+    [attr.aria-label]="action + ', ' + label"
+    [attr.aria-expanded]="!!dialogId()"
+    [attr.aria-controls]="dialogId()"
+    (click)="open()"
+  >
+    <span class="trigger">
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        @if (type === 'time') {
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 6v6l4 2" />
+        } @else {
+          <rect x="3" y="5" width="18" height="16" rx="3" />
+          <path d="M7.5 3v4m9-4v4M3 10h18m-13 5h2m4 0h2" />
+        }
+      </svg>
+      <span>{{ action }}</span>
+    </span>
+  </button>
+</div>

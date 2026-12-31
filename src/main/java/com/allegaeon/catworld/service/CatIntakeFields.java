@@ -30,9 +30,10 @@ class CatIntakeFields {
             "lastInternalDewormerName", "lastInternalDewormingDate",
             "lastExternalDewormerName", "lastExternalDewormingDate", "lastTripleFelineDate", "lastRabiesDate");
     private static final Set<String> REQUIRED_REGISTRATION_DETAILS = Set.of(
-            "breed", "coat", "color", "personality", "foodBrand", "foodDetail", LITTER_VALUE);
+            "name", "sex", "breed", "coat", "color", "personality", "foodBrand", "foodDetail");
 
     private final Validator validator;
+    private final CatDateValidation dateValidation;
 
     static Map<String, String> snapshot(Cat cat) {
         Map<String, String> result = new LinkedHashMap<>();
@@ -110,8 +111,9 @@ class CatIntakeFields {
     }
 
     void requireRegistrationDetails(Map<String, String> proposed) {
-        if (!proposed.keySet().containsAll(REQUIRED_REGISTRATION_DETAILS)) {
-            throw new BadRequestException("New cats require breed, coat, color, personality, food brand and detail, and litter");
+        if (!proposed.keySet().containsAll(REQUIRED_REGISTRATION_DETAILS)
+                || proposed.keySet().stream().noneMatch(BIRTH_FIELDS::contains)) {
+            throw new BadRequestException("New cats require a name, birth date or year, sex, breed, coat, color, personality, food brand and variety");
         }
     }
 
@@ -180,11 +182,14 @@ class CatIntakeFields {
         if (litterDetail != null && litterDetail.length() > 100) {
             throw new BadRequestException("Litter detail must not exceed 100 characters");
         }
-        var violations = validator.validate(request, Default.class, CatRequestDTO.Create.class);
-        if (!violations.isEmpty()) {
-            var violation = violations.iterator().next();
+        var violations = current == null ? validator.validate(request, Default.class, CatRequestDTO.Create.class)
+                : validator.validate(request, Default.class);
+        violations.stream().findFirst().ifPresent(violation -> {
             throw new BadRequestException(violation.getMessage());
-        }
+        });
+        dateValidation.errors(request, current).values().stream().findFirst().ifPresent(message -> {
+            throw new BadRequestException(message);
+        });
         return request;
     }
 

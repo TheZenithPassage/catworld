@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Galería de revisión</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/gallery.css">
+  <script src="/gallery.js" defer></script>
+</head>
+<body>
+  <header>
+    <button id="library" aria-haspopup="dialog" aria-label="Abrir galería de capturas">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+      <span id="libraryName">Galería</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <button id="news" hidden aria-label="Nuevas capturas disponibles">Nuevas</button>
+    <nav aria-label="Capturas">
+      <button id="prev" aria-label="Captura anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+      <span id="counter"></span>
+      <button id="next" aria-label="Captura siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+    </nav>
+  </header>
+  <p id="notice" role="status">Abriendo la galería…</p>
+  <main hidden>
+    <section class="summary" aria-live="polite">
+      <div>
+        <span id="flow"></span>
+        <h1 id="title"></h1>
+        <p id="caption"></p>
+      </div>
+      <div class="info">
+        <span>Solo capturas</span>
+        <button id="history" aria-haspopup="dialog">Historial</button>
+      </div>
+    </section>
+    <div id="comparison">
+      <div class="tools">
+        <div class="switch" id="devices" role="group" aria-label="Dispositivo">
+          <button data-device="phone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>Móvil</button>
+          <button data-device="laptop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="M2 20h20"/></svg>Portátil</button>
+          <button data-device="desktop"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M7 21h10"/></svg>Escritorio</button>
+        </div>
+        <div class="switch" id="sides" role="group" aria-label="Versión">
+          <button data-side="before">Antes</button>
+          <button data-side="after">Después</button>
+          <button data-side="both">Juntas</button>
+        </div>
+        <span id="comparisonNote" role="status" hidden></span>
+        <div class="zoom" role="group" aria-label="Ver detalle">
+          <button id="less" aria-label="Alejar">−</button>
+          <button id="fit" aria-label="Ajustar a la pantalla">100 %</button>
+          <button id="more" aria-label="Acercar">+</button>
+          <button id="expand" aria-label="Pantalla completa" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="viewport">
+        <div id="stage" tabindex="0" role="group" aria-label="Capturas. Usá más y menos para ampliar y las flechas para desplazarte."></div>
+      </div>
+    </div>
+  </main>
+  <dialog id="browse" aria-labelledby="browseTitle">
+    <form method="dialog">
+      <h2 id="browseTitle">Capturas</h2><button aria-label="Cerrar">×</button>
+    </form>
+    <label>Producto<select id="products"></select></label>
+    <input id="find" type="search" aria-label="Buscar captura" placeholder="Buscar captura">
+    <button id="compareChanges" hidden></button>
+    <div id="list"></div>
+  </dialog>
+  <dialog id="details" aria-labelledby="detailsTitle">
+    <form method="dialog">
+      <h2 id="detailsTitle">Historial</h2><button aria-label="Cerrar">×</button>
+    </form>
+    <p id="subject"></p>
+    <label>Después<select id="version"></select></label>
+    <label>Comparar con<select id="reference"></select></label>
+    <p id="comparisonHint" hidden></p>
+    <button id="copy">Copiar enlace</button>
+    <p id="copied" role="status"></p>
+    <details id="technical">
+      <summary>Datos técnicos</summary>
+      <p id="metadata"></p>
+    </details>
+  </dialog>
+</body>
+</html>

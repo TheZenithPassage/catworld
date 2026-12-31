@@ -1,0 +1,75 @@
+@mixin actions {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  > button + button {
+    margin-inline-start: 0;
+  }
+}
+
+@mixin scrollable($shell, $form: false) {
+  #{$shell} {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 2rem);
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  @if $form {
+    form {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      min-height: 0;
+    }
+  }
+
+  h2[mat-dialog-title] {
+    overflow-wrap: anywhere;
+  }
+
+  mat-dialog-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  mat-dialog-actions {
+    flex-shrink: 0;
+    @include actions;
+  }
+
+  @media (max-width: 767px) {
+    #{$shell} {
+      height: 100%;
+      max-height: 100dvh;
+    }
+  }
+}
+
+@mixin photo-viewer {
+  @include scrollable('.photo-dialog');
+
+  mat-dialog-content.photo-stage {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    align-items: center;
+    justify-items: center;
+    padding-block: 0.75rem;
+    background: var(--color-background);
+  }
+
+  .photo-stage img {
+    display: block;
+    max-width: 100%;
+    max-height: calc(100dvh - 12rem);
+    object-fit: contain;
+  }
+
+  @media (max-width: 767px) {
+    .photo-stage img {
+      max-height: 100%;
+    }
+  }
+}

@@ -1,23 +1,27 @@
-<section class="vets-overview-page">
-  <header class="page-header">
-    <div>
-      <h2>{{ text().vets.overview.title }}</h2>
-      <p>{{ text().vets.overview.description }}</p>
+<section class="vets-overview-page cw-page cw-directory">
+  <header class="page-header page-header--split">
+    <div class="heading-with-help">
+      <h2 class="cw-wrap-page-title">{{ text().vets.overview.title }}</h2>
+      <app-section-help section="vets" />
     </div>
     <a mat-flat-button routerLink="/vets/new" class="page-action">{{
       text().vets.overview.create
     }}</a>
   </header>
   <div class="overview-search">
-    <mat-form-field appearance="outline" class="search-field"
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field"
       ><mat-label>{{ text().vets.overview.searchLabel }}</mat-label
       ><input
         matInput
         #q
+        data-practice="vet-search"
         type="search"
         [value]="searchText()"
         [placeholder]="text().vets.overview.searchPlaceholder"
-        (input)="setSearchText(q.value)"
+        (input)="setSearchText(q.value)" /><app-context-help
+        matIconSuffix
+        topic="vetLookup"
+        practiceTask="task:edit-vet"
     /></mat-form-field>
     @if (searchText()) {
       <button mat-stroked-button type="button" class="clear-action" (click)="clearSearch()">
@@ -44,9 +48,10 @@
       @for (vet of vets(); track vet.id) {
         <article
           class="overview-card"
+          [attr.data-practice]="'vet-row-' + vet.id"
           tabindex="0"
           [attr.aria-label]="text().vets.detail.openDetails + ': ' + vet.name"
-          (click)="openVet(vet)"
+          (click)="openVet(vet, $event.currentTarget)"
           (keydown)="activateVet($event, vet)"
         >
           <h3>{{ vet.name }}</h3>
@@ -55,11 +60,13 @@
       }
     </div>
   }
-  <mat-paginator
-    [length]="totalElements()"
-    [pageIndex]="page()"
-    [pageSize]="pageSize"
-    [hidePageSize]="true"
-    (page)="changePage($event)"
-  ></mat-paginator>
+  <app-paginator-layout>
+    <mat-paginator
+      [length]="totalElements()"
+      [pageIndex]="page()"
+      [pageSize]="pageSize"
+      [hidePageSize]="true"
+      (page)="changePage($event)"
+    ></mat-paginator>
+  </app-paginator-layout>
 </section>

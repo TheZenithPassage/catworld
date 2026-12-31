@@ -29,9 +29,18 @@ import {
   isPermanentDeletionConfirmed,
 } from '../../../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
 import { deletionErrorMessage } from '../../../../shared/permanent-deletion/deletion-error';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-vet-detail',
-  imports: [DeceasedMarker, MatButton, MatProgressSpinner, UiStateComponent, VetEditor],
+  imports: [
+    ContextHelp,
+    DeceasedMarker,
+    MatButton,
+    MatProgressSpinner,
+    UiStateComponent,
+    VetEditor,
+  ],
   host: {
     '[attr.aria-busy]': 'loading()',
     '[attr.inert]': 'loading() && detail() ? "" : null',
@@ -62,16 +71,19 @@ import { deletionErrorMessage } from '../../../../shared/permanent-deletion/dele
           (submittingChanged)="submittingChanged.emit($event)"
         />
       } @else {
-        <dl class="detail-fields">
-          <div class="detail-field">
+        <dl class="detail-fields" [attr.data-practice]="'vet-detail-' + vet.id">
+          <div
+            class="detail-field detail-field-identity"
+            [attr.data-practice]="'vet-name-' + vet.id"
+          >
             <dt>{{ text().vets.form.name }}</dt>
             <dd>{{ vet.name }}</dd>
           </div>
-          <div class="detail-field">
+          <div class="detail-field" [attr.data-practice]="'vet-phone-' + vet.id">
             <dt>{{ text().vets.form.phoneNumber }}</dt>
             <dd>{{ value(vet.phoneNumber) }}</dd>
           </div>
-          <div class="detail-field">
+          <div class="detail-field" [attr.data-practice]="'vet-address-' + vet.id">
             <dt>{{ text().vets.form.address }}</dt>
             <dd>{{ value(vet.address) }}</dd>
           </div>
@@ -79,7 +91,7 @@ import { deletionErrorMessage } from '../../../../shared/permanent-deletion/dele
             <dt>{{ text().vets.form.registrationNumber }}</dt>
             <dd>{{ value(vet.registrationNumber) }}</dd>
           </div>
-          <div class="detail-field detail-field-notes">
+          <div class="detail-field detail-field-notes" [attr.data-practice]="'vet-notes-' + vet.id">
             <dt>{{ text().vets.form.notes }}</dt>
             <dd>{{ value(vet.notes) }}</dd>
           </div>
@@ -112,25 +124,29 @@ import { deletionErrorMessage } from '../../../../shared/permanent-deletion/dele
         <div class="detail-actions">
           <div class="detail-actions-start">
             @if (vet.canDelete === true) {
-              <button
-                class="permanent-delete-action"
-                mat-stroked-button
-                type="button"
-                [disabled]="deleting()"
-                (click)="confirmPermanentDeletion(vet)"
-              >
-                {{
-                  deleting()
-                    ? text().deletion.actions.deleting
-                    : text().deletion.actions.deletePermanently
-                }}
-              </button>
+              <div class="detail-delete-action cw-control-help">
+                <app-context-help topic="deleteRecord" />
+                <button
+                  class="permanent-delete-action"
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="deleting()"
+                  (click)="confirmPermanentDeletion(vet)"
+                >
+                  {{
+                    deleting()
+                      ? text().deletion.actions.deleting
+                      : text().deletion.actions.deletePermanently
+                  }}
+                </button>
+              </div>
             }
           </div>
           <div class="detail-actions-end">
             <button
               mat-flat-button
               type="button"
+              data-practice="vet-edit-footer"
               [disabled]="editDisabled()"
               (click)="requestEdit()"
             >
@@ -251,6 +267,10 @@ export class VetDetail {
     });
   }
   saved(v: Vet): void {
+    // The edit closes before related records finish reloading.
+    this.detail.update((detail) =>
+      detail?.vet.id === v.id ? { ...detail, vet: { ...detail.vet, ...v } } : detail,
+    );
     this.saveCompleted.emit();
     this.load();
   }

@@ -34,16 +34,17 @@ export class EntityDetailDialogService {
     });
   }
 
-  open(reference: EntityReference): Observable<EntityDetailUpdate> {
+  open(reference: EntityReference, practice = false): Observable<EntityDetailUpdate> {
     const updates = new Subject<EntityDetailUpdate>();
     const ref = this.dialog.open(EntityDetailDialog, {
-      data: reference,
+      data: practice ? { ...reference, practice } : reference,
+      panelClass: 'cw-full-dialog',
       width: ENTITY_DETAIL_DIALOG_WIDTH,
       maxWidth: 'calc(100vw - 2rem)',
       maxHeight: 'calc(100dvh - 2rem)',
       autoFocus: 'dialog',
-      ...(reference.initialMovement && { enterAnimationDuration: 0, delayFocusTrap: false }),
-      // The Router guard must decide whether to discard a draft before closing on popstate.
+      disableClose: practice,
+      // The Router guard handles popstate for draft editors and nested previews.
       closeOnNavigation: false,
       closePredicate: (_result, _config, component) =>
         this.destroyRef.destroyed ||
@@ -51,30 +52,49 @@ export class EntityDetailDialogService {
         component.allowClose(),
     });
     ref.componentInstance.entityUpdated.subscribe((update) => updates.next(update));
-    if (reference.initialMovement)
-      ref.componentInstance.openInitialMovement(reference.initialMovement);
-    const locationChanges = this.location.subscribe(() => {
-      if (ref.getState() === MatDialogState.OPEN && !ref.componentInstance.hasCatDraft()) {
-        ref.componentInstance.closeImmediately();
-      }
-    });
+    const locationChanges = practice
+      ? undefined
+      : this.location.subscribe(() => {
+          if (
+            ref.getState() === MatDialogState.OPEN &&
+            !ref.componentInstance.catEditor() &&
+            !ref.componentInstance.stayEditor() &&
+            !ref.componentInstance.hasMemoriesDialog()
+          ) {
+            ref.componentInstance.closeImmediately();
+          }
+        });
     ref.afterClosed().subscribe(() => {
-      locationChanges.unsubscribe();
+      locationChanges?.unsubscribe();
       updates.complete();
     });
     return updates.asObservable();
+  }
+
+  closePracticeDialogs(): void {
+    for (const ref of this.dialog.openDialogs) {
+      if (
+        ref.componentInstance instanceof EntityDetailDialog &&
+        ref.componentInstance.practice &&
+        ref.getState() === MatDialogState.OPEN
+      ) {
+        ref.componentInstance.closeImmediately();
+      }
+    }
   }
 
   confirmCatDraftNavigation(destination: string): boolean | Observable<boolean> {
     if (!this.authSession.authenticated()) return true;
     for (const ref of this.dialog.openDialogs) {
       if (
-        ref.componentInstance instanceof EntityDetailDialog &&
-        ref.getState() === MatDialogState.OPEN &&
-        ref.componentInstance.hasCatDraft()
-      ) {
-        return ref.componentInstance.confirmCatNavigation(destination);
-      }
+        !(ref.componentInstance instanceof EntityDetailDialog) ||
+        ref.getState() !== MatDialogState.OPEN
+      )
+        continue;
+      const detail = ref.componentInstance;
+      if (detail.hasMemoriesDialog()) return detail.confirmMemoryNavigation();
+      if (detail.catEditor() || detail.stayEditor())
+        return detail.confirmDraftNavigation(destination);
     }
     return true;
   }

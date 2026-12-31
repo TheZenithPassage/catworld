@@ -1,6 +1,8 @@
+@use '@angular/cdk' as cdk;
 @use '@angular/material' as mat;
 
 @mixin selection {
+  @include cdk.a11y-visually-hidden();
   .lookup-suffix {
     display: inline-flex;
     flex: 0 0 auto;
@@ -50,26 +52,7 @@
     stroke-width: 2.5;
   }
 
-  .clear-button {
-    width: 2.5rem;
-    height: 2.5rem;
-    padding: 0;
-    color: var(--color-text-muted);
-  }
-
   .lookup-success .clear-button {
     color: var(--color-success-strong);
-  }
-
-  .clear-glyph {
-    display: inline-grid;
-    width: 1em;
-    height: 1em;
-    place-items: center;
-    font-family: Arial, sans-serif;
-    font-size: 1.75rem;
-    font-weight: 300;
-    line-height: 1;
-    transform: translateY(-0.0625rem);
   }
 }

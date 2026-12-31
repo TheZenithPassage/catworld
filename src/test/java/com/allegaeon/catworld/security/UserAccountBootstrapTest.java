@@ -32,7 +32,7 @@ class UserAccountBootstrapTest {
 
     @Test
     void createsExactlyOneAdminWhenDatabaseIsFresh() {
-        bootstrap(" First-Admin ", "first-password").bootstrapFirstAdminIfRequired();
+        bootstrap(" First-Admin ", "fixture private password").bootstrapFirstAdminIfRequired();
 
         List<UserAccount> users = userAccountRepository.findAll();
 
@@ -41,15 +41,22 @@ class UserAccountBootstrapTest {
         assertEquals("first-admin", administrator.getUsername());
         assertEquals(UserRole.ADMIN, administrator.getRole());
         assertTrue(administrator.isEnabled());
-        assertNotEquals("first-password", administrator.getPasswordHash());
-        assertTrue(passwordEncoder.matches("first-password", administrator.getPasswordHash()));
+        assertNotEquals("fixture private password", administrator.getPasswordHash());
+        assertTrue(passwordEncoder.matches("fixture private password", administrator.getPasswordHash()));
         assertNotNull(administrator.getCreatedAt());
         assertNotNull(administrator.getUpdatedAt());
     }
 
     @Test
+    void rejectsAnInvalidPasswordWhenCreatingTheFirstAdministrator() {
+        assertThrows(com.allegaeon.catworld.exception.PasswordPolicyException.class,
+                () -> bootstrap("first-admin", "short-test").bootstrapFirstAdminIfRequired());
+        assertEquals(0, userAccountRepository.count());
+    }
+
+    @Test
     void runningBootstrapAgainDoesNotCreateOrModifyUsers() {
-        UserAccountBootstrap bootstrap = bootstrap("first-admin", "first-password");
+        UserAccountBootstrap bootstrap = bootstrap("first-admin", "fixture private password");
         bootstrap.bootstrapFirstAdminIfRequired();
 
         UserAccount original = userAccountRepository.findAll().get(0);
@@ -83,7 +90,7 @@ class UserAccountBootstrapTest {
                 .build());
         Instant originalUpdatedAt = existingUser.getUpdatedAt();
 
-        bootstrap("bootstrap-admin", "bootstrap-password").bootstrapFirstAdminIfRequired();
+        bootstrap("bootstrap-admin", "short-test").bootstrapFirstAdminIfRequired();
         userAccountRepository.flush();
 
         List<UserAccount> users = userAccountRepository.findAll();

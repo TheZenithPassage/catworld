@@ -1,0 +1,129 @@
+<div class="memories-dialog">
+  @let feedback = visibilityFeedback();
+  <h2 mat-dialog-title>{{ text().websiteHeading }}</h2>
+  <mat-dialog-content>
+    @if (loadFailed() && !checkingVisibility()) {
+      <app-ui-state
+        kind="error"
+        [message]="text().websiteLoadFailed"
+        [actionLabel]="text().check"
+        (actionTriggered)="load()"
+      />
+    }
+
+    @if (items(); as published) {
+      @if (published.length) {
+        <p class="hint">{{ text().websiteHint }}</p>
+        <ul class="memories">
+          @for (item of published; track item.id) {
+            <li>
+              <h3 [id]="'public-memory-' + item.id">{{ item.title }}</h3>
+              <div class="hint" [attr.aria-live]="feedback?.id === item.id ? 'off' : 'polite'">
+                @if (item.permalink) {
+                  <p>
+                    {{
+                      checkingVisibility() && feedback?.id === item.id
+                        ? text().visibilityUnknown
+                        : item.onWebsite
+                          ? text().websiteOn
+                          : text().websiteOff
+                    }}
+                  </p>
+                } @else {
+                  <p>{{ text().status.PUBLISHED }}</p>
+                  @let state = linkCheck()?.id === item.id ? linkCheck()?.state : null;
+                  @switch (state) {
+                    @case ('checking') {
+                      <p>{{ text().retrievingLink }}</p>
+                    }
+                    @case ('pending') {
+                      <p>{{ text().linkLookupPending }}</p>
+                    }
+                    @case ('unavailable') {
+                      <p>{{ text().linkUnavailable }}</p>
+                    }
+                    @default {
+                      <p>{{ text().missingLink }}</p>
+                    }
+                  }
+                }
+              </div>
+              <div class="memory-actions">
+                <button
+                  type="button"
+                  mat-stroked-button
+                  [attr.aria-disabled]="!canAct()"
+                  [attr.aria-describedby]="'public-memory-' + item.id"
+                  (click)="act(item)"
+                >
+                  {{
+                    item.permalink
+                      ? item.onWebsite
+                        ? text().hide
+                        : text().show
+                      : text().lookupLink
+                  }}
+                </button>
+                @if (item.permalink; as permalink) {
+                  <a
+                    mat-button
+                    [href]="permalink"
+                    [attr.aria-describedby]="'public-memory-' + item.id"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {{ text().instagram }}
+                  </a>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      } @else if (!loadFailed()) {
+        <app-ui-state kind="empty" [message]="text().websiteEmpty" />
+      }
+    } @else if (loading()) {
+      <app-ui-state kind="loading" [message]="text().loading" />
+    }
+  </mat-dialog-content>
+  <footer class="memories-footer">
+    <div id="memory-visibility-status" class="visibility-status" role="status" aria-atomic="true">
+      @if (feedback) {
+        <p>
+          <strong>{{ feedback.title }}</strong>
+        </p>
+        @switch (feedback.state) {
+          @case ('saving') {
+            <p>{{ text().changingVisibility }}</p>
+          }
+          @case ('checking') {
+            <p>{{ loading() ? text().checking : text().websiteVisibilityNotConfirmed }}</p>
+          }
+          @case ('confirmed') {
+            <p>{{ feedback.onWebsite ? text().websiteOn : text().websiteOff }}</p>
+          }
+          @case ('unchanged') {
+            <p>{{ feedback.onWebsite ? text().visibilityStillOff : text().visibilityStillOn }}</p>
+          }
+        }
+      }
+    </div>
+    <mat-dialog-actions align="end">
+      @if (checkingVisibility()) {
+        <button
+          #checkButton
+          mat-stroked-button
+          type="button"
+          aria-describedby="memory-visibility-status"
+          [attr.aria-disabled]="loading()"
+          (click)="load()"
+        >
+          {{ text().check }}
+        </button>
+      }
+      <button #backButton mat-button mat-dialog-close type="button" [disabled]="saving()">
+        {{ text().websiteBack }}
+      </button>
+    </mat-dialog-actions>
+  </footer>
+</div>

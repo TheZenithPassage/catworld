@@ -1,0 +1,76 @@
+<div
+  class="practice-workspace"
+  [attr.inert]="cover() || (!card() && screen() !== 'calendar') ? '' : null"
+>
+  @if (run(); as current) {
+    @switch (screen()) {
+      @case ('calendar') {
+        <app-calendar-page
+          [practiceTransition]="!card() && !handingOff"
+          (practiceReady)="ready($event)"
+          (practiceCreate)="openBooking()"
+          (practiceError)="failed()"
+        >
+          @if (!card() && !cover() && !handingOff) {
+            <div practiceExit class="practice-transition">
+              <span>{{ chrome().label }}</span>
+              <button mat-button type="button" (click)="askLeave()">{{ chrome().leave }}</button>
+            </div>
+          }
+        </app-calendar-page>
+      }
+      @case ('first') {
+        <app-first-practice-booking
+          [run]="current"
+          [busy]="busy()"
+          [preparationMessage]="preparationMessage()"
+          [error]="problem()"
+          [ownerId]="ids()?.ownerId ?? null"
+          [catId]="ids()?.catId ?? null"
+          (createOwner)="owner($event)"
+          (createCat)="cat($event)"
+          (createVisit)="book($event)"
+          (instruction)="instruct($event)"
+          (pending)="pending($event)"
+        />
+      }
+      @case ('return') {
+        @if (returning(); as booking) {
+          <app-stay-create-page
+            #returnBooking
+            [practice]="booking"
+            (instruction)="returnInstruction($event)"
+            (pending)="pending($event)"
+            (practiceSaved)="returned($event)"
+          />
+        }
+      }
+    }
+  } @else if (mode() === 'welcome') {
+    <app-calendar-page />
+  }
+</div>
+@if (cover(); as coverMode) {
+  <app-practice-welcome
+    [mode]="coverMode"
+    [fullTutorial]="scope === 'full'"
+    [opening]="opening()"
+    [persistent]="storage.persistent()"
+    [nextSection]="quoteTitle()"
+    (begin)="begin()"
+    (decline)="decline()"
+    (resume)="coverMode === 'section' ? continueFromSection() : resume()"
+    (restart)="restart()"
+    (retry)="retry()"
+    (stay)="back()"
+    (leave)="
+      coverMode === 'exit'
+        ? finish('exited')
+        : coverMode === 'section'
+          ? finish('completed')
+          : askLeave()
+    "
+  />
+} @else if (card(); as instruction) {
+  <app-practice-stage [card]="instruction" (advance)="advance()" (leave)="askLeave()" />
+}

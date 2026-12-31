@@ -1,6 +1,7 @@
 package com.allegaeon.catworld.service;
 
 import com.allegaeon.catworld.dto.CatRequestDTO;
+import com.allegaeon.catworld.exception.CatDateValidationException;
 import com.allegaeon.catworld.exception.CatPhotoErrorCode;
 import com.allegaeon.catworld.exception.CatPhotoException;
 import com.allegaeon.catworld.exception.ResourceNotFoundException;
@@ -35,6 +36,7 @@ public class CatMutationTransactionService {
     private final EntityManager entityManager;
     private final CatProfileOptionService profileOptions;
     private final Clock clock;
+    private final CatDateValidation dateValidation;
 
     @Transactional
     public Cat create(CatRequestDTO request, NormalizedCatPhoto photo) {
@@ -79,6 +81,8 @@ public class CatMutationTransactionService {
         if (!Objects.equals(cat.getUpdatedAt(), request.getExpectedUpdatedAt())) {
             throw new StaleCatEditException();
         }
+        var dateErrors = dateValidation.errors(request, cat);
+        if (!dateErrors.isEmpty()) throw new CatDateValidationException(dateErrors);
         applyProfile(cat, request, Map.of());
         Set<UUID> removals = request.getRemovedInformationalPhotoIds();
         if (removePhoto || photo != null || request.getPhotoFrame() != null || !additions.isEmpty() || (removals != null && !removals.isEmpty())) {

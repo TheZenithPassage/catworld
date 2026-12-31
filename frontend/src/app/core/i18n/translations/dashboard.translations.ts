@@ -2,7 +2,6 @@ import { AppLanguage } from '../app-language';
 
 export interface DashboardTranslations {
   title: string;
-  description: string;
   links: {
     arrivals: {
       title: string;
@@ -45,36 +44,34 @@ export interface DashboardTranslations {
 export const DASHBOARD_TRANSLATIONS = {
   es: {
     title: 'Panel de administración',
-    description:
-      'Desde aquí podés gestionar las estadías, los dueños y los gatos, y acceder al calendario.',
     links: {
       arrivals: {
         title: 'Próximas estadías',
-        description: 'Revisá qué datos faltan para las próximas estadías.',
+        description: 'Revisá las fichas y vacunas para las próximas llegadas.',
       },
       stays: {
         title: 'Estadías',
-        description: 'Ver, crear, editar y cancelar estadías.',
+        description: 'Buscá una reserva y consultá su estado.',
       },
       calendar: {
         title: 'Calendario',
-        description: 'Revisar estadías en una vista de calendario.',
+        description: 'Mirá quién llega, quién sale y quién se queda cada día.',
       },
       operationsTasks: {
         title: 'Pendientes internos',
-        description: 'Organizá el trabajo diario y registrá qué quedó resuelto.',
+        description: 'Anotá lo que falta hacer y marcá lo que ya resolviste.',
       },
       cats: {
         title: 'Gatos',
-        description: 'Ver gatos registrados y agregar gatos a dueños existentes.',
+        description: 'Consultá fichas, cuidados y vacunas.',
       },
       owners: {
         title: 'Dueños',
-        description: 'Ver información de contacto de dueños y registrar nuevos dueños.',
+        description: 'Buscá datos de contacto y los gatos de cada dueño.',
       },
       vets: {
         title: 'Veterinarios',
-        description: 'Ver veterinarios registrados o agregar uno nuevo.',
+        description: 'Buscá teléfonos y direcciones de veterinarios.',
       },
     },
     quickActions: {
@@ -87,35 +84,34 @@ export const DASHBOARD_TRANSLATIONS = {
   },
   en: {
     title: 'Dashboard',
-    description: 'Here you can manage stays, owners or cats and access the calendar.',
     links: {
       arrivals: {
         title: 'Upcoming stays',
-        description: 'Check which information is missing for upcoming stays.',
+        description: 'Check profiles and vaccinations before upcoming arrivals.',
       },
       stays: {
         title: 'Stays',
-        description: 'View stays, create new ones and manage active stays.',
+        description: 'Find a booking and check its status.',
       },
       calendar: {
         title: 'Calendar',
-        description: 'Review stays in a calendar view.',
+        description: 'See which cats are arriving, leaving or staying each day.',
       },
       operationsTasks: {
         title: 'Internal tasks',
-        description: 'Organise daily work and record what was resolved.',
+        description: 'Note what needs doing and mark what’s done.',
       },
       cats: {
         title: 'Cats',
-        description: 'Browse registered cats and add cats to existing owners.',
+        description: 'Look up cat profiles, care details and vaccinations.',
       },
       owners: {
         title: 'Owners',
-        description: 'Browse owner contact information and register new owners.',
+        description: 'Find an owner’s contact details and cats.',
       },
       vets: {
         title: 'Vets',
-        description: 'Browse registered vets or add a new one.',
+        description: 'Find vets’ phone numbers and addresses.',
       },
     },
     quickActions: {

@@ -6,6 +6,7 @@
   [class.ui-state--loading]="kind === 'loading'"
   [attr.aria-live]="ariaLive"
   [attr.role]="role"
+  [attr.tabindex]="kind === 'error' ? -1 : null"
 >
   <mat-card-content>
     @if (kind === 'loading') {

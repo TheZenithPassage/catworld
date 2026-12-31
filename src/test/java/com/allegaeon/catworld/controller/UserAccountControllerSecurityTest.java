@@ -36,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "catworld.security.username=test-admin",
-        "catworld.security.password=test-password",
+        "catworld.security.password=bootstrap-test-fixture",
         "catworld.security.cors-allowed-origins=http://localhost:4200"
 })
 @AutoConfigureMockMvc
@@ -101,9 +101,23 @@ class UserAccountControllerSecurityTest {
     }
 
     @Test
+    void accountCreationReportsARejectedPasswordWithoutCreatingTheAccount() throws Exception {
+        mockMvc.perform(post("/api/users")
+                        .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"new-staff","password":"short-sample","role":"STAFF"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.password", is("PASSWORD_TOO_SHORT")));
+
+        assertFalse(userAccountRepository.findByUsername("new-staff").isPresent());
+    }
+
+    @Test
     void adminCanCreateNormalizedUserWhosePasswordIsEncodedAndAuthenticates() throws Exception {
         String request = """
-                {"username":" New-User ","password":" new-password ","role":"STAFF"}
+                {"username":" New-User ","password":" fictional new-password ","role":"STAFF"}
                 """;
 
         mockMvc.perform(post("/api/users")
@@ -118,10 +132,10 @@ class UserAccountControllerSecurityTest {
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
         UserAccount created = userAccountRepository.findByUsername("new-user").orElseThrow();
-        assertNotEquals(" new-password ", created.getPasswordHash());
-        assertTrue(passwordEncoder.matches(" new-password ", created.getPasswordHash()));
+        assertNotEquals(" fictional new-password ", created.getPasswordHash());
+        assertTrue(passwordEncoder.matches(" fictional new-password ", created.getPasswordHash()));
 
-        mockMvc.perform(post("/api/auth/login").with(httpBasic("NEW-USER", " new-password ")))
+        mockMvc.perform(post("/api/auth/login").with(httpBasic("NEW-USER", " fictional new-password ")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username", is("new-user")));
     }

@@ -32,6 +32,7 @@ public class UserAccountBootstrap implements ApplicationRunner {
             return;
         }
 
+        NewPasswordPolicy.validate(securityProperties.password());
         UserAccount administrator = UserAccount.builder()
                 .username(securityProperties.username().trim().toLowerCase(Locale.ROOT))
                 .passwordHash(passwordEncoder.encode(securityProperties.password()))

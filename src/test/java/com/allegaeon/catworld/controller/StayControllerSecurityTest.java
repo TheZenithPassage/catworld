@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "catworld.security.username=test-admin",
-        "catworld.security.password=test-password",
+        "catworld.security.password=bootstrap-test-fixture",
         "catworld.security.cors-allowed-origins=http://localhost:4200"
 })
 @AutoConfigureMockMvc
@@ -141,6 +141,7 @@ class StayControllerSecurityTest {
         );
         String updateRequest = """
                 {
+                  "expectedEditRevision": "edit-1",
                   "startAt": "2026-08-01T12:00:00",
                   "endAt": "2026-08-03T12:00:00",
                   "overrideVaccineConflicts": false

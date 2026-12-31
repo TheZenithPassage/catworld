@@ -1,9 +1,16 @@
+@use '@angular/material' as mat;
+@use '../dialog-layout';
+
+@include dialog-layout.scrollable(':host');
+
 :host {
-  display: flex;
-  max-height: calc(100dvh - 2rem);
-  min-width: 0;
-  flex-direction: column;
-  overflow: hidden;
+  container-type: inline-size;
+  --detail-gutter: clamp(0.65rem, 4vw, 1.5rem);
+  @include mat.dialog-overrides(
+    (
+      content-padding: 1rem var(--detail-gutter),
+    )
+  );
 }
 
 .dialog-header {
@@ -11,7 +18,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 0.75rem;
-  padding: 1rem 1rem 0.75rem 1.5rem;
+  padding: 0.85rem var(--detail-gutter);
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
 }
@@ -19,27 +26,46 @@
 .dialog-header-actions {
   display: flex;
   min-width: 0;
-  flex: 0 1 auto;
+  max-width: 100%;
+  margin-inline-start: auto;
+  flex: 0 0 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.35rem;
+  gap: 0.5rem;
+
+  // Count each action's minimum in the group's intrinsic width.
+  > button:not(.close-button) {
+    min-width: 64px;
+  }
 }
 
 .stay-header-buttons {
   display: flex;
-  gap: 0.35rem;
+  gap: 0.5rem;
 }
 
+.guided-pricing {
+  padding: 0.8rem;
+  margin-block: 0 0.9rem;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-blue);
+  color: var(--color-text);
+}
+.guided-menu,
 .stay-header-menu {
   display: none;
 }
 
-@media (max-width: 42rem) {
+@container (max-width: 42rem) {
+  .guided-direct,
   .stay-header-buttons {
     display: none;
   }
 
+  .guided-menu {
+    display: inline;
+  }
   .stay-header-menu {
     display: inline-flex;
   }
@@ -47,7 +73,7 @@
 
 .cat-draft-indicator {
   max-inline-size: 10rem;
-  color: var(--color-text-muted);
+  color: var(--color-text-heading);
   font-size: 0.875rem;
   font-weight: 600;
   text-align: end;
@@ -59,9 +85,18 @@ h2[mat-dialog-title] {
   min-width: 0;
   margin: 0;
   padding: 0;
+  color: var(--color-text-heading);
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 1.15rem + 0.7vw, 1.75rem);
+  line-height: 1.2;
+  letter-spacing: 0;
   overflow-wrap: anywhere;
   align-items: center;
   gap: 0.55rem;
+}
+
+h2[mat-dialog-title]::before {
+  content: none;
 }
 
 .title-loading-spinner,
@@ -73,42 +108,10 @@ h2[mat-dialog-title] {
   flex: 0 0 auto;
 }
 
-.back-button {
-  color: var(--color-primary-hover);
-  font-weight: 750;
-}
-
-.close-button {
-  display: inline-grid;
-  flex: 0 0 auto;
-  padding: 0;
-  color: var(--color-text-muted);
-  line-height: 0;
-  place-items: center;
-}
-
-.close-icon {
-  display: inline-grid;
-  width: 100%;
-  height: 100%;
-  place-items: center;
-}
-
-.close-icon svg {
-  display: block;
-  width: 1.35rem;
-  height: 1.35rem;
-  fill: none;
-  stroke: currentcolor;
-  stroke-linecap: round;
-  stroke-width: 2;
-}
-
 mat-dialog-content {
   position: relative;
-  flex: 1 1 auto;
   min-width: 0;
-  padding: 1.5rem;
+  min-height: var(--preserved-content-height, 0px);
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -122,7 +125,7 @@ mat-dialog-content {
 
   .relationship-list--initial {
     position: absolute;
-    inset: 1.5rem;
+    inset: 1rem var(--detail-gutter);
     min-height: 0;
   }
 }
@@ -132,9 +135,7 @@ mat-dialog-content {
   display: grid;
   min-width: 0;
   min-height: 4.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border-block: 1px solid var(--color-border);
   overflow: hidden;
 }
 
@@ -159,7 +160,7 @@ mat-dialog-content {
   width: 100%;
   min-width: 0;
   min-height: 3rem;
-  padding: 0.65rem 1rem;
+  padding: 0.65rem 0.75rem;
   border-radius: 0;
   text-align: left;
   white-space: normal;
@@ -170,7 +171,7 @@ mat-dialog-content {
   border-top: 1px solid var(--color-border);
 }
 
-mat-paginator {
+app-paginator-layout {
   min-width: 0;
   margin-top: 0.75rem;
   border-top: 1px solid var(--color-border);
@@ -178,6 +179,7 @@ mat-paginator {
 
 .cat-photo-viewer {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   height: 100%;
   min-width: 0;
   min-height: 0;
@@ -185,7 +187,7 @@ mat-paginator {
 }
 
 .cat-photo-content {
-  max-height: none;
+  background: var(--color-background);
 }
 
 .cat-photo-viewer img {
@@ -202,47 +204,65 @@ mat-paginator {
   visibility: hidden;
 }
 
-@media (max-width: 36rem) {
+@container (width > 36rem) {
   .dialog-header {
-    padding: 0.75rem 0.75rem 0.65rem 1rem;
+    flex-wrap: wrap;
   }
 
-  .dialog-header:has(.header-edit-button, .header-cancel-button) {
+  // Move the entire group to the next row before it squeezes the title.
+  h2[mat-dialog-title] {
+    flex-basis: 10rem;
+  }
+}
+
+@container (max-width: 36rem) {
+  .dialog-header:has(
+    .dialog-header-actions > :is(button:not(.close-button), .cat-draft-indicator)
+  ) {
+    position: relative;
     flex-wrap: wrap;
-    gap: 0.35rem;
+    gap: 0.5rem;
 
     h2[mat-dialog-title],
     .dialog-header-actions {
       flex-basis: 100%;
     }
-  }
 
-  h2[mat-dialog-title] {
-    font-size: 1.25rem;
-    line-height: 1.25;
-  }
+    h2[mat-dialog-title] {
+      padding-inline-end: 3rem;
+      min-height: 2.5rem;
+    }
 
-  .dialog-header-actions {
-    gap: 0.2rem;
-  }
+    .close-button {
+      position: absolute;
+      inset-block-start: 0.85rem;
+      inset-inline-end: var(--detail-gutter);
+    }
 
+    .cat-draft-indicator {
+      flex: 1 0 auto;
+      max-inline-size: 100%;
+      margin-inline-end: auto;
+      text-align: start;
+    }
+  }
+}
+
+@container (max-width: 28rem) {
+  .dialog-header-actions > button:not(.close-button) {
+    flex: 1 0 auto;
+  }
+}
+
+@media (max-width: 767px) {
   mat-dialog-content {
-    padding: 1rem;
+    min-height: 0;
   }
 
-  .content-region--geometry-locked .relationship-list--initial {
-    inset: 1rem;
-  }
-
-  mat-paginator {
-    ::ng-deep .mat-mdc-paginator-container {
-      justify-content: center;
-      padding-inline: 0;
-    }
-
-    ::ng-deep .mat-mdc-paginator-range-label {
-      margin-inline: 0 0.25rem;
-    }
+  .cat-photo-viewer img:not(.cat-photo--loading) {
+    width: auto !important;
+    height: auto !important;
+    max-height: 100%;
   }
 }
 
@@ -256,18 +276,4 @@ mat-dialog-content ::ng-deep .form-actions {
 mat-dialog-content ::ng-deep .form-actions button,
 mat-dialog-content ::ng-deep .form-actions a {
   width: 100%;
-}
-
-@media (max-width: 47.5rem) {
-  mat-dialog-content ::ng-deep app-owner-editor .form-actions {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 43.75rem) {
-  mat-dialog-content ::ng-deep app-cat-editor .form-actions,
-  mat-dialog-content ::ng-deep app-vet-editor .form-actions,
-  mat-dialog-content ::ng-deep app-stay-editor .form-actions {
-    grid-template-columns: 1fr;
-  }
 }

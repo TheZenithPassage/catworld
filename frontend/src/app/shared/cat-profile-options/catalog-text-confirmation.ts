@@ -64,7 +64,8 @@ export class CatalogTextConfirmation {
 
   save<T>(
     request: (confirmation?: CatCatalogText) => Observable<T>,
-    review?: () => void,
+    review?: (fields: CatCatalogText) => void,
+    warning?: (fields: CatCatalogText) => void,
   ): Observable<T> {
     return request().pipe(
       catchError((error: unknown) => {
@@ -77,6 +78,7 @@ export class CatalogTextConfirmation {
           return throwError(() => error);
         }
         const fields: CatCatalogText = error.error.fields;
+        warning?.(fields);
         const dialog = this.dialog.open<CatalogTextConfirmationDialog, CatCatalogText, boolean>(
           CatalogTextConfirmationDialog,
           { data: fields },
@@ -85,7 +87,7 @@ export class CatalogTextConfirmation {
           finalize(() => dialog.close()),
           switchMap((confirmed) => {
             if (confirmed === true) return request(fields);
-            if (confirmed === false) review?.();
+            if (confirmed === false) review?.(fields);
             return EMPTY;
           }),
         );

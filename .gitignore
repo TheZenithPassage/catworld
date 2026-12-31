@@ -3,6 +3,7 @@
 !.env.example
 !.env.*.example
 backups/
+/.local/public-site/
 HELP.md
 target/
 .mvn/wrapper/maven-wrapper.jar

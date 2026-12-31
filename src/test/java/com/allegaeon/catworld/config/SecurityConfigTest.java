@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "catworld.security.username=test-admin",
-        "catworld.security.password=test-password",
+        "catworld.security.password=bootstrap-test-fixture",
         "catworld.security.cors-allowed-origins=http://localhost:4200"
 })
 @AutoConfigureMockMvc
@@ -61,18 +61,25 @@ class SecurityConfigTest {
     }
 
     @Test
+    void publicSiteEditorIsDisabledByDefault() throws Exception {
+        mockMvc.perform(get("/api/admin/public-site").with(httpBasic("test-admin", "bootstrap-test-fixture")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void loginWithBootstrapCredentialsReturnsAuthenticatedUser() throws Exception {
         assertEquals(1, userAccountRepository.count());
         UserAccount administrator = userAccountRepository.findAll().get(0);
         assertEquals("test-admin", administrator.getUsername());
-        assertTrue(passwordEncoder.matches("test-password", administrator.getPasswordHash()));
+        assertTrue(passwordEncoder.matches("bootstrap-test-fixture", administrator.getPasswordHash()));
 
         mockMvc.perform(post("/api/auth/login")
-                        .with(httpBasic("test-admin", "test-password")))
+                        .with(httpBasic("test-admin", "bootstrap-test-fixture")))
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist("X-CatWorld-Demo-Generation"))
                 .andExpect(jsonPath("$.username", is("test-admin")))
-                .andExpect(jsonPath("$.role", is("ADMIN")));
+                .andExpect(jsonPath("$.role", is("ADMIN")))
+                .andExpect(jsonPath("$.accountId", is(administrator.getId().toString())));
     }
 
     @Test
@@ -134,9 +141,11 @@ class SecurityConfigTest {
         mockMvc.perform(options("/api/owners")
                         .header("Origin", "http://localhost:4200")
                         .header("Access-Control-Request-Method", "GET")
-                        .header("Access-Control-Request-Headers", "Authorization"))
+                        .header("Access-Control-Request-Headers",
+                                "Authorization, X-CatWorld-Account, X-CSRF-TOKEN, X-CatWorld-Background"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:4200"));
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:4200"))
+                .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
     }
 
     private void saveUser(String username, String password, UserRole role, boolean enabled) {

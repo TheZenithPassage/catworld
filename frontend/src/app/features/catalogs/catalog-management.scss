@@ -1,7 +1,8 @@
 .catalog-management {
-  max-width: 56rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+  container-type: inline-size;
 
   h2,
   p {
@@ -9,28 +10,70 @@
   }
 }
 
-.selectors,
 .entry-form,
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0.75rem;
-}
-
-.selectors mat-form-field,
-.entry-form mat-form-field {
-  flex: 1 1 14rem;
-  max-width: 24rem;
+.feedback {
+  display: grid;
   min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.entry-form button {
-  margin-block-start: 0.55rem;
+.selectors {
+  width: min(100%, 27rem);
+
+  mat-form-field {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.catalog-list-help {
+  --cw-topic-label: inline;
+  justify-self: start;
+  margin-block-end: -0.5rem;
+}
+
+.entry-form {
+  grid-template-columns: minmax(0, 1fr) auto;
+
+  &:has(button + button) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+}
+
+@container (max-width: 26rem) {
+  .entry-form:has(button + button) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    mat-form-field {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+@container (max-width: 22rem) {
+  .entry-form:not(:has(button + button)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .feedback {
   color: var(--color-text-muted);
+}
+
+.catalog-row {
+  display: grid;
+  gap: 0.65rem;
+  overflow-wrap: anywhere;
+}
+
+.catalog-in-use button {
+  justify-self: start;
+}
+
+.catalog-list-error {
+  overflow-wrap: anywhere;
 }
 
 .error {
@@ -41,15 +84,17 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
 
   li {
-    padding: 0.65rem 1rem;
+    container-type: inline-size;
+    padding: 0.65rem clamp(0.5rem, 3cqi, 1rem);
   }
 
   li + li {
-    border-top: 1px solid var(--mat-sys-outline-variant);
+    border-top: 1px solid var(--color-border);
   }
 }
 
@@ -61,14 +106,63 @@
   gap: 0.6rem;
   overflow-wrap: anywhere;
 
+  > div:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem 0.7rem;
+    min-inline-size: 0;
+    flex: 1;
+  }
+
   small {
-    display: block;
     color: var(--color-text-muted);
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+@container (max-width: 42rem) {
+  .option {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .actions--fewer {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .actions button[aria-expanded] {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 19rem) {
+  .actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 12rem) {
+  .entry-form:has(button + button) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 .varieties {
   display: grid;
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.65rem;
   margin-block-start: 0.75rem;
   padding-inline-start: 0.75rem;

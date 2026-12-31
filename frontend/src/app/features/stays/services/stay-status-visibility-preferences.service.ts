@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { Injectable, Optional } from '@angular/core';
+import { PracticeAccess } from '../../../core/practice/practice-access';
 
 import {
   getDefaultStayStatusVisibility,
@@ -10,10 +11,12 @@ import {
   providedIn: 'root',
 })
 export class StayStatusVisibilityPreferencesService {
+  constructor(@Optional() private readonly access: PracticeAccess | null = null) {}
   private readonly storageKey = 'catworld.stay.statusVisibility';
 
   read(): StayStatusVisibility {
     const defaultVisibility = getDefaultStayStatusVisibility();
+    if (this.access?.active()) return defaultVisibility;
 
     try {
       const storedValue = localStorage.getItem(this.storageKey);
@@ -46,6 +49,7 @@ export class StayStatusVisibilityPreferencesService {
   }
 
   store(statusVisibility: StayStatusVisibility): void {
+    if (this.access?.active()) return;
     try {
       localStorage.setItem(this.storageKey, JSON.stringify(statusVisibility));
     } catch {

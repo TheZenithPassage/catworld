@@ -1,23 +1,31 @@
-<section class="owners-overview-page">
-  <header class="page-header">
-    <div>
+<section class="owners-overview-page cw-page cw-directory">
+  <header class="page-header page-header--split">
+    <div class="heading-with-help">
       <h2>{{ text().owners.overview.title }}</h2>
-      <p>{{ text().owners.overview.description }}</p>
+      <app-section-help
+        section="owners"
+        [questions]="canShare() ? [{ topic: 'share' }] : []"
+        [intro]="canShare() ? ['share'] : []"
+        [manualTour]="canShare() ? guidance.text().topics.share.title : undefined"
+      />
     </div>
     <a mat-flat-button routerLink="/owners/new" class="page-action">{{
       text().owners.overview.create
     }}</a>
   </header>
-  <div class="overview-search">
-    <mat-form-field appearance="outline" class="search-field"
+  <div class="overview-search" [cwHelp]="canShare() ? 'share' : undefined">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field"
       ><mat-label>{{ text().owners.overview.searchLabel }}</mat-label
       ><input
         matInput
         #searchInput
+        data-practice="owner-search"
         type="search"
         [value]="searchText()"
         [placeholder]="text().owners.overview.searchPlaceholder"
-        (input)="setSearchText(searchInput.value)"
+        (input)="setSearchText(searchInput.value)" /><app-context-help
+        matIconSuffix
+        topic="ownerLookup"
     /></mat-form-field>
     @if (searchText()) {
       <button mat-stroked-button type="button" class="clear-action" (click)="clearSearch()">
@@ -43,38 +51,13 @@
     ></app-ui-state>
   } @else {
     <div class="overview-list">
-      @if (selectedOwner(); as owner) {
-        <article
-          class="overview-card selected-row contextual-selection"
-          [id]="'owner-' + owner.id"
-          tabindex="0"
-          [attr.aria-label]="
-            text().owners.detail.openDetails +
-            ': ' +
-            owner.fullName +
-            (owner.deceased ? ', ' + text().entityDetail.deceased : '')
-          "
-          (click)="openOwner(owner)"
-          (keydown)="activateOwner($event, owner)"
-        >
-          <h3>{{ owner.fullName }}<app-deceased-marker [deceased]="owner.deceased" /></h3>
-          <p>
-            @for (cat of owner.cats; track cat.id; let last = $last) {
-              {{ cat.name }}<app-deceased-marker [deceased]="cat.deceased" />
-              @if (!last) {
-                <ng-container>, </ng-container>
-              }
-            } @empty {
-              {{ text().owners.emptyValue }}
-            }
-          </p>
-        </article>
-      }
-      @for (owner of owners(); track owner.id) {
+      @for (owner of visibleOwners(); track owner.id) {
         <article
           class="overview-card"
           [id]="'owner-' + owner.id"
+          [attr.data-practice]="'owner-row-' + owner.id"
           [class.selected-row]="isSelectedOwner(owner)"
+          [class.contextual-selection]="owner.id === selectedOwner()?.id"
           tabindex="0"
           [attr.aria-label]="
             text().owners.detail.openDetails +
@@ -82,7 +65,7 @@
             owner.fullName +
             (owner.deceased ? ', ' + text().entityDetail.deceased : '')
           "
-          (click)="openOwner(owner)"
+          (click)="openOwner(owner, $event.currentTarget)"
           (keydown)="activateOwner($event, owner)"
         >
           <h3>{{ owner.fullName }}<app-deceased-marker [deceased]="owner.deceased" /></h3>
@@ -100,11 +83,13 @@
       }
     </div>
   }
-  <mat-paginator
-    [length]="totalElements()"
-    [pageIndex]="page()"
-    [pageSize]="pageSize"
-    [hidePageSize]="true"
-    (page)="changePage($event)"
-  ></mat-paginator>
+  <app-paginator-layout>
+    <mat-paginator
+      [length]="totalElements()"
+      [pageIndex]="page()"
+      [pageSize]="pageSize"
+      [hidePageSize]="true"
+      (page)="changePage($event)"
+    ></mat-paginator>
+  </app-paginator-layout>
 </section>

@@ -15,6 +15,61 @@ export interface CalendarDailyAggregate {
   count: number;
 }
 
+export type CalendarDailyMovementKind = 'arrival' | 'departure' | 'continuing';
+
+export interface CalendarDailyMovement {
+  stay: Stay;
+  scheduledAt: string | null;
+  transfer: boolean;
+}
+
+export function isCalendarAttendanceDay(stay: Stay, date: string): boolean {
+  // Recorded historical movements may narrow attendance between scheduled markers.
+  return (
+    date >= toLocalDateKey(stay.effectiveStartAt ?? stay.startAt) &&
+    date <= toLocalDateKey(stay.effectiveEndAt ?? stay.endAt)
+  );
+}
+
+export function getCalendarDailyStays(
+  visibleStays: Stay[],
+  date: string,
+): Record<CalendarDailyMovementKind, CalendarDailyMovement[]> {
+  const movements: Record<CalendarDailyMovementKind, CalendarDailyMovement[]> = {
+    arrival: [],
+    departure: [],
+    continuing: [],
+  };
+  for (const stay of visibleStays) {
+    const arrival = toLocalDateKey(stay.startAt);
+    const departure = toLocalDateKey(stay.endAt);
+    if (isCancelled(stay) || date < arrival || date > departure) continue;
+
+    if (date === arrival) {
+      movements.arrival.push({
+        stay,
+        scheduledAt: stay.startAt,
+        transfer: stay.arrivalTransferRequired === true,
+      });
+    }
+    if (date === departure) {
+      movements.departure.push({
+        stay,
+        scheduledAt: stay.endAt,
+        transfer: stay.departureTransferRequired === true,
+      });
+    }
+    if (date > arrival && date < departure && isCalendarAttendanceDay(stay, date)) {
+      movements.continuing.push({ stay, scheduledAt: null, transfer: false });
+    }
+  }
+  const scheduledOrder = (left: CalendarDailyMovement, right: CalendarDailyMovement) =>
+    compareStableText(left.scheduledAt ?? '', right.scheduledAt ?? '');
+  movements.arrival.sort(scheduledOrder);
+  movements.departure.sort(scheduledOrder);
+  return movements;
+}
+
 export function getCalendarDailyAggregates(
   visibleStays: Stay[],
   locale = 'es-ES',
@@ -26,7 +81,7 @@ export function getCalendarDailyAggregates(
   });
 
   for (const stay of visibleStays) {
-    if (stay.cancelledAt !== null) {
+    if (isCancelled(stay)) {
       continue;
     }
 
@@ -34,6 +89,9 @@ export function getCalendarDailyAggregates(
     const departureDate = toLocalDateKey(stay.endAt);
 
     for (const date of inclusiveDateKeys(arrivalDate, departureDate)) {
+      if (date !== arrivalDate && date !== departureDate && !isCalendarAttendanceDay(stay, date)) {
+        continue;
+      }
       let participants = participantsByDate.get(date);
 
       if (!participants) {
@@ -78,6 +136,10 @@ export function getCalendarDailyAggregates(
       };
     })
     .filter((aggregate) => aggregate.count > 0);
+}
+
+function isCancelled(stay: Stay): boolean {
+  return stay.status === 'CANCELLED' || stay.cancelledAt !== null;
 }
 
 function toLocalDateKey(localDateTime: string): string {

@@ -165,6 +165,7 @@ class SensitiveEconomicActivityServiceTest {
                 new SensitiveActorDTO(UUID.randomUUID(), "admin"),
                 null,
                 NightlyReferenceRateKey.ONE_CAT,
+                java.time.LocalDate.of(2026, 9, 1),
                 new BigDecimal("10"),
                 new BigDecimal("11")
         );

@@ -25,30 +25,21 @@ describe('shared Stay date interaction without page or entity state', () => {
     const fixture = TestBed.createComponent(DateHost);
     fixture.detectChanges();
     await fixture.whenStable();
-    const inputs = fixture.nativeElement.querySelectorAll('input') as NodeListOf<HTMLInputElement>;
-    let invalid = [false, false];
-    const nativeValidity = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      'validity',
-    )!.get!;
-    inputs.forEach((input, i) =>
-      Object.defineProperty(input, 'validity', {
-        configurable: true,
-        get: () => {
-          const validity = nativeValidity.call(input) as ValidityState;
-          return {
-            valid: !invalid[i] && validity.valid,
-            badInput: invalid[i] || validity.badInput,
-            rangeUnderflow: validity.rangeUnderflow,
-            rangeOverflow: validity.rangeOverflow,
-          };
-        },
-      }),
-    );
-    const enter = async (i: number, value: string, bad = false, eventType = 'input') => {
-      invalid[i] = bad;
-      inputs[i].value = value;
-      inputs[i].dispatchEvent(new Event(eventType));
+    const inputs = fixture.nativeElement.querySelectorAll(
+      'input[type=date]',
+    ) as NodeListOf<HTMLInputElement>;
+    const enter = async (i: number, value: string, bad = false, editDay = false) => {
+      const field = inputs[i];
+      if (bad || editDay) {
+        const day = field
+          .closest('app-temporal-picker')!
+          .querySelector<HTMLInputElement>('[data-part=day]')!;
+        day.value = bad ? '3' : '';
+        day.dispatchEvent(new Event('input'));
+      } else {
+        field.value = value;
+        field.dispatchEvent(new Event('input'));
+      }
       fixture.detectChanges();
       await fixture.whenStable();
       fixture.detectChanges();
@@ -130,25 +121,22 @@ describe('shared Stay date interaction without page or entity state', () => {
     [0, undefined],
     [1, undefined],
   ] as const)(
-    'does not overwrite the first native partial edit in boundary %i initialized as %s',
+    'does not overwrite the first partial edit in boundary %i initialized as %s',
     async (index, initial) => {
       const { fixture, host, inputs } = await setup();
       host.draft.set({ dateFrom: initial, dateTo: initial, dateMatchMode: 'OVERLAPS' });
       fixture.detectChanges();
       await fixture.whenStable();
       const input = inputs[index];
-      // Native segment edits can change badInput while value stays empty and no input event fires.
-      Object.defineProperty(input, 'validity', {
-        configurable: true,
-        get: () => ({ valid: false, badInput: true, rangeUnderflow: false, rangeOverflow: false }),
-      });
-      const write = vi.spyOn(input, 'value', 'set');
-      input.dispatchEvent(new KeyboardEvent('keyup', { key: '1' }));
+      const segment = input
+        .closest('app-temporal-picker')!
+        .querySelector<HTMLInputElement>('[data-part=day]')!;
+      segment.value = '1';
+      segment.dispatchEvent(new Event('input'));
       fixture.detectChanges();
       await fixture.whenStable();
       expect(host.dates().dateStates()[index === 0 ? 'dateFrom' : 'dateTo']).toBe('EDITING');
-      expect(write).not.toHaveBeenCalled();
-      write.mockRestore();
+      expect(segment.value).toBe('1');
     },
   );
 
@@ -157,7 +145,7 @@ describe('shared Stay date interaction without page or entity state', () => {
     expect(select.disabled).toBe(true);
     expect(select.value).toBe('OVERLAPS');
     expect(select.options.map((o) => o.viewValue)).toEqual([
-      'Overlaps the period',
+      'At least one day in the period',
       'Starts and ends within the period',
       'Covers the entire period',
     ]);
@@ -206,14 +194,14 @@ describe('shared Stay date interaction without page or entity state', () => {
     const fields = fixture.nativeElement.querySelectorAll('mat-form-field');
     expect(fields[0].querySelector('mat-error')).toBeNull();
     expect(fields[1].querySelector('mat-error')?.textContent).toContain(
-      'To must not be earlier than From',
+      'The “To” date must be on or after “From.”',
     );
     await enter(1, '2030-02-02');
     expect(fields[1].querySelector('mat-error')).toBeNull();
   });
 
   it.each([0, 1])(
-    'distinguishes native partial editing and clearing boundary %i without a normalized input event',
+    'distinguishes partial editing from intentionally clearing boundary %i',
     async (edited) => {
       const { fixture, host, enter, inputs, select, mode } = await setup();
       const field = edited === 0 ? 'dateFrom' : 'dateTo';
@@ -223,13 +211,13 @@ describe('shared Stay date interaction without page or entity state', () => {
       await enter(edited, '', true);
       expect(host.dates().dateStates()[field]).toBe('EDITING');
       expect(select.disabled).toBe(true);
-      await enter(edited, '', false, 'keyup');
+      await enter(edited, '', false, true);
       await enter(fixed, '2030-01-10');
       expect(select.disabled).toBe(false);
       inputs[edited].focus();
       expect(select.disabled).toBe(false);
       await mode('RANGE_WITHIN_STAY');
-      await enter(edited, '', true, 'keyup');
+      await enter(edited, '', true, true);
       expect(select.disabled).toBe(true);
       expect(host.dates().explanations()).toBeNull();
       expect(host.draft().dateMatchMode).toBe('RANGE_WITHIN_STAY');
@@ -238,7 +226,7 @@ describe('shared Stay date interaction without page or entity state', () => {
       fixture.detectChanges();
       await fixture.whenStable();
       expect(fixture.nativeElement.querySelector('mat-error')).not.toBeNull();
-      await enter(edited, '', false, 'keyup');
+      await enter(edited, '', false, true);
       expect(host.dates().dateStates()[field]).toBe('EMPTY');
       expect(select.disabled).toBe(false);
       expect(select.value).toBe('RANGE_WITHIN_STAY');

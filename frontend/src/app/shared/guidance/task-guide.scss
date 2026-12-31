@@ -1,0 +1,154 @@
+:host {
+  position: fixed;
+  z-index: 970;
+  bottom: max(var(--keyboard, 0px), var(--guide-bottom-edge, 0px));
+  margin-bottom: 0.65rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: min(46dvh, max(8rem, calc((100dvh - var(--keyboard, 0px)) * 0.48)));
+  padding: 0.5rem 1rem 0.7rem;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--color-text);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: var(--floating-shadow);
+  container-type: inline-size;
+}
+:host([hidden]) {
+  display: none;
+}
+:host(.beside) {
+  top: 1.75rem;
+  bottom: auto;
+  max-height: calc(100dvh - 3.5rem);
+}
+:host(.beside:not(.collapsed)) {
+  height: min(19.5rem, calc(100dvh - 3.5rem));
+}
+:host(.collapsed) .explanation {
+  display: none;
+}
+:host(.collapsed) footer {
+  margin-top: 0.4rem;
+}
+.short-label {
+  display: none;
+}
+header,
+.step,
+footer {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+header,
+footer {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.step {
+  gap: 0.5rem;
+  color: var(--color-text-heading);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.step app-help-symbol {
+  width: 1.55rem;
+  height: 1.55rem;
+  padding: 0.15rem;
+  border-radius: 50%;
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+}
+.compact {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+}
+.compact svg {
+  width: 1.18rem;
+  height: 1.18rem;
+}
+:host(.collapsed) svg {
+  transform: rotate(180deg);
+}
+.explanation {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block: 0.25rem 0.4rem;
+}
+h3 {
+  font: 600 1.2rem/1.2 var(--font-display);
+  color: var(--color-text-heading);
+  margin: 0;
+}
+p {
+  margin: 0.45rem 0 0;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+footer {
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--color-border);
+}
+footer button {
+  min-width: 0;
+  padding-inline: 0.65rem;
+}
+.exit-guide {
+  margin-right: auto;
+}
+@container (max-width: 20rem) {
+  .short-label {
+    display: inline;
+  }
+  .full-label {
+    display: none;
+  }
+  footer {
+    gap: 0.15rem;
+  }
+  footer button {
+    padding-inline: 0.38rem;
+    font-size: 0.82rem;
+  }
+}
+@container (max-width: 15rem) {
+  .step app-help-symbol,
+  .short-label {
+    display: none;
+  }
+  .full-label {
+    display: inline;
+  }
+  footer {
+    justify-content: center;
+  }
+  .exit-guide {
+    margin: 0;
+    flex-basis: 100%;
+  }
+}
+@media (max-height: 31rem), (max-width: 265px) {
+  :host {
+    padding: 0.25rem 0.5rem 0.4rem;
+    max-height: 48dvh;
+  }
+  header {
+    min-height: 1.9rem;
+  }
+  .compact {
+    width: 1.9rem;
+    height: 1.9rem;
+  }
+  h3 {
+    font-size: 1rem;
+  }
+  footer button {
+    min-height: 1.9rem;
+    height: auto;
+  }
+}

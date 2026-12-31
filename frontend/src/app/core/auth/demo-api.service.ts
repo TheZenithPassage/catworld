@@ -13,6 +13,7 @@ export interface DemoStatus {
   nextScheduledCheckAt: string;
   resetState: 'AVAILABLE' | 'CLEAN' | 'QUEUED' | 'COOLDOWN' | 'LIMIT_REACHED';
   resetAvailableAt: string | null;
+  refreshAfterMs?: number;
 }
 
 @Injectable({

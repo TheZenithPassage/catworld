@@ -71,7 +71,7 @@ def run(command, *, env=None, capture=False):
 
 
 def assert_compose(compose, envfile, project, images, *, enabled_listeners=(),
-                   run_command=run):
+                   public_site_editor=False, run_command=run):
     variables = {**os.environ, "BACKEND_IMAGE": images["backend"],
                  "FRONTEND_IMAGE": images["frontend"]}
     prefix = ["docker", "compose", "--project-name", project,
@@ -83,6 +83,8 @@ def assert_compose(compose, envfile, project, images, *, enabled_listeners=(),
         filename, target = EXTERNAL_LISTENERS[name]
         prefix.extend(["-f", str(Path(compose).with_name(filename))])
         expected_targets.add(target)
+    if public_site_editor:
+        prefix.extend(["-f", str(Path(compose).with_name("compose.public-site-admin.yml"))])
     raw = run_command(prefix + ["config", "--format", "json"],
                       env=variables, capture=True).stdout
     config = json.loads(raw)
@@ -147,6 +149,7 @@ def prepare(args, *, run_command=run):
         fail("Private production environment file is missing")
     prefix, variables = assert_compose(args.compose, args.env_file, args.project,
                                        record, enabled_listeners=getattr(args, "enable_listener", ()),
+                                       public_site_editor=getattr(args, "enable_public_site_editor", False),
                                        run_command=run_command)
     # Fail before changing any running services, even if one of the pulls fails.
     for image in (record["backend"], record["frontend"]):
@@ -168,6 +171,8 @@ def main():
     parser.add_argument("--project", default="catworld-prod")
     parser.add_argument("--enable-listener", choices=EXTERNAL_LISTENERS, action="append",
                         default=[], help="Opt in to a loopback listener when deploying; repeat for both")
+    parser.add_argument("--enable-public-site-editor", action="store_true",
+                        help="Let the administration publish the public website's editorial content")
     parser.add_argument("--deploy", action="store_true",
                         help="Pull images and start Compose only after verification")
     args = parser.parse_args()

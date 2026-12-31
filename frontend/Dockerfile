@@ -24,7 +24,7 @@ LABEL org.opencontainers.image.source="https://github.com/${SOURCE_REPOSITORY}" 
       org.opencontainers.image.version="${RELEASE_TAG}"
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY nginx-server.conf nginx-demo.conf nginx-demo-api.conf nginx-demo-real-ip.conf /etc/nginx/
+COPY nginx-server.conf nginx-admin-api.conf nginx-demo.conf nginx-demo-api.conf nginx-demo-real-ip.conf /etc/nginx/
 COPY docker-entrypoint.d/40-runtime-config.sh /docker-entrypoint.d/40-runtime-config.sh
 COPY --from=build /tmp/frontend-build /usr/share/nginx/html
 
@@ -35,4 +35,6 @@ EXPOSE 8081
 
 COPY nginx-intake.conf /etc/nginx/conf.d/intake.conf
 COPY intake-site/ /usr/share/nginx/intake-site/
+COPY public/fonts/ /usr/share/nginx/intake-site/fonts/
+COPY public/catworld-logo.png public/catworld-mark.svg /usr/share/nginx/intake-site/
 EXPOSE 8082

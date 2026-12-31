@@ -1,5 +1,6 @@
 import {
   AfterViewInit,
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -7,6 +8,7 @@ import {
   Directive,
   ElementRef,
   inject,
+  Injector,
   input,
   output,
   Renderer2,
@@ -18,7 +20,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatAutocomplete, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatIconButton } from '@angular/material/button';
 import { MatOptgroup, MatOption } from '@angular/material/core';
-import { MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
+import { MatFormField, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { Subscription, switchMap, timer } from 'rxjs';
 
@@ -93,7 +95,6 @@ export class OperationsTaskLinkAction {
     MatFormField,
     MatIconButton,
     MatInput,
-    MatLabel,
     MatOptgroup,
     MatOption,
     MatSuffix,
@@ -110,7 +111,9 @@ export class OperationsTaskLinkPicker implements AfterViewInit {
   private readonly businessTime = inject(BusinessTimeService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly renderer = inject(Renderer2);
+  private readonly injector = inject(Injector);
   private readonly linkInput = viewChild.required<ElementRef<HTMLInputElement>>('linkInput');
+  private readonly selectionSummary = viewChild<ElementRef<HTMLElement>>('selectionSummary');
   private readonly trigger = viewChild.required(MatAutocompleteTrigger);
   private request?: Subscription;
 
@@ -179,6 +182,16 @@ export class OperationsTaskLinkPicker implements AfterViewInit {
     this.request?.unsubscribe();
     this.selected.set(value);
     this.selectionChange.emit({ kind: value.kind, id: value.id });
+    afterNextRender(
+      () => {
+        const input = this.linkInput().nativeElement;
+        const document = input.ownerDocument;
+        if (document.activeElement === input || document.activeElement === document.body) {
+          this.selectionSummary()?.nativeElement.focus();
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   runAction(action: PanelAction): void {
@@ -210,7 +223,7 @@ export class OperationsTaskLinkPicker implements AfterViewInit {
     this.selected.set(null);
     this.search('');
     this.selectionChange.emit(null);
-    this.linkInput().nativeElement.focus();
+    afterNextRender(() => this.linkInput().nativeElement.focus(), { injector: this.injector });
   }
 
   private loadMore(kind: OperationsTaskLinkKind): void {

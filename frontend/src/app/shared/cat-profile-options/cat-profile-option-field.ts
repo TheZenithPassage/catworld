@@ -6,6 +6,7 @@ import {
   inject,
   input,
   model,
+  output,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -13,14 +14,16 @@ import { FormsModule } from '@angular/forms';
 import { MatAutocomplete, MatAutocompleteTrigger, MatOption } from '@angular/material/autocomplete';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
+import { MatError, MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { finalize } from 'rxjs';
 import { AuthSessionService } from '../../core/auth/auth-session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { fieldErrorMatcher } from '../forms/form-field-error';
 import { CatalogPublication, CatalogPublicationDialog } from './catalog-publication-dialog';
 import {
   catalogOptionKey,
+  catProfileOptionTextLimit,
   CatProfileOption,
   CatProfileOptionFieldKey,
   CatProfileOptionsService,
@@ -35,6 +38,7 @@ import {
     MatOption,
     MatButton,
     MatIconButton,
+    MatError,
     MatFormField,
     MatInput,
     MatLabel,
@@ -42,6 +46,7 @@ import {
   ],
   templateUrl: './cat-profile-option-field.html',
   styleUrl: './cat-profile-option-field.scss',
+  host: { 'data-feedback-group': '' },
 })
 export class CatProfileOptionField {
   private readonly options = inject(CatProfileOptionsService);
@@ -54,14 +59,29 @@ export class CatProfileOptionField {
   readonly label = input.required<string>();
   readonly controlName = input<string>();
   readonly disabled = input(false);
+  readonly catalogAvailable = input(true);
   readonly brandId = input<string>();
   readonly brandName = input('');
+  readonly selectionUnavailable = input(false);
+  readonly selectionChanged = input(false);
+  readonly retainEquivalentSelection = input(false);
   readonly value = model.required<string>();
   readonly optionId = model<string>();
+  readonly textEdited = output<string>();
+  readonly optionChosen = output<CatProfileOption>();
   readonly focused = signal(false);
   readonly confirmingPublication = signal(false);
+  readonly lengthError = computed(() => {
+    const limit = catProfileOptionTextLimit(this.field());
+    return this.value().trim().length > limit
+      ? this.text().validation.maxLength(this.label(), limit)
+      : null;
+  });
+  readonly lengthMatcher = fieldErrorMatcher(this.lengthError);
+  readonly selected = computed(() => !!this.optionId() && !this.selectionUnavailable());
 
   private readonly entries = computed(() => {
+    if (!this.catalogAvailable()) return null;
     const field = this.field();
     if (field !== 'foodDetail') return this.options.catalog()?.[field] ?? null;
     const brandId = this.brandId();
@@ -92,6 +112,9 @@ export class CatProfileOptionField {
   readonly canPublish = computed(
     () =>
       !this.disabled() &&
+      !this.lengthError() &&
+      !this.selectionUnavailable() &&
+      !this.selectionChanged() &&
       !this.confirmingPublication() &&
       this.auth.hasRole('ADMIN') &&
       !!this.catalogName() &&
@@ -113,6 +136,7 @@ export class CatProfileOptionField {
   }
 
   loadOptions(): void {
+    if (!this.catalogAvailable()) return;
     if (this.field() === 'foodDetail') {
       if (this.brandId()) this.options.loadVarieties();
     } else {
@@ -122,8 +146,10 @@ export class CatProfileOptionField {
 
   changeValue(value: string | CatProfileOption): void {
     if (typeof value !== 'string' || value === this.value()) return;
+    const sameName = catalogOptionKey(value) === catalogOptionKey(this.value());
     this.value.set(value);
-    this.optionId.set(undefined);
+    if (!this.retainEquivalentSelection() || !sameName) this.optionId.set(undefined);
+    this.textEdited.emit(value);
   }
 
   clear(input: HTMLInputElement): void {
@@ -132,8 +158,10 @@ export class CatProfileOptionField {
   }
 
   select(option: CatProfileOption): void {
+    if (!this.catalogAvailable()) return;
     this.value.set(option.name);
     this.optionId.set(option.id);
+    this.optionChosen.emit(option);
   }
 
   publish(): void {
@@ -161,8 +189,9 @@ export class CatProfileOptionField {
       )
       .subscribe((option) => {
         if (!option) return;
+        if (this.field() === 'foodDetail') this.options.refreshVarieties();
+        else this.options.refreshOptions();
         this.select(option);
-        this.loadOptions();
       });
   }
 }

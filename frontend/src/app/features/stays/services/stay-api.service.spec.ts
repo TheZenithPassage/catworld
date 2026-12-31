@@ -31,21 +31,36 @@ describe('StayApiService', () => {
     request.flush(null);
   });
 
-  it('encodes complete-population overview filters', () => {
+  it('encodes overview filters and reads the next status refresh from the response', () => {
+    const result = { items: [], page: 2, pageSize: 10, totalElements: 21 };
     service
       .getStayOverview(2, {
         statuses: ['RESERVED', 'CHECKED_IN'],
         ownerId: 'owner-1',
         catId: null,
       })
-      .subscribe((page) => expect(page.pageSize).toBe(10));
+      .subscribe((page) => expect(page).toEqual({ ...result, statusRefreshDelay: 1000 }));
     const request = httpTestingController.expectOne(
       (candidate) =>
         candidate.url === `${API_BASE_URL}/stays/overview` && candidate.params.get('page') === '2',
     );
     expect(request.request.params.getAll('status')).toEqual(['RESERVED', 'CHECKED_IN']);
     expect(request.request.params.get('ownerId')).toBe('owner-1');
-    request.flush({ items: [], page: 2, pageSize: 10, totalElements: 21 });
+    request.flush(result, { headers: { 'X-Stays-Refresh-After-Ms': '1000' } });
+  });
+
+  it('exposes the backend refresh delay on a full stay without changing the payload', () => {
+    const open = { stayId: 'stay-1', status: 'CHECKED_IN' };
+    const closed = { stayId: 'stay-1', status: 'CHECKED_OUT' };
+    service
+      .getStayById('stay-1')
+      .subscribe((stay) => expect(stay).toEqual({ ...open, statusRefreshDelay: 1000 }));
+    httpTestingController.expectOne(`${API_BASE_URL}/stays/stay-1`).flush(open, {
+      headers: { 'X-Stays-Refresh-After-Ms': '1000' },
+    });
+
+    service.getStayById('stay-1').subscribe((stay) => expect(stay).toEqual(closed));
+    httpTestingController.expectOne(`${API_BASE_URL}/stays/stay-1`).flush(closed);
   });
 
   it('reads exact lightweight Stay detail and fixed-page Cat endpoints', () => {

@@ -18,7 +18,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {"catworld.security.username=test-admin", "catworld.security.password=test-password"})
+@SpringBootTest(properties = {"catworld.security.username=test-admin", "catworld.security.password=bootstrap-test-fixture"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class CatControllerSecurityTest {

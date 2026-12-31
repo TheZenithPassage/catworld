@@ -1,28 +1,38 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
+import { writeOutcomeUnconfirmed } from '../../../../shared/forms/write-outcome';
+import { HelpTarget } from '../../../../shared/guidance/guidance';
+import { StayTip } from '../../../../shared/guidance/stay-tip';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
-import { ErrorStateMatcher } from '@angular/material/core';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSuffix, MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { CREATION_FLOW_QUERY_PARAM } from '../../../../core/creation-flow/creation-flow.models';
 import { CreationFlowService } from '../../../../core/creation-flow/creation-flow.service';
-import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { TrimRequiredDirective } from '../../../../shared/forms/trim-required.directive';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
-import { CreateOwnerRequest } from '../../models/owner.model';
+import { OwnerFormFeedback } from '../../components/owner-form-feedback';
 import { OwnerApiService } from '../../services/owner-api.service';
+
+import { SectionHelp } from '../../../../shared/guidance/section-help';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
 
 @Component({
   selector: 'app-owner-create-page',
   imports: [
+    SectionHelp,
+    ContextHelp,
+    StayTip,
+    HelpTarget,
     FormsModule,
     MatButton,
     MatError,
     MatFormField,
+    MatSuffix,
     MatInput,
     MatLabel,
     TrimRequiredDirective,
@@ -39,6 +49,9 @@ export class OwnerCreatePage {
   private readonly creationFlow = inject(CreationFlowService);
 
   readonly text = this.i18nService.text;
+  private readonly runtime = inject(RuntimeConfigService);
+  private readonly practiceAccess = inject(PracticeAccess, { optional: true });
+  readonly canOpenList = () => !this.runtime.demoMode() && !this.practiceAccess?.active();
 
   readonly fullName = signal('');
   readonly address = signal('');
@@ -50,49 +63,17 @@ export class OwnerCreatePage {
   readonly notes = signal('');
 
   readonly submitting = signal(false);
-  readonly error = createLanguageResetError(this.i18nService.language);
-  readonly fullNameError = createLanguageResetError(this.i18nService.language);
-  readonly primaryPhoneError = createLanguageResetError(this.i18nService.language);
-  readonly notesError = createLanguageResetError(this.i18nService.language);
-  readonly notesErrorStateMatcher: ErrorStateMatcher = {
-    isErrorState: () => this.notesError() !== null,
-  };
-
-  updateNotes(value: string): void {
-    this.notes.set(value);
-    this.notesError.set(
-      value.length > 10000 ? this.text().owners.create.errors.notesTooLong : null,
-    );
-  }
+  readonly unconfirmed = signal(false);
+  private readonly feedback = new OwnerFormFeedback(this, 'create');
+  readonly fields = this.feedback.fields;
+  readonly error = this.feedback.operationError;
 
   submit(): void {
-    this.error.set(null);
-    this.clearValidationErrors();
+    if (this.submitting()) return;
+    if (!this.feedback.validateDraft()) return;
+    this.unconfirmed.set(false);
 
-    if (!this.fullName().trim()) {
-      this.fullNameError.set(this.text().owners.create.errors.fullNameRequired);
-      return;
-    }
-
-    if (!this.primaryPhone().trim()) {
-      this.primaryPhoneError.set(this.text().owners.create.errors.primaryPhoneRequired);
-      return;
-    }
-    if (this.notes().length > 10000) {
-      this.notesError.set(this.text().owners.create.errors.notesTooLong);
-      return;
-    }
-
-    const request: CreateOwnerRequest = {
-      fullName: this.fullName().trim(),
-      address: this.toNullableString(this.address()),
-      primaryPhone: this.primaryPhone().trim(),
-      secondaryPhone: this.toNullableString(this.secondaryPhone()),
-      secondaryPhoneName: this.toNullableString(this.secondaryPhoneName()),
-      instagram: this.toNullableString(this.instagram()),
-      facebook: this.toNullableString(this.facebook()),
-      notes: this.toNullableString(this.notes()),
-    };
+    const request = this.feedback.request();
 
     this.submitting.set(true);
 
@@ -102,8 +83,13 @@ export class OwnerCreatePage {
         this.navigateAfterSuccess(owner.id);
       },
       error: (error: unknown) => {
-        this.error.set(
-          this.getApiErrorMessage(error, this.text().owners.create.errors.createFailed),
+        this.unconfirmed.set(writeOutcomeUnconfirmed(error));
+        this.feedback.saveFailure(
+          error,
+          request,
+          this.unconfirmed()
+            ? this.text().owners.create.errors.createUnconfirmed
+            : this.text().owners.create.errors.createFailed,
         );
         this.submitting.set(false);
       },
@@ -139,18 +125,6 @@ export class OwnerCreatePage {
     }
 
     this.router.navigate(['/owners']);
-  }
-
-  private clearValidationErrors(): void {
-    this.fullNameError.set(null);
-    this.primaryPhoneError.set(null);
-    this.notesError.set(null);
-  }
-
-  private toNullableString(value: string): string | null {
-    const trimmedValue = value.trim();
-
-    return trimmedValue || null;
   }
 
   private navigateAfterSuccess(ownerId: string): void {
@@ -196,40 +170,5 @@ export class OwnerCreatePage {
     if (this.creationFlow.has(flowId)) {
       this.creationFlow.expectHop(flowId, '/owners/new', destination);
     }
-  }
-
-  private getApiErrorMessage(error: unknown, fallbackMessage: string): string {
-    if (!(error instanceof HttpErrorResponse)) {
-      return fallbackMessage;
-    }
-
-    const responseBody: unknown = error.error;
-
-    if (!responseBody) {
-      return fallbackMessage;
-    }
-
-    if (typeof responseBody === 'string') {
-      return responseBody.trim() || fallbackMessage;
-    }
-
-    if (this.isValidationErrorMap(responseBody)) {
-      const messages = Object.entries(responseBody).map(
-        ([field, message]) => `${field}: ${message}`,
-      );
-
-      return messages.length > 0 ? messages.join('. ') : fallbackMessage;
-    }
-
-    return fallbackMessage;
-  }
-
-  private isValidationErrorMap(value: unknown): value is Record<string, string> {
-    return (
-      typeof value === 'object' &&
-      value !== null &&
-      !Array.isArray(value) &&
-      Object.values(value).every((message) => typeof message === 'string')
-    );
   }
 }

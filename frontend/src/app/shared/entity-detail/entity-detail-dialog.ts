@@ -1,4 +1,7 @@
+import { StayGuide } from '../../core/creation-flow/stay-guide';
+import { Location } from '@angular/common';
 import {
+  afterEveryRender,
   afterNextRender,
   Component,
   computed,
@@ -28,8 +31,10 @@ import { StayDetail } from '../../features/stays/components/stay-detail/stay-det
 import { EntityDetailUpdate, EntityReference } from './entity-reference';
 import { DeceasedMarker } from '../deceased-marker/deceased-marker';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { PracticeAccess } from '../../core/practice/practice-access';
 import { UiStateComponent } from '../ui-state/ui-state';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { PaginatorLayout } from '../pagination/paginator-layout';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { OwnerApiService } from '../../features/owners/services/owner-api.service';
@@ -39,7 +44,6 @@ import { StayRelationshipPage } from './relationship.models';
 import { CatApiService } from '../../features/cats/services/cat-api.service';
 import { CatPhotoViewRequest } from '../../features/cats/models/cat.model';
 import { StayApiService } from '../../features/stays/services/stay-api.service';
-import { StayMovementDialogService } from '../../features/stays/services/stay-movement-dialog.service';
 import { defaultIfEmpty, map, Observable, shareReplay, Subscription, tap } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -76,25 +80,29 @@ type PhotoState = 'loading' | 'success' | 'missing' | 'error';
     StayDetail,
     UiStateComponent,
     MatPaginator,
+    PaginatorLayout,
     MatProgressSpinner,
     StayRelationshipLabel,
   ],
   host: {
     '(document:beforeinput)': 'preventBackgroundHistory($event)',
+    '[attr.data-practice-stay-dialog]':
+      'entry().kind === "detail" && reference().entityType === "stay" ? reference().entityId : null',
   },
   templateUrl: './entity-detail-dialog.html',
   styleUrl: './entity-detail-dialog.scss',
 })
 export class EntityDetailDialog {
+  protected readonly guide = inject(StayGuide);
   private readonly ownerApi = inject(OwnerApiService);
   private readonly vetApi = inject(VetApiService);
   private readonly catApi = inject(CatApiService);
   private readonly stayApi = inject(StayApiService);
-  private readonly movementDialog = inject(StayMovementDialogService);
   private readonly dialogRef = inject(MatDialogRef<EntityDetailDialog>);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
   private readonly element = inject(ElementRef<HTMLElement>);
   private readonly injector = inject(Injector);
   private discardConfirmation?: MatDialogRef<DiscardChangesDialog, boolean>;
@@ -102,6 +110,7 @@ export class EntityDetailDialog {
   private requestGeneration = 0;
   private geometryGeneration = 0;
   private contentResolved = false;
+  private stayDetailScrollTop?: number;
   private photoSubscription: Subscription | null = null;
   private readonly contentRegion = viewChild<ElementRef<HTMLElement>>('contentRegion');
   private readonly catDetail = viewChild(CatDetail);
@@ -114,15 +123,25 @@ export class EntityDetailDialog {
   protected readonly editor = computed(
     () => this.editableDetail()?.editor() ?? this.stayDetail()?.editor(),
   );
-  readonly reference = signal(inject<EntityReference>(MAT_DIALOG_DATA));
+  private readonly data = inject<EntityReference & { practice?: boolean }>(MAT_DIALOG_DATA);
+  readonly practice = this.data.practice === true;
+  readonly openedInPractice =
+    this.practice || inject(PracticeAccess, { optional: true })?.active() === true;
+  readonly reference = signal<EntityReference>(this.data);
+  private readonly returnUrl = this.reference().returnUrl;
   readonly history = signal<HistoryEntry[]>([{ kind: 'detail', reference: this.reference() }]);
   readonly entry = signal<HistoryEntry>(this.history()[0]);
   readonly relationshipPage = signal<CatRelationshipPage | StayRelationshipPage | null>(null);
   readonly relationshipLoading = signal(false);
   readonly relationshipError = signal(false);
   readonly editing = signal(false);
+  readonly catEditor = computed(() => (this.editing() ? this.catDetail()?.editor() : undefined));
   readonly hasCatDraft = computed(
     () => this.editing() && this.catDetail()?.hasUnsavedChanges() === true,
+  );
+  readonly stayEditor = computed(() => (this.editing() ? this.stayDetail()?.editor() : undefined));
+  private readonly hasDraft = computed(
+    () => this.hasCatDraft() || this.stayEditor()?.hasUnsavedChanges() === true,
   );
   readonly text = inject(I18nService).text;
   readonly entityUpdated = output<EntityDetailUpdate>();
@@ -147,9 +166,9 @@ export class EntityDetailDialog {
     });
     effect((onCleanup) => {
       const window = this.element.nativeElement.ownerDocument.defaultView;
-      if (!window || !this.hasCatDraft()) return;
+      if (!window || !this.hasDraft()) return;
       const beforeUnload = (event: BeforeUnloadEvent) => {
-        if (this.closing || !this.hasCatDraft()) return;
+        if (this.closing || !this.hasDraft()) return;
         event.preventDefault();
         event.returnValue = true;
       };
@@ -177,6 +196,7 @@ export class EntityDetailDialog {
       return `${label} — ${entry.catName} (${entry.ownerName})`;
     }
     const text = this.text();
+    if (this.reference().entityType === 'stay' && this.editing()) return text.stays.edit.title;
     return this.reference().entityType === 'owner'
       ? text.owners.detail.title
       : this.reference().entityType === 'cat'
@@ -205,7 +225,7 @@ export class EntityDetailDialog {
   }
   showReference(reference: EntityReference): void {
     if (this.submitting()) return;
-    this.leaveCatDraft(() => this.loadReference(reference));
+    this.leaveDraft(() => this.loadReference(reference));
   }
   private loadReference(reference: EntityReference): void {
     this.leavePhoto();
@@ -220,7 +240,7 @@ export class EntityDetailDialog {
   }
   openCats(parent: EntityReference): void {
     if (this.submitting()) return;
-    this.leaveCatDraft(() => this.showCats(parent));
+    this.leaveDraft(() => this.showCats(parent));
   }
   private showCats(parent: EntityReference): void {
     this.leavePhoto();
@@ -242,7 +262,7 @@ export class EntityDetailDialog {
   }
   openStays(parent: EntityReference): void {
     if (this.submitting()) return;
-    this.leaveCatDraft(() => this.showStays(parent));
+    this.leaveDraft(() => this.showStays(parent));
   }
   private showStays(parent: EntityReference): void {
     this.leavePhoto();
@@ -261,9 +281,10 @@ export class EntityDetailDialog {
   back(): void {
     if (this.submitting()) return;
     if (this.history().length <= 1) return;
-    this.leaveCatDraft(() => this.returnToPreviousEntry());
+    this.leaveDraft(() => this.returnToPreviousEntry());
   }
   private returnToPreviousEntry(): void {
+    const leaving = this.entry();
     this.captureContentGeometry();
     this.leavePhoto();
     this.editing.set(false);
@@ -277,7 +298,7 @@ export class EntityDetailDialog {
       this.reference.set(entry.parent);
       this.loadRelationship(entry);
     }
-    this.focusContent();
+    this.focusContent(leaving.kind === 'cat-photo' ? leaving : undefined);
   }
   openCatPhoto(photo: CatPhotoViewRequest): void {
     if (this.submitting()) return;
@@ -356,12 +377,12 @@ export class EntityDetailDialog {
     const content = this.contentRegion()?.nativeElement;
     const header = this.element.nativeElement.querySelector('.dialog-header');
     const contentStyle = content ? view.getComputedStyle(content) : null;
-    const horizontalPadding = contentStyle
-      ? parseFloat(contentStyle.paddingLeft) + parseFloat(contentStyle.paddingRight)
-      : 48;
-    const verticalPadding = contentStyle
-      ? parseFloat(contentStyle.paddingTop) + parseFloat(contentStyle.paddingBottom)
-      : 48;
+    const padding = (first?: string, second?: string): number => {
+      const total = parseFloat(first ?? '') + parseFloat(second ?? '');
+      return Number.isFinite(total) ? total : 48;
+    };
+    const horizontalPadding = padding(contentStyle?.paddingLeft, contentStyle?.paddingRight);
+    const verticalPadding = padding(contentStyle?.paddingTop, contentStyle?.paddingBottom);
     const headerHeight = header?.getBoundingClientRect().height ?? 72;
     const availableWidth = Math.max(1, view.innerWidth - outerMargin - horizontalPadding);
     const availableHeight = Math.max(
@@ -436,15 +457,47 @@ export class EntityDetailDialog {
       },
     });
   }
-  private focusContent(): void {
-    setTimeout(() =>
-      (
-        this.element.nativeElement.querySelector('[data-dialog-focus]') as HTMLElement | null
-      )?.focus(),
+  private focusContent(photo?: CatPhotoViewRequest): void {
+    const destination = this.entry();
+    const host: HTMLElement = this.element.nativeElement;
+    // The detail and the gallery reload independently. Wait for the original
+    // thumbnail only while focus remains on the destination's heading or Back.
+    let initial: HTMLElement | null = null;
+    const pending = afterEveryRender(
+      () => {
+        if (
+          this.entry() !== destination ||
+          this.closing ||
+          (initial && host.ownerDocument.activeElement !== initial)
+        ) {
+          pending.destroy();
+          return;
+        }
+        if (!initial) {
+          initial = host.querySelector<HTMLElement>('[data-dialog-focus]');
+          initial?.focus();
+        }
+        if (photo) {
+          const thumb = photo.informationalPhotoId
+            ? Array.from(
+                host.querySelectorAll<HTMLButtonElement>('.view-photo[data-photo-id]'),
+              ).find((button) => button.dataset['photoId'] === photo.informationalPhotoId)
+            : host.querySelector<HTMLButtonElement>('.profile-photo-thumbnail');
+          if (!thumb && (!this.contentResolved || host.querySelector('.gallery[aria-busy="true"]')))
+            return;
+          thumb?.focus();
+        }
+        pending.destroy();
+      },
+      { injector: this.injector },
     );
   }
   enterEdit(): void {
+    this.stayDetailScrollTop = this.stayDetail()
+      ? this.contentRegion()?.nativeElement.scrollTop
+      : undefined;
     this.editing.set(true);
+    this.focusContent();
     afterNextRender(
       {
         write: () => {
@@ -456,10 +509,24 @@ export class EntityDetailDialog {
     );
   }
   leaveEdit(): void {
+    if (!this.editing()) return;
+    const scrollTop = this.stayDetailScrollTop;
+    this.stayDetailScrollTop = undefined;
     this.editing.set(false);
+    this.focusContent();
+    if (scrollTop === undefined) return;
+    afterNextRender(
+      {
+        write: () => {
+          const content = this.contentRegion()?.nativeElement;
+          if (content && !this.editing() && this.stayDetail()) content.scrollTop = scrollTop;
+        },
+      },
+      { injector: this.injector },
+    );
   }
   cancelEdit(): void {
-    if (!this.submitting()) this.leaveCatDraft(() => this.leaveEdit());
+    if (!this.submitting()) this.leaveDraft(() => this.leaveEdit());
   }
   saveEdit(): void {
     if (!this.editing() || this.editor()?.saveDisabled() !== false) return;
@@ -467,13 +534,24 @@ export class EntityDetailDialog {
     this.contentRegion()?.nativeElement.querySelector('form')?.requestSubmit();
   }
   allowClose(): boolean {
-    if (this.closing || !this.hasCatDraft()) return true;
-    this.leaveCatDraft(() => this.closeImmediately());
+    if (this.closing) return true;
+    if (this.entry().kind === 'cat-photo') {
+      this.back();
+      return false;
+    }
+    if (!this.hasDraft()) return true;
+    this.leaveDraft(() => this.closeImmediately());
     return false;
   }
-  confirmCatNavigation(destination: string): boolean | Observable<boolean> {
-    if (!this.hasCatDraft()) return true;
+  confirmDraftNavigation(destination: string): boolean | Observable<boolean> {
     const navigation = this.router.currentNavigation();
+    if (navigation?.trigger === 'popstate' && this.catEditor()?.closeGalleryPreview()) {
+      return false;
+    }
+    if (!this.hasDraft()) {
+      if (navigation?.trigger === 'popstate') this.closeImmediately();
+      return true;
+    }
     const confirmation = this.openDiscardConfirmation();
     if (!confirmation) return false;
     const decision = confirmation.pipe(
@@ -495,10 +573,31 @@ export class EntityDetailDialog {
   closeImmediately(): void {
     this.closing = true;
     this.catDetail()?.releaseDraftMedia();
+    this.stayDetail()?.memoriesDialog()?.close();
     this.dialogRef.close();
   }
-  private leaveCatDraft(leave: () => void): void {
-    if (!this.hasCatDraft()) {
+  hasMemoriesDialog(): boolean {
+    return this.stayDetail()?.hasMemoriesDialog() === true;
+  }
+  confirmMemoryNavigation(): boolean | Observable<boolean> {
+    const ref = this.stayDetail()?.memoriesDialog();
+    if (!ref || ref.getState() !== MatDialogState.OPEN) return true;
+    if (this.router.currentNavigation()?.trigger === 'popstate') {
+      ref.componentInstance.dismiss();
+      return false;
+    }
+
+    const decision = ref.componentInstance.canDismiss();
+    if (decision === true) this.closeImmediately();
+    if (typeof decision === 'boolean') return decision;
+    return decision.pipe(
+      tap((discard) => {
+        if (discard) this.closeImmediately();
+      }),
+    );
+  }
+  private leaveDraft(leave: () => void): void {
+    if (!this.hasDraft()) {
       leave();
       return;
     }
@@ -543,7 +642,7 @@ export class EntityDetailDialog {
   }
   submissionChanged(submitting: boolean): void {
     this.submitting.set(submitting);
-    this.dialogRef.disableClose = submitting;
+    this.dialogRef.disableClose = this.practice || submitting;
   }
   refreshChanged(refreshing: boolean): void {
     this.detailRefreshing.set(refreshing);
@@ -562,20 +661,6 @@ export class EntityDetailDialog {
       this.contentResolved = true;
     });
   }
-  openInitialMovement(movement: NonNullable<EntityReference['initialMovement']>): void {
-    const stayId = this.reference().entityId;
-    this.movementDialog
-      .open({ stayId, ...movement }, this.dialogRef.beforeClosed())
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((refresh) => {
-        if (this.closing) return;
-        this.focusContent();
-        if (refresh) {
-          this.stayDetail()?.load();
-          this.stayUpdated({ entityType: 'stay', entityId: stayId });
-        }
-      });
-  }
   private captureContentGeometry(): void {
     if (!this.contentResolved) return;
     const height = this.contentRegion()?.nativeElement.getBoundingClientRect().height ?? 0;
@@ -585,11 +670,23 @@ export class EntityDetailDialog {
   }
   openStayPricing(): void {
     if (this.submitting()) return;
-    const stayId = this.reference().entityId;
-    const origin = this.router.url;
+    const { entityId: stayId, calendarStayMarker } = this.reference();
+    const returnUrl = this.returnUrl;
+    const origin = returnUrl ?? this.router.url;
+    const currentUrl = this.location.path();
+    const currentPath = currentUrl.split(/[?#]/, 1)[0];
+    if (
+      returnUrl &&
+      currentUrl !== returnUrl &&
+      (currentPath === '/calendar' || currentPath === '/stays') &&
+      returnUrl.split(/[?#]/, 1)[0] === currentPath
+    ) {
+      this.location.replaceState(returnUrl, '', this.location.getState());
+    }
     this.dialogRef.close();
     void this.router.navigate(['/stays', stayId, 'pricing'], {
       state: { stayPricingOrigin: origin },
+      ...(calendarStayMarker ? { info: { calendarStayMarker } } : {}),
     });
   }
 }

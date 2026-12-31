@@ -1,0 +1,249 @@
+:host {
+  color: var(--color-text);
+}
+.guide-mask,
+.guide-halo,
+.guide-marker,
+.guide-card,
+.guide-hide {
+  position: fixed;
+  z-index: 980;
+}
+.guide-mask {
+  touch-action: none;
+  inset: 0;
+  overflow: hidden;
+}
+.welcome-mask {
+  background: rgb(20 9 21 / 67%);
+}
+.guide-card.guide-welcome {
+  inset: 0;
+  margin: auto;
+  width: min(27rem, 100% - 1rem);
+  height: fit-content;
+  text-align: center;
+  padding: clamp(0.75rem, 5vw, 1.65rem);
+  h2 {
+    color: var(--color-text-heading);
+    font: 600 clamp(1.34rem, 6vw, 1.9rem)/1.14 var(--font-display, Georgia);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+    margin: 0.9rem 0 0.65rem;
+  }
+  mat-checkbox {
+    text-align: left;
+    border-top: 1px solid var(--color-border);
+    padding-top: 1rem;
+    margin-top: 0.6rem;
+  }
+}
+.welcome-mark {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  &::before,
+  &::after {
+    content: '';
+    height: 1px;
+    background: var(--color-border-strong);
+    width: 2.8rem;
+  }
+  img {
+    border-radius: 25%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-mark img {
+    animation: greet 520ms ease-out;
+  }
+  @keyframes greet {
+    from {
+      opacity: 0;
+      transform: translateY(0.4rem) rotate(-8deg) scale(0.93);
+    }
+    65% {
+      opacity: 1;
+      transform: translateY(-0.15rem) rotate(3deg);
+    }
+    to {
+      transform: none;
+    }
+  }
+}
+#welcome-definition {
+  margin-block: 1rem;
+  padding: 0.95rem 1rem;
+  border-radius: var(--radius-lg);
+  text-align: left;
+  background: var(--color-surface-muted);
+  h3 {
+    margin-top: 0;
+    font-size: 1.15rem;
+  }
+}
+.welcome-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+  button {
+    height: auto;
+    min-height: 2.75rem;
+    padding: 0.45rem 0.35rem;
+  }
+}
+.guide-halo {
+  border-radius: 0.8rem;
+  box-shadow:
+    0 0 0 2px var(--cw-guidance-keyline),
+    0 0 0 5px var(--cw-guidance-edge);
+  pointer-events: none;
+
+  &--tour {
+    box-shadow:
+      0 0 0 2px var(--cw-guidance-keyline),
+      0 0 0 5px var(--cw-guidance-edge),
+      0 0 0 150vmax rgb(20 9 21 / 67%);
+  }
+}
+.guide-marker,
+.guide-hide,
+.guide-card {
+  box-shadow:
+    var(--dialog-edge),
+    0 5px 24px #10091440;
+}
+.guide-marker {
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  cursor: pointer;
+  background: var(--color-nav);
+  color: var(--color-nav-text);
+  border: 2px solid var(--color-nav-accent);
+  border-radius: 50%;
+  app-help-symbol {
+    width: 1.35rem;
+    height: 1.35rem;
+  }
+}
+.guide-hide {
+  right: 0.75rem;
+  bottom: calc(5rem + env(safe-area-inset-bottom));
+  max-width: calc(100vw - 1.5rem);
+}
+.guide-card {
+  background: var(--color-surface);
+  border-radius: 1rem;
+  padding: 0.65rem 1.1rem 1rem;
+  box-sizing: border-box;
+  width: min(23rem, 100% - 1rem);
+  max-height: calc(100dvh - 1rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  &:focus {
+    outline: none;
+  }
+}
+.guide-top,
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+}
+.guide-top span {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+h3 {
+  font: 600 1.3rem/1.2 var(--font-display, Georgia);
+  color: var(--color-text-heading);
+  margin: 0.35rem 0;
+}
+p {
+  font-size: 0.96rem;
+  line-height: 1.55;
+  margin: 0;
+}
+mat-checkbox {
+  display: block;
+  margin-top: 0.6rem;
+}
+footer,
+.guide-task {
+  margin-top: 0.85rem;
+}
+footer {
+  justify-content: flex-end;
+}
+@media (max-width: 22rem) {
+  .guide-card {
+    padding: 0.65rem;
+  }
+  h3 {
+    font-size: 1.12rem;
+  }
+  p {
+    font-size: 0.875rem;
+    line-height: 1.42;
+  }
+  .guide-top button,
+  footer button {
+    padding-inline: 0.6rem;
+  }
+}
+@media (max-height: 38rem) {
+  .guide-card.guide-welcome {
+    padding-block: 0.8rem;
+    h2 {
+      font-size: 1.35rem;
+      margin-block: 0.5rem;
+    }
+    mat-checkbox {
+      margin-top: 0.35rem;
+      padding-top: 0.6rem;
+    }
+  }
+  .welcome-mark img {
+    width: 2.75rem;
+    height: auto;
+  }
+  #welcome-definition {
+    margin-block: 0.7rem;
+    padding: 0.75rem;
+  }
+}
+@media (max-height: 30rem) and (min-width: 35rem) {
+  .guide-card.guide-welcome {
+    width: min(43rem, 100% - 1rem);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 1rem;
+    padding-inline: 1rem;
+    h2,
+    mat-checkbox {
+      margin: 0;
+    }
+    p {
+      font-size: 0.91rem;
+      line-height: 1.4;
+    }
+    mat-checkbox,
+    .welcome-actions {
+      grid-column: 1 / -1;
+    }
+  }
+  #welcome-definition {
+    grid-area: 1 / 2 / 4 / 3;
+    margin: auto 0;
+  }
+  .welcome-actions {
+    grid-template-columns: inherit;
+  }
+}

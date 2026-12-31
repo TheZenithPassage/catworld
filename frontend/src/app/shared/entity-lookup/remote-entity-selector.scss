@@ -51,6 +51,10 @@ input {
   overflow-wrap: anywhere;
 }
 
+.progress span {
+  display: block;
+}
+
 .error {
   color: var(--color-danger);
 }
@@ -66,6 +70,10 @@ input {
   height: auto;
   min-height: 3rem;
   white-space: normal;
+}
+
+.lookup-option + .lookup-option {
+  border-top: 1px solid var(--color-border);
 }
 
 .result-content {

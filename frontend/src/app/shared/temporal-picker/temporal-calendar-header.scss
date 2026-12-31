@@ -1,0 +1,67 @@
+.calendar-navigation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, auto);
+  align-items: center;
+  gap: 0.12rem;
+}
+
+.calendar-period.mat-mdc-button {
+  justify-content: flex-start;
+  min-inline-size: 0;
+  block-size: auto;
+  min-block-size: 2.6rem;
+  padding: 0.3rem 0.15rem;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-heading);
+  font-family: var(--font-display);
+  font-size: clamp(1.07rem, 5vw, 1.6rem);
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1.13;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.period-caret {
+  display: inline-block;
+  margin-inline-start: 0.34rem;
+  vertical-align: 0.14em;
+  border: 0.22rem solid transparent;
+  border-block-start-color: currentColor;
+  border-block-end: 0;
+}
+
+.calendar-arrow.mat-mdc-icon-button {
+  display: grid;
+  place-items: center;
+  inline-size: clamp(1.8rem, 12vw, 2.65rem);
+  block-size: 2.65rem;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-heading);
+
+  &:disabled {
+    opacity: 0.4;
+  }
+}
+
+.calendar-chevron {
+  display: inline-block;
+  inline-size: 0.48rem;
+  block-size: 0.48rem;
+  border-block-start: 2px solid currentColor;
+  border-inline-end: 2px solid currentColor;
+  transform: translateX(-0.09rem) rotate(45deg);
+}
+
+.calendar-chevron.previous {
+  transform: translateX(0.09rem) rotate(-135deg);
+}
+
+.calendar-destination {
+  margin: 0 0 0.15rem;
+  color: var(--color-text-heading);
+  font-weight: 600;
+  font-size: 0.83rem;
+  line-height: 1.25;
+}

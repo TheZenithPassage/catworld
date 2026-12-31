@@ -34,9 +34,12 @@ import {
   isPermanentDeletionConfirmed,
 } from '../../../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
 import { deletionErrorMessage } from '../../../../shared/permanent-deletion/deletion-error';
+import { ContextHelp } from '../../../../shared/guidance/context-help';
+
 @Component({
   selector: 'app-cat-detail',
   imports: [
+    ContextHelp,
     DeceasedMarker,
     MatButton,
     MatProgressSpinner,

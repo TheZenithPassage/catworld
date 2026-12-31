@@ -1,22 +1,23 @@
 .cat-photo-input {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   justify-items: center;
   width: 100%;
   min-width: 0;
-  padding: 1rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  padding-block: 1rem;
+  border-block: 1px solid var(--color-border);
   box-sizing: border-box;
   text-align: center;
+  container-type: inline-size;
 }
 .cat-photo-input h3,
 .cat-photo-input p {
   margin: 0;
 }
 .cat-photo-input h3 {
-  margin-bottom: 0.5rem;
+  color: var(--color-text-heading);
+  font: 600 1.2rem/1.3 var(--font-display);
 }
 .native-photo-input {
   position: absolute;
@@ -36,28 +37,16 @@
   border-radius: var(--radius-md);
 }
 .photo-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.5rem;
-  width: 100%;
-}
-.photo-actions button {
-  width: 100%;
-}
-.photo-actions button:only-child {
-  grid-column: 1 / -1;
 }
 .photo-status {
   color: var(--color-text-muted);
 }
 .photo-error {
   color: var(--mat-sys-error);
-}
-
-@media (max-width: 43.75rem) {
-  .photo-actions {
-    grid-template-columns: 1fr;
-  }
 }
 
 .cat-photo-frame {
@@ -76,7 +65,31 @@
 
 .cat-photo-framing label {
   display: grid;
-  grid-template-columns: minmax(8rem, auto) minmax(0, 1fr);
-  align-items: center;
+  gap: 0.2rem 0.5rem;
+}
+
+.cat-photo-framing {
+  display: grid;
   gap: 0.5rem;
+  width: min(100%, 22rem);
+}
+
+.cat-photo-framing input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+@container (min-width: 19rem) {
+  .cat-photo-framing {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.5rem;
+  }
+
+  .cat-photo-framing label {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    text-align: start;
+  }
 }

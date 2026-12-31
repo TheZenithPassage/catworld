@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.LocalDateTime;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -68,6 +70,32 @@ public class StayMapperTest {
 
         assertEquals(2, response.getCats().size());
 
+    }
+
+    @Test
+    void toResponseDTO_ordersCatsAndIdsByNameThenIdentity() {
+        UUID ambarId = UUID.fromString("f0000000-0000-0000-0000-000000000001");
+        UUID firstLunaId = UUID.fromString("10000000-0000-0000-0000-000000000002");
+        UUID secondLunaId = UUID.fromString("a0000000-0000-0000-0000-000000000003");
+        var ambar = StayCat.builder().cat(Cat.builder().id(ambarId).name("ámbar").build()).build();
+        var firstLuna = StayCat.builder().cat(Cat.builder().id(firstLunaId).name("Luna").build()).build();
+        var secondLuna = StayCat.builder().cat(Cat.builder().id(secondLunaId).name("Luna").build()).build();
+        var expectedIds = List.of(ambarId, firstLunaId, secondLunaId);
+        var stay = Stay.builder()
+                .startAt(LocalDateTime.of(2026, 7, 1, 10, 0))
+                .endAt(LocalDateTime.of(2026, 7, 2, 10, 0))
+                .owner(Owner.builder().id(UUID.randomUUID()).fullName("Owner").build())
+                .build();
+
+        for (var order : List.of(List.of(secondLuna, firstLuna, ambar), List.of(ambar, firstLuna, secondLuna))) {
+            stay.setStayCats(new LinkedHashSet<>(order));
+            var response = stayMapper.toResponseDTO(stay);
+
+            assertIterableEquals(expectedIds, response.getCatIds());
+            assertEquals(expectedIds, response.getCats().stream().map(StayCatSummaryDTO::getCatId).toList());
+            assertEquals(List.of("ámbar", "Luna", "Luna"),
+                    response.getCats().stream().map(StayCatSummaryDTO::getName).toList());
+        }
     }
 
     @Test

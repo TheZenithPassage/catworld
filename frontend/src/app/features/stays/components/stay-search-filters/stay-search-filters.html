@@ -2,8 +2,12 @@
   <div class="search-filter">
     <app-remote-entity-selector
       #catSelector
+      data-stay-search="cat"
+      data-practice="stay-cat-filter"
+      [attr.data-practice-cat-id]="selectedCatId()"
       [adapter]="catAdapter"
       [label]="text().stays.filters.cat"
+      [selectionInstruction]="text().entityLookup.chooseCat"
       (stateChange)="onCatStateChange($event)"
     />
   </div>
@@ -13,6 +17,7 @@
       #ownerSelector
       [adapter]="ownerAdapter"
       [label]="text().stays.filters.owner"
+      [selectionInstruction]="text().entityLookup.chooseOwner"
       (stateChange)="onOwnerStateChange($event)"
     />
   </div>
@@ -23,4 +28,9 @@
       <div class="apply-action"><ng-content select=".apply-filters" /></div>
     </div>
   </div>
+  @if (searchChangesPending()) {
+    <p class="search-help" role="status">
+      {{ text().entityLookup.searchChangesPending(text().stays.filters.apply) }}
+    </p>
+  }
 </div>

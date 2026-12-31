@@ -22,7 +22,7 @@ import static org.mockito.Mockito.when;
         "spring.jpa.hibernate.ddl-auto=none",
         "spring.flyway.enabled=false",
         "catworld.security.username=query-admin",
-        "catworld.security.password=query-password",
+        "catworld.security.password=query-fixture-password",
         "catworld.security.cors-allowed-origins=http://localhost:4200"
 })
 @ActiveProfiles("persistence")

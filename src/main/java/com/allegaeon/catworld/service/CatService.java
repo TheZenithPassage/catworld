@@ -12,6 +12,7 @@ import com.allegaeon.catworld.exception.ResourceNotFoundException;
 import com.allegaeon.catworld.mapper.CatMapper;
 import com.allegaeon.catworld.model.Cat;
 import com.allegaeon.catworld.model.Owner;
+import com.allegaeon.catworld.model.StaySchedule;
 import com.allegaeon.catworld.model.UserAccount;
 import com.allegaeon.catworld.model.Vet;
 import com.allegaeon.catworld.repository.CatRepository;
@@ -29,6 +30,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -62,6 +64,7 @@ public class CatService implements ICatService{
     private <T> Set<T> emptyIfNull(Set<T> values) { return values == null ? Set.of() : values; }
 
     private final CatRepository catRepository;
+    private final Clock clock;
     private final CatMapper catMapper;
     private final OwnerRepository ownerRepository;
     private final VetRepository vetRepository;
@@ -123,8 +126,9 @@ public class CatService implements ICatService{
         Cat cat = getCatEntity(id);
         Page<com.allegaeon.catworld.model.Stay> stays = stayCatRepository.findStaysByCatId(
                 id, PageRequest.of(0, 4));
+        StaySchedule schedule = StaySchedule.at(clock);
         return new CatDetailResponse(toResponseDTO(cat),
-                RelationshipResponses.preview(stays, RelationshipResponses::stay));
+                RelationshipResponses.preview(stays, stay -> RelationshipResponses.stay(stay, schedule)));
     }
 
     @Override
@@ -132,10 +136,11 @@ public class CatService implements ICatService{
     public RelationshipPage<StayRelationshipItem> getCatStays(UUID id, int page) {
         getCatEntity(id);
         RelationshipResponses.requireValidPage(page);
+        StaySchedule schedule = StaySchedule.at(clock);
         return RelationshipResponses.page(
                 stayCatRepository.findStaysByCatId(id,
                         PageRequest.of(page, RelationshipResponses.PAGE_SIZE)),
-                RelationshipResponses::stay);
+                stay -> RelationshipResponses.stay(stay, schedule));
     }
 
     @Override

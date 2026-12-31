@@ -1,40 +1,33 @@
+@use '../../../../shared/record-layout';
+
 .account-management-page {
   display: grid;
-  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  container: accounts / inline-size;
 }
 
 .account-form {
-  position: relative;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
-  padding: 1.35rem;
-  border: 1px solid color-mix(in srgb, var(--color-border) 95%, transparent);
+  padding: clamp(0.5rem, 3cqi, 1.25rem);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--color-surface) 98%, transparent),
-    color-mix(in srgb, var(--color-surface-muted) 95%, transparent)
-  );
-  box-shadow: var(--shadow-soft);
+  background: var(--color-surface);
 }
 
-.account-form::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 1.25rem;
-  right: 1.25rem;
-  height: 0.25rem;
-  border-radius: 0 0 999px 999px;
-  background: linear-gradient(90deg, var(--color-secondary), var(--color-primary));
-}
-
+.account-form .heading-with-help,
 .account-form h3,
-.account-form-hint,
 .account-form .form-actions {
   grid-column: 1 / -1;
   margin: 0;
+}
+
+.account-form .form-actions {
+  padding: 0;
+  justify-content: flex-end;
+  align-self: center;
 }
 
 .account-form mat-form-field {
@@ -44,17 +37,19 @@
 
 .accounts-table-wrapper {
   max-width: 100%;
-  overflow-x: auto;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-soft);
+}
+
+.list-help {
+  --cw-topic-label: inline;
+  justify-self: start;
+  margin-block-end: -0.5rem;
 }
 
 .accounts-table {
   width: 100%;
   table-layout: auto;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--color-border) 95%, transparent);
-  border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
 
@@ -69,50 +64,48 @@
 }
 
 .accounts-table .mat-mdc-header-cell {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-surface-muted) 95%, transparent),
-    color-mix(in srgb, var(--color-background) 95%, transparent)
-  );
+  background: var(--color-surface-muted);
   color: var(--color-text-heading);
-  font-size: 0.78rem;
-  font-weight: 850;
-  text-transform: uppercase;
+  font-size: 0.85rem;
+  font-weight: 650;
 }
 
 .accounts-table .mat-mdc-cell {
   color: var(--color-text);
 }
 
-.accounts-table .mat-mdc-row:nth-child(even) .mat-mdc-cell {
+.accounts-table tr:last-child .mat-mdc-cell {
+  border-bottom-width: 0;
+}
+
+.accounts-table .mat-mdc-row:nth-child(even) {
   background: var(--color-surface-alt);
 }
 
 .role-action {
   display: flex;
   gap: 0.75rem;
-  align-items: flex-start;
-  flex-wrap: nowrap;
+  align-items: center;
+  flex-wrap: wrap;
 }
 
 .role-select {
-  min-width: 9rem;
+  width: min(100%, 10rem);
 }
 
-.role-action button {
-  margin-top: 0.5rem;
-}
-
-:host ::ng-deep .role-select .mat-mdc-form-field-subscript-wrapper {
-  display: none;
+@container record-list (width > #{record-layout.$compact}) {
+  .mat-column-username {
+    min-inline-size: 10rem;
+  }
 }
 
 .username-cell {
   display: flex;
   gap: 0.25rem;
   align-items: baseline;
-  justify-content: center;
-  white-space: nowrap;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .username-value {
@@ -135,10 +128,6 @@
   font-weight: 800;
 }
 
-.accounts-table .mat-column-username {
-  text-align: center;
-}
-
 .state-marker.disabled {
   background: var(--color-danger-soft);
   color: var(--color-danger);
@@ -155,14 +144,89 @@
   color: var(--color-danger);
 }
 
-@media (max-width: 760px) {
+@container accounts (min-width: 32rem) {
   .account-form {
-    grid-template-columns: 1fr;
-    padding: 1rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .account-form .form-actions {
+    grid-column: auto;
+  }
+}
+
+@container accounts (min-width: 53rem) {
+  .account-form {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  }
+
+  .account-form .form-actions {
+    grid-column: auto;
+  }
+}
+@container accounts (max-width: 32rem) {
   .account-submit {
     width: 100%;
+  }
+}
+
+@container record-list (max-width: #{record-layout.$compact}) {
+  .accounts-table {
+    --record-columns: minmax(0, 1fr) auto;
+  }
+
+  .accounts-table .mat-mdc-cell {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .accounts-table .mat-column-username {
+    grid-area: 1 / 1;
+    align-self: center;
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+  }
+
+  .accounts-table .mat-column-enabled {
+    grid-area: 1 / 2;
+  }
+
+  .accounts-table .mat-column-role,
+  .accounts-table .mat-column-actions {
+    grid-column: 1 / -1;
+  }
+
+  .role-action .state-marker {
+    align-self: start;
+  }
+
+  .role-action:has(.role-select) {
+    padding-block-start: 0.625rem;
+  }
+
+  .accounts-table .mat-column-actions:has(.account-actions:empty) {
+    display: none;
+  }
+}
+
+@container record-list (max-width: 29rem) {
+  .role-select {
+    flex: 1 1 auto;
+  }
+
+  .account-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container record-list (max-width: 22rem) {
+  .accounts-table {
+    --record-columns: minmax(0, 1fr);
+  }
+
+  .accounts-table .mat-column-enabled {
+    grid-area: 2 / 1;
   }
 
   .role-action {
@@ -173,65 +237,5 @@
 
   .role-select {
     width: 100%;
-  }
-
-  .role-action button {
-    width: 100%;
-    margin-top: 0;
-  }
-
-  .account-actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .account-actions button {
-    width: 100%;
-  }
-
-  .accounts-table {
-    min-width: 46rem;
-    font-size: 0.92rem;
-  }
-
-  .accounts-table .mat-mdc-header-cell,
-  .accounts-table .mat-mdc-cell {
-    padding: 0.6rem 0.5rem;
-  }
-
-  .accounts-table .mat-mdc-header-cell.mat-column-username,
-  .accounts-table .mat-mdc-header-cell.mat-column-actions,
-  .accounts-table .mat-mdc-cell.mat-column-username,
-  .accounts-table .mat-mdc-cell.mat-column-actions {
-    position: sticky;
-    z-index: 2;
-  }
-
-  .accounts-table .mat-mdc-header-cell.mat-column-username,
-  .accounts-table .mat-mdc-header-cell.mat-column-actions {
-    z-index: 3;
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--color-surface-muted) 95%, transparent),
-      color-mix(in srgb, var(--color-background) 95%, transparent)
-    );
-  }
-
-  .accounts-table .mat-mdc-row .mat-mdc-cell.mat-column-username,
-  .accounts-table .mat-mdc-row .mat-mdc-cell.mat-column-actions {
-    background: var(--color-surface);
-  }
-
-  .accounts-table .mat-mdc-row:nth-child(even) .mat-mdc-cell.mat-column-username,
-  .accounts-table .mat-mdc-row:nth-child(even) .mat-mdc-cell.mat-column-actions {
-    background: var(--color-surface-alt);
-  }
-
-  .accounts-table .mat-column-username {
-    left: 0;
-  }
-
-  .accounts-table .mat-column-actions {
-    right: 0;
   }
 }
