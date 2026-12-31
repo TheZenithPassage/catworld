@@ -43,16 +43,23 @@
 
   <form id="stay-create-form" class="stay-form" (ngSubmit)="submit()">
     @if (!practice()) {
-      @if (unconfirmedDeposit(); as deposit) {
-        <app-ui-state kind="error" [message]="text().stays.create.errors.depositOutcomeUnknown" />
+      @if (unconfirmedStay(); as stay) {
+        <app-ui-state
+          kind="error"
+          [message]="
+            stay.hasDeposit
+              ? text().stays.create.errors.depositOutcomeUnknown
+              : text().stays.create.errors.stayOutcomeUnknown
+          "
+        />
         @if (!demoMode()) {
           <a
             mat-stroked-button
             routerLink="/stays"
             [queryParams]="{
-              catId: deposit.catId,
-              dateFrom: deposit.date,
-              dateTo: deposit.date,
+              catId: stay.catId,
+              dateFrom: stay.date,
+              dateTo: stay.date,
               statusFilter: allStayStatuses,
             }"
             target="_blank"

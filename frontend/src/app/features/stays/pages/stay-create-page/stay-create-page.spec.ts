@@ -891,9 +891,14 @@ describe('StayCreatePage', () => {
     );
   });
 
-  it.each([false, true])(
-    'preserves an unconfirmed deposit draft for verification (demo: %s)',
-    (demo) => {
+  it.each([
+    { demo: false, hasDeposit: false },
+    { demo: false, hasDeposit: true },
+    { demo: true, hasDeposit: false },
+    { demo: true, hasDeposit: true },
+  ])(
+    'preserves an unconfirmed stay draft for verification (demo: $demo, deposit: $hasDeposit)',
+    ({ demo, hasDeposit }) => {
       TestBed.inject(RuntimeConfigService).demoMode.set(demo);
       stayApiService.createStay.mockReturnValue(
         throwError(() => new HttpErrorResponse({ status: 502 })),
@@ -903,14 +908,22 @@ describe('StayCreatePage', () => {
       component.onCatToggle('cat-1', true);
       component.startAt.set('2099-01-02T10:00');
       component.endAt.set('2099-01-09T10:00');
-      component.depositAmount.set('15000');
-      component.depositDate.set('2099-01-01');
+      if (hasDeposit) {
+        component.depositAmount.set('15000');
+        component.depositDate.set('2099-01-01');
+      }
+      component.notes.set('Keep this draft');
       component.submit();
       fixture.detectChanges();
 
-      expect(component.depositAmount()).toBe('15000');
-      expect(component.depositDate()).toBe('2099-01-01');
-      expect(component.unconfirmedDeposit()).toMatchObject({ catId: 'cat-1', date: '2099-01-02' });
+      expect(component.depositAmount()).toBe(hasDeposit ? '15000' : '');
+      if (hasDeposit) expect(component.depositDate()).toBe('2099-01-01');
+      expect(component.notes()).toBe('Keep this draft');
+      expect(component.unconfirmedStay()).toMatchObject({
+        catId: 'cat-1',
+        date: '2099-01-02',
+        hasDeposit,
+      });
       const link = fixture.nativeElement.querySelector(
         'a[target="_blank"]',
       ) as HTMLAnchorElement | null;
@@ -927,12 +940,39 @@ describe('StayCreatePage', () => {
         });
       }
       expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(
-        component.text().stays.create.errors.depositOutcomeUnknown,
+        hasDeposit
+          ? component.text().stays.create.errors.depositOutcomeUnknown
+          : component.text().stays.create.errors.stayOutcomeUnknown,
       );
       expect(stayApiService.createStay).toHaveBeenCalledOnce();
       expect(router.navigateByUrl).not.toHaveBeenCalled();
     },
   );
+
+  it('shows a definite booking conflict instead of an unconfirmed outcome', () => {
+    stayApiService.createStay.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: { code: 'STAY_DATES_OVERLAP', catName: 'Mora' },
+          }),
+      ),
+    );
+    createComponent();
+    selectOwner();
+    component.onCatToggle('cat-1', true);
+    component.startAt.set('2099-01-02T10:00');
+    component.endAt.set('2099-01-09T10:00');
+    component.submit();
+    fixture.detectChanges();
+
+    expect(component.unconfirmedStay()).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(
+      component.text().stays.create.errors.bookingConflict('Mora'),
+    );
+    expect(fixture.nativeElement.querySelector('a[target="_blank"]')).toBeNull();
+  });
 
   it('keeps a direct stay pending across focus and practice return and saves its deposit', () => {
     createComponent();

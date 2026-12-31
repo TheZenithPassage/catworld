@@ -276,6 +276,7 @@ export interface StaysTranslations {
       endAfterStart: string;
       createFailed: string;
       depositOutcomeUnknown: string;
+      stayOutcomeUnknown: string;
       findUnconfirmedStay: string;
       bookingConflict: (catName: string) => string;
       notesTooLong: string;
@@ -656,6 +657,8 @@ export const STAYS_TRANSLATIONS = {
         createFailed: 'No pudimos crear la estadía. Volvé a intentarlo.',
         depositOutcomeUnknown:
           'No pudimos confirmar si se guardaron la estadía y la seña. Buscá la estadía en todos los estados y revisá sus pagos antes de volver a crearla.',
+        stayOutcomeUnknown:
+          'No pudimos confirmar si se guardó la estadía. Buscala en todos los estados antes de volver a crearla.',
         findUnconfirmedStay: 'Buscar estadía (otra pestaña)',
         bookingConflict: (catName: string) => catName + ' ya tiene una estadía en esas fechas.',
         notesTooLong: 'Las notas no pueden superar los 10.000 caracteres',
@@ -1031,6 +1034,8 @@ export const STAYS_TRANSLATIONS = {
         createFailed: 'We couldn’t create the stay. Try again.',
         depositOutcomeUnknown:
           'We couldn’t confirm whether the stay and deposit were saved. Look for the stay across all statuses and check its payments before creating it again.',
+        stayOutcomeUnknown:
+          'We couldn’t confirm whether the stay was saved. Look for it across all statuses before creating it again.',
         findUnconfirmedStay: 'Find the stay (new tab)',
         bookingConflict: (catName: string) => catName + ' already has a stay on those dates.',
         notesTooLong: 'Notes must not exceed 10,000 characters',
