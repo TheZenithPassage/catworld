@@ -37,7 +37,7 @@
 
   <mat-tab-nav-panel #taskPanel class="task-list" [attr.aria-busy]="loading() && !loaded()">
     @if (resolutionError(); as error) {
-      @if (error !== 'resolutionConflict' || unconfirmedTasks().size === 0) {
+      @if (unconfirmedTasks().size === 0) {
         <p class="field-error" role="alert">{{ copy()[error] }}</p>
       }
     }
@@ -104,6 +104,9 @@
                   <p class="field-error" role="status">
                     {{ loading() ? copy().resolutionRefreshing : copy().resolutionUnconfirmed }}
                   </p>
+                }
+                @if (resolutionFailedId() === task.id) {
+                  <p class="field-error" role="alert">{{ copy().resolutionFailed }}</p>
                 }
               </div>
               <div class="task-actions">

@@ -35,7 +35,7 @@ import {
 } from '../../data-access/operations-task-api.service';
 
 type TaskTab = 'ALL' | OperationsTaskBucket;
-type ResolutionError = 'resolutionFailed' | 'resolutionConflict';
+type ResolutionError = 'resolutionConflict';
 type TaskLink = EntityReference & { entityType: 'owner' | 'cat' | 'stay' };
 type StaySummaryResult = { stay: OperationsTaskStaySummary | null };
 
@@ -107,6 +107,7 @@ export class OperationsTasksPage {
   readonly loadError = signal(false);
   readonly changingId = signal<string | null>(null);
   readonly resolutionError = signal<ResolutionError | null>(null);
+  readonly resolutionFailedId = signal<string | null>(null);
   readonly unconfirmedTasks = signal<ReadonlySet<string>>(new Set());
 
   constructor() {
@@ -184,6 +185,7 @@ export class OperationsTasksPage {
     if (this.changingId() || this.unconfirmedTasks().has(task.id)) return;
     this.changingId.set(task.id);
     this.resolutionError.set(null);
+    this.resolutionFailedId.set(null);
     this.api
       .changeResolution(task, task.bucket !== 'RESOLVED')
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -201,10 +203,12 @@ export class OperationsTasksPage {
         error: (error: HttpErrorResponse) => {
           this.changingId.set(null);
           const stale = error.status === 409;
-          this.resolutionError.set(stale ? 'resolutionConflict' : 'resolutionFailed');
           if (stale) {
+            this.resolutionError.set('resolutionConflict');
             this.unconfirmedTasks.update((ids) => new Set([...ids, task.id]));
             this.loadTasks();
+          } else {
+            this.resolutionFailedId.set(task.id);
           }
         },
       });

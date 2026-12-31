@@ -349,6 +349,45 @@ describe('OperationsTasksPage', () => {
     expect(activeTab()).toBe('Today');
   });
 
+  it.each(['TODAY', 'RESOLVED'] as const)(
+    'keeps a failed resolution beside its %s task and retains focus',
+    (bucket) => {
+      const currentTask = { ...task, stayId: null, bucket };
+      const other = { ...currentTask, id: 'other', description: 'Another task' };
+      expectList([other, currentTask]);
+      selectTab(bucket === 'TODAY' ? 'Today' : 'Resolved');
+      const action = host.querySelector<HTMLButtonElement>(`[data-task-id="${task.id}"]`)!;
+      action.focus();
+      action.click();
+      http.expectOne({ method: 'PUT', url: url + '/' + task.id + '/resolution' }).flush(null, {
+        status: 503,
+        statusText: 'Unavailable',
+      });
+      fixture.detectChanges();
+      const row = action.closest('li')!;
+      expect(row.querySelector('[role="alert"]')?.textContent).toContain('Could not update');
+      expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+      expect(document.activeElement).toBe(action);
+      expect(
+        host
+          .querySelector('[data-task-id="other"]')!
+          .closest('li')!
+          .querySelector('[role="alert"]'),
+      ).toBeNull();
+      selectTab(bucket === 'TODAY' ? 'Resolved' : 'Today');
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      selectTab(bucket === 'TODAY' ? 'Today' : 'Resolved');
+      host.querySelector<HTMLButtonElement>(`[data-task-id="${task.id}"]`)!.click();
+      fixture.detectChanges();
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      http.expectOne({ method: 'PUT', url: url + '/' + task.id + '/resolution' }).flush({
+        ...currentTask,
+        bucket: bucket === 'TODAY' ? 'RESOLVED' : 'TODAY',
+      });
+      expectList([other]);
+    },
+  );
+
   it('blocks the stale action until a failed refresh can be retried', () => {
     expectList([task]);
     clickAction('Resolve');
