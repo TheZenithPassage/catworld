@@ -25,7 +25,7 @@
             type="button"
             [attr.data-practice]="'task-tab-' + filter"
             [active]="tab() === filter"
-            (click)="tab.set(filter)"
+            (click)="selectTab(filter)"
           >
             {{ filter === 'ALL' ? copy().all : copy().buckets[filter] }}
           </button>
@@ -36,13 +36,27 @@
   </div>
 
   <mat-tab-nav-panel #taskPanel class="task-list" [attr.aria-busy]="loading() && !loaded()">
-    @if (resolutionError(); as error) {
-      @if (unconfirmedTasks().size === 0) {
-        <p class="field-error" role="alert">{{ copy()[error] }}</p>
+    @if (resolutionConflict(); as conflict) {
+      @if (conflict.updated !== undefined && conflict.updated?.bucket !== conflict.task.bucket) {
+        <div class="task-conflict-notice" tabindex="-1">
+          <p role="alert">
+            {{ copy().resolutionConflict }}
+            @if (conflict.updated; as updated) {
+              {{ copy().buckets[updated.bucket] }}
+            } @else {
+              {{ copy().resolutionMissing }}
+            }
+            · <strong>{{ conflict.task.description }}</strong>
+          </p>
+          <button mat-button type="button" (click)="dismissConflict($event.currentTarget)">
+            {{ copy().dismiss }}
+          </button>
+        </div>
       }
     }
     @if (loadError()) {
       <app-ui-state
+        data-task-load-error
         kind="error"
         [message]="copy().loadFailed"
         [actionLabel]="copy().retry"
@@ -107,6 +121,13 @@
                 }
                 @if (resolutionFailedId() === task.id) {
                   <p class="field-error" role="alert">{{ copy().resolutionFailed }}</p>
+                }
+                @if (
+                  resolutionConflict()?.task?.id === task.id &&
+                  resolutionConflict()?.updated?.bucket === task.bucket &&
+                  !unconfirmed
+                ) {
+                  <p class="field-error" role="alert">{{ copy().resolutionConflict }}</p>
                 }
               </div>
               <div class="task-actions">

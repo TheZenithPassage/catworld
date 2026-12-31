@@ -418,6 +418,114 @@ describe('OperationsTasksPage', () => {
     expectList([{ ...task, revision: 3, bucket: 'RESOLVED' }]);
   });
 
+  it('explains a conflict separately when the refreshed task leaves the tab', async () => {
+    const previous = { ...task, id: 'previous', stayId: null };
+    const current = { ...task, stayId: null };
+    expectList([previous, current]);
+    selectTab('Today');
+    const action = host.querySelector<HTMLButtonElement>(`[data-task-id="${task.id}"]`)!;
+    action.focus();
+    action.click();
+    http.expectOne({ method: 'PUT', url: url + '/' + task.id + '/resolution' }).flush(null, {
+      status: 409,
+      statusText: 'Conflict',
+    });
+    expectList([previous, { ...current, bucket: 'RESOLVED', revision: 1 }]);
+    expect(host.querySelector(`[data-practice="task-row-${task.id}"]`)).toBeNull();
+    const notice = host.querySelector('.task-conflict-notice')!;
+    expect(notice.textContent).toContain(current.description);
+    expect(notice.textContent).toContain('The task changed. Review the updated list.');
+    expect(notice.textContent).toContain('Resolved');
+    expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(notice);
+    const close = notice.querySelector<HTMLButtonElement>('button')!;
+    close.focus();
+    close.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(host.querySelector('[data-task-id="previous"]'));
+    selectTab('Resolved');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector(`[data-task-id="${task.id}"]`)).not.toBeNull();
+  });
+
+  it('keeps a task in its actual open group after a conflict and allows another action', () => {
+    const current = { ...task, stayId: null };
+    expectList([current]);
+    clickAction('Resolve');
+    http.expectOne({ method: 'PUT', url: url + '/' + task.id + '/resolution' }).flush(null, {
+      status: 409,
+      statusText: 'Conflict',
+    });
+    const moved = { ...current, bucket: 'UPCOMING' as const, revision: 1 };
+    expectList([moved]);
+    const row = host.querySelector(`[data-practice="task-row-${task.id}"]`)!;
+    expect(row.closest('section')?.getAttribute('aria-labelledby')).toBe('task-group-UPCOMING');
+    expect(host.querySelectorAll(`[data-practice="task-row-${task.id}"]`)).toHaveLength(1);
+    row.querySelector<HTMLButtonElement>(`[data-task-id="${task.id}"]`)!.click();
+    const retry = http.expectOne({ method: 'PUT', url: url + '/' + task.id + '/resolution' });
+    expect(retry.request.body.revision).toBe(1);
+    retry.flush({ ...moved, bucket: 'RESOLVED', revision: 2 });
+    expectList([]);
+  });
+
+  it('does not show a late conflict in a different tab', () => {
+    expectList([{ ...task, stayId: null }]);
+    clickAction('Resolve');
+    const request = http.expectOne({ method: 'PUT', url: url + '/' + task.id + '/resolution' });
+    selectTab('Resolved');
+    request.flush(null, { status: 409, statusText: 'Conflict' });
+    expectList([{ ...task, stayId: null, bucket: 'RESOLVED', revision: 1 }]);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('does not move focus when the operator continues elsewhere while a conflict reloads', async () => {
+    const current = { ...task, stayId: null };
+    const other = { ...current, id: 'other', description: 'Another task' };
+    expectList([current, other]);
+    const action = host.querySelector<HTMLButtonElement>(`[data-task-id="${task.id}"]`)!;
+    action.focus();
+    action.click();
+    http.expectOne({ method: 'PUT', url: url + '/' + task.id + '/resolution' }).flush(null, {
+      status: 409,
+      statusText: 'Conflict',
+    });
+    const otherAction = host.querySelector<HTMLButtonElement>('[data-task-id="other"]')!;
+    otherAction.focus();
+    expectList([other, { ...current, bucket: 'RESOLVED', revision: 1 }]);
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(otherAction);
+  });
+
+  it.each([true, false])(
+    'reveals the conflict after retry only when retry still has focus: %s',
+    async (keepRetryFocus) => {
+      const current = { ...task, stayId: null };
+      const other = { ...current, id: 'other', description: 'Another task' };
+      expectList([current, other]);
+      clickAction('Resolve');
+      http.expectOne({ method: 'PUT', url: url + '/' + task.id + '/resolution' }).flush(null, {
+        status: 409,
+        statusText: 'Conflict',
+      });
+      http.expectOne({ method: 'GET', url }).flush(null, {
+        status: 503,
+        statusText: 'Unavailable',
+      });
+      fixture.detectChanges();
+      const retry = host.querySelector<HTMLButtonElement>('[data-task-load-error] button')!;
+      retry.focus();
+      retry.click();
+      const otherAction = host.querySelector<HTMLButtonElement>('[data-task-id="other"]')!;
+      if (!keepRetryFocus) otherAction.focus();
+      expectList([other, { ...current, bucket: 'RESOLVED', revision: 1 }]);
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(
+        keepRetryFocus ? host.querySelector('.task-conflict-notice') : otherAction,
+      );
+    },
+  );
+
   it('recovers linked stay details after failure and refreshes the dates on return', () => {
     const sameStay = { ...task, id: 'another-task' };
     const listed = [task, sameStay];

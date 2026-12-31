@@ -36,6 +36,8 @@ export const OPERATIONS_TASKS_TRANSLATIONS = {
     reopen: 'Reabrir',
     resolutionFailed: 'No se pudo actualizar el pendiente. Volvé a intentarlo.',
     resolutionConflict: 'El pendiente cambió. Revisá la lista actualizada.',
+    resolutionMissing: 'Ya no aparece en la lista.',
+    dismiss: 'Cerrar',
     resolutionRefreshing: 'El pendiente cambió. Estamos comprobando su estado.',
     resolutionUnconfirmed:
       'No se pudo confirmar su estado. Reintentá la actualización de la lista.',
@@ -86,6 +88,8 @@ export const OPERATIONS_TASKS_TRANSLATIONS = {
     reopen: 'Reopen',
     resolutionFailed: 'Could not update the task. Try again.',
     resolutionConflict: 'The task changed. Review the updated list.',
+    resolutionMissing: 'It is no longer in the list.',
+    dismiss: 'Close',
     resolutionRefreshing: 'The task changed. Checking its status.',
     resolutionUnconfirmed: 'Could not confirm its status. Retry loading the list.',
     createdBy: (username: string, date: string) => `Created by ${username} · ${date}`,
