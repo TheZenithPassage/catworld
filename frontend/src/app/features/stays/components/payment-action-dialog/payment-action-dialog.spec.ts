@@ -103,10 +103,12 @@ describe('PaymentActionDialog', () => {
       fixture.detectChanges();
       await fixture.whenStable();
 
+      expect(fixture.nativeElement.classList.contains('payment-error-layout')).toBe(false);
       fixture.nativeElement.querySelector('button[type="submit"]').click();
       fixture.detectChanges();
       await fixture.whenStable();
 
+      expect(fixture.nativeElement.classList.contains('payment-error-layout')).toBe(true);
       expect(document.activeElement).toBe(fixture.nativeElement.querySelector(invalidField));
       expect(api.registerPayment).not.toHaveBeenCalled();
       expect(api.editPayment).not.toHaveBeenCalled();
@@ -144,11 +146,23 @@ describe('PaymentActionDialog', () => {
       component.paymentDate.set('2026-08-23');
       component.note.set('Transferencia');
       component.submit();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(fixture.nativeElement.classList.contains('payment-error-layout')).toBe(true);
+      expect(document.activeElement).toBe(
+        fixture.nativeElement.querySelector('[data-practice="payment-form-error"] [role="alert"]'),
+      );
       expect(component.submitDisabled()).toBe(false);
       expect(component.submitting()).toBe(false);
       expect(component.note()).toBe('Transferencia');
-
+      const rejected = component.error();
+      component.note.set('Efectivo');
+      component.paymentDate.set('2026-08-24');
+      expect(component.error()).toBe(rejected);
+      component.note.set('Transferencia');
+      component.paymentDate.set('2026-08-23');
       component.setAmount('25000');
+      expect(component.error()).toBeNull();
       component.submit();
       fixture.detectChanges();
       expect(component.error()).toBeNull();
@@ -178,6 +192,8 @@ describe('PaymentActionDialog', () => {
     fixture.detectChanges();
 
     expect(component.unconfirmedRegistration()).toBeNull();
+    expect(component.error()).toBe(component.text().stays.payments.errors.generic);
+    component.setAmount('26000');
     expect(component.error()).toBe(component.text().stays.payments.errors.generic);
     expect(fixture.nativeElement.querySelector('[data-practice="submit-payment"]')).not.toBeNull();
     component.dismiss();

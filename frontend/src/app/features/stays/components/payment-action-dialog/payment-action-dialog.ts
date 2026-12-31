@@ -74,7 +74,10 @@ export interface PaymentActionDialogData {
   ],
   templateUrl: './payment-action-dialog.html',
   styleUrl: './payment-action-dialog.scss',
-  host: { '(window:beforeunload)': 'confirmDocumentExit($event)' },
+  host: {
+    '(window:beforeunload)': 'confirmDocumentExit($event)',
+    '[class.payment-error-layout]': 'expandForError()',
+  },
 })
 export class PaymentActionDialog {
   private readonly api = inject(StayApiService);
@@ -102,6 +105,7 @@ export class PaymentActionDialog {
         .join(', ') || this.text().stays.emptyValue,
   );
   private readonly enteredAmount = signal<string | null>(null);
+  private amountRejection: string | null = null;
   private readonly originalAmount = computed(() =>
     this.data.mode === 'edit' ? (this.currentPayment()?.amount ?? '') : '',
   );
@@ -136,6 +140,7 @@ export class PaymentActionDialog {
       this.needsReview(),
   );
   readonly attempted = this.feedback.attempted;
+  readonly expandForError = signal(false);
   readonly error = createLanguageResetError(this.i18n.language);
   readonly amountValid = computed(() => /^(?!0+$)\d{1,19}$/.test(this.amount()));
   readonly amountUnchanged = computed(
@@ -229,6 +234,10 @@ export class PaymentActionDialog {
 
   setAmount(amount: string): void {
     this.enteredAmount.set(amount);
+    if (this.amountRejection !== null && amount !== this.amountRejection) {
+      this.amountRejection = null;
+      this.error.set(null);
+    }
   }
 
   reviewCurrentAmounts(visibleContext: string): void {
@@ -259,13 +268,16 @@ export class PaymentActionDialog {
   submit(): void {
     if (this.submitDisabled()) return;
     this.attempted.set(true);
+    this.amountRejection = null;
     this.error.set(null);
     if (!this.valid()) {
+      this.expandForError.set(true);
       this.feedback.revealFirstError();
       return;
     }
     this.submitting.set(true);
     const payment = this.currentPayment();
+    const submittedAmount = this.amount();
     const registration =
       this.data.mode === 'register'
         ? {
@@ -295,11 +307,24 @@ export class PaymentActionDialog {
       next: (stay) => this.dialogRef.close(stay),
       error: (error) => {
         this.submitting.set(false);
+        this.expandForError.set(true);
         if (registration && !this.data.practice && stayWriteOutcomeUnknown(error)) {
           this.unconfirmedRegistration.set(registration);
           this.feedback.report('[data-registration-outcome] [role="alert"]');
         } else {
           this.error.set(this.errorMessage(error));
+          if (
+            this.data.mode !== 'annul' &&
+            error instanceof HttpErrorResponse &&
+            error.status === 409 &&
+            this.backendMessage(error.error).toLowerCase().includes('exceed')
+          ) {
+            this.amountRejection = submittedAmount;
+          }
+          this.feedback.report(
+            '[data-practice="payment-form-error"] [role="alert"]',
+            () => !!this.error(),
+          );
         }
         this.data.writeStateChange?.(false);
       },

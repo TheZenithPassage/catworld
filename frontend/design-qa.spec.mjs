@@ -1792,3 +1792,148 @@ test('Guide welcome and contact remain available without published content or Ja
   await expect(page.locator('.gallery h2')).toHaveText('Conocé el lugar');
   await expect(page.locator('.contact')).toHaveAttribute('href', /^https:\/\/wa\.me\//);
 });
+
+test.describe('Short guided payment dialog', () => {
+  test.use({ hasTouch: true });
+  for (const motion of ['reduce', 'no-preference']) {
+    test(`short guided payment correction ${motion} @short-payment`, async ({ context, page }) => {
+      const unexpected = new Set();
+      await serveBuild(context, unexpected);
+      await page.clock.setSystemTime(new Date('2026-12-31T15:00:00Z'));
+      await page.setViewportSize({ width: 375, height: 667 });
+      await page.emulateMedia({ reducedMotion: motion });
+      const scenario = {
+        ownerId: 'owner',
+        ownerName: 'Ana Ruiz',
+        catId: 'cat',
+        catName: 'Luna',
+        stayId: 'practice-stay',
+        arrivalDate: '2027-03-11',
+        departureDate: '2027-03-14',
+        depositAmount: '20000',
+        agreedAmount: '60000',
+        remainingAmount: '40000',
+        month: '2026-12',
+        outstandingStayId: 'other',
+        historyStayId: 'other',
+      };
+      const stay = {
+        id: 'practice-stay',
+        stayId: 'practice-stay',
+        status: 'RESERVED',
+        ownerId: 'owner',
+        ownerName: 'Ana Ruiz',
+        catIds: ['cat'],
+        cats: [{ id: 'cat', catId: 'cat', name: 'Luna' }],
+        startAt: '2027-03-11T11:00:00',
+        endAt: '2027-03-14T18:00:00',
+        agreedAmount: null,
+        totalPaid: '0',
+        remainingAmount: null,
+        payments: [],
+        pricePending: true,
+        firstPricePending: true,
+      };
+      const submissions = [];
+      const response = Promise.withResolvers();
+      await page.route(
+        (url) => url.pathname === '/api/stays/practice-stay/payments',
+        async (route) => {
+          submissions.push(route.request().postDataJSON());
+          await response.promise;
+          await route.fulfill({
+            status: 201,
+            json: {
+              ...stay,
+              totalPaid: '20000',
+              payments: [
+                {
+                  paymentId: 'payment',
+                  amount: '20000',
+                  paymentDate: '2026-12-31',
+                  state: 'ACTIVE',
+                },
+              ],
+            },
+          });
+        },
+      );
+      await page.route('/api/practice/runs', (route) =>
+        route.fulfill({ status: 201, json: { handle: 'layout-practice' } }),
+      );
+      await page.route(
+        (url) => url.pathname === '/api/practice/runs/current/scenario',
+        (route) => route.fulfill({ json: scenario }),
+      );
+      await page.route(/\/api\/stays\/(sample-stay|practice-stay)(\?.*)?$/, (route) =>
+        route.fulfill({ json: stay }),
+      );
+      await page.goto('/login');
+      await signIn(page);
+      await page.locator('button[aria-describedby=practice-work-data]').tap();
+      await page.locator('.fc-daygrid-day').first().waitFor();
+      await page.goto('/stays/sample-stay/pricing');
+      await page.locator('.help-entry').tap();
+      await page.getByText('Practicar esta sección', { exact: true }).tap();
+      const card = page.locator('.practice-stage-card');
+      const step = (key) => page.locator(`[data-practice="${key}"].driver-active-element`);
+      const pointWhenStable = async (control) => {
+        let last;
+        let point;
+        await expect
+          .poll(
+            async () => {
+              point = await control.evaluate((element) => {
+                const box = element.getBoundingClientRect();
+                const x = box.x + box.width / 2;
+                const y = box.y + box.height / 2;
+                return { x, y, receives: element.contains(document.elementFromPoint(x, y)) };
+              });
+              const stable =
+                last && Math.abs(last.x - point.x) < 1 && Math.abs(last.y - point.y) < 1;
+              last = point;
+              return !!stable && point.receives;
+            },
+            { intervals: [100, 100, 250] },
+          )
+          .toBe(true);
+        return point;
+      };
+      await expect(card).toContainText('Una seña con el precio pendiente');
+      await card.getByRole('button', { name: 'Continuar', exact: true }).tap();
+      await step('register-payment').tap();
+      const amount = step('payment-amount').locator('input');
+      await expect(amount).toBeVisible();
+      await amount.fill('2000');
+      await expect(amount).toBeFocused();
+      await page.setViewportSize({ width: 375, height: 350 });
+      await expect(amount).toBeFocused();
+      expect(await page.evaluate(() => matchMedia('(max-height: 420px)').matches)).toBe(true);
+      await pointWhenStable(amount);
+      await amount.fill('20000');
+      const day = step('payment-date').locator('[data-part=day]');
+      const datePoint = await pointWhenStable(day);
+      await page.touchscreen.tap(datePoint.x, datePoint.y);
+      await page.keyboard.type('31122026');
+      await expect(page.locator('[data-practice=payment-date] input[type=date]')).toHaveValue(
+        '2026-12-31',
+      );
+      const submit = await pointWhenStable(step('submit-payment'));
+      await page.touchscreen.tap(submit.x, submit.y);
+      await expect
+        .poll(() => submissions)
+        .toEqual([{ amount: '20000', paymentDate: '2026-12-31', note: null }]);
+      try {
+        const saving = page.locator('[data-practice=submit-payment]');
+        await expect(saving).toHaveText(/Guardando/);
+        const box = await saving.boundingBox();
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(350);
+      } finally {
+        response.resolve();
+      }
+      await expect(page.locator('app-payment-action-dialog')).toHaveCount(0);
+      expect(submissions).toHaveLength(1);
+    });
+  }
+});
