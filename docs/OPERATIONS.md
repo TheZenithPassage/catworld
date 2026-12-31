@@ -156,9 +156,10 @@ A first upgrade from 1.2 has no memories to migrate. For a later 1.3 restore
 with memories, restore the matching journal and private covers under that
 same parent before starting the editor. On startup it rebuilds
 `published/memories.json` and reconciles the covers in `published/memories/`
-from the journal. If the journal is missing, the editor treats it as empty
-and removes the website's memory listings and public covers, even with
-Instagram disabled.
+from the journal. If the journal is missing while memories exist, the editor
+preserves the existing public listings and covers but cannot manage memories.
+Restore the matching journal and private covers before resuming memory management,
+even with Instagram disabled.
 
 For both the upgrade and restore rehearsals, give the public site and the
 administration different unused `--project-name` values. Set
