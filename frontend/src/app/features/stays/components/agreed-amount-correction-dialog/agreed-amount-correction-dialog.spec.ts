@@ -59,6 +59,25 @@ describe('AgreedAmountCorrectionDialog', () => {
       reason: null,
     });
   });
+  it('does not require a whitespace-only reason when the agreement is unchanged', async () => {
+    api.correctAgreedAmount.mockReturnValue(of(stay));
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const reason = fixture.nativeElement.querySelector(
+      '[name="correctionReason"]',
+    ) as HTMLTextAreaElement;
+    reason.value = ' \n ';
+    reason.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('button[type="submit"]').click();
+    fixture.detectChanges();
+    expect(reason.closest('mat-form-field')?.querySelector('mat-error')).toBeNull();
+    expect(api.correctAgreedAmount).toHaveBeenCalledWith('s1', {
+      agreedAmount: '20',
+      reason: null,
+    });
+  });
 
   it('keeps the price draft available across reordering but blocks a same-name replacement', () => {
     api.correctAgreedAmount.mockReturnValue(of(stay));
@@ -208,6 +227,40 @@ describe('AgreedAmountCorrectionDialog', () => {
     pending.next({ ...stay, agreedAmount: '21' });
     expect(ref.close).toHaveBeenCalledWith(expect.objectContaining({ agreedAmount: '21' }));
   });
+  it('explains an empty or whitespace-only correction reason and accepts editable text', async () => {
+    api.correctAgreedAmount.mockReturnValue(of(stay));
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    const component = fixture.componentInstance;
+    component.setAmount('21');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const reason = root.querySelector<HTMLTextAreaElement>('[name="correctionReason"]')!;
+    const submit = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    for (const value of ['', '   ', ' \n ']) {
+      reason.value = value;
+      reason.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      submit.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(reason.value).toBe(value);
+      expect(reason.closest('mat-form-field')?.querySelector('mat-error')?.textContent).toContain(
+        component.text().stays.pricing.errors.correctionReasonRequired,
+      );
+      expect(document.activeElement).toBe(reason);
+      expect(api.correctAgreedAmount).not.toHaveBeenCalled();
+    }
+    reason.value = ' Signed ';
+    reason.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(reason.closest('mat-form-field')?.querySelector('mat-error')).toBeNull();
+    submit.click();
+    expect(api.correctAgreedAmount).toHaveBeenCalledWith('s1', {
+      agreedAmount: '21',
+      reason: 'Signed',
+    });
+  });
   it('reveals missing input and a rejected amount while preserving the correction until explicit retry', async () => {
     api.correctAgreedAmount
       .mockReturnValueOnce(
@@ -240,6 +293,18 @@ describe('AgreedAmountCorrectionDialog', () => {
       fixture.nativeElement.querySelector('[data-practice="agreement-form-error"] [role="alert"]'),
     );
     const rejection = component.error();
+    component.pricePending.set(true);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-practice="agreement-form-error"]'),
+    ).toBeNull();
+    expect(component.amount()).toBe('10');
+    component.pricePending.set(false);
+    fixture.detectChanges();
+    expect(component.error()).toBe(rejection);
+    expect(
+      fixture.nativeElement.querySelector('[data-practice="agreement-form-error"]'),
+    ).not.toBeNull();
     component.reason.set('Agreed with family today');
     expect(component.error()).toBe(rejection);
     component.setAmount('30');
@@ -260,11 +325,39 @@ describe('AgreedAmountCorrectionDialog', () => {
     component.reason.set('Reason');
     component.submit();
     const failure = component.error();
+    component.pricePending.set(true);
+    expect(component.visibleError()).toBe(failure);
+    component.pricePending.set(false);
     component.setAmount('22');
     component.reason.set('');
     component.submit();
     expect(component.error()).toBe(failure);
     expect(api.correctAgreedAmount).toHaveBeenCalledTimes(1);
+  });
+  it('can explicitly mark the price pending after an amount rejection', () => {
+    api.correctAgreedAmount
+      .mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: { message: 'Agreed amount cannot be lower than active payments' },
+            }),
+        ),
+      )
+      .mockReturnValueOnce(of(stay));
+    const component = TestBed.createComponent(AgreedAmountCorrectionDialog).componentInstance;
+    component.setAmount('10');
+    component.reason.set('Agreed with family');
+    component.submit();
+    component.pricePending.set(true);
+    expect(component.visibleError()).toBeNull();
+    expect(api.correctAgreedAmount).toHaveBeenCalledTimes(1);
+    component.submit();
+    expect(api.correctAgreedAmount).toHaveBeenLastCalledWith('s1', {
+      pricePending: true,
+      reason: 'Agreed with family',
+    });
   });
   it('protects correction fields while saving and restores the draft on failure', async () => {
     const pending = new Subject<Stay>();
@@ -404,13 +497,26 @@ describe('AgreedAmountCorrectionDialog', () => {
       component.text().stays.pricing.errors.reasonRequired,
     );
 
-    component.price.choose({ agreedAmount: '90', reasonCode: 'DISCOUNT' });
+    component.price.choose({ agreedAmount: '90', reasonCode: 'OTHER', reason: ' \n ' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    confirm.click();
+    fixture.detectChanges();
+    const otherReason = content.querySelector<HTMLTextAreaElement>(
+      '[data-price-field="otherReason"]',
+    )!;
+    expect(otherReason.value).toBe(' \n ');
+    expect(document.activeElement).toBe(otherReason);
+    expect(otherReason.closest('mat-form-field')?.querySelector('[role="alert"]')).not.toBeNull();
+    expect(api.agreeFirstPrice).not.toHaveBeenCalled();
+
+    component.price.choose({ agreedAmount: '90', reasonCode: 'OTHER', reason: ' Agreed ' });
     component.submit();
     expect(api.previewPendingPrice).not.toHaveBeenCalled();
     expect(api.agreeFirstPrice).toHaveBeenCalledWith('s1', {
       quote: expect.objectContaining({ startAt: newPendingStay.startAt, catCount: 1 }),
       quoteVersion: 'first-price-version',
-      pricingDecision: { agreedAmount: '90', reasonCode: 'DISCOUNT' },
+      pricingDecision: { agreedAmount: '90', reasonCode: 'OTHER', reason: 'Agreed' },
     });
   });
 

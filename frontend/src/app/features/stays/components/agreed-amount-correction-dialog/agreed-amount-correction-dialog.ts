@@ -143,7 +143,7 @@ export class AgreedAmountCorrectionDialog {
     this.api.previewFirstPrice(this.stay.stayId, request);
   readonly pricePending = signal(false);
   private readonly enteredAmount = signal<string | null>(null);
-  private rejectedAmount: string | null = null;
+  private readonly rejectedAmount = signal<string | null>(null);
   readonly expandForError = signal(false);
   readonly amount = computed(() => this.enteredAmount() ?? this.currentStay().agreedAmount ?? '');
   readonly updatedAmountNeedsEntry = computed(
@@ -161,6 +161,9 @@ export class AgreedAmountCorrectionDialog {
   readonly litterChoices = signal<StayLitterChoices>({});
   private previewSequence = 0;
   readonly error = createLanguageResetError(this.i18n.language);
+  readonly visibleError = computed(() =>
+    this.pricePending() && this.rejectedAmount() !== null ? null : this.error(),
+  );
   readonly preview = computed(() => {
     const state = this.previewState();
     return state.status === 'loaded' ? state.price : null;
@@ -186,6 +189,9 @@ export class AgreedAmountCorrectionDialog {
   });
   readonly matcher: ErrorStateMatcher = {
     isErrorState: (control) => this.attempted() && Boolean(control?.invalid),
+  };
+  readonly reasonMatcher: ErrorStateMatcher = {
+    isErrorState: () => this.attempted() && this.reasonRequired() && !this.reason().trim(),
   };
 
   constructor() {
@@ -243,8 +249,8 @@ export class AgreedAmountCorrectionDialog {
 
   setAmount(amount: string): void {
     this.enteredAmount.set(amount);
-    if (this.rejectedAmount !== null && amount !== this.rejectedAmount) {
-      this.rejectedAmount = null;
+    if (this.rejectedAmount() !== null && amount !== this.rejectedAmount()) {
+      this.rejectedAmount.set(null);
       this.error.set(null);
     }
   }
@@ -306,7 +312,7 @@ export class AgreedAmountCorrectionDialog {
       this.feedback.revealFirstError();
       return;
     }
-    this.rejectedAmount = null;
+    this.rejectedAmount.set(null);
     this.error.set(null);
     const submittedAmount = this.amount();
     const reason = this.stay.pricePending && !this.reasonRequired() ? null : this.reason().trim();
@@ -345,7 +351,7 @@ export class AgreedAmountCorrectionDialog {
           }
           this.error.set(this.errorMessage(error));
           if (!this.pricePending() && this.isAmountFloorError(error)) {
-            this.rejectedAmount = submittedAmount;
+            this.rejectedAmount.set(submittedAmount);
           }
           this.feedback.report(
             '[data-practice="agreement-form-error"] [role="alert"]',

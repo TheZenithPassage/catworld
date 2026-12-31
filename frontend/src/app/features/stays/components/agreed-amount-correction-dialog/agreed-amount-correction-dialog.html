@@ -219,7 +219,7 @@
             name="correctionReason"
             rows="3"
             [required]="reasonRequired()"
-            [errorStateMatcher]="matcher"
+            [errorStateMatcher]="reasonMatcher"
             [disabled]="submitting()"
             [ngModel]="reason()"
             (ngModelChange)="reason.set($event)"
@@ -236,7 +236,7 @@
         </mat-form-field>
       }
     }
-    @if (error(); as message) {
+    @if (visibleError(); as message) {
       <div data-first-price-error data-practice="agreement-form-error" tabindex="-1">
         <app-ui-state kind="error" [message]="message" />
       </div>
