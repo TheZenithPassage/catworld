@@ -6,12 +6,13 @@
   const stay = panel.querySelector('#testStay');
   const adminOrigin = ['http:', 'https:'].includes(stay?.protocol) ? stay.origin : undefined;
   const otherLinks = [...panel.querySelectorAll('a:not([id])')];
+  const emptyStay = otherLinks.find(
+    (link) => link.origin === adminOrigin && link.pathname === '/stays/new' && !link.search && !link.hash,
+  );
   const existing = new Map([
     ['catworld-stay-deposit', stay],
-    [
-      'catworld-stay-empty',
-      otherLinks.find((link) => link.origin === adminOrigin && link.pathname === '/stays/new'),
-    ],
+    ['catworld-stay-empty', emptyStay],
+    ['catworld-stay-create-unconfirmed', emptyStay],
     ['catworld-family-request', panel.querySelector('#testForm')],
     [
       'catworld-guide',
@@ -33,6 +34,7 @@
     ['catworld-day-retry', calendar],
     ['catworld-stay-results', stays],
     ['catworld-stay-dialog', stays],
+    ['catworld-stay-create-unconfirmed', ['/stays/new', 'Crear estadía']],
     ['catworld-stay-memory', ['/stays?statusFilter=CHECKED_OUT', 'Estadías finalizadas']],
     ['catworld-outstanding-balance', ['/payments', 'Pagos']],
     ['catworld-payment-balance-rejection', ['/payments', 'Pagos']],

@@ -10,6 +10,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  HostListener,
   linkedSignal,
   signal,
   untracked,
@@ -19,8 +20,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { forkJoin, map, Subscription } from 'rxjs';
+import { ActivatedRoute, Router, RouterLink, Scroll } from '@angular/router';
+import { filter, forkJoin, map, Subscription, take } from 'rxjs';
 import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { PracticeAccess } from '../../../../core/practice/practice-access';
@@ -103,7 +104,13 @@ export class StaysOverviewPage {
   private statusRefreshTimer?: ReturnType<typeof setTimeout>;
   private requestId = 0;
   private requestedPage = 0;
-  private returnRow = this.route.snapshot.fragment ?? null;
+  readonly verificationEntry = this.route.snapshot.fragment === 'verify-stay';
+  private verificationActive = this.verificationEntry;
+  private revealPending = this.verificationEntry;
+  private retryFocus: Element | null = null;
+  private navigationSettled = !this.router.currentNavigation();
+  private returnRow = this.verificationEntry ? null : (this.route.snapshot.fragment ?? null);
+  private readonly results = viewChild.required('results', { read: ElementRef<HTMLElement> });
   private destroyed = false;
   readonly text = this.i18n.text;
   readonly dateLocale = this.i18n.dateLocale;
@@ -164,6 +171,20 @@ export class StaysOverviewPage {
   readonly pageSize = 10;
   constructor() {
     const practice = inject(PracticeAccess, { optional: true });
+    if (this.verificationEntry && !this.navigationSettled) {
+      // Angular's router restores scroll after navigation. Reveal only after that
+      // restoration, whether the list finishes before or after it.
+      this.router.events
+        .pipe(
+          filter((event): event is Scroll => event instanceof Scroll),
+          take(1),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe(() => {
+          this.navigationSettled = true;
+          if (!this.loading()) this.revealResult(this.requestId);
+        });
+    }
     const info = this.router.currentNavigation()?.extras.info as
       | { fromStayCreation?: boolean; createdStayId?: string }
       | undefined;
@@ -266,8 +287,43 @@ export class StaysOverviewPage {
       },
     });
   }
+  @HostListener('document:pointerdown')
+  @HostListener('document:keydown')
+  @HostListener('document:wheel')
+  @HostListener('document:touchstart')
+  @HostListener('document:focusin')
+  cancelReveal(): void {
+    this.revealPending = false;
+    this.retryFocus = null;
+  }
+  retry(): void {
+    const active = this.document.activeElement;
+    this.retryFocus = active && this.results().nativeElement.contains(active) ? active : null;
+    this.revealPending = this.verificationActive;
+    this.loadStays();
+  }
+  private revealResult(id: number): void {
+    if (!this.revealPending || !this.navigationSettled) return;
+    afterNextRender(
+      () => {
+        if (!this.revealPending || this.destroyed || id !== this.requestId) return;
+        this.revealPending = false;
+        const active = this.document.activeElement;
+        const retryFocus = this.retryFocus;
+        this.retryFocus = null;
+        if (active !== this.document.body && active !== retryFocus) return;
+        const result = this.results().nativeElement;
+        result.focus({ preventScroll: true });
+        result.scrollIntoView({ block: 'start', behavior: 'instant' });
+      },
+      { injector: this.injector },
+    );
+  }
   loadStays(page = this.requestedPage, refresh?: StayListRefresh): void {
     if (this.destroyed) return;
+    // A passive replacement inherits an unfinished explicit verification; it
+    // never starts one. Interaction can still cancel it while the read waits.
+    if (refresh === 'detail-update') this.revealPending = false;
     const keepResults = refresh !== undefined;
     const passive = refresh === 'scheduled' || refresh === 'focus';
     this.requestedPage = page;
@@ -317,13 +373,16 @@ export class StaysOverviewPage {
         this.globallyEmpty.set(false);
         this.loading.set(false);
         // Even a same-URL navigation sends the router's scroll restoration to the top.
-        if (syncUrl && !this.router.currentNavigation()) this.syncPage();
+        if (syncUrl && !this.router.currentNavigation() && !this.verificationActive)
+          this.syncPage();
         this.resolveSelectedStay(r.items, keepResults, passive);
+        this.revealResult(id);
       },
       error: () => {
         if (!this.destroyed && id === this.requestId) {
           this.error.set(this.text().stays.overview.errorLoading);
           this.loading.set(false);
+          this.revealResult(id);
         }
       },
     });
@@ -350,18 +409,23 @@ export class StaysOverviewPage {
           if (this.destroyed || id !== this.requestId) return;
           this.globallyEmpty.set(r.totalElements === 0);
           this.loading.set(false);
-          if (syncUrl && !this.router.currentNavigation()) this.syncPage();
+          if (syncUrl && !this.router.currentNavigation() && !this.verificationActive)
+            this.syncPage();
           this.resolveSelectedStay([], keepResults, passive);
+          this.revealResult(id);
         },
         error: () => {
           if (!this.destroyed && id === this.requestId) {
             this.error.set(this.text().stays.overview.errorLoading);
             this.loading.set(false);
+            this.revealResult(id);
           }
         },
       });
   }
   changePage(e: PageEvent): void {
+    this.verificationActive = false;
+    this.revealPending = false;
     this.loadStays(e.pageIndex);
   }
   getStayStatus(s: StayOverviewItem): string {
@@ -407,6 +471,8 @@ export class StaysOverviewPage {
     return this.statusVisibility()[s];
   }
   setStatusVisibility(s: StayStatus, v: boolean): void {
+    this.verificationActive = false;
+    this.revealPending = false;
     this.statusVisibility.update((x) => ({ ...x, [s]: v }));
     // A linked search may need different statuses from the operator's usual list.
     this.preferences.store(this.statusVisibility());
@@ -424,6 +490,8 @@ export class StaysOverviewPage {
     const { catId, ownerId, dateFrom, dateTo, dateMatchMode } = this.searchFilters();
     if (!catId && !ownerId && !dateFrom && !dateTo && dateMatchMode === filters.dateMatchMode)
       return;
+    this.verificationActive = false;
+    this.revealPending = false;
     this.searchFilters.set(filters);
     this.page.set(0);
     this.syncPage();
@@ -435,6 +503,8 @@ export class StaysOverviewPage {
       !isStayDateRangeValid(this.draftSearchFilters())
     )
       return;
+    this.verificationActive = false;
+    this.revealPending = false;
     this.searchFilters.set(this.draftSearchFilters());
     this.page.set(0);
     this.syncPage();
@@ -462,7 +532,7 @@ export class StaysOverviewPage {
           outstandingOnly: null,
         },
         queryParamsHandling: 'merge',
-        preserveFragment: !!this.returnRow,
+        preserveFragment: !!this.returnRow || this.verificationActive,
         replaceUrl: true,
       })
       .finally(() => {

@@ -399,6 +399,47 @@ test('Choose a family and define or defer the price from Stays by keyboard @gall
   await page.getByRole('button', { name: 'Dejar el precio por definir' }).press('Enter');
   await expect(define).toBeFocused();
   await expect(page.locator('[name="depositAmount"]')).toHaveValue('50000');
+
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.locator('[name="depositAmount"]').fill('');
+  let creates = 0;
+  let submitted;
+  await page.route('/api/stays', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    creates++;
+    submitted = route.request().postDataJSON();
+    expect(submitted.deposit).toBeUndefined();
+    return route.abort('failed');
+  });
+  await page.getByRole('button', { name: 'Crear estadía', exact: true }).last().click();
+  const alert = page.locator('.stay-form > app-ui-state[kind="error"] [role="alert"]');
+  const findStay = page.getByRole('link', { name: 'Buscar estadía (otra pestaña)' });
+  await expect(alert).toContainText('No pudimos confirmar si se guardó la estadía');
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await expect(findStay).toBeInViewport({ ratio: 1 });
+  await expect(findStay).toHaveAttribute('target', '_blank');
+  expect(
+    await findStay.evaluate((link) => {
+      const box = link.getBoundingClientRect();
+      return link.contains(
+        document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+      );
+    }),
+  ).toBe(true);
+  expect(creates).toBe(1);
+  await gallery?.capture('stay-create-unconfirmed');
+  const popupPromise = page.waitForEvent('popup');
+  await findStay.click();
+  const popup = await popupPromise;
+  await popup.waitForURL(/\/stays\?/);
+  const query = new URL(popup.url()).searchParams;
+  expect(query.get('catId')).toBe('booking-cat');
+  expect(query.get('dateFrom')).toBe(submitted.startAt.slice(0, 10));
+  expect(query.get('dateTo')).toBe(submitted.endAt.slice(0, 10));
+  expect(query.get('dateMatchMode')).toBe('RANGE_WITHIN_STAY');
+  expect(query.get('statusFilter')).toBe('RESERVED,CHECKED_IN,CHECKED_OUT,CANCELLED');
+  await popup.close();
+  expect(creates).toBe(1);
   expect([...unexpected]).toEqual([]);
 });
 
