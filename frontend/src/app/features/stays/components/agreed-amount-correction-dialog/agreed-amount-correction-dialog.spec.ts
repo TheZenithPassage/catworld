@@ -208,6 +208,64 @@ describe('AgreedAmountCorrectionDialog', () => {
     pending.next({ ...stay, agreedAmount: '21' });
     expect(ref.close).toHaveBeenCalledWith(expect.objectContaining({ agreedAmount: '21' }));
   });
+  it('reveals missing input and a rejected amount while preserving the correction until explicit retry', async () => {
+    api.correctAgreedAmount
+      .mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: { message: 'Agreed amount cannot be lower than active payments' },
+            }),
+        ),
+      )
+      .mockReturnValueOnce(of({ ...stay, agreedAmount: '30' }));
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    const component = fixture.componentInstance;
+    component.setAmount('10');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('button[type="submit"]').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('[name="correctionReason"]'),
+    );
+    expect(api.correctAgreedAmount).not.toHaveBeenCalled();
+    component.reason.set('Agreed with family');
+    component.submit();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('[data-practice="agreement-form-error"] [role="alert"]'),
+    );
+    const rejection = component.error();
+    component.reason.set('Agreed with family today');
+    expect(component.error()).toBe(rejection);
+    component.setAmount('30');
+    expect(component.error()).toBeNull();
+    expect(api.correctAgreedAmount).toHaveBeenCalledTimes(1);
+    component.submit();
+    expect(api.correctAgreedAmount).toHaveBeenLastCalledWith('s1', {
+      agreedAmount: '30',
+      reason: 'Agreed with family today',
+    });
+  });
+  it('keeps an operation failure when the amount changes or a local validation stops a retry', () => {
+    api.correctAgreedAmount.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 500 })),
+    );
+    const component = TestBed.createComponent(AgreedAmountCorrectionDialog).componentInstance;
+    component.setAmount('21');
+    component.reason.set('Reason');
+    component.submit();
+    const failure = component.error();
+    component.setAmount('22');
+    component.reason.set('');
+    component.submit();
+    expect(component.error()).toBe(failure);
+    expect(api.correctAgreedAmount).toHaveBeenCalledTimes(1);
+  });
   it('protects correction fields while saving and restores the draft on failure', async () => {
     const pending = new Subject<Stay>();
     api.correctAgreedAmount.mockReturnValue(pending);

@@ -82,6 +82,7 @@ export type AgreedAmountCorrectionDialogData = Stay & {
   ],
   templateUrl: './agreed-amount-correction-dialog.html',
   styleUrl: './agreed-amount-correction-dialog.scss',
+  host: { '[class.correction-error-layout]': 'expandForError()' },
 })
 export class AgreedAmountCorrectionDialog {
   private readonly api = inject(StayApiService);
@@ -142,6 +143,8 @@ export class AgreedAmountCorrectionDialog {
     this.api.previewFirstPrice(this.stay.stayId, request);
   readonly pricePending = signal(false);
   private readonly enteredAmount = signal<string | null>(null);
+  private rejectedAmount: string | null = null;
+  readonly expandForError = signal(false);
   readonly amount = computed(() => this.enteredAmount() ?? this.currentStay().agreedAmount ?? '');
   readonly updatedAmountNeedsEntry = computed(
     () =>
@@ -240,6 +243,10 @@ export class AgreedAmountCorrectionDialog {
 
   setAmount(amount: string): void {
     this.enteredAmount.set(amount);
+    if (this.rejectedAmount !== null && amount !== this.rejectedAmount) {
+      this.rejectedAmount = null;
+      this.error.set(null);
+    }
   }
 
   reviewCurrentAmounts(visibleAmounts: string): void {
@@ -291,12 +298,17 @@ export class AgreedAmountCorrectionDialog {
     if (this.submitting() || (this.stay.pricePending && (!preview || this.previewRefreshing())))
       return;
     this.attempted.set(true);
-    this.error.set(null);
     if (
       (!this.pricePending() && !this.amountValid()) ||
       (this.reasonRequired() && !this.reason().trim())
-    )
+    ) {
+      this.expandForError.set(true);
+      this.feedback.revealFirstError();
       return;
+    }
+    this.rejectedAmount = null;
+    this.error.set(null);
+    const submittedAmount = this.amount();
     const reason = this.stay.pricePending && !this.reasonRequired() ? null : this.reason().trim();
     this.submitting.set(true);
     this.ref.disableClose = true;
@@ -321,12 +333,24 @@ export class AgreedAmountCorrectionDialog {
           this.submitting.set(false);
           this.ref.disableClose = false;
           this.stay.writeStateChange?.(false);
+          this.expandForError.set(true);
           if (preview && isStalePricingConfirmationError(error)) {
             this.error.set(this.text().stays.pricing.staleUpdate);
             this.loadPreview();
+            this.feedback.report(
+              '[data-practice="agreement-form-error"] [role="alert"]',
+              () => !!this.error(),
+            );
             return;
           }
           this.error.set(this.errorMessage(error));
+          if (!this.pricePending() && this.isAmountFloorError(error)) {
+            this.rejectedAmount = submittedAmount;
+          }
+          this.feedback.report(
+            '[data-practice="agreement-form-error"] [role="alert"]',
+            () => !!this.error(),
+          );
         },
       });
   }
@@ -378,12 +402,16 @@ export class AgreedAmountCorrectionDialog {
     if (error.status === 403) return this.text().stays.payments.errors.permission;
     if (error.status === 404) return this.text().stays.payments.errors.missing;
     if (error.status === 409) {
-      const message = this.backendMessage(error.error).toLowerCase();
-      return message.includes('below') || message.includes('active payment')
+      return this.isAmountFloorError(error)
         ? this.text().stays.payments.errors.activeFloor
         : this.text().stays.payments.errors.conflict;
     }
     return copy.correctionFailed;
+  }
+  private isAmountFloorError(error: unknown): boolean {
+    if (!(error instanceof HttpErrorResponse) || error.status !== 409) return false;
+    const message = this.backendMessage(error.error).toLowerCase();
+    return message.includes('below') || message.includes('active payment');
   }
   private backendMessage(body: unknown): string {
     if (typeof body === 'string') return body;
