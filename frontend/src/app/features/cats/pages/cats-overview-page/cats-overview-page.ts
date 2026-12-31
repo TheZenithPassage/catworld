@@ -2,6 +2,7 @@ import type { CatPhotoFrame } from '../../models/cat.model';
 import {
   afterNextRender,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   inject,
@@ -17,7 +18,6 @@ import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { DeceasedMarker } from '../../../../shared/deceased-marker/deceased-marker';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { DirectoryDetailReturn } from '../../../../shared/entity-detail/directory-detail-return';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
@@ -63,7 +63,10 @@ export class CatsOverviewPage {
   readonly cats = signal<CatOverviewItem[]>([]);
   readonly photos = signal<Record<string, { url: string; frame: CatPhotoFrame }>>({});
   readonly loading = signal(false);
-  readonly error = createLanguageResetError(this.i18n.language);
+  private readonly loadFailed = signal(false);
+  readonly error = computed(() =>
+    this.loadFailed() ? this.text().cats.overview.errorLoading : null,
+  );
   readonly searchText = signal('');
   readonly globallyEmpty = signal(false);
   readonly page = signal(0);
@@ -87,7 +90,7 @@ export class CatsOverviewPage {
     this.emptyStateRequest?.unsubscribe();
     if (!refresh) this.retirePhotos();
     if (!refresh) this.loading.set(true);
-    this.error.set(null);
+    this.loadFailed.set(false);
     const query = this.searchText().trim();
     this.request = this.api.getCatOverview(page, query).subscribe({
       next: (r) => {
@@ -116,7 +119,7 @@ export class CatsOverviewPage {
       error: () => {
         if (id === this.requestId) {
           refresh?.replacing([]);
-          this.error.set(this.text().cats.overview.errorLoading);
+          this.loadFailed.set(true);
           this.loading.set(false);
         }
       },
@@ -167,7 +170,7 @@ export class CatsOverviewPage {
       },
       error: () => {
         if (!this.destroyed && id === this.requestId) {
-          this.error.set(this.text().cats.overview.errorLoading);
+          this.loadFailed.set(true);
           this.loading.set(false);
         }
       },

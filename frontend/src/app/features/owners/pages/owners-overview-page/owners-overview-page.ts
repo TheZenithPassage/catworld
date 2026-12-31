@@ -19,7 +19,6 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { DeceasedMarker } from '../../../../shared/deceased-marker/deceased-marker';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { DirectoryDetailReturn } from '../../../../shared/entity-detail/directory-detail-return';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
@@ -67,7 +66,10 @@ export class OwnersOverviewPage {
   readonly text = this.i18n.text;
   readonly owners = signal<OwnerOverviewItem[]>([]);
   readonly loading = signal(false);
-  readonly error = createLanguageResetError(this.i18n.language);
+  private readonly loadFailed = signal(false);
+  readonly error = computed(() =>
+    this.loadFailed() ? this.text().owners.overview.errorLoading : null,
+  );
   readonly searchText = signal('');
   readonly globallyEmpty = signal(false);
   readonly page = signal(0);
@@ -103,7 +105,7 @@ export class OwnersOverviewPage {
     this.request?.unsubscribe();
     this.emptyStateRequest?.unsubscribe();
     if (!refresh) this.loading.set(true);
-    this.error.set(null);
+    this.loadFailed.set(false);
     const query = this.searchText().trim();
     this.request = this.api.getOwnerOverview(page, query).subscribe({
       next: (result) => {
@@ -128,7 +130,7 @@ export class OwnersOverviewPage {
       error: () => {
         if (id === this.requestId) {
           refresh?.replacing([]);
-          this.error.set(this.text().owners.overview.errorLoading);
+          this.loadFailed.set(true);
           this.loading.set(false);
         }
       },
@@ -195,7 +197,7 @@ export class OwnersOverviewPage {
       },
       error: () => {
         if (!this.destroyed && id === this.requestId) {
-          this.error.set(this.text().owners.overview.errorLoading);
+          this.loadFailed.set(true);
           this.loading.set(false);
         }
       },

@@ -1,3 +1,4 @@
+import { I18nService } from '../../../../core/i18n/i18n.service';
 import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
@@ -20,6 +21,29 @@ describe('VetsOverviewPage paging', () => {
         { provide: EntityDetailDialogService, useValue: { open: () => EMPTY } },
       ],
     }).compileComponents();
+  });
+  it('keeps a failed read translated until retry succeeds', () => {
+    const failed = new Subject<any>();
+    const retry = new Subject<any>();
+    api.getVetOverview.mockReturnValueOnce(failed).mockReturnValueOnce(retry);
+    const f = TestBed.createComponent(VetsOverviewPage);
+    f.detectChanges();
+    failed.error(new Error('unavailable'));
+    const i18n = TestBed.inject(I18nService);
+    const calls = api.getVetOverview.mock.calls.length;
+    for (const language of ['es', 'en', 'es'] as const) {
+      i18n.language.set(language);
+      f.detectChanges();
+      const state = f.nativeElement.querySelector('app-ui-state');
+      expect(state.textContent).toContain(f.componentInstance.text().vets.overview.errorLoading);
+      expect(state.textContent).toContain(f.componentInstance.text().vets.overview.retry);
+      expect(api.getVetOverview).toHaveBeenCalledTimes(calls);
+    }
+    f.nativeElement.querySelector('app-ui-state button').click();
+    expect(api.getVetOverview).toHaveBeenCalledTimes(calls + 1);
+    retry.next({ items: [], page: 0, pageSize: 10, totalElements: 0 });
+    f.detectChanges();
+    expect(f.componentInstance.error()).toBeNull();
   });
   it('debounces search and clamps an impossible page', () => {
     vi.useFakeTimers();
