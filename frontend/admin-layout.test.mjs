@@ -291,6 +291,51 @@ test('Navigation, stays and catalog actions reflow', { timeout: 60_000 }, async 
     await page.setViewportSize({ width, height: 680 });
     await checkFilledRows(page.locator('.stay-identity, app-captured-quote-breakdown dl'), width);
   }
+  await page.setViewportSize({ width: 320, height: 320 });
+  await page.route('/api/stays/quote-preview', (route) =>
+    route.fulfill({ json: { total: '180000' } }),
+  );
+  await page.route('/api/stays/sample-stay/agreed-amount', (route) => {
+    assert.equal(route.request().postDataJSON().agreedAmount, '40000');
+    return route.fulfill({
+      status: 409,
+      contentType: 'text/plain',
+      body: 'Agreed amount cannot be lower than active payments',
+    });
+  });
+  await page.locator('[data-pricing-action="correct-agreement"]').click();
+  const correction = page.getByRole('dialog');
+  await correction.locator('[name="agreedAmount"]').fill('40000');
+  await correction.locator('[name="correctionReason"]').fill('Importe acordado por teléfono');
+  await correction.locator('button[type="submit"]').click();
+  const correctionError = correction.locator('[data-practice="agreement-form-error"]');
+  await correctionError
+    .getByRole('alert')
+    .getByText('El precio acordado quedaría por debajo del total pagado.')
+    .waitFor();
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  const errorState = await correctionError.evaluate((node) => {
+    const text = node.querySelector('[role="alert"]') ?? node;
+    const rect = text.getBoundingClientRect();
+    const content = node.closest('mat-dialog-content').getBoundingClientRect();
+    return {
+      focused: node.contains(document.activeElement),
+      readable:
+        rect.top >= Math.max(0, content.top) - 1 &&
+        rect.bottom <= Math.min(innerHeight, content.bottom) + 1 &&
+        text.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)),
+    };
+  });
+  assert.ok(
+    errorState.focused && errorState.readable,
+    `Correction rejection must receive focus and be readable: ${JSON.stringify(errorState)}`,
+  );
+  await page.keyboard.press('Escape');
+  await correction.waitFor({ state: 'hidden' });
+  await page.setViewportSize({ width: 320, height: 680 });
+
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.locator('[data-practice="register-payment"]').click();
   const dialog = page.getByRole('dialog');

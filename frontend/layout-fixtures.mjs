@@ -348,6 +348,8 @@ export async function serveBuild(
           return route.fulfill({
             json: {
               id: 'sample-stay',
+              stayId: 'sample-stay',
+              catIds: ['sample-cat'],
               status: 'RESERVED',
               startAt: '2026-06-17T10:00:00',
               endAt: '2026-06-21T18:00:00',
