@@ -856,23 +856,21 @@ test.describe('Practice touch', () => {
     await expect.poll(controlPoint).not.toBeNull();
 
     await page.mouse.move(8, 450);
-    await page.evaluate(() => {
-      const start = scrollY;
-      window.practiceScrollSettled = new Promise((resolve) => {
-        // The automatic correction can still have a scrollend queued at this position.
-        const onScrollEnd = (event) => {
-          if (event.target !== document || scrollY <= start) return;
-          document.removeEventListener('scrollend', onScrollEnd, true);
-          resolve();
-        };
-        document.addEventListener('scrollend', onScrollEnd, true);
-      });
-    });
     await page.mouse.wheel(0, 25);
-    await page.evaluate(() => window.practiceScrollSettled);
-    expect(await outstanding.evaluate((button) => button.getBoundingClientRect().top)).toBeLessThan(
-      0,
-    );
+    // WebKit can move the page without delivering scrollend for this wheel gesture.
+    // Wait for the intended displacement and a stable position instead.
+    await expect
+      .poll(() =>
+        outstanding.evaluate(async (button) => {
+          const before = button.getBoundingClientRect().top;
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          );
+          const after = button.getBoundingClientRect().top;
+          return before === after ? after : null;
+        }),
+      )
+      .toBeLessThan(0);
 
     let point;
     for (const viewport of [
