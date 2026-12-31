@@ -135,7 +135,7 @@ export class PaymentActionDialog {
       this.stayChanged() ||
       this.needsReview(),
   );
-  readonly attempted = signal(false);
+  readonly attempted = this.feedback.attempted;
   readonly error = createLanguageResetError(this.i18n.language);
   readonly amountValid = computed(() => /^(?!0+$)\d{1,19}$/.test(this.amount()));
   readonly amountUnchanged = computed(
@@ -260,7 +260,10 @@ export class PaymentActionDialog {
     if (this.submitDisabled()) return;
     this.attempted.set(true);
     this.error.set(null);
-    if (!this.valid()) return;
+    if (!this.valid()) {
+      this.feedback.revealFirstError();
+      return;
+    }
     this.submitting.set(true);
     const payment = this.currentPayment();
     const registration =

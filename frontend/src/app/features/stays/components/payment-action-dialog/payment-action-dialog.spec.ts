@@ -91,11 +91,23 @@ describe('PaymentActionDialog', () => {
     expect(dialog.open).not.toHaveBeenCalled();
     expect(ref.close).toHaveBeenCalledOnce();
   });
-  it.each(['register', 'edit', 'annul'] as const)(
-    'rejects invalid %s input without a request',
-    async (mode) => {
-      const component = await create({ stay, mode, payment });
-      component.submit();
+  it.each([
+    { mode: 'register', invalidField: '[name="paymentAmount"]' },
+    { mode: 'edit', invalidField: '[name="paymentReason"]' },
+    { mode: 'annul', invalidField: '[name="paymentReason"]' },
+  ] as const)(
+    'focuses the invalid field in $mode without sending a payment request',
+    async ({ mode, invalidField }) => {
+      const fixture = await createFixture({ stay, mode, payment });
+      if (mode === 'edit') fixture.componentInstance.setAmount('20');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      fixture.nativeElement.querySelector('button[type="submit"]').click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(fixture.nativeElement.querySelector(invalidField));
       expect(api.registerPayment).not.toHaveBeenCalled();
       expect(api.editPayment).not.toHaveBeenCalled();
       expect(api.annulPayment).not.toHaveBeenCalled();

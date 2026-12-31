@@ -90,3 +90,17 @@ mat-form-field {
     }
   }
 }
+
+@media (max-height: 420px) {
+  :host {
+    overflow-y: auto;
+  }
+
+  form {
+    flex: none;
+  }
+
+  mat-dialog-content {
+    overflow: visible;
+  }
+}
