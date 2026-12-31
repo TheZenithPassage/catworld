@@ -3,6 +3,7 @@ import { MONTHLY_PAYMENTS_TRANSLATIONS } from '../../../core/i18n/translations/m
 import { SENSITIVE_ACTIVITY_TRANSLATIONS } from '../../../core/i18n/translations/sensitive-activity.translations';
 import { STAYS_TRANSLATIONS } from '../../../core/i18n/translations/stays.translations';
 import type { Exercise, Instruction, LessonContext } from '../../../core/practice/lesson';
+import { STAY_QUOTE_TRANSLATIONS } from '../components/stay-quote-pricing/stay-quote.translations';
 import { STAY_BOOKING_TRANSLATIONS } from '../models/stay-booking.translations';
 import type { Stay } from '../models/stay.model';
 import { formatPesos, sameWholeMoney } from '../utils/stay-money.util';
@@ -148,6 +149,14 @@ export const financeLessons: Exercise[] = [
       const copy = STAYS_TRANSLATIONS[language(ctx)].pricing;
       const expected = data['agreedAmount'];
       const specialPrice = STAY_BOOKING_TRANSLATIONS[language(ctx)].SPECIAL_PRICE;
+      const { retry } = STAY_QUOTE_TRANSLATIONS[language(ctx)];
+      const recovery = {
+        target: 'quote-preview-recovery',
+        pending: 'quote-preview-pending',
+        body: es
+          ? `Elegí «${retry}» para retomar el cálculo del primer precio con los mismos datos.`
+          : `Select “${retry}” to resume calculating the first price with the same details.`,
+      };
       const agreed = () => sameWholeMoney(find(summary)?.dataset['practicePrice'] ?? '', expected);
       return [
         {
@@ -156,6 +165,7 @@ export const financeLessons: Exercise[] = [
             ? `Ya acordaste con ${ownerName} un precio de ${amount(ctx, expected)} por la visita. Abrí «${copy.confirmPendingPrice}» para registrarlo.`
             : `You and ${ownerName} have agreed on ${amount(ctx, expected)} for the visit. Open “${copy.confirmPendingPrice}” to record it.`,
           target: 'confirm-first-price',
+          recovery,
           context: [pricingIdentity, summary],
           done: () => Boolean(find('agreement-amount')),
           skipIf: agreed,
@@ -165,6 +175,7 @@ export const financeLessons: Exercise[] = [
             ? `CatWorld te muestra un precio sugerido según las noches y la tarifa. Escribí ${expected} en «${copy.finalPrice}» para reflejar lo que acordaron.`
             : `CatWorld suggests a price using the nights and the rate. Enter ${expected} in “${copy.finalPrice}” to record what you agreed.`,
           target: 'agreement-amount',
+          recovery,
           context: ['quote-suggestion'],
           done: () =>
             sameWholeMoney(find('agreement-amount')?.querySelector('input')?.value ?? '', expected),
@@ -175,6 +186,7 @@ export const financeLessons: Exercise[] = [
             ? `El precio final es distinto del sugerido. Elegí «${specialPrice}» en «${copy.reason}» para dejar constancia del acuerdo.`
             : `The final price differs from the suggestion. Choose “${specialPrice}” under “${copy.reason}” to explain the agreement.`,
           target: 'agreement-reason',
+          recovery,
           context: ['quote-suggestion', 'agreement-amount'],
           done: () =>
             find('agreement-reason')
@@ -187,6 +199,7 @@ export const financeLessons: Exercise[] = [
             ? `Usá «${copy.confirmPendingPrice}» para guardar el precio acordado.`
             : `Select “${copy.confirmPendingPrice}” to save the agreed price.`,
           target: 'submit-first-price',
+          recovery,
           extra: ['agreement-form-error'],
           context: ['agreement-amount', 'agreement-reason'],
           saved: {

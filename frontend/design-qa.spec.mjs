@@ -722,6 +722,168 @@ test.describe('Practice touch', () => {
     expect([...unexpected]).toEqual([]);
   });
 
+  test('Retries the first price in practice and keeps confirmation explicit', async ({
+    context,
+    page,
+  }) => {
+    const unexpected = new Set();
+    const handle = 'layout-first-price-practice';
+    const date = '2026-12-29';
+    const scenario = {
+      stayId: 'practice-stay',
+      ownerName: 'Ana Ruiz',
+      catName: 'Luna',
+      depositAmount: '20000',
+      agreedAmount: '60000',
+      remainingAmount: '40000',
+    };
+    const stayPath = '/api/stays/' + scenario.stayId;
+    let stay = {
+      stayId: scenario.stayId,
+      ownerId: 'practice-owner',
+      ownerName: scenario.ownerName,
+      catIds: ['practice-cat'],
+      cats: [{ catId: 'practice-cat', name: scenario.catName }],
+      status: 'RESERVED',
+      startAt: '2027-03-09T11:00:00',
+      endAt: '2027-03-12T18:00:00',
+      numberOfNights: 3,
+      agreedAmount: null,
+      pricePending: true,
+      firstPricePending: true,
+      totalPaid: scenario.depositAmount,
+      remainingAmount: null,
+      payments: [],
+    };
+    await serveBuild(context, unexpected);
+    await page.clock.setFixedTime(new Date(date + 'T15:00:00Z'));
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('/api/practice/runs', (route) =>
+      route.fulfill({ status: 201, json: { handle } }),
+    );
+    await page.route(
+      (url) => url.pathname === '/api/practice/runs/current/scenario',
+      (route) => route.fulfill({ json: scenario }),
+    );
+    await page.route(
+      (url) => url.pathname === stayPath,
+      (route) => route.fulfill({ json: stay }),
+    );
+    const reads = [];
+    let failNext = true;
+    await page.route(
+      (url) => url.pathname === stayPath + '/first-price-preview',
+      (route) => {
+        const request = route.request();
+        expect(request.headers()['x-catworld-practice']).toBe(handle);
+        reads.push(request.postDataJSON());
+        if (failNext) {
+          failNext = false;
+          return route.fulfill({ status: 503, json: {} });
+        }
+        const nightly = reads.length === 2 ? '18000' : '17000';
+        const total = reads.length === 2 ? '54000' : '51000';
+        return route.fulfill({
+          json: {
+            version: 'sample-' + reads.length,
+            numberOfNights: 3,
+            rateOptions: [{ effectiveFrom: '2026-01-01', nights: 3, nightlyRate: nightly }],
+            rateTie: false,
+            selectedRateEffectiveFrom: '2026-01-01',
+            nightlyAmount: nightly,
+            accommodationAmount: total,
+            transferRate: '0',
+            transferAmount: '0',
+            transferRateUnavailable: false,
+            litterMode: 'OMITTED',
+            litterAmount: '0',
+            litterEstimate: null,
+            adjustmentAmount: '0',
+            adjustmentReason: null,
+            subtotal: total,
+            total,
+            rounding: null,
+          },
+        });
+      },
+    );
+    const confirmations = [];
+    await page.route(
+      (url) => url.pathname === stayPath + '/first-price',
+      (route) => {
+        const request = route.request();
+        expect(request.method()).toBe('PATCH');
+        expect(request.headers()['x-catworld-practice']).toBe(handle);
+        confirmations.push(request.postDataJSON());
+        if (confirmations.length === 1) {
+          failNext = true;
+          return route.fulfill({ status: 409, json: { code: 'STALE_PRICING_CONFIRMATION' } });
+        }
+        stay = {
+          ...stay,
+          agreedAmount: scenario.agreedAmount,
+          remainingAmount: scenario.remainingAmount,
+          pricePending: false,
+          firstPricePending: false,
+        };
+        return route.fulfill({ json: stay });
+      },
+    );
+
+    const card = page.locator('.practice-stage-card');
+    const step = (key) => page.locator(`[data-practice="${key}"].driver-active-element`);
+    const retry = async () => {
+      const feedback = step('quote-preview-recovery');
+      await expect(card).toContainText('retomar el cálculo del primer precio');
+      await expect(card.getByRole('button', { name: 'Continuar' })).toHaveCount(0);
+      await feedback.getByRole('button', { name: 'Volver a calcular' }).tap();
+    };
+
+    await page.goto('/login');
+    await signIn(page);
+    await page.locator('button[aria-describedby=practice-work-data]').tap();
+    await page.locator('.fc-daygrid-day').first().waitFor();
+    await page.goto('/stays/' + scenario.stayId + '/pricing');
+    await page.locator('.help-entry').tap();
+    await page.getByText('Practicar esta sección', { exact: true }).tap();
+    await expect(card).toContainText('La seña de Luna');
+    await card.getByRole('button', { name: 'Continuar', exact: true }).tap();
+    await step('confirm-first-price').tap();
+    await retry();
+    const amount = step('agreement-amount').locator('input');
+    await expect(amount).toHaveValue('54000');
+    expect(confirmations).toHaveLength(0);
+
+    await amount.fill(scenario.agreedAmount);
+    await step('agreement-reason').locator('mat-select').tap();
+    await page.getByRole('option', { name: 'Precio especial', exact: true }).tap();
+    const confirm = step('submit-first-price');
+    await confirm.tap();
+    await retry();
+    await expect(confirm).toBeVisible();
+    await expect(page.locator('[data-price-field=amount]')).toHaveValue(scenario.agreedAmount);
+    await expect(page.locator('[data-price-field=reason]')).toHaveAttribute(
+      'data-practice-value',
+      'SPECIAL_PRICE',
+    );
+    expect(confirmations).toHaveLength(1);
+    expect(reads).toHaveLength(4);
+    expect(reads[1]).toEqual(reads[0]);
+    expect(reads[3]).toEqual(reads[2]);
+
+    await confirm.tap();
+    const summary = step('stay-payment-summary');
+    await expect(summary).toHaveAttribute('data-practice-paid', scenario.depositAmount);
+    await expect(summary).toHaveAttribute('data-practice-balance', scenario.remainingAmount);
+    expect(confirmations).toHaveLength(2);
+    expect(confirmations[1]).toMatchObject({
+      quoteVersion: 'sample-4',
+      pricingDecision: { agreedAmount: scenario.agreedAmount, reasonCode: 'SPECIAL_PRICE' },
+    });
+    expect([...unexpected]).toEqual([]);
+  });
+
   test('Keeps the payment view action within the visible practice frame', async ({
     context,
     page,
