@@ -457,6 +457,89 @@ test('Booking date segments receive clicks and taps below the floating label', a
   assert.deepEqual([...unexpectedApi], []);
 });
 
+test('Calendar keyboard focus stays visible beneath the sticky month', async (t) => {
+  const browser = await launchLayoutBrowser(t);
+  const context = await browser.newContext({
+    baseURL: origin,
+    viewport: { width: 1366, height: 650 },
+    reducedMotion: 'reduce',
+    locale: 'es-AR',
+    timezoneId: 'America/Argentina/Buenos_Aires',
+    serviceWorkers: 'block',
+  });
+  await context.addInitScript(() =>
+    localStorage.setItem('catworld.help.layout-operator.disabled', '1'),
+  );
+  const unexpectedApi = new Set();
+  await serveBuild(context, unexpectedApi, {
+    practiceEnabled: false,
+    stays: [
+      transferStay(
+        'focus',
+        ['Simón', 'Mancha'],
+        '2026-06-01T10:00:00',
+        '2026-06-25T18:30:00',
+        false,
+      ),
+    ],
+  });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date('2026-06-15T15:00:00Z'));
+  await page.goto('/login');
+  await signIn(page);
+  await page.waitForURL((url) => url.pathname === calendarPath);
+  const start = page.locator('.fc-daygrid-day[data-date="2026-06-29"] .fc-daygrid-day-number');
+  await start.focus();
+  await page.waitForTimeout(300);
+
+  const seen = new Set();
+  const reached = new Set();
+  for (const [key, steps] of [
+    ['Shift+Tab', 55],
+    ['Tab', 55],
+  ]) {
+    for (let i = 0; i < steps; i++) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(25);
+      const state = await page.evaluate(() => {
+        const element = document.activeElement;
+        const date = element.closest('.fc-daygrid-day')?.getAttribute('data-date');
+        if (!date) return { date };
+        const rect = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        );
+        return {
+          date,
+          kind: element.classList.contains('fc-daygrid-day-number') ? 'day' : 'stay',
+          top: rect.top,
+          bottom: rect.bottom,
+          hit: Boolean(hit && (element.contains(hit) || hit.contains(element))),
+        };
+      });
+      if (!state.date) continue;
+      seen.add(state.kind);
+      assert.ok(
+        state.top >= 0 && state.bottom <= 650 && state.hit,
+        `${key}: ${JSON.stringify(state)}`,
+      );
+      if (
+        state.kind === 'day' &&
+        ((key === 'Shift+Tab' && state.date === '2026-06-01') ||
+          (key === 'Tab' && state.date === '2026-06-29'))
+      ) {
+        reached.add(key);
+        break;
+      }
+    }
+  }
+  assert.deepEqual([...seen].sort(), ['day', 'stay']);
+  assert.deepEqual([...reached].sort(), ['Shift+Tab', 'Tab']);
+  assert.deepEqual([...unexpectedApi], []);
+  await context.close();
+});
+
 test('Calendar markers keep the transfer direction and similar cat names visible', async (t) => {
   const browser = await launchLayoutBrowser(t);
   const context = await browser.newContext({
