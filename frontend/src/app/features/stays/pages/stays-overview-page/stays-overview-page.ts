@@ -26,7 +26,6 @@ import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { StayDetailResponse } from '../../../../shared/entity-detail/relationship.models';
@@ -164,7 +163,10 @@ export class StaysOverviewPage {
   private syncingQuery = false;
   readonly stays = signal<StayOverviewItem[]>([]);
   readonly loading = signal(false);
-  readonly error = createLanguageResetError(this.i18n.language);
+  private readonly loadFailed = signal(false);
+  readonly error = computed(() =>
+    this.loadFailed() ? this.text().stays.overview.errorLoading : null,
+  );
   readonly globallyEmpty = signal(false);
   readonly page = signal(0);
   readonly totalElements = signal(0);
@@ -334,7 +336,7 @@ export class StaysOverviewPage {
     this.request?.unsubscribe();
     this.emptyStateRequest?.unsubscribe();
     if (!keepResults) this.loading.set(true);
-    this.error.set(null);
+    this.loadFailed.set(false);
     const statuses = Object.entries(this.statusVisibility())
       .filter(([, v]) => v)
       .map(([s]) => this.toBackendStatus(s as StayStatus));
@@ -380,7 +382,7 @@ export class StaysOverviewPage {
       },
       error: () => {
         if (!this.destroyed && id === this.requestId) {
-          this.error.set(this.text().stays.overview.errorLoading);
+          this.loadFailed.set(true);
           this.loading.set(false);
           this.revealResult(id);
         }
@@ -416,7 +418,7 @@ export class StaysOverviewPage {
         },
         error: () => {
           if (!this.destroyed && id === this.requestId) {
-            this.error.set(this.text().stays.overview.errorLoading);
+            this.loadFailed.set(true);
             this.loading.set(false);
             this.revealResult(id);
           }

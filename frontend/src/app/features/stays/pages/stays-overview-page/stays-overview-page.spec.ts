@@ -1,3 +1,4 @@
+import { I18nService } from '../../../../core/i18n/i18n.service';
 import { TestBed } from '@angular/core/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatSelectHarness } from '@angular/material/select/testing';
@@ -91,6 +92,29 @@ describe('StaysOverviewPage server paging', () => {
     }).compileComponents();
   });
 
+  it('keeps a failed read translated until retry succeeds', () => {
+    const failed = new Subject<any>();
+    const retry = new Subject<any>();
+    api.getStayOverview.mockReturnValueOnce(failed).mockReturnValueOnce(retry);
+    const f = TestBed.createComponent(StaysOverviewPage);
+    f.detectChanges();
+    failed.error(new Error('unavailable'));
+    const i18n = TestBed.inject(I18nService);
+    const calls = api.getStayOverview.mock.calls.length;
+    for (const language of ['es', 'en', 'es'] as const) {
+      i18n.language.set(language);
+      f.detectChanges();
+      const state = f.nativeElement.querySelector('app-ui-state');
+      expect(state.textContent).toContain(f.componentInstance.text().stays.overview.errorLoading);
+      expect(state.textContent).toContain(f.componentInstance.text().stays.overview.retry);
+      expect(api.getStayOverview).toHaveBeenCalledTimes(calls);
+    }
+    f.nativeElement.querySelector('app-ui-state button').click();
+    expect(api.getStayOverview).toHaveBeenCalledTimes(calls + 1);
+    retry.next({ items: [], page: 0, pageSize: 10, totalElements: 0 });
+    f.detectChanges();
+    expect(f.componentInstance.error()).toBeNull();
+  });
   it('uses the states requested by a link without replacing the operator preference', () => {
     queryParams.next(convertToParamMap({ statusFilter: 'CHECKED_OUT' }));
     const fixture = TestBed.createComponent(StaysOverviewPage);

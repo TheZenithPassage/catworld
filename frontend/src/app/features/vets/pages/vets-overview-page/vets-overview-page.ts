@@ -1,4 +1,12 @@
-import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatSuffix, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -7,7 +15,6 @@ import { PaginatorLayout } from '../../../../shared/pagination/paginator-layout'
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { I18nService } from '../../../../core/i18n/i18n.service';
-import { createLanguageResetError } from '../../../../core/i18n/language-reset-error';
 import { DirectoryDetailReturn } from '../../../../shared/entity-detail/directory-detail-return';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
@@ -46,7 +53,10 @@ export class VetsOverviewPage {
   readonly text = this.i18n.text;
   readonly vets = signal<VetOverviewItem[]>([]);
   readonly loading = signal(false);
-  readonly error = createLanguageResetError(this.i18n.language);
+  private readonly loadFailed = signal(false);
+  readonly error = computed(() =>
+    this.loadFailed() ? this.text().vets.overview.errorLoading : null,
+  );
   readonly searchText = signal('');
   readonly globallyEmpty = signal(false);
   readonly page = signal(0);
@@ -68,7 +78,7 @@ export class VetsOverviewPage {
     this.request?.unsubscribe();
     this.emptyStateRequest?.unsubscribe();
     if (!refresh) this.loading.set(true);
-    this.error.set(null);
+    this.loadFailed.set(false);
     const query = this.searchText().trim();
     this.request = this.api.getVetOverview(page, query).subscribe({
       next: (r) => {
@@ -92,7 +102,7 @@ export class VetsOverviewPage {
       error: () => {
         if (id === this.requestId) {
           refresh?.replacing([]);
-          this.error.set(this.text().vets.overview.errorLoading);
+          this.loadFailed.set(true);
           this.loading.set(false);
         }
       },
@@ -146,7 +156,7 @@ export class VetsOverviewPage {
       },
       error: () => {
         if (!this.destroyed && id === this.requestId) {
-          this.error.set(this.text().vets.overview.errorLoading);
+          this.loadFailed.set(true);
           this.loading.set(false);
         }
       },

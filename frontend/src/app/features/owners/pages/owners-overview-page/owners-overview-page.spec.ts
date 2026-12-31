@@ -1,3 +1,4 @@
+import { I18nService } from '../../../../core/i18n/i18n.service';
 import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
@@ -38,6 +39,29 @@ describe('OwnersOverviewPage paging', () => {
     }).compileComponents();
   });
 
+  it('keeps a failed read translated until retry succeeds', () => {
+    const failed = new Subject<any>();
+    const retry = new Subject<any>();
+    api.getOwnerOverview.mockReturnValueOnce(failed).mockReturnValueOnce(retry);
+    const f = TestBed.createComponent(OwnersOverviewPage);
+    f.detectChanges();
+    failed.error(new Error('unavailable'));
+    const i18n = TestBed.inject(I18nService);
+    const calls = api.getOwnerOverview.mock.calls.length;
+    for (const language of ['es', 'en', 'es'] as const) {
+      i18n.language.set(language);
+      f.detectChanges();
+      const state = f.nativeElement.querySelector('app-ui-state');
+      expect(state.textContent).toContain(f.componentInstance.text().owners.overview.errorLoading);
+      expect(state.textContent).toContain(f.componentInstance.text().owners.overview.retry);
+      expect(api.getOwnerOverview).toHaveBeenCalledTimes(calls);
+    }
+    f.nativeElement.querySelector('app-ui-state button').click();
+    expect(api.getOwnerOverview).toHaveBeenCalledTimes(calls + 1);
+    retry.next({ items: [], page: 0, pageSize: 10, totalElements: 0 });
+    f.detectChanges();
+    expect(f.componentInstance.error()).toBeNull();
+  });
   it('keeps the existing directory row available while refreshing a saved owner', () => {
     const owner = { id: 'o', fullName: 'Ada', cats: [] };
     const result = { items: [owner], page: 0, pageSize: 10, totalElements: 1 };
