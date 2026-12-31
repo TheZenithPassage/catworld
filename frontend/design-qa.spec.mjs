@@ -16,6 +16,65 @@ import {
 import { startGallery, gallerySteps } from './review-gallery.mjs';
 
 const publications = new WeakMap();
+
+test('Keep the previous account action visible when tabbing backwards', async ({ page }) => {
+  const unexpected = new Set();
+  await page.setViewportSize({ width: 1600, height: 600 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/users', (route) =>
+    route.fulfill({
+      json: Array.from({ length: 16 }, (_, i) => ({
+        id: `sample-${i}`,
+        username: `sample-${i}`,
+        role: 'STAFF',
+        enabled: true,
+      })),
+    }),
+  );
+  await openAdminPage(page, '/accounts', unexpected);
+  const rows = page.locator('[cwRecordList] tbody tr');
+  await expect(rows).toHaveCount(16);
+  const hit = (element) => {
+    const rect = element.getBoundingClientRect();
+    const atCenter = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    return !!atCenter && (atCenter === element || element.contains(atCenter));
+  };
+  const obscured = rows.nth(3).locator('button').last();
+  await obscured.evaluate((element) => scrollBy(0, element.getBoundingClientRect().top - 34));
+  expect(await obscured.evaluate(hit)).toBe(false);
+  await obscured.evaluate((element) => element.focus({ preventScroll: true }));
+  await expect(obscured).toBeFocused();
+  expect(await obscured.evaluate(hit)).toBe(true);
+  for (let i = 2; i < 8; i++) {
+    const next = rows.nth(i).locator('select');
+    await next.evaluate((element) => {
+      element.focus({ preventScroll: true });
+      scrollBy(0, element.getBoundingClientRect().top - 105);
+    });
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await expect(next).toBeFocused();
+    expect(await next.evaluate(hit)).toBe(true);
+    await page.keyboard.press('Shift+Tab');
+    const previous = rows
+      .nth(i - 1)
+      .locator('button')
+      .last();
+    await expect(previous).toBeFocused();
+    expect(
+      await previous.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        return (
+          rect.top >= document.querySelector('[cwRecordList] thead').getBoundingClientRect().bottom
+        );
+      }),
+    ).toBe(true);
+    expect(await previous.evaluate(hit)).toBe(true);
+  }
+  await rows.nth(6).locator('button').last().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect([...unexpected]).toEqual([]);
+});
+
 async function publication(page, step) {
   if (!Object.hasOwn(gallerySteps, step)) return;
   if (!publications.has(page)) publications.set(page, await startGallery(page, step));
