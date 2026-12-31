@@ -1259,7 +1259,20 @@ test('Review a rejected payment after the balance changes @gallery', async ({ pa
     await route.fulfill({ status: 409, json: { message: 'Payment exceeds remaining balance' } });
   });
   await openAdminPage(page, '/stays/sample-stay/pricing', unexpected);
-  await page.locator('[data-payment-action="register"]').click();
+  const register = page.locator('[data-payment-action="register"]');
+  await register.waitFor();
+  // Retrying a click during the entrance can scroll the page to a different
+  // alignment. The dialog then locks that offset behind every gallery view.
+  await page.waitForFunction(
+    () =>
+      !document
+        .querySelector('.app-main')
+        ?.getAnimations()
+        .some(({ pending, playState }) => pending || playState === 'running'),
+    undefined,
+    { timeout: 2000 },
+  );
+  await register.click();
   const dialog = page.locator('app-payment-action-dialog');
   await dialog.locator('[name=paymentAmount]').fill('25000');
   await dialog.locator('[name=paymentNote]').fill('Pago ficticio en preparación');

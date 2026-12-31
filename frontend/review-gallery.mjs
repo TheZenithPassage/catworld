@@ -269,13 +269,22 @@ async function image(page, step, [width, height], existing) {
   const deposit = step === 'deposit';
   if (!existing) {
     await page.setViewportSize({ width, height });
-    // The navigation switches markup after the CSS breakpoint changes.
+    // Wait for the responsive markup and width transition. The frames below then
+    // let ResizeObserver and Angular redraw the navigation at its final size.
     await page.waitForFunction(
       () => {
         const sidebar = document.querySelector('.sidebar');
         return (
           !sidebar ||
-          Boolean(sidebar.querySelector('.app-brand')) === matchMedia('(min-width: 768px)').matches
+          (Boolean(sidebar.querySelector('.app-brand')) ===
+            matchMedia('(min-width: 768px)').matches &&
+            !sidebar
+              .getAnimations()
+              .some(
+                (animation) =>
+                  animation.transitionProperty === 'width' &&
+                  (animation.pending || animation.playState === 'running'),
+              ))
         );
       },
       undefined,
