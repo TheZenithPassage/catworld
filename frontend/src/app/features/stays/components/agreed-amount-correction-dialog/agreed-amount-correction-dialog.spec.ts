@@ -427,9 +427,13 @@ describe('AgreedAmountCorrectionDialog', () => {
     expect(component.needsReview()).toBe(false);
     expect(component.confirmationBlocked()).toBe(false);
   });
-  it.each([false, true])(
-    'reveals updated amounts without interrupting an edit (moved focus: %s)',
-    async (moved) => {
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+  ])(
+    'reveals updated amounts without interrupting an edit (moved focus: %s; pending: %s)',
+    async (moved, pending) => {
       const opening = { ...stay, agreedAmount: '80', totalPaid: '50', remainingAmount: '30' };
       const currentStay = signal<Stay>(opening);
       const confirmation = signal<'loading' | 'failed' | null>(null);
@@ -474,6 +478,19 @@ describe('AgreedAmountCorrectionDialog', () => {
       expect(review).not.toBeNull();
       expect(document.activeElement).toBe(moved ? reason : review);
       expect(error.isConnected).toBe(true);
+      if (pending) {
+        component.pricePending.set(true);
+        fixture.detectChanges();
+      }
+      const reviewButton = review.querySelector<HTMLButtonElement>('button')!;
+      reviewButton.focus();
+      reviewButton.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(
+        root.querySelector(pending ? '[name="correctionReason"]' : '[name="agreedAmount"]'),
+      );
+      expect(api.correctAgreedAmount).toHaveBeenCalledTimes(1);
     },
   );
   it('keeps the rejection and draft while a refresh fails and can be retried', async () => {
@@ -745,9 +762,21 @@ describe('AgreedAmountCorrectionDialog', () => {
     component.submit();
     expect(api.agreeFirstPrice).toHaveBeenCalledTimes(1);
     expect(component.price.decision()).toEqual({ agreedAmount: '60', reasonCode: 'SPECIAL_PRICE' });
-    component.reviewCurrentAmounts(component.currentAmounts());
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const review = root.querySelector<HTMLButtonElement>('[data-agreement-review] button')!;
+    review.focus();
+    review.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(root.querySelector('[data-price-field="amount"]'));
+    component.price.choose({ agreedAmount: '60', reasonCode: 'OTHER', reason: 'Reason' });
+    fixture.detectChanges();
+    expect(component.error()).toBe(component.text().stays.payments.errors.activeFloor);
     component.price.choose({ agreedAmount: '75', reasonCode: 'SPECIAL_PRICE' });
     fixture.detectChanges();
+    expect(component.error()).toBeNull();
     component.submit();
     expect(api.agreeFirstPrice).toHaveBeenCalledTimes(2);
     expect(api.agreeFirstPrice).toHaveBeenLastCalledWith(

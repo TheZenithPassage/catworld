@@ -199,6 +199,13 @@ export class AgreedAmountCorrectionDialog {
 
   constructor() {
     effect(() => {
+      const rejected = this.rejectedAmount();
+      if (this.firstPrice && rejected !== null && this.price.decision().agreedAmount !== rejected) {
+        this.rejectedAmount.set(null);
+        this.error.set(null);
+      }
+    });
+    effect(() => {
       const state = this.confirmation();
       const selector =
         state === 'failed'
@@ -282,7 +289,21 @@ export class AgreedAmountCorrectionDialog {
       visibleAmounts !== this.currentAmounts()
     )
       return;
+    const active = this.document.activeElement;
+    const reviewing = !!active?.closest('[data-agreement-review]');
     this.reviewedAmounts.set(visibleAmounts);
+    if (reviewing) {
+      this.feedback.report(
+        this.firstPrice
+          ? '[data-price-field="amount"]'
+          : this.pricePending()
+            ? '[name="correctionReason"]'
+            : '[name="agreedAmount"]',
+        () =>
+          this.document.activeElement === this.document.body ||
+          this.document.activeElement === active,
+      );
+    }
     if (this.stay.pricePending && !this.firstPrice) this.loadPreview();
   }
 
@@ -396,6 +417,7 @@ export class AgreedAmountCorrectionDialog {
     const draft = this.price.quote();
     const pricingDecision = this.price.request();
     if (!draft || !pricingDecision) return;
+    this.rejectedAmount.set(null);
     this.error.set(null);
     this.submitting.set(true);
     this.ref.disableClose = true;
@@ -419,6 +441,7 @@ export class AgreedAmountCorrectionDialog {
             this.price.refresh();
             this.quotePricing()?.refresh();
           } else if (this.isAmountFloorError(error)) {
+            this.rejectedAmount.set(pricingDecision.agreedAmount);
             this.stay.retryConfirmation?.();
           }
           this.feedback.report('[data-first-price-error]');
