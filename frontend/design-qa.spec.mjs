@@ -804,9 +804,25 @@ test.describe('Practice touch', () => {
     await page.locator('button[aria-describedby=practice-work-data]').click();
     await page.locator('.fc-daygrid-day').first().waitFor();
     await page.goto('/payments');
-    await expect(page.locator('[data-practice=received-stay-receipt-stay]')).toBeVisible();
     await page.locator('.help-entry').click();
-    await page.getByText('Practicar esta sección', { exact: true }).click();
+    const practiceOption = page.getByRole('menuitem', { name: 'Practicar esta sección' });
+    // The overlay can briefly exist at its initial position before it is anchored.
+    await expect
+      .poll(() =>
+        practiceOption.evaluate((item) => {
+          const panel = item.closest('.mat-mdc-menu-panel');
+          const anchor = document.querySelector('.help-entry').getBoundingClientRect();
+          const menu = panel.getBoundingClientRect();
+          return (
+            !panel
+              .getAnimations({ subtree: true })
+              .some((animation) => animation.pending || animation.playState === 'running') &&
+            (Math.abs(menu.top - anchor.bottom) < 1 || Math.abs(menu.bottom - anchor.top) < 1)
+          );
+        }),
+      )
+      .toBe(true);
+    await practiceOption.click(); // Playwright also checks stability and hit testing.
     const card = page.locator('.practice-stage-card');
     await expect(page.locator('[data-practice=received-stay-receipt-stay]')).toHaveClass(
       /driver-active-element/,
