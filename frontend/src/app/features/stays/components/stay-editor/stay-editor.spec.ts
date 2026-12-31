@@ -868,31 +868,45 @@ describe('StayEditor', () => {
     );
   });
 
-  it('keeps the form visible when the conflict read returns a cancelled stay', async () => {
-    const savedStay = new Subject<Stay>();
-    stayApiService.updateStay.mockReturnValue(staleUpdate());
-    stayApiService.getStayById.mockReturnValue(savedStay);
-    createComponent();
-    component.onEndAtChange('2099-01-11T12:00');
-    component.updateNotes('My draft notes');
-    component.submit();
-    await fixture.whenStable();
+  it.each(['stale revision', 'closed stay'])(
+    'keeps the draft when %s leads to a cancelled stay',
+    async (rejection) => {
+      const savedStay = new Subject<Stay>();
+      stayApiService.updateStay.mockReturnValue(
+        rejection === 'closed stay'
+          ? throwError(
+              () =>
+                new HttpErrorResponse({ status: 409, error: 'Closed stays cannot be modified' }),
+            )
+          : staleUpdate(),
+      );
+      stayApiService.getStayById.mockReturnValue(savedStay);
+      createComponent();
+      component.onEndAtChange('2099-01-11T12:00');
+      component.updateNotes('My draft notes');
+      component.submit();
+      await fixture.whenStable();
 
-    const page = fixture.nativeElement as HTMLElement;
-    expect(page.querySelector('app-edit-conflict-review')).not.toBeNull();
-    savedStay.next({ ...stay, status: 'CANCELLED', editRevision: 'cancelled-edit' });
-    await fixture.whenStable();
+      const page = fixture.nativeElement as HTMLElement;
+      expect(page.querySelector('app-edit-conflict-review')).not.toBeNull();
+      savedStay.next({
+        ...stay,
+        status: 'CANCELLED',
+        editRevision: rejection === 'closed stay' ? stay.editRevision : 'cancelled-edit',
+      });
+      await fixture.whenStable();
 
-    const notice = page.querySelector('.read-only-stay');
-    expect(notice?.textContent).toContain(component.text().stays.edit.closedReview);
-    expect(document.activeElement).toBe(notice);
-    expect(page.querySelector('app-edit-conflict-review, #update-stay-submit')).toBeNull();
-    expect(page.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe('My draft notes');
-    expect(component.endAt()).toBe('2099-01-11T12:00');
-    expect(page.querySelector<HTMLButtonElement>('.cancel-edit')?.disabled).toBe(false);
-    component.submit();
-    expect(stayApiService.updateStay).toHaveBeenCalledTimes(1);
-  });
+      const notice = page.querySelector('.read-only-stay');
+      expect(notice?.textContent).toContain(component.text().stays.edit.closedReview);
+      expect(document.activeElement).toBe(notice);
+      expect(page.querySelector('app-edit-conflict-review, #update-stay-submit')).toBeNull();
+      expect(page.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe('My draft notes');
+      expect(component.endAt()).toBe('2099-01-11T12:00');
+      expect(page.querySelector<HTMLButtonElement>('.cancel-edit')?.disabled).toBe(false);
+      component.submit();
+      expect(stayApiService.updateStay).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('preserves the unmerged draft when scheduled status closes editing during comparison', () => {
     stayApiService.updateStay.mockReturnValue(staleUpdate());
