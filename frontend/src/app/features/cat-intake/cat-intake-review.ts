@@ -175,6 +175,9 @@ export class CatIntakeReview {
   private readonly injector = inject(Injector);
   private readonly reviewForm = viewChild<ElementRef<HTMLFieldSetElement>>('reviewForm');
   private readonly reviewHeading = viewChild<ElementRef<HTMLElement>>('reviewHeading');
+  private readonly dismissTrigger = viewChild('dismissTrigger', { read: ElementRef });
+  private readonly continueReview = viewChild('continueReview', { read: ElementRef });
+  private readonly dismissConfirmation = viewChild<ElementRef<HTMLElement>>('dismissConfirmation');
   private readonly backButton = viewChild<unknown, ElementRef<HTMLButtonElement>>('backButton', {
     read: ElementRef,
   });
@@ -541,11 +544,15 @@ export class CatIntakeReview {
     });
   }
 
-  private focusAfterRender(target: () => HTMLElement | undefined): void {
+  private focusAfterRender(
+    target: () => HTMLElement | undefined,
+    context?: () => HTMLElement | undefined,
+  ): void {
     afterNextRender(
       () => {
         const element = target();
         if (element && element.ownerDocument.activeElement === element.ownerDocument.body) {
+          context?.()?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
           element.focus();
         }
       },
@@ -1103,6 +1110,14 @@ export class CatIntakeReview {
     );
   }
 
+  beginDismiss(): void {
+    this.confirmingDismiss.set(true);
+    this.focusAfterRender(
+      () => this.continueReview()?.nativeElement,
+      () => this.dismissConfirmation()?.nativeElement,
+    );
+  }
+
   dismiss(): void {
     const detail = this.detail();
     if (!detail || !this.confirmingDismiss() || this.saving() || this.requiresDecisionCheck())
@@ -1162,6 +1177,7 @@ export class CatIntakeReview {
   cancelDismiss(): void {
     this.confirmingDismiss.set(false);
     if (this.actionError() === 'dismissFailed') this.actionError.set(null);
+    this.focusAfterRender(() => this.dismissTrigger()?.nativeElement);
   }
 
   private version(detail: CatIntakeReviewDetail): CatIntakeReviewVersion {

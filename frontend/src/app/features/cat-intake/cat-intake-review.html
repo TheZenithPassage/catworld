@@ -566,13 +566,14 @@
               <button mat-button type="button" (click)="leave()">{{ backLabel() }}</button>
               @if (!confirmingDismiss()) {
                 <button
+                  #dismissTrigger
                   mat-button
                   type="button"
                   class="dismiss"
                   data-dismiss-review
                   aria-describedby="review-decision-subject"
                   [disabled]="requiresDecisionCheck()"
-                  (click)="confirmingDismiss.set(true)"
+                  (click)="beginDismiss()"
                 >
                   {{ copy().dismiss }}
                 </button>
@@ -581,11 +582,12 @@
 
             @if (confirmingDismiss()) {
               <section
+                #dismissConfirmation
                 class="dismiss-confirmation"
                 [attr.aria-label]="copy().dismiss"
                 aria-describedby="review-decision-subject"
               >
-                <p role="status">
+                <p id="dismiss-review-message">
                   {{ detail.catId ? copy().confirmDismissExisting : copy().confirmDismissNew }}
                 </p>
                 @if (actionError() === 'dismissFailed') {
@@ -599,12 +601,19 @@
                     type="button"
                     class="dismiss"
                     data-confirm-dismiss
+                    aria-describedby="dismiss-review-message"
                     [disabled]="requiresDecisionCheck()"
                     (click)="dismiss()"
                   >
                     {{ saving() === 'dismiss' ? copy().dismissing : copy().confirmDismiss }}
                   </button>
-                  <button mat-button type="button" (click)="cancelDismiss()">
+                  <button
+                    #continueReview
+                    mat-button
+                    type="button"
+                    aria-describedby="dismiss-review-message"
+                    (click)="cancelDismiss()"
+                  >
                     {{ copy().cancelDismiss }}
                   </button>
                 </div>
