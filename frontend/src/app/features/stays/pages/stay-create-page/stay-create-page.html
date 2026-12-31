@@ -59,8 +59,9 @@
             fragment="verify-stay"
             [queryParams]="{
               catId: stay.catId,
-              dateFrom: stay.date,
-              dateTo: stay.date,
+              dateFrom: stay.dateFrom,
+              dateTo: stay.dateTo,
+              dateMatchMode: 'RANGE_WITHIN_STAY',
               statusFilter: allStayStatuses,
             }"
             target="_blank"

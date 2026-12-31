@@ -905,9 +905,8 @@ describe('StayCreatePage', () => {
     'preserves an unconfirmed stay draft for verification (demo: $demo, deposit: $hasDeposit)',
     ({ demo, hasDeposit }) => {
       TestBed.inject(RuntimeConfigService).demoMode.set(demo);
-      stayApiService.createStay.mockReturnValue(
-        throwError(() => new HttpErrorResponse({ status: 502 })),
-      );
+      const pending = new Subject<Stay>();
+      stayApiService.createStay.mockReturnValue(pending);
       createComponent();
       selectOwner();
       component.onCatToggle('cat-1', true);
@@ -919,6 +918,8 @@ describe('StayCreatePage', () => {
       }
       component.notes.set('Keep this draft');
       component.submit();
+      component.endAt.set('2099-01-10T10:00');
+      pending.error(new HttpErrorResponse({ status: 502 }));
       fixture.detectChanges();
 
       expect(component.depositAmount()).toBe(hasDeposit ? '15000' : '');
@@ -926,7 +927,8 @@ describe('StayCreatePage', () => {
       expect(component.notes()).toBe('Keep this draft');
       expect(component.unconfirmedStay()).toMatchObject({
         catId: 'cat-1',
-        date: '2099-01-02',
+        dateFrom: '2099-01-02',
+        dateTo: '2099-01-09',
         hasDeposit,
       });
       const link = fixture.nativeElement.querySelector(
@@ -941,7 +943,8 @@ describe('StayCreatePage', () => {
         expect(Object.fromEntries(target.searchParams)).toEqual({
           catId: 'cat-1',
           dateFrom: '2099-01-02',
-          dateTo: '2099-01-02',
+          dateTo: '2099-01-09',
+          dateMatchMode: 'RANGE_WITHIN_STAY',
           statusFilter: 'RESERVED,CHECKED_IN,CHECKED_OUT,CANCELLED',
         });
       }

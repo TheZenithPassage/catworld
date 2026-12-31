@@ -259,9 +259,12 @@ export class StayCreatePage implements OnInit, AfterViewInit {
 
   readonly submitting = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
-  readonly unconfirmedStay = signal<{ catId: string; date: string; hasDeposit: boolean } | null>(
-    null,
-  );
+  readonly unconfirmedStay = signal<{
+    catId: string;
+    dateFrom: string;
+    dateTo: string;
+    hasDeposit: boolean;
+  } | null>(null);
   protected readonly allStayStatuses = Object.keys(BACKEND_STAY_STATUS).join(',');
   readonly demoMode = inject(RuntimeConfigService).demoMode;
   readonly attempted = signal<StaySection | null>(null);
@@ -978,7 +981,8 @@ export class StayCreatePage implements OnInit, AfterViewInit {
         if (stayWriteOutcomeUnknown(error)) {
           this.unconfirmedStay.set({
             catId: request.catIds[0],
-            date: request.startAt.slice(0, 10),
+            dateFrom: request.startAt.slice(0, 10),
+            dateTo: request.endAt.slice(0, 10),
             hasDeposit: !!request.deposit,
           });
         } else {

@@ -342,10 +342,12 @@ test('Choose a family and define or defer the price from Stays by keyboard @gall
   await page.setViewportSize({ width: 390, height: 720 });
   await page.locator('[name="depositAmount"]').fill('');
   let creates = 0;
+  let submitted;
   await page.route('/api/stays', (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     creates++;
-    expect(route.request().postDataJSON().deposit).toBeUndefined();
+    submitted = route.request().postDataJSON();
+    expect(submitted.deposit).toBeUndefined();
     return route.abort('failed');
   });
   await page.getByRole('button', { name: 'Crear estadía', exact: true }).last().click();
@@ -371,8 +373,9 @@ test('Choose a family and define or defer the price from Stays by keyboard @gall
   await popup.waitForURL(/\/stays\?/);
   const query = new URL(popup.url()).searchParams;
   expect(query.get('catId')).toBe('booking-cat');
-  expect(query.get('dateFrom')).toBe(query.get('dateTo'));
-  expect(query.get('dateFrom')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(query.get('dateFrom')).toBe(submitted.startAt.slice(0, 10));
+  expect(query.get('dateTo')).toBe(submitted.endAt.slice(0, 10));
+  expect(query.get('dateMatchMode')).toBe('RANGE_WITHIN_STAY');
   expect(query.get('statusFilter')).toBe('RESERVED,CHECKED_IN,CHECKED_OUT,CANCELLED');
   await popup.close();
   expect(creates).toBe(1);
