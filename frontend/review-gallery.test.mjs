@@ -267,6 +267,7 @@ test('only approved synthetic checkpoints have a gallery destination', async () 
     'quote-edit',
     'stay-results',
     'stay-dialog',
+    'stay-create-unconfirmed',
     'stay-memory',
     'outstanding-balance',
     'intake-inbox',

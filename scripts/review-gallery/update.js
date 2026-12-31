@@ -33,6 +33,7 @@
     ['catworld-day-retry', calendar],
     ['catworld-stay-results', stays],
     ['catworld-stay-dialog', stays],
+    ['catworld-stay-create-unconfirmed', ['/stays/new', 'Crear estadía']],
     ['catworld-stay-memory', ['/stays?statusFilter=CHECKED_OUT', 'Estadías finalizadas']],
     ['catworld-outstanding-balance', ['/payments', 'Pagos']],
     ['catworld-intake-inbox', intake],

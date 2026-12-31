@@ -104,6 +104,15 @@ export const gallerySteps = {
     ready: 'app-entity-detail-dialog app-stay-detail .detail-fields',
     revision: 2,
   },
+  'stay-create-unconfirmed': {
+    title: '¿Se guardó la estadía?',
+    area: 'Estadías',
+    caption:
+      'Si no llega la respuesta, ¿se entiende cómo revisar la reserva antes de crearla otra vez?',
+    path: '/stays/new',
+    ready: '.stay-form > app-ui-state[kind="error"] [role="alert"]',
+    frameFrom: '.stay-form > app-ui-state[kind="error"] [role="alert"]',
+  },
   'stay-memory': {
     title: 'Preparar un recuerdo',
     area: 'Estadías',
