@@ -28,6 +28,8 @@ export interface VetsTranslations {
       nameRequired: string;
       registrationNumberTooLong: string;
       createFailed: string;
+      createUnconfirmed: string;
+      checkList: string;
       notesTooLong: string;
     };
   };
@@ -97,6 +99,9 @@ export const VETS_TRANSLATIONS = {
         nameRequired: 'Ingresá el nombre.',
         registrationNumberTooLong: 'El número de matrícula no puede superar los 100 caracteres',
         createFailed: 'No pudimos crear el veterinario. Volvé a intentarlo.',
+        createUnconfirmed:
+          'No pudimos confirmar si se creó la ficha. Revisá los datos en Veterinarios antes de volver a guardar.',
+        checkList: 'Abrir listado en otra pestaña',
         notesTooLong: 'Las notas no pueden superar los 10.000 caracteres',
       },
     },
@@ -164,6 +169,9 @@ export const VETS_TRANSLATIONS = {
         nameRequired: 'Enter the name.',
         registrationNumberTooLong: 'Registration number must not exceed 100 characters',
         createFailed: 'We couldn’t add the vet. Try again.',
+        createUnconfirmed:
+          'We couldn’t confirm whether the profile was created. Check the details in Vets before saving again.',
+        checkList: 'Open list in a new tab',
         notesTooLong: 'Notes must not exceed 10,000 characters',
       },
     },

@@ -15,8 +15,13 @@
   </header>
 
   <form id="vet-create-form" class="vet-form" (ngSubmit)="submit()">
-    @if (error(); as errorMessage) {
+    @if (unconfirmed() ? text().vets.create.errors.createUnconfirmed : error(); as errorMessage) {
       <app-ui-state kind="error" [message]="errorMessage"></app-ui-state>
+      @if (unconfirmed() && canOpenList()) {
+        <a mat-stroked-button href="/vets" target="_blank" rel="noopener">
+          {{ text().vets.create.errors.checkList }}
+        </a>
+      }
     }
 
     <mat-form-field appearance="outline">

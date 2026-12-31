@@ -132,6 +132,8 @@ export interface CatsTranslations {
       sexRequired: string;
       ownerRequired: string;
       createFailed: string;
+      createUnconfirmed: string;
+      checkList: string;
       notesTooLong: string;
     };
   };
@@ -338,6 +340,9 @@ export const CATS_TRANSLATIONS = {
         sexRequired: 'Elegí el sexo.',
         ownerRequired: 'Elegí un dueño de la lista.',
         createFailed: 'No pudimos crear la ficha. Volvé a intentarlo.',
+        createUnconfirmed:
+          'No pudimos confirmar si se creó la ficha. Revisá los datos en Gatos antes de volver a guardar.',
+        checkList: 'Abrir listado en otra pestaña',
         notesTooLong: 'Las notas no pueden superar los 10.000 caracteres',
       },
     },
@@ -543,6 +548,9 @@ export const CATS_TRANSLATIONS = {
         sexRequired: 'Choose the sex.',
         ownerRequired: 'Choose an owner from the list.',
         createFailed: 'We couldn’t create the profile. Try again.',
+        createUnconfirmed:
+          'We couldn’t confirm whether the profile was created. Check the details in Cats before saving again.',
+        checkList: 'Open list in a new tab',
         notesTooLong: 'Notes must not exceed 10,000 characters',
       },
     },

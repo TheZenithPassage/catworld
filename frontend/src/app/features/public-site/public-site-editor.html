@@ -33,9 +33,13 @@
         }
       </div>
       <div class="actions">
-        @if (guideError()?.key === 'guideConflict') {
+        @if (guideError()?.key === 'guideConflict' || guideError()?.key === 'guideUnconfirmed') {
           <a mat-stroked-button routerLink="/web-publica" target="_blank" rel="noopener">
-            {{ text().openCurrentGuide }}
+            {{
+              guideError()?.key === 'guideConflict'
+                ? text().openCurrentGuide
+                : text().checkCurrentGuide
+            }}
           </a>
         }
         <button mat-stroked-button type="button" [disabled]="!canEdit()" (click)="preview()">
@@ -266,7 +270,7 @@
     <app-ui-state
       kind="error"
       [message]="text().errors[error]"
-      [actionLabel]="text().retry"
+      [actionLabel]="error === 'forbidden' ? null : text().retry"
       (actionTriggered)="load()"
     />
   } @else {
@@ -302,7 +306,9 @@
         }
       }
 
-      <ng-container [ngTemplateOutlet]="photoErrorFor" />
+      @if (!photoDraft()) {
+        <ng-container [ngTemplateOutlet]="photoErrorFor" />
+      }
       @if (photoSaved(); as message) {
         <p class="feedback" role="status">{{ text()[message] }}</p>
       }
@@ -356,10 +362,12 @@
                   />
                 }
               }
-              <ng-container
-                [ngTemplateOutlet]="photoErrorFor"
-                [ngTemplateOutletContext]="{ $implicit: photo.id }"
-              />
+              @if (photoDraft()?.id !== photo.id) {
+                <ng-container
+                  [ngTemplateOutlet]="photoErrorFor"
+                  [ngTemplateOutletContext]="{ $implicit: photo.id }"
+                />
+              }
             </li>
           }
         </ul>
@@ -637,6 +645,10 @@
         <mat-error>{{ text().lengthLimit(altMax) }}</mat-error>
       </mat-form-field>
     </div>
+    <ng-container
+      [ngTemplateOutlet]="photoErrorFor"
+      [ngTemplateOutletContext]="{ $implicit: selected.id }"
+    />
     <div class="actions">
       <button
         mat-flat-button
@@ -657,6 +669,11 @@
   @if (photoError(); as error) {
     @if (error.id === id && !error.pendingChoice) {
       <p class="error" role="alert">{{ text().errors[error.key] }}</p>
+      @if (error.key === 'photoUnconfirmed') {
+        <a mat-stroked-button routerLink="/web-publica" target="_blank" rel="noopener">
+          {{ text().checkCurrentGuide }}
+        </a>
+      }
     }
   }
 </ng-template>

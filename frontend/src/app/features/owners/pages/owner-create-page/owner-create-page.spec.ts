@@ -1,3 +1,7 @@
+import { signal } from '@angular/core';
+import { I18nService } from '../../../../core/i18n/i18n.service';
+import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { HttpErrorResponse } from '@angular/common/http';
 import { NgModel } from '@angular/forms';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -15,6 +19,7 @@ describe('OwnerCreatePage', () => {
   let component: OwnerCreatePage;
   let fixture: ComponentFixture<OwnerCreatePage>;
   let queryParams: Record<string, string>;
+  const practice = { active: signal(false), enabled: signal(false), hint: signal(null) };
 
   const ownerApiService = {
     createOwner: vi.fn(),
@@ -28,6 +33,7 @@ describe('OwnerCreatePage', () => {
 
   beforeEach(async () => {
     vi.resetAllMocks();
+    practice.active.set(false);
     router.navigate.mockResolvedValue(true);
     queryParams = {};
 
@@ -35,6 +41,7 @@ describe('OwnerCreatePage', () => {
       imports: [OwnerCreatePage],
       providers: [
         provideNoopAnimations(),
+        { provide: PracticeAccess, useValue: practice },
         {
           provide: OwnerApiService,
           useValue: ownerApiService,
@@ -369,6 +376,34 @@ describe('OwnerCreatePage', () => {
     expect(getMaterialErrorText()).toContain(
       component.text().owners.create.errors.primaryPhoneRequired,
     );
+  });
+
+  it('keeps the draft and explains an unconfirmed create without resending', () => {
+    ownerApiService.createOwner.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 0 })),
+    );
+    component.fullName.set('Ada Lovelace');
+    component.primaryPhone.set('555-1111');
+    component.submit();
+    fixture.detectChanges();
+    expect(component.error()).toBe(component.text().owners.create.errors.createUnconfirmed);
+    expect(fixture.nativeElement.textContent).toContain(component.error());
+    expect(ownerApiService.createOwner).toHaveBeenCalledOnce();
+    const link = fixture.nativeElement.querySelector('a[target="_blank"]') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/owners');
+    expect(link.getAttribute('rel')).toContain('noopener');
+    TestBed.inject(I18nService).language.set('en');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Check the details in Owners');
+    TestBed.inject(RuntimeConfigService).demoMode.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a[target="_blank"]')).toBeNull();
+    TestBed.inject(RuntimeConfigService).demoMode.set(false);
+    TestBed.inject(PracticeAccess).active.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a[target="_blank"]')).toBeNull();
+
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 
   it('renders equivalent header and bottom actions through one submit path', () => {

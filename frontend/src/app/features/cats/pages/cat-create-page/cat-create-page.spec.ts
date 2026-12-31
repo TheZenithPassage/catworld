@@ -218,6 +218,26 @@ describe('CatCreatePage', () => {
       .join(' ');
   }
 
+  it('keeps the draft and explains an unconfirmed create without resending', () => {
+    createComponent();
+    fixture.detectChanges();
+    catApiService.createCat.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    component.name.set('Milo');
+    component.birthDate.set('2020-01-02');
+    component.sex.set('MALE');
+    component.ownerId.set('owner-1');
+    component.submit();
+    fixture.detectChanges();
+    expect(component.error()).toBe(component.text().cats.create.errors.createUnconfirmed);
+    expect(fixture.nativeElement.textContent).toContain(component.error());
+    expect(component.name()).toBe('Milo');
+    expect(catApiService.createCat).toHaveBeenCalledOnce();
+    const link = fixture.nativeElement.querySelector('a[target="_blank"]') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/cats');
+    expect(link.getAttribute('rel')).toContain('noopener');
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
   it('queues informational photos for the same create request as the portrait', async () => {
     createComponent();
     fixture.detectChanges();

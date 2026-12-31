@@ -129,6 +129,30 @@ describe('public website editor', () => {
     },
   );
 
+  it('does not offer retry when the editor cannot be accessed', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter(routes),
+        provideNoopAnimations(),
+      ],
+    });
+    TestBed.inject(RuntimeConfigService).publicSiteEditing.set(true);
+    signIn('ADMIN');
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create('/web-publica');
+    http
+      .expectOne({ method: 'GET', url: siteEndpoint })
+      .flush(null, { status: 403, statusText: 'Forbidden' });
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const page = harness.routeNativeElement!;
+    expect(page.textContent).toContain(PUBLIC_SITE_TRANSLATIONS.es.errors.forbidden);
+    expect(buttonNamed(page, PUBLIC_SITE_TRANSLATIONS.es.retry)).toBeUndefined();
+    http.verify();
+  });
+
   it('updates the editor and preview when the language changes', async () => {
     const { http, page, settle } = await openEditor();
     const i18n = TestBed.inject(I18nService);
@@ -542,24 +566,24 @@ describe('public website editor', () => {
     publish.click();
     failPublication();
     await settle();
-    expect(status.textContent).toContain(copy.errors.guide);
+    expect(status.textContent).toContain(copy.errors.guideUnconfirmed);
 
     enterText(descriptor, 'd'.repeat(121));
     await settle();
     publish.click();
     await settle();
     http.expectNone(request);
-    expect(status.textContent).toContain(copy.errors.guide);
+    expect(status.textContent).toContain(copy.errors.guideUnconfirmed);
     expect(status.textContent).toContain(copy.invalidTab(copy.tabs.home));
     expect(fieldError(descriptor)).toBe(copy.lengthLimit(120));
 
     enterText(descriptor, siteContent.descriptor);
     await settle();
-    expect(status.textContent).toContain(copy.errors.guide);
+    expect(status.textContent).toContain(copy.errors.guideUnconfirmed);
     expect(status.textContent).not.toContain(copy.invalidTab(copy.tabs.home));
     publish.click();
     await settle();
-    expect(status.textContent).not.toContain(copy.errors.guide);
+    expect(status.textContent).not.toContain(copy.errors.guideUnconfirmed);
     failPublication();
     await settle();
 
@@ -571,14 +595,60 @@ describe('public website editor', () => {
     enterText(optional, 'Otra introducción.');
     enterText(introduction, siteContent.introduction);
     await settle();
-    expect(status.textContent).toContain(copy.errors.guide);
+    expect(status.textContent).toContain(copy.errors.guideUnconfirmed);
     enterText(optional, '');
     await settle();
     expect(status.textContent).toContain(copy.publishingHint);
-    expect(status.textContent).not.toContain(copy.errors.guide);
+    expect(status.textContent).not.toContain(copy.errors.guideUnconfirmed);
     expect(publish.disabled).toBe(true);
     http.verify();
   });
+
+  it.each(['es', 'en'] as const)(
+    'keeps the photo draft and asks to check after an unconfirmed save (%s)',
+    async (language) => {
+      const { http, page, settle, copy } = await openEditor(language);
+      const album = page.querySelector('article')!;
+      album.querySelector<HTMLElement>('mat-expansion-panel-header')!.click();
+      await settle();
+      const input = album.querySelector<HTMLInputElement>('input[type="file"]')!;
+      Object.defineProperty(input, 'files', {
+        value: [new File(['photo'], 'patio.jpg', { type: 'image/jpeg' })],
+      });
+      input.dispatchEvent(new Event('change'));
+      await settle();
+      const alt = album.querySelector<HTMLInputElement>('[name="alt"]')!;
+      enterText(alt, 'Patio');
+      buttonNamed(album, copy.savePhoto).click();
+      http
+        .expectOne({ method: 'POST', url: siteEndpoint + '/photos' })
+        .error(new ProgressEvent('error'));
+      await settle();
+      expect(album.textContent).toContain(copy.errors.photoUnconfirmed);
+      expect(alt.value).toBe('Patio');
+      expect(album.textContent).toContain('patio.jpg');
+      const link = Array.from(album.querySelectorAll('a')).find(
+        (a) => a.textContent?.trim() === copy.checkCurrentGuide,
+      )!;
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('href')).toBe('/web-publica');
+      http.expectNone({ method: 'POST', url: siteEndpoint + '/photos' });
+      buttonNamed(album, copy.savePhoto).click();
+      http
+        .expectOne({ method: 'POST', url: siteEndpoint + '/photos' })
+        .flush(null, { status: 422, statusText: 'Unprocessable Entity' });
+      await settle();
+      expect(album.textContent).toContain(copy.errors.invalidPhoto);
+      expect(album.textContent).not.toContain(copy.errors.photoUnconfirmed);
+      expect(alt.value).toBe('Patio');
+      buttonNamed(album, copy.savePhoto).click();
+      http.expectOne({ method: 'POST', url: siteEndpoint + '/photos' }).flush({});
+      await settle();
+      expect(album.textContent).toContain(copy.errors.photoUnconfirmed);
+      expect(alt.value).toBe('Patio');
+      http.verify();
+    },
+  );
 
   it('requires a choice before sending a draft file after a rejected replacement', async () => {
     const { http, page, settle, copy } = await openEditor();
