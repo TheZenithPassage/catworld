@@ -1210,6 +1210,84 @@ test('Return to the latest outstanding balance on the phone @gallery', async ({ 
   expect([...unexpected]).toEqual([]);
 });
 
+test('Review a rejected payment after the balance changes @gallery', async ({ page }) => {
+  const unexpected = new Set();
+  const stay = {
+    stayId: 'sample-stay',
+    ownerId: 'sample-owner',
+    ownerName: 'Familia Ficticia de la Prueba',
+    catIds: ['sample-cat'],
+    cats: [{ catId: 'sample-cat', name: 'Nube' }],
+    status: 'RESERVED',
+    startAt: '2026-06-22T10:00:00',
+    endAt: '2026-06-25T18:00:00',
+    agreedAmount: '80000',
+    originalAgreedAmount: '80000',
+    totalPaid: '50000',
+    remainingAmount: '30000',
+    pricePending: false,
+    payments: [
+      {
+        paymentId: 'sample-payment',
+        amount: '50000',
+        paymentDate: '2026-06-10',
+        state: 'ACTIVE',
+        note: 'Seña ficticia',
+        registeredByUsername: 'layout-operator',
+        registeredAt: '2026-06-10T12:00:00',
+      },
+    ],
+  };
+  let requests = 0;
+  let corrected = false;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/stays/sample-stay', async (route) => {
+    await route.fulfill({
+      json: corrected ? { ...stay, agreedAmount: '60000', remainingAmount: '10000' } : stay,
+    });
+  });
+  await page.route('**/api/stays/sample-stay/payments', async (route) => {
+    requests++;
+    expect(route.request().postDataJSON()).toEqual({
+      amount: '25000',
+      paymentDate: '2026-06-15',
+      note: 'Pago ficticio en preparación',
+    });
+    corrected = true;
+    await route.fulfill({ status: 409, json: { message: 'Payment exceeds remaining balance' } });
+  });
+  await openAdminPage(page, '/stays/sample-stay/pricing', unexpected);
+  await page.locator('[data-payment-action="register"]').click();
+  const dialog = page.locator('app-payment-action-dialog');
+  await dialog.locator('[name=paymentAmount]').fill('25000');
+  await dialog.locator('[name=paymentNote]').fill('Pago ficticio en preparación');
+  const date = dialog.locator('[data-practice=payment-date]');
+  await date.locator('[data-part=day]').fill('15');
+  await date.locator('[data-part=month]').fill('06');
+  await date.locator('[data-part=year]').fill('2026');
+  await dialog.locator('button[type=submit]').click();
+  const balances = dialog.locator('[data-practice=payment-balances]');
+  await expect(balances).toContainText('60.000');
+  await expect(balances).toContainText('50.000');
+  await expect(balances).toContainText('10.000');
+  await expect(balances).not.toContainText('80.000');
+  await expect(dialog.locator('button[type=submit]')).toBeDisabled();
+  const review = dialog.getByRole('button', { name: /revisé los importes/i });
+  await expect(review).toBeVisible();
+  await expect(dialog.locator('[name=paymentAmount]')).toHaveValue('25000');
+  await expect(dialog.locator('[name=paymentNote]')).toHaveValue('Pago ficticio en preparación');
+  await expect(date.locator('input[type=date]')).toHaveValue('2026-06-15');
+  await inspect(page, 'payment-balance-rejection');
+  expect(requests).toBe(1);
+  await review.click();
+  await expect(dialog.locator('button[type=submit]')).toBeEnabled();
+  await dialog.locator('[name=paymentAmount]').fill('10000');
+  await expect(dialog.locator('[name=paymentNote]')).toHaveValue('Pago ficticio en preparación');
+  await expect(date.locator('input[type=date]')).toHaveValue('2026-06-15');
+  expect(requests).toBe(1);
+  expect([...unexpected]).toEqual([]);
+});
+
 test('Resolve a family change before approving a received form @gallery', async ({ page }) => {
   const unexpected = new Set();
   const item = {
