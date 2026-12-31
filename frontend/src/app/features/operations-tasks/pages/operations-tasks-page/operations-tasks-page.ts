@@ -24,6 +24,7 @@ import { BusinessTimeService } from '../../../../core/time/business-time.service
 import { formatLocalDate } from '../../../../shared/date/local-date-format';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { foregroundReturns } from '../../../../shared/foreground-returns';
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
 import type { EntityReference } from '../../../../shared/entity-detail/entity-reference';
 import { UiStateComponent } from '../../../../shared/ui-state/ui-state';
 import { CreateOperationsTaskDialog } from '../../components/create-operations-task-dialog/create-operations-task-dialog';
@@ -35,7 +36,11 @@ import {
 } from '../../data-access/operations-task-api.service';
 
 type TaskTab = 'ALL' | OperationsTaskBucket;
-type ResolutionError = 'resolutionFailed' | 'resolutionConflict';
+type ResolutionConflict = {
+  task: OperationsTask;
+  neighborId?: string;
+  updated?: OperationsTask | null;
+};
 type TaskLink = EntityReference & { entityType: 'owner' | 'cat' | 'stay' };
 type StaySummaryResult = { stay: OperationsTaskStaySummary | null };
 
@@ -70,6 +75,7 @@ export class OperationsTasksPage {
   private readonly i18n = inject(I18nService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly feedback = new FormFeedback();
   private readonly resolutionActions = viewChildren<unknown, ElementRef<HTMLButtonElement>>(
     'resolutionAction',
     { read: ElementRef },
@@ -106,7 +112,8 @@ export class OperationsTasksPage {
   readonly loaded = signal(false);
   readonly loadError = signal(false);
   readonly changingId = signal<string | null>(null);
-  readonly resolutionError = signal<ResolutionError | null>(null);
+  readonly resolutionConflict = signal<ResolutionConflict | null>(null);
+  readonly resolutionFailedId = signal<string | null>(null);
   readonly unconfirmedTasks = signal<ReadonlySet<string>>(new Set());
 
   constructor() {
@@ -136,13 +143,34 @@ export class OperationsTasksPage {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (tasks) => {
+          const conflict = this.resolutionConflict();
+          const updated = conflict && tasks.find((task) => task.id === conflict.task.id);
           const focusedId = this.document.activeElement?.getAttribute('data-task-id');
-          if (focusedId && this.unconfirmedTasks().has(focusedId)) {
+          const focusedRetry =
+            this.document.activeElement?.matches('button') &&
+            this.document.activeElement.closest('app-ui-state[data-task-load-error]');
+          const revealConflict =
+            !!conflict &&
+            (focusedId === conflict.task.id ||
+              (focusedRetry && this.unconfirmedTasks().has(conflict.task.id))) &&
+            updated?.bucket !== conflict.task.bucket;
+          this.resolutionConflict.update((conflict) =>
+            conflict ? { ...conflict, updated: updated ?? null } : conflict,
+          );
+          if (focusedId && this.unconfirmedTasks().has(focusedId) && !revealConflict) {
             this.restoreNeighborFocus(focusedId);
           }
           if (reason !== 'scheduled') this.staySummaries.clear();
           this.tasks.set(tasks);
           this.unconfirmedTasks.set(new Set());
+          if (revealConflict) {
+            this.feedback.report(
+              '.task-conflict-notice',
+              () =>
+                this.resolutionConflict()?.task.id === conflict.task.id &&
+                this.document.activeElement === this.document.body,
+            );
+          }
           this.loaded.set(true);
           this.loadError.set(false);
           this.scheduleRefresh();
@@ -174,7 +202,7 @@ export class OperationsTasksPage {
       .subscribe((task) => {
         if (!task) return;
         if (this.tab() !== 'ALL' && this.tab() !== task.bucket) {
-          this.tab.set(task.bucket);
+          this.selectTab(task.bucket);
         }
         this.loadTasks();
       });
@@ -182,8 +210,16 @@ export class OperationsTasksPage {
 
   toggleResolution(task: OperationsTask, trigger?: EventTarget | null): void {
     if (this.changingId() || this.unconfirmedTasks().has(task.id)) return;
+    if (trigger instanceof HTMLElement && this.document.activeElement !== trigger) {
+      trigger.focus({ preventScroll: true });
+    }
+    const originTab = this.tab();
+    const visible = this.groups().flatMap((group) => group.tasks);
+    const index = visible.findIndex((item) => item.id === task.id);
+    const neighborId = (visible[index + 1] ?? visible[index - 1])?.id;
     this.changingId.set(task.id);
-    this.resolutionError.set(null);
+    this.resolutionConflict.set(null);
+    this.resolutionFailedId.set(null);
     this.api
       .changeResolution(task, task.bucket !== 'RESOLVED')
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -201,13 +237,36 @@ export class OperationsTasksPage {
         error: (error: HttpErrorResponse) => {
           this.changingId.set(null);
           const stale = error.status === 409;
-          this.resolutionError.set(stale ? 'resolutionConflict' : 'resolutionFailed');
           if (stale) {
+            if (this.tab() === originTab) this.resolutionConflict.set({ task, neighborId });
             this.unconfirmedTasks.update((ids) => new Set([...ids, task.id]));
             this.loadTasks();
+          } else {
+            this.resolutionFailedId.set(task.id);
           }
         },
       });
+  }
+
+  selectTab(tab: TaskTab): void {
+    if (tab !== this.tab()) this.resolutionConflict.set(null);
+    this.tab.set(tab);
+  }
+
+  dismissConflict(trigger: EventTarget | null): void {
+    const conflict = this.resolutionConflict();
+    if (trigger === this.document.activeElement) {
+      const neighbor = this.resolutionActions().find(
+        (action) => action.nativeElement.dataset['taskId'] === conflict?.neighborId,
+      );
+      const activeTab = this.taskTabs().find(
+        (tab) => tab.nativeElement.dataset['practice'] === 'task-tab-' + this.tab(),
+      );
+      const target = (neighbor ?? activeTab)?.nativeElement;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    }
+    this.resolutionConflict.set(null);
   }
 
   private restoreNeighborFocus(taskId: string): void {

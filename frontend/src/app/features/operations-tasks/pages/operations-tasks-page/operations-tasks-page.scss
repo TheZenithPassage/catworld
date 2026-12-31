@@ -110,6 +110,14 @@ p {
   color: var(--color-danger);
 }
 
+.task-conflict-notice {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
 @container (max-width: 28rem) {
   .cw-control-help {
     display: grid;

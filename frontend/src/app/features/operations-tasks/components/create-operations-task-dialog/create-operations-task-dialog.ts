@@ -21,6 +21,10 @@ import {
 } from '@angular/material/dialog';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
+import { RouterLink } from '@angular/router';
+import { writeOutcomeUnconfirmed } from '../../../../shared/forms/write-outcome';
+import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import {
@@ -30,7 +34,7 @@ import {
 } from '../../data-access/operations-task-api.service';
 import { OperationsTaskLinkPicker } from '../operations-task-link-picker/operations-task-link-picker';
 
-type CreateError = 'createFailed' | 'linkMissing';
+type CreateError = 'createFailed' | 'linkMissing' | 'createUnconfirmed';
 
 @Component({
   selector: 'app-create-operations-task-dialog',
@@ -46,6 +50,7 @@ type CreateError = 'createFailed' | 'linkMissing';
     MatFormField,
     MatInput,
     MatLabel,
+    RouterLink,
 
     OperationsTaskLinkPicker,
   ],
@@ -61,6 +66,8 @@ export class CreateOperationsTaskDialog {
   private readonly feedback = new FormFeedback();
   private selectedLink: OperationsTaskLinkTarget | null = null;
 
+  readonly demoMode = inject(RuntimeConfigService).demoMode;
+  readonly practice = inject(PracticeAccess, { optional: true });
   readonly copy = computed(() => this.i18n.text().operationsTasks);
   readonly description = signal('');
   readonly descriptionError = computed(() => {
@@ -108,7 +115,14 @@ export class CreateOperationsTaskDialog {
         error: (error: HttpErrorResponse) => {
           this.saving.set(false);
           this.dialogRef.disableClose = false;
-          this.createError.set(error.status === 404 && link ? 'linkMissing' : 'createFailed');
+          this.createError.set(
+            error.status === 404 && link
+              ? 'linkMissing'
+              : writeOutcomeUnconfirmed(error)
+                ? 'createUnconfirmed'
+                : 'createFailed',
+          );
+          this.feedback.revealFirstError();
         },
       });
   }
