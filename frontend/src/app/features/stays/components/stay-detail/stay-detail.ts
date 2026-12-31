@@ -479,12 +479,14 @@ export class StayDetail {
       width: '34rem',
       maxWidth: 'calc(100vw - 2rem)',
     });
+    const cancellationDialog = confirmation.componentInstance;
     confirmation
       .afterClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
-        if (result !== true && result !== 'recheck') return;
-        this.load(detail.stayId, result === 'recheck');
+        const recheck = result === 'recheck' || cancellationDialog?.noLongerReserved();
+        if (result !== true && !recheck) return;
+        this.load(detail.stayId, recheck);
         if (result === true) this.updated.emit({ entityType: 'stay', entityId: detail.stayId });
       });
   }

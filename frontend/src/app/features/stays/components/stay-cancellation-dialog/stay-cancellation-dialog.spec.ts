@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Subject, throwError } from 'rxjs';
@@ -100,6 +101,46 @@ describe('StayCancellationDialog', () => {
     fixture.componentInstance.confirm();
     expect(api.cancelStay).toHaveBeenCalledTimes(1);
     expect(dialogRef.close).toHaveBeenCalledWith('recheck');
+  });
+
+  it('explains a no-longer-reserved rejection and rechecks without retrying', async () => {
+    api.cancelStay.mockReturnValueOnce(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: 'Only a reserved stay can be cancelled',
+          }),
+      ),
+    );
+    const fixture = await render();
+    action(fixture, 'Cancel stay').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
+      'This stay can no longer be cancelled here',
+    );
+    expect(fixture.nativeElement.textContent).toContain('Milo, Nina (Ada Lovelace)');
+    expect(fixture.nativeElement.textContent).not.toContain('Retry cancellation');
+    fixture.componentInstance.confirm();
+    expect(api.cancelStay).toHaveBeenCalledTimes(1);
+    action(fixture, 'Check status').click();
+    expect(dialogRef.close).toHaveBeenCalledWith('recheck');
+  });
+
+  it('retains the generic retry for a different conflict', async () => {
+    api.cancelStay.mockReturnValueOnce(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: 'Another conflict',
+          }),
+      ),
+    );
+    const fixture = await render();
+    action(fixture, 'Cancel stay').click();
+    fixture.detectChanges();
+    expect(action(fixture, 'Retry cancellation').disabled).toBe(false);
   });
 
   it('keeps a failed cancellation open and retryable', async () => {
