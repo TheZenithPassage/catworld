@@ -2,9 +2,17 @@ import { TestBed } from '@angular/core/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatSelectHarness } from '@angular/material/select/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import {
+  ActivatedRoute,
+  convertToParamMap,
+  NavigationEnd,
+  provideRouter,
+  Router,
+  Scroll,
+} from '@angular/router';
 import { BehaviorSubject, EMPTY, of, Subject } from 'rxjs';
 import { vi } from 'vitest';
+import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { PracticeAccess } from '../../../../core/practice/practice-access';
 import { EntityDetailDialogService } from '../../../../shared/entity-detail/entity-detail-dialog.service';
 import { StayApiService } from '../../services/stay-api.service';
@@ -81,6 +89,70 @@ describe('StaysOverviewPage server paging', () => {
         },
       ],
     }).compileComponents();
+  });
+
+  it('reveals verification failures and retries without moving a person who has interacted', async () => {
+    (TestBed.inject(ActivatedRoute).snapshot as { fragment: string }).fragment = 'verify-stay';
+    queryParams.next(convertToParamMap({ catId: 'c', dateFrom: '2099-01-01' }));
+    const events = new Subject<any>();
+    const router = TestBed.inject(Router);
+    const navigation = vi.spyOn(router, 'currentNavigation').mockReturnValue({ extras: {} } as any);
+    const eventStream = vi.spyOn(router, 'events', 'get').mockReturnValue(events);
+    const first = new Subject<any>();
+    const retry = new Subject<any>();
+    const interrupted = new Subject<any>();
+    api.getStayOverview
+      .mockReturnValueOnce(first)
+      .mockReturnValueOnce(retry)
+      .mockReturnValueOnce(interrupted);
+    const fixture = TestBed.createComponent(StaysOverviewPage);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const scroll = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      value: scroll,
+      configurable: true,
+    });
+    first.error(new Error('offline'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(scroll).not.toHaveBeenCalled();
+    events.next(new Scroll(new NavigationEnd(1, '/stays', '/stays'), null, null));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(fixture.debugElement.query(By.directive(SectionHelp)).componentInstance.ready()).toBe(
+      false,
+    );
+    (root.querySelector('app-ui-state button') as HTMLButtonElement).click();
+    retry.error(new Error('still offline'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(scroll).toHaveBeenCalledTimes(2);
+    (root.querySelector('app-ui-state button') as HTMLButtonElement).click();
+    fixture.componentInstance.cancelReveal();
+    interrupted.next({
+      items: [
+        {
+          id: 's',
+          status: 'RESERVED',
+          startAt: '2099-01-01T10:00:00',
+          endAt: '2099-01-02T10:00:00',
+          ownerId: 'o',
+          ownerName: 'Ada',
+          cats: [{ id: 'c', name: 'Milo' }],
+        },
+      ],
+      page: 0,
+      totalElements: 1,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(scroll).toHaveBeenCalledTimes(2);
+    expect(fixture.componentInstance.searchFilters().catId).toBe('c');
+    delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    navigation.mockRestore();
+    eventStream.mockRestore();
   });
 
   it('uses the states requested by a link without replacing the operator preference', () => {

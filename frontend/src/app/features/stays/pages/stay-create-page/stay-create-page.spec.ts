@@ -101,8 +101,13 @@ describe('StayCreatePage', () => {
     parseUrl: (url: string) => new DefaultUrlSerializer().parse(url),
     serializeUrl: (url: ReturnType<DefaultUrlSerializer['parse']>) =>
       new DefaultUrlSerializer().serialize(url),
-    createUrlTree: ([path]: string[], { queryParams }: { queryParams: Record<string, string> }) =>
-      new DefaultUrlSerializer().parse(path + '?' + new URLSearchParams(queryParams)),
+    createUrlTree: (
+      [path]: string[],
+      { queryParams, fragment }: { queryParams: Record<string, string>; fragment?: string },
+    ) =>
+      new DefaultUrlSerializer().parse(
+        path + '?' + new URLSearchParams(queryParams) + (fragment ? '#' + fragment : ''),
+      ),
   };
 
   const authSessionService = {
@@ -932,6 +937,7 @@ describe('StayCreatePage', () => {
       } else {
         const target = new URL(link!.href);
         expect(target.pathname).toBe('/stays');
+        expect(target.hash).toBe('#verify-stay');
         expect(Object.fromEntries(target.searchParams)).toEqual({
           catId: 'cat-1',
           dateFrom: '2099-01-02',

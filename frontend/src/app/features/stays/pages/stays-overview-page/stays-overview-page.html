@@ -8,6 +8,7 @@
           { topic: 'extendStay', practiceTask: 'task:extend-stay' },
         ]"
         section="stays"
+        [ready]="!verificationEntry"
         [intro]="['findStay', 'states', 'period']"
       />
     </div>
@@ -61,23 +62,25 @@
     }
   </p>
   @if (loading()) {
-    <app-ui-state kind="loading" [message]="text().stays.overview.loading"></app-ui-state>
+    <app-ui-state #results kind="loading" [message]="text().stays.overview.loading"></app-ui-state>
   } @else if (error()) {
     <app-ui-state
+      #results
       kind="error"
       [message]="error() ?? ''"
       [actionLabel]="text().stays.overview.retry"
-      (actionTriggered)="loadStays()"
+      (actionTriggered)="retry()"
     ></app-ui-state>
   } @else if (!stays().length && !selectedStay()) {
     <app-ui-state
+      #results
       kind="empty"
       [message]="
         globallyEmpty() ? text().stays.overview.empty : text().stays.overview.emptyFiltered
       "
     ></app-ui-state>
   } @else {
-    <div class="overview-list">
+    <div #results class="overview-list">
       @if (selectedStay(); as stay) {
         <div
           class="overview-card selected-row contextual-selection"
