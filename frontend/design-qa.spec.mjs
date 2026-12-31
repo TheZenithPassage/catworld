@@ -804,6 +804,7 @@ test.describe('Practice touch', () => {
     await page.locator('button[aria-describedby=practice-work-data]').click();
     await page.locator('.fc-daygrid-day').first().waitFor();
     await page.goto('/payments');
+    await expect(page.locator('[data-practice=received-stay-receipt-stay]')).toBeVisible();
     await page.locator('.help-entry').click();
     await page.getByText('Practicar esta sección', { exact: true }).click();
     const card = page.locator('.practice-stage-card');
