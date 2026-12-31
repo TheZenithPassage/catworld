@@ -1,3 +1,6 @@
+import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
+import { writeOutcomeUnconfirmed } from '../../../../shared/forms/write-outcome';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
@@ -42,6 +45,9 @@ export class VetCreatePage {
   private readonly creationFlow = inject(CreationFlowService);
 
   readonly text = this.i18nService.text;
+  private readonly runtime = inject(RuntimeConfigService);
+  private readonly practiceAccess = inject(PracticeAccess, { optional: true });
+  readonly canOpenList = () => !this.runtime.demoMode() && !this.practiceAccess?.active();
 
   readonly name = signal('');
   readonly address = signal('');
@@ -50,6 +56,7 @@ export class VetCreatePage {
   readonly notes = signal('');
 
   readonly submitting = signal(false);
+  readonly unconfirmed = signal(false);
   private readonly feedback = new VetFormFeedback(this, 'create');
   readonly fields = this.feedback.fields;
   readonly error = this.feedback.operationError;
@@ -57,6 +64,7 @@ export class VetCreatePage {
   submit(): void {
     if (this.submitting()) return;
     if (!this.feedback.validateDraft()) return;
+    this.unconfirmed.set(false);
 
     const request = this.feedback.request();
 
@@ -68,7 +76,14 @@ export class VetCreatePage {
         this.navigateAfterSuccess(vet.id);
       },
       error: (error: unknown) => {
-        this.feedback.saveFailure(error, request, this.text().vets.create.errors.createFailed);
+        this.unconfirmed.set(writeOutcomeUnconfirmed(error));
+        this.feedback.saveFailure(
+          error,
+          request,
+          this.unconfirmed()
+            ? this.text().vets.create.errors.createUnconfirmed
+            : this.text().vets.create.errors.createFailed,
+        );
         this.submitting.set(false);
       },
     });

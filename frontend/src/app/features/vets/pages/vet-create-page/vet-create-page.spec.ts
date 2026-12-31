@@ -284,6 +284,20 @@ describe('VetCreatePage', () => {
     expect(getMaterialErrorText()).toBe('');
   });
 
+  it('keeps the draft and explains an unconfirmed create without resending', () => {
+    vetApiService.createVet.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    component.name.set('Dr. Vet');
+    component.submit();
+    fixture.detectChanges();
+    expect(component.error()).toBe(component.text().vets.create.errors.createUnconfirmed);
+    expect(fixture.nativeElement.textContent).toContain(component.error());
+    expect(vetApiService.createVet).toHaveBeenCalledOnce();
+    const link = fixture.nativeElement.querySelector('a[target="_blank"]') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/vets');
+    expect(link.getAttribute('rel')).toContain('noopener');
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
   it('renders equivalent header and bottom actions through one submit path', () => {
     fixture.detectChanges();
     const submit = vi.spyOn(component, 'submit').mockImplementation(() => undefined);

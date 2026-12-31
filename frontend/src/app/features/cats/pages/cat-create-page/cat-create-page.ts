@@ -1,3 +1,6 @@
+import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
+import { writeOutcomeUnconfirmed } from '../../../../shared/forms/write-outcome';
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
@@ -115,6 +118,9 @@ export class CatCreatePage implements AfterViewInit {
   private readonly creationFlow = inject(CreationFlowService);
 
   readonly text = this.i18nService.text;
+  private readonly runtime = inject(RuntimeConfigService);
+  private readonly practiceAccess = inject(PracticeAccess, { optional: true });
+  readonly canOpenList = () => !this.runtime.demoMode() && !this.practiceAccess?.active();
 
   readonly ownerLookup = inject(OwnerLookupAdapter);
   readonly vetLookup = inject(VetLookupAdapter);
@@ -152,6 +158,7 @@ export class CatCreatePage implements AfterViewInit {
   protected readonly dateDrafts = signal<NonNullable<CatCreationDraft['dateDrafts']>>({});
 
   readonly submitting = signal(false);
+  readonly unconfirmed = signal(false);
   readonly error = createLanguageResetError(this.i18nService.language);
   readonly feedback = new CatFormFeedback(this, 'create');
 
@@ -250,6 +257,7 @@ export class CatCreatePage implements AfterViewInit {
 
   submit(): void {
     if (this.submitting()) return;
+    this.unconfirmed.set(false);
     if (this.catalogDraft.changedField()) {
       this.error.set(this.text().cats.form.catalogSelectionChanged);
       return;
@@ -333,15 +341,20 @@ export class CatCreatePage implements AfterViewInit {
         },
         error: (error: unknown) => {
           this.feedback.revealFirstError();
+          const catalogChanged = this.catalogDraft.markChanged(error);
+          const photoError = catPhotoErrorMessage(error, this.text().cats.photo.errors);
+          this.unconfirmed.set(!catalogChanged && !photoError && writeOutcomeUnconfirmed(error));
           this.error.set(
-            this.catalogDraft.markChanged(error)
+            catalogChanged
               ? this.text().cats.form.catalogSelectionChanged
-              : (catPhotoErrorMessage(error, this.text().cats.photo.errors) ??
+              : (photoError ??
                   formFieldError(
                     error,
                     this.text().cats.form,
                     this.text().validation,
-                    this.text().cats.create.errors.createFailed,
+                    this.unconfirmed()
+                      ? this.text().cats.create.errors.createUnconfirmed
+                      : this.text().cats.create.errors.createFailed,
                   )),
           );
         },

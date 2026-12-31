@@ -1,3 +1,6 @@
+import { RuntimeConfigService } from '../../../../core/config/runtime-config.service';
+import { PracticeAccess } from '../../../../core/practice/practice-access';
+import { writeOutcomeUnconfirmed } from '../../../../shared/forms/write-outcome';
 import { HelpTarget } from '../../../../shared/guidance/guidance';
 import { StayTip } from '../../../../shared/guidance/stay-tip';
 import { Component, inject, signal } from '@angular/core';
@@ -46,6 +49,9 @@ export class OwnerCreatePage {
   private readonly creationFlow = inject(CreationFlowService);
 
   readonly text = this.i18nService.text;
+  private readonly runtime = inject(RuntimeConfigService);
+  private readonly practiceAccess = inject(PracticeAccess, { optional: true });
+  readonly canOpenList = () => !this.runtime.demoMode() && !this.practiceAccess?.active();
 
   readonly fullName = signal('');
   readonly address = signal('');
@@ -57,6 +63,7 @@ export class OwnerCreatePage {
   readonly notes = signal('');
 
   readonly submitting = signal(false);
+  readonly unconfirmed = signal(false);
   private readonly feedback = new OwnerFormFeedback(this, 'create');
   readonly fields = this.feedback.fields;
   readonly error = this.feedback.operationError;
@@ -64,6 +71,7 @@ export class OwnerCreatePage {
   submit(): void {
     if (this.submitting()) return;
     if (!this.feedback.validateDraft()) return;
+    this.unconfirmed.set(false);
 
     const request = this.feedback.request();
 
@@ -75,7 +83,14 @@ export class OwnerCreatePage {
         this.navigateAfterSuccess(owner.id);
       },
       error: (error: unknown) => {
-        this.feedback.saveFailure(error, request, this.text().owners.create.errors.createFailed);
+        this.unconfirmed.set(writeOutcomeUnconfirmed(error));
+        this.feedback.saveFailure(
+          error,
+          request,
+          this.unconfirmed()
+            ? this.text().owners.create.errors.createUnconfirmed
+            : this.text().owners.create.errors.createFailed,
+        );
         this.submitting.set(false);
       },
     });

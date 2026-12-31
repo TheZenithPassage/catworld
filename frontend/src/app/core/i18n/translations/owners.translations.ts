@@ -34,6 +34,8 @@ export interface OwnersTranslations {
       fullNameRequired: string;
       primaryPhoneRequired: string;
       createFailed: string;
+      createUnconfirmed: string;
+      checkList: string;
       notesTooLong: string;
     };
   };
@@ -114,6 +116,9 @@ export const OWNERS_TRANSLATIONS = {
         fullNameRequired: 'Ingresá el nombre completo.',
         primaryPhoneRequired: 'Ingresá el teléfono principal.',
         createFailed: 'No pudimos crear el dueño. Volvé a intentarlo.',
+        createUnconfirmed:
+          'No pudimos confirmar si se creó la ficha. Revisá los datos en Dueños antes de volver a guardar.',
+        checkList: 'Abrir listado en otra pestaña',
         notesTooLong: 'Las notas no pueden superar los 10.000 caracteres',
       },
     },
@@ -192,6 +197,9 @@ export const OWNERS_TRANSLATIONS = {
         fullNameRequired: 'Enter the full name.',
         primaryPhoneRequired: 'Enter the primary phone number.',
         createFailed: 'We couldn’t create the owner. Try again.',
+        createUnconfirmed:
+          'We couldn’t confirm whether the profile was created. Check the details in Owners before saving again.',
+        checkList: 'Open list in a new tab',
         notesTooLong: 'Notes must not exceed 10,000 characters',
       },
     },

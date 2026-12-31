@@ -22,12 +22,17 @@
   <app-stay-tip [area]="workspace" related="newOwner" />
 
   <form id="owner-create-form" class="owner-form" (ngSubmit)="submit()">
-    @if (error(); as errorMessage) {
+    @if (unconfirmed() ? text().owners.create.errors.createUnconfirmed : error(); as errorMessage) {
       <app-ui-state
         kind="error"
         data-practice="owner-create-error"
         [message]="errorMessage"
       ></app-ui-state>
+      @if (unconfirmed() && canOpenList()) {
+        <a mat-stroked-button href="/owners" target="_blank" rel="noopener">
+          {{ text().owners.create.errors.checkList }}
+        </a>
+      }
     }
 
     <mat-form-field cwTask="newOwner" appearance="outline" data-practice="owner-create-name">
