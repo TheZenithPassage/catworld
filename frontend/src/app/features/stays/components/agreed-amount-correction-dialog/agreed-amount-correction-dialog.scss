@@ -52,6 +52,20 @@ mat-form-field {
   width: 100%;
   min-width: 0;
 }
+
+@media (max-height: 520px) {
+  :host(.correction-error-layout) {
+    overflow-y: auto;
+
+    form {
+      flex: none;
+    }
+
+    mat-dialog-content {
+      overflow: visible;
+    }
+  }
+}
 @media (max-width: 420px) {
   .price-breakdown > div {
     grid-template-columns: minmax(0, 1fr);
