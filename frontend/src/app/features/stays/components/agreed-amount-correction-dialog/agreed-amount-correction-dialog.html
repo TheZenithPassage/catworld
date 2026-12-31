@@ -10,7 +10,7 @@
   @let quote = previewState();
   @let visibleAmounts = currentAmounts();
   <mat-dialog-content class="dialog-fields">
-    @if (amountsChanged() || needsReview()) {
+    @if ((amountsChanged() || needsReview()) && confirmation() === null) {
       <dl class="price-breakdown">
         @if (currentStay().agreedAmount !== null) {
           <div>
@@ -29,6 +29,15 @@
           </div>
         }
       </dl>
+    }
+    @if (confirmation() === null && !contextUnavailable() && needsReview()) {
+      <app-ui-state
+        data-agreement-review
+        kind="error"
+        [message]="text().stays.pricingPage.amountsChanged"
+        [actionLabel]="text().stays.pricingPage.reviewAmounts"
+        (actionTriggered)="reviewCurrentAmounts(visibleAmounts)"
+      />
     }
     @if (firstPrice) {
       @if (stay.arrivalTransferRequired || stay.departureTransferRequired) {
@@ -247,6 +256,7 @@
       }
       @case ('failed') {
         <app-ui-state
+          data-agreement-refresh-failed
           kind="error"
           [message]="text().stays.pricingPage.refreshFailed"
           [actionLabel]="text().entityDetail.retry"
@@ -256,13 +266,6 @@
       @default {
         @if (contextUnavailable()) {
           <app-ui-state kind="error" [message]="text().stays.pricingPage.agreementContextChanged" />
-        } @else if (needsReview()) {
-          <app-ui-state
-            kind="error"
-            [message]="text().stays.pricingPage.amountsChanged"
-            [actionLabel]="text().stays.pricingPage.reviewAmounts"
-            (actionTriggered)="reviewCurrentAmounts(visibleAmounts)"
-          />
         }
       }
     }

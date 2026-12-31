@@ -1,9 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { DOCUMENT } from '@angular/common';
 import {
   Component,
   DestroyRef,
   ElementRef,
   computed,
+  effect,
   inject,
   signal,
   type Signal,
@@ -90,6 +92,7 @@ export class AgreedAmountCorrectionDialog {
   readonly stay = inject<AgreedAmountCorrectionDialogData>(MAT_DIALOG_DATA);
   private readonly i18n = inject(I18nService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
   private readonly feedback = new FormFeedback();
   private readonly quotePricing = viewChild(StayQuotePricing);
   private readonly content = viewChild(MatDialogContent, { read: ElementRef<HTMLElement> });
@@ -195,6 +198,23 @@ export class AgreedAmountCorrectionDialog {
   };
 
   constructor() {
+    effect(() => {
+      const state = this.confirmation();
+      const selector =
+        state === 'failed'
+          ? '[data-agreement-refresh-failed] [role="alert"]'
+          : state === null && this.needsReview()
+            ? '[data-agreement-review] [role="alert"]'
+            : null;
+      if (selector) {
+        this.feedback.report(selector, () => {
+          const active = this.document.activeElement;
+          return !!active?.closest(
+            '[data-practice="agreement-form-error"], app-agreed-amount-correction-dialog button[type="submit"]',
+          );
+        });
+      }
+    });
     if (this.stay.pricePending && !this.firstPrice) this.loadPreview();
     if (!this.stay.pricePending) {
       this.api
@@ -352,6 +372,7 @@ export class AgreedAmountCorrectionDialog {
           this.error.set(this.errorMessage(error));
           if (!this.pricePending() && this.isAmountFloorError(error)) {
             this.rejectedAmount.set(submittedAmount);
+            this.stay.retryConfirmation?.();
           }
           this.feedback.report(
             '[data-practice="agreement-form-error"] [role="alert"]',
@@ -397,6 +418,8 @@ export class AgreedAmountCorrectionDialog {
           if (stale) {
             this.price.refresh();
             this.quotePricing()?.refresh();
+          } else if (this.isAmountFloorError(error)) {
+            this.stay.retryConfirmation?.();
           }
           this.feedback.report('[data-first-price-error]');
         },

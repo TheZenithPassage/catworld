@@ -359,6 +359,164 @@ describe('AgreedAmountCorrectionDialog', () => {
       reason: 'Agreed with family',
     });
   });
+  it('refreshes current amounts after a floor rejection and preserves the draft for review', () => {
+    const currentStay = signal<Stay>({
+      ...stay,
+      agreedAmount: '80',
+      totalPaid: '50',
+      remainingAmount: '30',
+    });
+    const confirmation = signal<'loading' | 'failed' | null>(null);
+    const retryConfirmation = vi.fn(() => confirmation.set('loading'));
+    TestBed.overrideProvider(MAT_DIALOG_DATA, {
+      useValue: { ...currentStay(), currentStay, confirmation, retryConfirmation },
+    });
+    api.correctAgreedAmount
+      .mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: 'Agreed amount cannot be lower than active payments',
+            }),
+        ),
+      )
+      .mockReturnValueOnce(of(stay));
+    const component = TestBed.createComponent(AgreedAmountCorrectionDialog).componentInstance;
+    component.setAmount('60');
+    component.reason.set('Agreed with family');
+    component.submit();
+    expect(retryConfirmation).toHaveBeenCalledTimes(1);
+    expect(component.confirmationBlocked()).toBe(true);
+    expect(component.error()).toBe(component.text().stays.payments.errors.activeFloor);
+    currentStay.set({ ...currentStay(), totalPaid: '70', remainingAmount: '10' });
+    confirmation.set(null);
+    expect(component.needsReview()).toBe(true);
+    component.submit();
+    expect(api.correctAgreedAmount).toHaveBeenCalledTimes(1);
+    expect(component.amount()).toBe('60');
+    expect(component.reason()).toBe('Agreed with family');
+    component.reviewCurrentAmounts(component.currentAmounts());
+    expect(component.needsReview()).toBe(false);
+    expect(component.error()).toBe(component.text().stays.payments.errors.activeFloor);
+    component.setAmount('75');
+    expect(api.correctAgreedAmount).toHaveBeenCalledTimes(1);
+    component.submit();
+    expect(api.correctAgreedAmount).toHaveBeenLastCalledWith('s1', {
+      agreedAmount: '75',
+      reason: 'Agreed with family',
+    });
+  });
+  it('does not request another review when a floor rejection refresh finds unchanged amounts', () => {
+    const retryConfirmation = vi.fn();
+    TestBed.overrideProvider(MAT_DIALOG_DATA, { useValue: { ...stay, retryConfirmation } });
+    api.correctAgreedAmount.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: 'Agreed amount cannot be lower than active payments',
+          }),
+      ),
+    );
+    const component = TestBed.createComponent(AgreedAmountCorrectionDialog).componentInstance;
+    component.setAmount('10');
+    component.reason.set('Reason');
+    component.submit();
+    expect(retryConfirmation).toHaveBeenCalledTimes(1);
+    expect(component.needsReview()).toBe(false);
+    expect(component.confirmationBlocked()).toBe(false);
+  });
+  it.each([false, true])(
+    'reveals updated amounts without interrupting an edit (moved focus: %s)',
+    async (moved) => {
+      const opening = { ...stay, agreedAmount: '80', totalPaid: '50', remainingAmount: '30' };
+      const currentStay = signal<Stay>(opening);
+      const confirmation = signal<'loading' | 'failed' | null>(null);
+      TestBed.overrideProvider(MAT_DIALOG_DATA, {
+        useValue: {
+          ...opening,
+          currentStay,
+          confirmation,
+          retryConfirmation: () => confirmation.set('loading'),
+        },
+      });
+      api.correctAgreedAmount.mockReturnValue(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: 'Agreed amount cannot be lower than active payments',
+            }),
+        ),
+      );
+      const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+      const component = fixture.componentInstance;
+      component.setAmount('60');
+      component.reason.set('Reason');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      component.submit();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const root = fixture.nativeElement as HTMLElement;
+      const error = root.querySelector<HTMLElement>(
+        '[data-practice="agreement-form-error"] [role="alert"]',
+      )!;
+      expect(document.activeElement).toBe(error);
+      const reason = root.querySelector<HTMLTextAreaElement>('[name="correctionReason"]')!;
+      if (moved) reason.focus();
+      currentStay.set({ ...opening, totalPaid: '70', remainingAmount: '10' });
+      confirmation.set(null);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const review = root.querySelector<HTMLElement>('[data-agreement-review] [role="alert"]')!;
+      expect(review).not.toBeNull();
+      expect(document.activeElement).toBe(moved ? reason : review);
+      expect(error.isConnected).toBe(true);
+    },
+  );
+  it('keeps the rejection and draft while a refresh fails and can be retried', async () => {
+    const currentStay = signal<Stay>({
+      ...stay,
+      agreedAmount: '80',
+      totalPaid: '50',
+      remainingAmount: '30',
+    });
+    const confirmation = signal<'loading' | 'failed' | null>(null);
+    const retryConfirmation = vi.fn(() => confirmation.set('loading'));
+    TestBed.overrideProvider(MAT_DIALOG_DATA, {
+      useValue: { ...currentStay(), currentStay, confirmation, retryConfirmation },
+    });
+    api.correctAgreedAmount.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: 'Agreed amount cannot be lower than active payments',
+          }),
+      ),
+    );
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    const component = fixture.componentInstance;
+    component.setAmount('60');
+    component.reason.set('Reason');
+    component.submit();
+    confirmation.set('failed');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.error()).toBe(component.text().stays.payments.errors.activeFloor);
+    expect(component.confirmationBlocked()).toBe(true);
+    component.setAmount('75');
+    component.submit();
+    expect(api.correctAgreedAmount).toHaveBeenCalledTimes(1);
+    const retry = fixture.nativeElement.querySelector('app-ui-state button') as HTMLButtonElement;
+    expect(retry).not.toBeNull();
+    retry.click();
+    expect(retryConfirmation).toHaveBeenCalledTimes(2);
+    expect(component.amount()).toBe('75');
+    expect(component.reason()).toBe('Reason');
+  });
   it('protects correction fields while saving and restores the draft on failure', async () => {
     const pending = new Subject<Stay>();
     api.correctAgreedAmount.mockReturnValue(pending);
@@ -524,6 +682,80 @@ describe('AgreedAmountCorrectionDialog', () => {
       quoteVersion: 'first-price-version',
       pricingDecision: { agreedAmount: '90', reasonCode: 'DISCOUNT' },
     });
+  });
+
+  it('refreshes a first price rejected after another payment and requires review before retry', async () => {
+    const opening = {
+      ...pendingStay,
+      firstPricePending: true,
+      totalPaid: '20',
+      startAt: '2027-01-03T10:00:00',
+      endAt: '2027-01-05T10:00:00',
+    };
+    const currentStay = signal<Stay>(opening);
+    const confirmation = signal<'loading' | 'failed' | null>(null);
+    const retryConfirmation = vi.fn(() => confirmation.set('loading'));
+    TestBed.overrideProvider(MAT_DIALOG_DATA, {
+      useValue: { ...opening, currentStay, confirmation, retryConfirmation },
+    });
+    api.previewFirstPrice.mockReturnValue(
+      of({
+        version: 'v1',
+        numberOfNights: 2,
+        rateOptions: [],
+        rateTie: false,
+        selectedRateEffectiveFrom: null,
+        nightlyAmount: '50',
+        accommodationAmount: '100',
+        transferRate: null,
+        transferAmount: '0',
+        transferRateUnavailable: false,
+        litterMode: 'OMITTED',
+        litterAmount: '0',
+        litterEstimate: null,
+        adjustmentAmount: '0',
+        adjustmentReason: null,
+        subtotal: '100',
+        total: '100',
+        rounding: null,
+      }),
+    );
+    api.agreeFirstPrice
+      .mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: 'Agreed amount cannot be lower than active payments',
+            }),
+        ),
+      )
+      .mockReturnValueOnce(of({ ...opening, agreedAmount: '75' }));
+    const fixture = TestBed.createComponent(AgreedAmountCorrectionDialog);
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    component.price.choose({ agreedAmount: '60', reasonCode: 'SPECIAL_PRICE' });
+    fixture.detectChanges();
+    component.submit();
+    expect(retryConfirmation).toHaveBeenCalledTimes(1);
+    expect(component.error()).toBe(component.text().stays.payments.errors.activeFloor);
+    currentStay.set({ ...opening, totalPaid: '70' });
+    confirmation.set(null);
+    expect(component.needsReview()).toBe(true);
+    component.submit();
+    expect(api.agreeFirstPrice).toHaveBeenCalledTimes(1);
+    expect(component.price.decision()).toEqual({ agreedAmount: '60', reasonCode: 'SPECIAL_PRICE' });
+    component.reviewCurrentAmounts(component.currentAmounts());
+    component.price.choose({ agreedAmount: '75', reasonCode: 'SPECIAL_PRICE' });
+    fixture.detectChanges();
+    component.submit();
+    expect(api.agreeFirstPrice).toHaveBeenCalledTimes(2);
+    expect(api.agreeFirstPrice).toHaveBeenLastCalledWith(
+      's1',
+      expect.objectContaining({
+        pricingDecision: { agreedAmount: '75', reasonCode: 'SPECIAL_PRICE' },
+      }),
+    );
   });
 
   it('allows a first-price attempt while the preview loads and after a retryable failure', async () => {
