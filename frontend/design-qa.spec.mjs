@@ -1680,6 +1680,19 @@ test('Return to the previous guide field below the publication toolbar @gallery'
   expect([...unexpected]).toEqual([]);
 });
 
+function splitGuideWords(element) {
+  const text = element.firstChild;
+  const range = document.createRange();
+  // Keep the external-link arrow with the word it follows.
+  return [...text.data.matchAll(/\S+(?:\s+↗)?/g)]
+    .filter(({ index, 0: word }) => {
+      range.setStart(text, index);
+      range.setEnd(text, index + word.length);
+      return range.getClientRects().length > 1;
+    })
+    .map(([word]) => word);
+}
+
 test('Guide appearance and shared section @gallery', async ({ page }) => {
   await serveGuide(page);
   // Keep the actual gallery and sandbox while replacing the provider transport.
@@ -1728,17 +1741,7 @@ test('Guide appearance and shared section @gallery', async ({ page }) => {
   await page.locator('footer').waitFor();
   await inspect(page, 'guide');
   await page.setViewportSize({ width: 390, height: 844 });
-  const splitWords = await page.locator('.welcome h1').evaluate((heading) => {
-    const text = heading.firstChild;
-    const range = document.createRange();
-    return [...text.data.matchAll(/\S+/g)]
-      .filter(({ index, 0: word }) => {
-        range.setStart(text, index);
-        range.setEnd(text, index + word.length);
-        return range.getClientRects().length > 1;
-      })
-      .map(([word]) => word);
-  });
+  const splitWords = await page.locator('.welcome h1').evaluate(splitGuideWords);
   expect(splitWords, 'The illustration should leave room for ordinary words').toEqual([]);
   await page.getByRole('switch').click();
   await expect(page.getByRole('switch')).toBeChecked();
@@ -1794,8 +1797,15 @@ test('Guide appearance and shared section @gallery', async ({ page }) => {
   expect(playerRequest.searchParams.get('post')).toBe(permalink);
   expect(playerRequest.searchParams.get('origin')).toBe('null');
   expect(playerRequest.searchParams.get('base')).toBe('about:blank');
-  await expect(dialog.getByRole('link')).toHaveAttribute('href', permalink);
+  const externalLink = dialog.getByRole('link');
+  await expect(externalLink).toHaveAttribute('href', permalink);
   await expect(dialog.locator('img')).toBeVisible();
+  const fontSize = (element) => parseFloat(getComputedStyle(element).fontSize);
+  const normalSize = await externalLink.evaluate(fontSize);
+  const largerText = await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+  expect(await externalLink.evaluate(fontSize)).toBeGreaterThan(normalSize);
+  expect(await externalLink.evaluate(splitGuideWords), 'Memory link with larger text').toEqual([]);
+  await largerText.evaluate((style) => style.remove());
   await dialog.getByRole('button', { name: 'Cerrar recuerdo' }).click();
   await expect(page.locator('.memory-player')).toHaveCount(0);
   await expect(memory).toBeFocused();

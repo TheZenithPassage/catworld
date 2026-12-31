@@ -172,7 +172,7 @@ body:has(.memory-dialog[open]) {
 }
 
 .memory-close {
-  font-size: 1.65rem;
+  font-size: 26px;
   line-height: 1;
 }
 
@@ -246,13 +246,23 @@ body:has(.memory-dialog[open]) {
 
   .memory-preview {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: center;
     gap: 0.7rem;
   }
 
+  .memory-outbound {
+    flex: 1 1 6.2em;
+    min-width: min(100%, 6.2em);
+    justify-content: center;
+    text-align: center;
+    text-wrap: balance;
+  }
+
   .memory-preview .memory-cover {
-    width: min(48%, 12rem);
-    flex: none;
+    flex: 2 1 60px;
+    max-width: min(48%, 12rem);
   }
 
   .memory-preview .memory-cover img {
