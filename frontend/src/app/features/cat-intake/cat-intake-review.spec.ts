@@ -541,7 +541,23 @@ describe('CatIntakeReview', () => {
 
     root.querySelector<HTMLButtonElement>('[data-review-item]')!.click();
     fixture.detectChanges();
-    root.querySelector<HTMLButtonElement>('[data-dismiss-review]')!.click();
+    const dismissTrigger = () => root.querySelector<HTMLButtonElement>('[data-dismiss-review]')!;
+    dismissTrigger().focus();
+    dismissTrigger().click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const confirmation = root.querySelector('.dismiss-confirmation')!;
+    const continueReview = [...confirmation.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Seguir revisando',
+    )!;
+    expect(document.activeElement).toBe(continueReview);
+    continueReview.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(dismissTrigger());
+    expect(api.dismiss).not.toHaveBeenCalled();
+
+    dismissTrigger().click();
     fixture.detectChanges();
     expect(api.dismiss).not.toHaveBeenCalled();
     root.querySelector<HTMLButtonElement>('[data-confirm-dismiss]')!.click();
