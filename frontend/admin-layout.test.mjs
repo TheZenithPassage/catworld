@@ -256,6 +256,9 @@ test('Navigation, stays and catalog actions reflow', { timeout: 60_000 }, async 
 
   await newBooking.click();
   await page.waitForURL((url) => url.pathname === bookingPath);
+  // The pending-price content must be rendered before its row can be measured.
+  await page.locator('.pricing-panel-heading h3').waitFor({ state: 'visible' });
+  await page.locator('.pricing-panel > button').waitFor({ state: 'visible' });
   const row = page.locator('.date-transfer-row');
   await checkBookingRow(row, desktop.width);
   const deposit = page.locator('[name="depositAmount"]');
@@ -299,7 +302,8 @@ test('Navigation, stays and catalog actions reflow', { timeout: 60_000 }, async 
     assert.equal(route.request().postDataJSON().agreedAmount, '40000');
     return route.fulfill({
       status: 409,
-      contentType: 'text/plain',
+      // The backend sends an unquoted text body with this content type.
+      contentType: 'application/json',
       body: 'Agreed amount cannot be lower than active payments',
     });
   });
