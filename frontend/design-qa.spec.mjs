@@ -27,15 +27,17 @@ test.afterEach(async ({ page }, info) => {
     publications.get(page)?.finish();
 });
 
-async function inspect(page, name) {
+async function inspect(page, name, verifyCapture) {
   await test.step(name, async () => {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await checkActionRows(page.locator('.create-page-actions--bottom, .cw-action-row'));
     const screenshot = test.info().outputPath(name + '.png');
     const gallery = await publication(page, name);
+    await verifyCapture?.();
     const bytes =
       (await gallery?.screenshot(name, screenshot)) ??
       (await page.screenshot({ path: screenshot, animations: 'disabled', scale: 'css' }));
+    await verifyCapture?.();
     await test.info().attach(name, { path: screenshot });
     const { violations, incomplete } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -1277,7 +1279,73 @@ test('Review a rejected payment after the balance changes @gallery', async ({ pa
   await expect(dialog.locator('[name=paymentAmount]')).toHaveValue('25000');
   await expect(dialog.locator('[name=paymentNote]')).toHaveValue('Pago ficticio en preparación');
   await expect(date.locator('input[type=date]')).toHaveValue('2026-06-15');
-  await inspect(page, 'payment-balance-rejection');
+  const reason = dialog
+    .locator('[role=alert] p')
+    .filter({ hasText: 'El monto que ingresaste supera el saldo pendiente.' });
+  await expect(reason).toHaveCount(1);
+  // Check each rendered line by hit-testing it: a fixed dialog footer can cover text
+  // even when its bounding box is inside the viewport and Playwright considers it visible.
+  const unobscured = async () =>
+    page.evaluate(() => {
+      const dialog = document.querySelector('app-payment-action-dialog');
+      const reason = [...dialog.querySelectorAll('[role=alert] p')].find((node) =>
+        node.textContent.includes('El monto que ingresaste supera el saldo pendiente.'),
+      );
+      const review = [...dialog.querySelectorAll('button')].find((button) =>
+        /revisé los importes/i.test(button.innerText),
+      );
+      const amounts = [...dialog.querySelectorAll('[data-practice=payment-balances] dd')];
+      const checks = [reason, review, ...amounts];
+      return checks.map((element) => {
+        if (!element) return { text: 'missing', visible: false };
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const rects = [...range.getClientRects()].filter((rect) => rect.width && rect.height);
+        const visible =
+          rects.length > 0 &&
+          rects.every((rect) => {
+            if (
+              rect.left < 0 ||
+              rect.right > innerWidth ||
+              rect.top < 0 ||
+              rect.bottom > innerHeight
+            )
+              return false;
+            return [0.1, 0.5, 0.9].every((fraction) => {
+              const hit = document.elementFromPoint(
+                rect.left + rect.width * fraction,
+                rect.top + rect.height / 2,
+              );
+              return hit && (element === hit || element.contains(hit));
+            });
+          });
+        return { text: element.textContent.trim(), visible };
+      });
+    });
+  const verifyCapture = async () => {
+    const checks = await unobscured();
+    expect(checks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: expect.stringContaining('El monto que ingresaste supera el saldo pendiente.'),
+          visible: true,
+        }),
+      ]),
+    );
+    expect(checks.every(({ visible }) => visible)).toBe(true);
+  };
+  await inspect(page, 'payment-balance-rejection', verifyCapture);
+  for (const [width, height] of [
+    [1366, 768],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height });
+    expect(
+      (await unobscured()).every(({ visible }) => visible),
+      'Visible at ' + width,
+    ).toBe(true);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   expect(requests).toBe(1);
   await review.click();
   await expect(dialog.locator('button[type=submit]')).toBeEnabled();
