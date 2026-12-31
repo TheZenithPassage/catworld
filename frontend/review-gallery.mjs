@@ -112,6 +112,13 @@ export const gallerySteps = {
     ready: 'app-stay-memories-dialog .memory-composer button[aria-describedby="memory-video-hint"]',
     frameFrom: 'app-stay-memories-dialog mat-dialog-content',
   },
+  'payment-balance-rejection': {
+    title: 'Pago con saldo actualizado',
+    area: 'Pagos',
+    caption: 'Revisá los importes actualizados y cómo continuar sin perder el pago preparado.',
+    path: '/stays/sample-stay/pricing',
+    ready: 'app-payment-action-dialog [data-practice=payment-balances]',
+  },
   'outstanding-balance': {
     title: 'Saldo por cobrar',
     area: 'Pagos',
@@ -262,13 +269,22 @@ async function image(page, step, [width, height], existing) {
   const deposit = step === 'deposit';
   if (!existing) {
     await page.setViewportSize({ width, height });
-    // The navigation switches markup after the CSS breakpoint changes.
+    // Wait for the responsive markup and width transition. The frames below then
+    // let ResizeObserver and Angular redraw the navigation at its final size.
     await page.waitForFunction(
       () => {
         const sidebar = document.querySelector('.sidebar');
         return (
           !sidebar ||
-          Boolean(sidebar.querySelector('.app-brand')) === matchMedia('(min-width: 768px)').matches
+          (Boolean(sidebar.querySelector('.app-brand')) ===
+            matchMedia('(min-width: 768px)').matches &&
+            !sidebar
+              .getAnimations()
+              .some(
+                (animation) =>
+                  animation.transitionProperty === 'width' &&
+                  (animation.pending || animation.playState === 'running'),
+              ))
         );
       },
       undefined,
@@ -311,6 +327,35 @@ async function image(page, step, [width, height], existing) {
           innerHeight === height &&
           document.fonts.status === 'loaded' &&
           Boolean(element?.getClientRects().length) &&
+          (definition.path !== '/stays/sample-stay/pricing' ||
+            (() => {
+              const dialog = document.querySelector('app-payment-action-dialog');
+              const balances = element.innerText;
+              const review = [...dialog.querySelectorAll('button')].find((button) =>
+                /revisé los importes/i.test(button.innerText),
+              );
+              const onScreen = (node) => {
+                if (!node) return false;
+                const rect = node.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.bottom <= height;
+              };
+              return (
+                [...element.querySelectorAll('dd')].every(onScreen) &&
+                onScreen(review) &&
+                balances.includes('60.000') &&
+                balances.includes('50.000') &&
+                balances.includes('10.000') &&
+                !balances.includes('80.000') &&
+                dialog.querySelector('[name=paymentAmount]')?.value === '25000' &&
+                dialog.querySelector('[name=paymentNote]')?.value ===
+                  'Pago ficticio en preparación' &&
+                dialog.querySelector('input[type=date]')?.value === '2026-06-15' &&
+                dialog.querySelector('button[type=submit]')?.disabled &&
+                [...dialog.querySelectorAll('button')].some((button) =>
+                  /revisé los importes/i.test(button.innerText),
+                )
+              );
+            })()) &&
           (!definition.selectedText ||
             (selected?.value &&
               selected.selectionStart === 0 &&

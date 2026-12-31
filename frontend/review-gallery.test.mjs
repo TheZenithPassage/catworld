@@ -331,9 +331,12 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   await page.context().route('**/*', (route) => {
     const { origin, pathname: path } = new URL(route.request().url());
 
-    if (origin === admin && path === '/stays/quote') {
+    if (origin === admin && ['/stays/quote', '/payments'].includes(path)) {
       assert.equal(route.request().method(), 'GET');
-      return route.fulfill({ contentType: 'text/html', body: '<h1>Cotizar</h1>' });
+      return route.fulfill({
+        contentType: 'text/html',
+        body: path === '/payments' ? '<h1>Pagos</h1>' : '<h1>Cotizar</h1>',
+      });
     }
     assert.equal(origin, 'https://gallery.example.test');
     if (path === '/')
@@ -415,6 +418,20 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   await popup.getByRole('heading', { name: 'Cotizar' }).waitFor();
   assert.equal(popup.url(), admin + '/stays/quote');
   await popup.close();
+  assert.equal(jobs, 0);
+
+  assert.match(
+    await select({ head, key: 'catworld-payment-balance-rejection' }),
+    /versión comprobada puede verse distinta/,
+  );
+  assert.equal(await primary.innerText(), 'Pagos');
+  assert.equal(await primary.getAttribute('href'), admin + '/payments');
+  const paymentPopupPromise = page.waitForEvent('popup');
+  await primary.click();
+  const paymentPopup = await paymentPopupPromise;
+  await paymentPopup.getByRole('heading', { name: 'Pagos' }).waitFor();
+  assert.equal(paymentPopup.url(), admin + '/payments');
+  await paymentPopup.close();
   assert.equal(jobs, 0);
 
   for (const [key, name, url] of [

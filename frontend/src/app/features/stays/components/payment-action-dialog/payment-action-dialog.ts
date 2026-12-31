@@ -1,9 +1,12 @@
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   computed,
   DestroyRef,
+  ElementRef,
+  effect,
   inject,
   signal,
   type Signal,
@@ -74,18 +77,25 @@ export interface PaymentActionDialogData {
   ],
   templateUrl: './payment-action-dialog.html',
   styleUrl: './payment-action-dialog.scss',
-  host: { '(window:beforeunload)': 'confirmDocumentExit($event)' },
+  host: {
+    '(window:beforeunload)': 'confirmDocumentExit($event)',
+    '[class.payment-error-layout]': 'expandForError()',
+  },
 })
 export class PaymentActionDialog {
   private readonly api = inject(StayApiService);
   private readonly dialogRef = inject(MatDialogRef<PaymentActionDialog, PaymentActionDialogResult>);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly dateField = viewChild(TemporalPicker);
   private confirmation?: MatDialogRef<DiscardChangesDialog, boolean>;
   readonly data = inject<PaymentActionDialogData>(MAT_DIALOG_DATA);
   private readonly i18n = inject(I18nService);
   private readonly feedback = new FormFeedback();
+  private retryHadFocus = false;
+  private submitHadFocus = false;
   readonly text = this.i18n.text;
   readonly currentStay = computed(() => this.data.currentStay?.() ?? this.data.stay);
   readonly currentPayment = computed(() =>
@@ -102,6 +112,7 @@ export class PaymentActionDialog {
         .join(', ') || this.text().stays.emptyValue,
   );
   private readonly enteredAmount = signal<string | null>(null);
+  private amountRejection: string | null = null;
   private readonly originalAmount = computed(() =>
     this.data.mode === 'edit' ? (this.currentPayment()?.amount ?? '') : '',
   );
@@ -112,6 +123,7 @@ export class PaymentActionDialog {
   readonly submitting = signal(false);
   readonly unconfirmedRegistration = signal<PaymentRegistrationRequest | null>(null);
   readonly availability = computed(() => this.data.availability?.() ?? null);
+  readonly checkingRejectedBalance = signal(false);
   readonly paymentUnavailable = computed(
     () => this.data.mode !== 'register' && this.currentPayment()?.state !== 'ACTIVE',
   );
@@ -135,7 +147,8 @@ export class PaymentActionDialog {
       this.stayChanged() ||
       this.needsReview(),
   );
-  readonly attempted = signal(false);
+  readonly attempted = this.feedback.attempted;
+  readonly expandForError = signal(false);
   readonly error = createLanguageResetError(this.i18n.language);
   readonly amountValid = computed(() => /^(?!0+$)\d{1,19}$/.test(this.amount()));
   readonly amountUnchanged = computed(
@@ -154,6 +167,35 @@ export class PaymentActionDialog {
   };
 
   constructor() {
+    effect(() => {
+      if (!this.checkingRejectedBalance()) return;
+      const state = this.availability();
+      if (state === 'failed' || state === 'forbidden' || state === null) {
+        const selector =
+          state === 'failed'
+            ? '[data-payment-refresh-failed] [role="alert"]'
+            : state === 'forbidden' || this.paymentUnavailable() || this.stayChanged()
+              ? '[data-payment-unavailable] [role="alert"]'
+              : this.needsReview()
+                ? '[data-payment-review] [role="alert"]'
+                : '[data-practice="payment-form-error"] [role="alert"]';
+        this.feedback.report(selector, () => {
+          const active = this.document.activeElement;
+          const shouldFocus =
+            (!!active &&
+              this.host.contains(active) &&
+              (active.matches('button[type="submit"]') ||
+                !!active.closest('[data-payment-refresh-failed]'))) ||
+            ((this.retryHadFocus || this.submitHadFocus) && active === this.document.body);
+          this.retryHadFocus = false;
+          this.submitHadFocus = false;
+          return shouldFocus;
+        });
+      }
+      if (state === null) {
+        this.checkingRejectedBalance.set(false);
+      }
+    });
     this.dialogRef.disableClose = true;
     merge(
       this.dialogRef.backdropClick(),
@@ -229,6 +271,15 @@ export class PaymentActionDialog {
 
   setAmount(amount: string): void {
     this.enteredAmount.set(amount);
+    if (this.amountRejection !== null && amount !== this.amountRejection) {
+      this.amountRejection = null;
+      this.error.set(null);
+    }
+  }
+
+  retryAvailability(): void {
+    this.retryHadFocus = !!this.document.activeElement?.closest('[data-payment-refresh-failed]');
+    this.data.retryAvailability?.();
   }
 
   reviewCurrentAmounts(visibleContext: string): void {
@@ -239,7 +290,17 @@ export class PaymentActionDialog {
       visibleContext !== this.currentContext()
     )
       return;
+    const active = this.document.activeElement;
+    const reviewing = !!active?.closest('[data-payment-review]');
     this.reviewedContext.set(visibleContext);
+    if (reviewing) {
+      this.feedback.report(
+        this.data.mode === 'annul' ? '[name="paymentReason"]' : '[name="paymentAmount"]',
+        () =>
+          this.document.activeElement === this.document.body ||
+          this.document.activeElement === active,
+      );
+    }
   }
 
   private stayDetails(stay: Stay): string {
@@ -259,10 +320,20 @@ export class PaymentActionDialog {
   submit(): void {
     if (this.submitDisabled()) return;
     this.attempted.set(true);
+    this.amountRejection = null;
     this.error.set(null);
-    if (!this.valid()) return;
+    if (!this.valid()) {
+      this.expandForError.set(true);
+      this.feedback.revealFirstError();
+      return;
+    }
+    const active = this.document.activeElement;
+    this.submitHadFocus =
+      active === this.document.body ||
+      (!!active && this.host.contains(active) && active.matches('button[type="submit"]'));
     this.submitting.set(true);
     const payment = this.currentPayment();
+    const submittedAmount = this.amount();
     const registration =
       this.data.mode === 'register'
         ? {
@@ -292,13 +363,36 @@ export class PaymentActionDialog {
       next: (stay) => this.dialogRef.close(stay),
       error: (error) => {
         this.submitting.set(false);
+        this.expandForError.set(true);
+        const refreshBalance =
+          this.data.mode !== 'annul' &&
+          this.isOverpaymentRejection(error) &&
+          !!this.data.retryAvailability;
         if (registration && !this.data.practice && stayWriteOutcomeUnknown(error)) {
           this.unconfirmedRegistration.set(registration);
           this.feedback.report('[data-registration-outcome] [role="alert"]');
         } else {
           this.error.set(this.errorMessage(error));
+          if (
+            this.data.mode !== 'annul' &&
+            error instanceof HttpErrorResponse &&
+            error.status === 409 &&
+            this.backendMessage(error.error).toLowerCase().includes('exceed')
+          ) {
+            this.amountRejection = submittedAmount;
+          }
+          if (!refreshBalance) {
+            this.feedback.report(
+              '[data-practice="payment-form-error"] [role="alert"]',
+              () => !!this.error(),
+            );
+          }
         }
         this.data.writeStateChange?.(false);
+        if (refreshBalance) {
+          this.checkingRejectedBalance.set(true);
+          this.data.retryAvailability?.();
+        }
       },
     });
   }
@@ -308,6 +402,15 @@ export class PaymentActionDialog {
     if (this.data.mode === 'register') return Boolean(this.paymentDate());
     if (!this.currentPayment() || !this.reason().trim()) return false;
     return this.data.mode === 'annul' || !this.amountUnchanged();
+  }
+
+  private isOverpaymentRejection(error: unknown): boolean {
+    if (!(error instanceof HttpErrorResponse) || error.status !== 409) return false;
+    const message = this.backendMessage(error.error).toLowerCase();
+    return (
+      message.includes('exceed') &&
+      !message.includes('payment total exceeds the supported monetary amount')
+    );
   }
   private errorMessage(error: unknown): string {
     const copy = this.text().stays.payments.errors;
@@ -319,7 +422,7 @@ export class PaymentActionDialog {
       const value = this.backendMessage(error.error).toLowerCase();
       if (value.includes('payment total exceeds the supported monetary amount'))
         return copy.totalLimit;
-      if (value.includes('exceed')) {
+      if (this.isOverpaymentRejection(error)) {
         if (this.data.mode === 'register') return copy.registerOverpayment;
         if (this.data.mode === 'edit') return copy.editOverpayment;
         return copy.overpayment;

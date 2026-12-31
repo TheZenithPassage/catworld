@@ -35,6 +35,7 @@
     ['catworld-stay-dialog', stays],
     ['catworld-stay-memory', ['/stays?statusFilter=CHECKED_OUT', 'Estadías finalizadas']],
     ['catworld-outstanding-balance', ['/payments', 'Pagos']],
+    ['catworld-payment-balance-rejection', ['/payments', 'Pagos']],
     ['catworld-intake-inbox', intake],
     ['catworld-intake-review', intake],
     ['catworld-guide-editor-return', ['/web-publica', 'Editor de la web pública']],
