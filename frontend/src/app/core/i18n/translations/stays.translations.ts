@@ -219,6 +219,8 @@ export interface StaysTranslations {
     cancelling: string;
     retry: string;
     failed: string;
+    noLongerReserved: string;
+    reviewStatus: string;
     contextLoadFailed: string;
   };
   overview: {
@@ -596,6 +598,9 @@ export const STAYS_TRANSLATIONS = {
       cancelling: 'Cancelando...',
       retry: 'Reintentar cancelación',
       failed: 'No pudimos cancelar la estadía. Volvé a intentarlo.',
+      noLongerReserved:
+        'No se canceló la estadía porque ya no está reservada. Revisá su estado actual.',
+      reviewStatus: 'Revisar estado',
       contextLoadFailed:
         'No se pudieron cargar los gatos de la estadía. Intentá cancelar de nuevo.',
     },
@@ -973,6 +978,9 @@ export const STAYS_TRANSLATIONS = {
       cancelling: 'Cancelling...',
       retry: 'Retry cancellation',
       failed: 'We couldn’t cancel the stay. Try again.',
+      noLongerReserved:
+        'The stay was not cancelled because it is no longer reserved. Check its current status.',
+      reviewStatus: 'Check status',
       contextLoadFailed: "The stay's cats could not be loaded. Try cancelling again.",
     },
     overview: {

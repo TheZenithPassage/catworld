@@ -1,4 +1,5 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, inject, signal, ViewChild } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import {
@@ -41,6 +42,12 @@ export class StayCancellationDialog {
   readonly text = this.i18n.text;
   readonly submitting = signal(false);
   readonly failed = signal(false);
+  readonly noLongerReserved = signal(false);
+
+  @ViewChild('failureMessage')
+  set failureMessage(message: ElementRef<HTMLElement> | undefined) {
+    message?.nativeElement.focus();
+  }
 
   constructor() {
     inject(AuthSessionService)
@@ -60,11 +67,11 @@ export class StayCancellationDialog {
   }
 
   dismiss(): void {
-    if (!this.submitting()) this.dialogRef.close(false);
+    if (!this.submitting()) this.dialogRef.close(this.noLongerReserved() ? 'recheck' : false);
   }
 
   confirm(): void {
-    if (this.expired || this.submitting()) return;
+    if (this.expired || this.submitting() || this.noLongerReserved()) return;
     this.submitting.set(true);
     this.failed.set(false);
     this.dialogRef.disableClose = true;
@@ -78,10 +85,16 @@ export class StayCancellationDialog {
       )
       .subscribe({
         next: () => this.dialogRef.close(true),
-        error: () => {
+        error: (error: unknown) => {
           // A lost response after a lock cannot authorize retrying old dates.
           if (this.expired) this.dialogRef.close('recheck');
-          else this.failed.set(true);
+          else if (
+            error instanceof HttpErrorResponse &&
+            error.status === 409 &&
+            error.error === 'Only a reserved stay can be cancelled'
+          ) {
+            this.noLongerReserved.set(true);
+          } else this.failed.set(true);
         },
       });
   }

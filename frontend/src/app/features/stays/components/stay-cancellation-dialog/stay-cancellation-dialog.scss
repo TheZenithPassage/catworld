@@ -1,5 +1,8 @@
+@use '../../../../shared/dialog-layout' as dialog-layout;
+
+@include dialog-layout.scrollable(':host');
+
 :host {
-  display: block;
   min-width: 0;
   max-width: 34rem;
 }
