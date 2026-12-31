@@ -322,6 +322,7 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(5000);
   let jobs = 0;
+  let hasEmptyStay = true;
   const checked = 'a'.repeat(40);
   const head = 'b'.repeat(40);
   let candidate = checked;
@@ -353,7 +354,7 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
             <form method="dialog"><button>Cerrar</button></form>
             <p id="viewsIntro">Estas vistas se abren en otra pestaña.</p>
             <a id="testStay" href="${admin}/stays/new?example=stay" target="_blank">Crear estadía para Frida</a>
-            <a href="${admin}/stays/new" target="_blank">Crear estadía desde cero</a>
+            ${hasEmptyStay ? `<a href="${admin}/stays/new" target="_blank">Crear estadía desde cero</a>` : ''}
             <a href="${admin}/" target="_blank">Administración</a>
             <a id="testForm" href="${form}" target="_blank">Ficha para la familia</a>
             <p id="formExpired" hidden>La ficha venció.</p>
@@ -429,6 +430,8 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
     ['catworld-guide-editor-return', 'Editor de la web pública', admin + '/web-publica'],
     ['catworld-guide', 'Web pública', web + '/'],
     ['catworld-stay-empty', 'Crear estadía desde cero', admin + '/stays/new'],
+    ['catworld-stay-create-unconfirmed', 'Crear estadía desde cero', admin + '/stays/new'],
+    ['catworld-stay-empty', 'Crear estadía desde cero', admin + '/stays/new'],
     ['catworld-stay-deposit', 'Crear estadía para Frida', admin + '/stays/new?example=stay'],
     ['catworld-family-request', 'Ficha para la familia', form],
   ]) {
@@ -436,7 +439,26 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
     assert.equal(await primary.innerText(), name);
     assert.equal(await primary.getAttribute('href'), url);
     assert.equal(await page.getByRole('link', { name, exact: true }).count(), 1);
+    assert.equal(
+      await page
+        .locator('#privateViews a')
+        .evaluateAll((links, url) => links.filter((link) => link.href === url).length, url),
+      1,
+    );
+    assert.equal(jobs, 0);
   }
+  assert.deepEqual(
+    await page
+      .locator('#privateViews a')
+      .evaluateAll((links) => links.map((link) => link.textContent)),
+    [
+      'Ficha para la familia',
+      'Crear estadía para Frida',
+      'Crear estadía desde cero',
+      'Administración',
+      'Web pública',
+    ],
+  );
   await page.evaluate(() => {
     document.querySelector('#testForm').hidden = true;
     document.querySelector('#formExpired').hidden = false;
@@ -496,4 +518,13 @@ test('the mobile update dialog checks status on open, starts on tap and retains 
   await page.getByText('Web pública · aaaaaaaa · disponible').waitFor();
   assert.equal(jobs, 1);
   assert.equal(await start.isEnabled(), true);
+
+  hasEmptyStay = false;
+  await page.reload();
+  await page.locator('#openViews').click();
+  await select({ head, key: 'catworld-stay-create-unconfirmed' });
+  assert.equal(await primary.innerText(), 'Crear estadía');
+  assert.equal(await primary.getAttribute('href'), admin + '/stays/new');
+  assert.equal(await frida.getAttribute('href'), admin + '/stays/new?example=stay');
+  assert.equal(jobs, 1);
 });
