@@ -39,6 +39,7 @@ import { STAY_MEMORIES_TRANSLATIONS } from '../../core/i18n/translations/stay-me
 import { PracticeAccess } from '../../core/practice/practice-access';
 import { openDiscardChangesDialog } from '../../shared/discard-changes-dialog/discard-changes-dialog';
 import { FormFeedback } from '../../shared/forms/form-field-error';
+import { writeOutcomeUnconfirmed } from '../../shared/forms/write-outcome';
 import { PermanentDeletionConfirmationDialog } from '../../shared/permanent-deletion/permanent-deletion-confirmation-dialog';
 import { UiStateComponent } from '../../shared/ui-state/ui-state';
 import { catPhotoErrorKey } from '../cats/utils/cat-photo-error';
@@ -909,6 +910,16 @@ export class PublicSiteEditor {
       )
       .subscribe({
         next: (manifest) => {
+          if (
+            !manifest ||
+            !Array.isArray(manifest.photos) ||
+            (action === 'guide' && !manifest.guide)
+          ) {
+            const key = action === 'guide' ? 'guideUnconfirmed' : 'photoUnconfirmed';
+            if (action === 'guide') this.guideError.set({ key });
+            else this.photoError.set({ key, id: photoId });
+            return;
+          }
           this.photos.set(manifest.photos);
           apply(manifest);
         },
@@ -945,6 +956,8 @@ export class PublicSiteEditor {
 
   private writeError(action: WriteAction, error: unknown): ErrorKey {
     const status = this.statusOf(error);
+    if (writeOutcomeUnconfirmed(error))
+      return action === 'guide' ? 'guideUnconfirmed' : 'photoUnconfirmed';
     if (status === 403) return 'forbidden';
     if (action !== 'guide' && status === 404) return 'missingPhoto';
     if (action === 'guide') {

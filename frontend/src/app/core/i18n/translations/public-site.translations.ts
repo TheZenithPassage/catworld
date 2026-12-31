@@ -12,6 +12,7 @@ export const PUBLIC_SITE_TRANSLATIONS = {
     savingGuide: 'Publicando…',
     guideSaved: 'Se publicaron los cambios.',
     openCurrentGuide: 'Editar la guía actual en otra pestaña',
+    checkCurrentGuide: 'Abrir guía en otra pestaña',
     guideUploadFailed: (detail: string) => `El último intento de publicación falló. ${detail}`,
     tabs: { home: 'La guardería', packing: 'Qué llevar', arrival: 'Llegada y retiro' },
     opening: 'Presentación',
@@ -98,6 +99,10 @@ export const PUBLIC_SITE_TRANSLATIONS = {
     errors: {
       load: 'No pudimos cargar el contenido de la web pública.',
       guide: 'No pudimos publicar la guía. Volvé a intentarlo.',
+      guideUnconfirmed:
+        'No pudimos confirmar la publicación. Revisá la guía actual antes de repetirla. Tu borrador sigue acá.',
+      photoUnconfirmed:
+        'No pudimos confirmar el cambio. Revisá «Fotos del lugar» antes de repetirlo. Tus cambios siguen acá.',
       guideConflict:
         'La guía publicada cambió. Tu borrador sigue en esta pestaña. Pasá los cambios que quieras conservar a la guía actual.',
       invalidGuide: 'No pudimos publicar la guía. Revisá los textos y los archivos adjuntos.',
@@ -130,6 +135,7 @@ export const PUBLIC_SITE_TRANSLATIONS = {
     savingGuide: 'Publishing…',
     guideSaved: 'Changes published.',
     openCurrentGuide: 'Edit the current guide in a new tab',
+    checkCurrentGuide: 'Open guide in another tab',
     guideUploadFailed: (detail: string) => `The last publishing attempt failed. ${detail}`,
     tabs: {
       home: 'The boarding facility',
@@ -219,6 +225,10 @@ export const PUBLIC_SITE_TRANSLATIONS = {
     errors: {
       load: 'We couldn’t load the public website content.',
       guide: 'We couldn’t publish the guide. Try again.',
+      guideUnconfirmed:
+        'We could not confirm publication. Check the current guide before trying again. Your draft is still here.',
+      photoUnconfirmed:
+        'We could not confirm the change. Check “Facility photos” before trying again. Your changes are still here.',
       guideConflict:
         'The published guide changed. Your draft is still in this tab. Carry over the changes you want to keep to the current guide.',
       invalidGuide: 'We couldn’t publish the guide. Check the text and attached files.',
