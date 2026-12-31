@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
   signal,
   type Signal,
@@ -116,6 +117,7 @@ export class PaymentActionDialog {
   readonly submitting = signal(false);
   readonly unconfirmedRegistration = signal<PaymentRegistrationRequest | null>(null);
   readonly availability = computed(() => this.data.availability?.() ?? null);
+  readonly checkingRejectedBalance = signal(false);
   readonly paymentUnavailable = computed(
     () => this.data.mode !== 'register' && this.currentPayment()?.state !== 'ACTIVE',
   );
@@ -159,6 +161,11 @@ export class PaymentActionDialog {
   };
 
   constructor() {
+    effect(() => {
+      if (this.checkingRejectedBalance() && this.availability() === null) {
+        this.checkingRejectedBalance.set(false);
+      }
+    });
     this.dialogRef.disableClose = true;
     merge(
       this.dialogRef.backdropClick(),
@@ -327,6 +334,14 @@ export class PaymentActionDialog {
           );
         }
         this.data.writeStateChange?.(false);
+        if (
+          this.data.mode !== 'annul' &&
+          this.isOverpaymentRejection(error) &&
+          this.data.retryAvailability
+        ) {
+          this.checkingRejectedBalance.set(true);
+          this.data.retryAvailability?.();
+        }
       },
     });
   }
@@ -336,6 +351,15 @@ export class PaymentActionDialog {
     if (this.data.mode === 'register') return Boolean(this.paymentDate());
     if (!this.currentPayment() || !this.reason().trim()) return false;
     return this.data.mode === 'annul' || !this.amountUnchanged();
+  }
+
+  private isOverpaymentRejection(error: unknown): boolean {
+    if (!(error instanceof HttpErrorResponse) || error.status !== 409) return false;
+    const message = this.backendMessage(error.error).toLowerCase();
+    return (
+      message.includes('exceed') &&
+      !message.includes('payment total exceeds the supported monetary amount')
+    );
   }
   private errorMessage(error: unknown): string {
     const copy = this.text().stays.payments.errors;
@@ -347,7 +371,7 @@ export class PaymentActionDialog {
       const value = this.backendMessage(error.error).toLowerCase();
       if (value.includes('payment total exceeds the supported monetary amount'))
         return copy.totalLimit;
-      if (value.includes('exceed')) {
+      if (this.isOverpaymentRejection(error)) {
         if (this.data.mode === 'register') return copy.registerOverpayment;
         if (this.data.mode === 'edit') return copy.editOverpayment;
         return copy.overpayment;

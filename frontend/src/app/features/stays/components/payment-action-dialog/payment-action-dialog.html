@@ -19,36 +19,38 @@
             <dd>{{ catNames() }}</dd>
           </div>
         </dl>
-        <dl class="payment-balances" data-practice="payment-balances">
-          @if (currentPayment(); as payment) {
+        @if (!checkingRejectedBalance() || availability() === null) {
+          <dl class="payment-balances" data-practice="payment-balances">
+            @if (currentPayment(); as payment) {
+              <div>
+                <dt>{{ copy.payments.currentAmount }}</dt>
+                <dd>{{ formatAmount(payment.amount) }}</dd>
+              </div>
+            }
             <div>
-              <dt>{{ copy.payments.currentAmount }}</dt>
-              <dd>{{ formatAmount(payment.amount) }}</dd>
+              <dt>{{ copy.pricing.agreement }}</dt>
+              <dd>
+                @if (stay.pricePending) {
+                  {{ copy.pricing.pricePending }}
+                } @else if (stay.agreedAmount !== null) {
+                  {{ formatAmount(stay.agreedAmount) }}
+                } @else {
+                  {{ copy.pricing.unavailable }}
+                }
+              </dd>
             </div>
-          }
-          <div>
-            <dt>{{ copy.pricing.agreement }}</dt>
-            <dd>
-              @if (stay.pricePending) {
-                {{ copy.pricing.pricePending }}
-              } @else if (stay.agreedAmount !== null) {
-                {{ formatAmount(stay.agreedAmount) }}
-              } @else {
-                {{ copy.pricing.unavailable }}
-              }
-            </dd>
-          </div>
-          <div>
-            <dt>{{ copy.pricing.totalPaid }}</dt>
-            <dd>{{ formatAmount(stay.totalPaid) }}</dd>
-          </div>
-          @if (stay.remainingAmount !== null) {
             <div>
-              <dt>{{ copy.pricing.remaining }}</dt>
-              <dd>{{ formatAmount(stay.remainingAmount) }}</dd>
+              <dt>{{ copy.pricing.totalPaid }}</dt>
+              <dd>{{ formatAmount(stay.totalPaid) }}</dd>
             </div>
-          }
-        </dl>
+            @if (stay.remainingAmount !== null) {
+              <div>
+                <dt>{{ copy.pricing.remaining }}</dt>
+                <dd>{{ formatAmount(stay.remainingAmount) }}</dd>
+              </div>
+            }
+          </dl>
+        }
       </div>
     }
     @if (data.mode !== 'annul') {
