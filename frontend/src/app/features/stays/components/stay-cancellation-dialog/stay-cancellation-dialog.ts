@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, signal, ViewChild } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
@@ -15,6 +15,7 @@ import { AuthSessionService } from '../../../../core/auth/auth-session.service';
 import { I18nService } from '../../../../core/i18n/i18n.service';
 import { BusinessTimeService } from '../../../../core/time/business-time.service';
 import { StayApiService } from '../../services/stay-api.service';
+import { FormFeedback } from '../../../../shared/forms/form-field-error';
 
 export type StayCancellationResult = boolean | 'recheck';
 
@@ -44,10 +45,7 @@ export class StayCancellationDialog {
   readonly failed = signal(false);
   readonly noLongerReserved = signal(false);
 
-  @ViewChild('failureMessage')
-  set failureMessage(message: ElementRef<HTMLElement> | undefined) {
-    message?.nativeElement.focus();
-  }
+  private readonly feedback = new FormFeedback();
 
   constructor() {
     inject(AuthSessionService)
@@ -95,6 +93,7 @@ export class StayCancellationDialog {
           ) {
             this.noLongerReserved.set(true);
           } else this.failed.set(true);
+          if (!this.expired) this.feedback.revealFirstError();
         },
       });
   }

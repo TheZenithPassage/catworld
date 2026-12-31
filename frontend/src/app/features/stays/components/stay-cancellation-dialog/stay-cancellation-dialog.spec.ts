@@ -117,7 +117,7 @@ describe('StayCancellationDialog', () => {
     action(fixture, 'Cancel stay').click();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      'The stay was not cancelled because it is no longer reserved',
+      'This stay can no longer be cancelled here',
     );
     expect(fixture.nativeElement.textContent).toContain('Milo, Nina (Ada Lovelace)');
     expect(fixture.nativeElement.textContent).not.toContain('Retry cancellation');
