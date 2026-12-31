@@ -28,7 +28,7 @@ export const copy = {
   pendingCatContext: (name) => `${name} · `,
   completePartial: 'Volver y completar',
   sendPartial: 'Enviar igual',
-  validationAdvisory: 'Revisá los campos marcados antes de enviar la ficha.',
+  validationAdvisory: 'Revisá los campos marcados.',
   unavailable:
     'Este enlace no está disponible. Si ya enviaste la ficha, consultá con CatWorld. Si todavía tenés que completarla, pedile un enlace nuevo.',
   onlyYear: 'Solo sé el año',
