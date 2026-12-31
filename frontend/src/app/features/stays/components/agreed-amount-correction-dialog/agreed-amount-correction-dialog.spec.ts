@@ -511,12 +511,18 @@ describe('AgreedAmountCorrectionDialog', () => {
     expect(api.agreeFirstPrice).not.toHaveBeenCalled();
 
     component.price.choose({ agreedAmount: '90', reasonCode: 'OTHER', reason: ' Agreed ' });
+    expect(component.price.request()).toEqual({
+      agreedAmount: '90',
+      reasonCode: 'OTHER',
+      reason: 'Agreed',
+    });
+    component.price.choose({ agreedAmount: '90', reasonCode: 'DISCOUNT' });
     component.submit();
     expect(api.previewPendingPrice).not.toHaveBeenCalled();
     expect(api.agreeFirstPrice).toHaveBeenCalledWith('s1', {
       quote: expect.objectContaining({ startAt: newPendingStay.startAt, catCount: 1 }),
       quoteVersion: 'first-price-version',
-      pricingDecision: { agreedAmount: '90', reasonCode: 'OTHER', reason: 'Agreed' },
+      pricingDecision: { agreedAmount: '90', reasonCode: 'DISCOUNT' },
     });
   });
 
