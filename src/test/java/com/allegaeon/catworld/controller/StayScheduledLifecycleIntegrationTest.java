@@ -46,6 +46,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -93,7 +94,8 @@ class StayScheduledLifecycleIntegrationTest {
         clock.current = Instant.parse("2030-06-01T23:00:00Z");
         detail(stayId, "CHECKED_IN", true, false);
         mvc.perform(patch("/api/stays/{id}/cancel", stayId).with(user(admin.getUsername()).roles("ADMIN")))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(content().string("Only a reserved stay can be cancelled"));
         clock.current = Instant.parse("2030-06-02T01:44:59Z");
         edit(stayId, "2030-06-01T20:00", "2030-06-01T22:45")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.notes").value("Carrier by the door"));
@@ -108,7 +110,9 @@ class StayScheduledLifecycleIntegrationTest {
         mvc.perform(get("/api/stays/{id}", stayId).with(user(staff.getUsername()).roles("STAFF")))
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist(StayController.STAYS_REFRESH_HEADER));
-        edit(stayId, "2030-06-01T20:00", "2030-06-01T23:00").andExpect(status().isConflict());
+        edit(stayId, "2030-06-01T20:00", "2030-06-01T23:00")
+                .andExpect(status().isConflict())
+                .andExpect(content().string("Closed stays cannot be modified"));
         book("2030-06-01T22:44", "2030-06-02T09:00").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("STAY_DATES_OVERLAP"))
                 .andExpect(jsonPath("$.catName").value(cat.getName()));

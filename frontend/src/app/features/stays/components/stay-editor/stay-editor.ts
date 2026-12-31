@@ -342,7 +342,8 @@ export class StayEditor {
           if (
             error instanceof HttpErrorResponse &&
             error.status === 409 &&
-            error.error?.code === 'STAY_EDIT_STALE'
+            (error.error?.code === 'STAY_EDIT_STALE' ||
+              error.error === 'Closed stays cannot be modified')
           ) {
             this.setSubmitting(false);
             this.reviewLatest();
