@@ -109,6 +109,7 @@ export class CreateOperationsTaskDialog {
           this.saving.set(false);
           this.dialogRef.disableClose = false;
           this.createError.set(error.status === 404 && link ? 'linkMissing' : 'createFailed');
+          this.feedback.revealFirstError();
         },
       });
   }

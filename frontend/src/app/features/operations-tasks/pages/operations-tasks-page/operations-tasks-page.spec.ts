@@ -282,6 +282,7 @@ describe('OperationsTasksPage', () => {
     TestBed.tick();
     expect(dialog.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('Call the family');
     expect(dialog.textContent).toContain('Could not create the task.');
+    expect(document.activeElement).toBe(dialog.querySelector('[role="alert"]'));
 
     submit(dialog);
     const undated: OperationsTask = {

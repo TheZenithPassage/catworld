@@ -34,7 +34,7 @@
       <app-operations-task-link-picker [disabled]="saving()" (selectionChange)="setLink($event)" />
 
       @if (createError(); as error) {
-        <p class="field-error" role="alert">{{ copy()[error] }}</p>
+        <p class="field-error" role="alert" tabindex="-1">{{ copy()[error] }}</p>
       }
     </fieldset>
   </mat-dialog-content>
