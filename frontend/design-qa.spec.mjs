@@ -969,7 +969,24 @@ test.describe('Practice touch', () => {
     await page.locator('.fc-daygrid-day').first().waitFor();
     await page.goto('/payments');
     await page.locator('.help-entry').click();
-    await page.getByText('Practicar esta sección', { exact: true }).click();
+    const practiceOption = page.getByRole('menuitem', { name: 'Practicar esta sección' });
+    // The overlay can briefly exist at its initial position before it is anchored.
+    await expect
+      .poll(() =>
+        practiceOption.evaluate((item) => {
+          const panel = item.closest('.mat-mdc-menu-panel');
+          const anchor = document.querySelector('.help-entry').getBoundingClientRect();
+          const menu = panel.getBoundingClientRect();
+          return (
+            !panel
+              .getAnimations({ subtree: true })
+              .some((animation) => animation.pending || animation.playState === 'running') &&
+            (Math.abs(menu.top - anchor.bottom) < 1 || Math.abs(menu.bottom - anchor.top) < 1)
+          );
+        }),
+      )
+      .toBe(true);
+    await practiceOption.click(); // Playwright also checks stability and hit testing.
     const card = page.locator('.practice-stage-card');
     await expect(page.locator('[data-practice=received-stay-receipt-stay]')).toHaveClass(
       /driver-active-element/,
@@ -1020,23 +1037,21 @@ test.describe('Practice touch', () => {
     await expect.poll(controlPoint).not.toBeNull();
 
     await page.mouse.move(8, 450);
-    await page.evaluate(() => {
-      const start = scrollY;
-      window.practiceScrollSettled = new Promise((resolve) => {
-        // The automatic correction can still have a scrollend queued at this position.
-        const onScrollEnd = (event) => {
-          if (event.target !== document || scrollY <= start) return;
-          document.removeEventListener('scrollend', onScrollEnd, true);
-          resolve();
-        };
-        document.addEventListener('scrollend', onScrollEnd, true);
-      });
-    });
     await page.mouse.wheel(0, 25);
-    await page.evaluate(() => window.practiceScrollSettled);
-    expect(await outstanding.evaluate((button) => button.getBoundingClientRect().top)).toBeLessThan(
-      0,
-    );
+    // WebKit can move the page without delivering scrollend for this wheel gesture.
+    // Wait for the intended displacement and a stable position instead.
+    await expect
+      .poll(() =>
+        outstanding.evaluate(async (button) => {
+          const before = button.getBoundingClientRect().top;
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          );
+          const after = button.getBoundingClientRect().top;
+          return before === after ? after : null;
+        }),
+      )
+      .toBeLessThan(0);
 
     let point;
     for (const viewport of [
