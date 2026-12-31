@@ -562,7 +562,9 @@ class StaffSessionsHttpTest {
         var resetMail = ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mail, timeout(3000)).send(resetMail.capture());
         var link = resetLink(resetMail.getValue(), addresses[0]);
-        assertEquals(staff.getPasswordHash(), accounts.findById(staff.getId()).orElseThrow().getPasswordHash());
+        var beforeReset = accounts.findById(staff.getId()).orElseThrow();
+        assertEquals(staff.getPasswordHash(), beforeReset.getPasswordHash());
+        assertEquals(configured.accountRevision(), beforeReset.getUpdatedAt().toString());
         var rejected = send("POST", CONFIRM_RESET, null, resetPassword(link, "short"));
         assertEquals(400, rejected.statusCode());
         assertEquals("PASSWORD_TOO_SHORT", JsonPath.read(rejected.body(), "$.password"));
@@ -581,7 +583,11 @@ class StaffSessionsHttpTest {
         var visitor = send("GET", SESSION, null, null);
         var cookie = cookieValue(sessionCookie(visitor));
         assertError(401, "Unauthorized", send("POST", SESSION, cookie, login(staff, PASSWORD), CSRF, csrf(visitor)));
-        assertEquals(staff.getId().toString(), accountId(send("POST", SESSION, cookie, login(staff, newPassword), CSRF, csrf(visitor))));
+        var signedInAfterReset = send("POST", SESSION, cookie, login(staff, newPassword), CSRF, csrf(visitor));
+        assertEquals(staff.getId().toString(), accountId(signedInAfterReset));
+        var newRevision = accountRevision(signedInAfterReset);
+        assertEquals(accounts.findById(staff.getId()).orElseThrow().getUpdatedAt().toString(), newRevision);
+        assertNotEquals(configured.accountRevision(), newRevision);
     }
 
     @Test
