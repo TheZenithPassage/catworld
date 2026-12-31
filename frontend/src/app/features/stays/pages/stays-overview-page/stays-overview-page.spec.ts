@@ -10,7 +10,7 @@ import {
   Router,
   Scroll,
 } from '@angular/router';
-import { BehaviorSubject, EMPTY, of, Subject } from 'rxjs';
+import { BehaviorSubject, EMPTY, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { SectionHelp } from '../../../../shared/guidance/section-help';
 import { PracticeAccess } from '../../../../core/practice/practice-access';
@@ -89,70 +89,6 @@ describe('StaysOverviewPage server paging', () => {
         },
       ],
     }).compileComponents();
-  });
-
-  it('reveals verification failures and retries without moving a person who has interacted', async () => {
-    (TestBed.inject(ActivatedRoute).snapshot as { fragment: string }).fragment = 'verify-stay';
-    queryParams.next(convertToParamMap({ catId: 'c', dateFrom: '2099-01-01' }));
-    const events = new Subject<any>();
-    const router = TestBed.inject(Router);
-    const navigation = vi.spyOn(router, 'currentNavigation').mockReturnValue({ extras: {} } as any);
-    const eventStream = vi.spyOn(router, 'events', 'get').mockReturnValue(events);
-    const first = new Subject<any>();
-    const retry = new Subject<any>();
-    const interrupted = new Subject<any>();
-    api.getStayOverview
-      .mockReturnValueOnce(first)
-      .mockReturnValueOnce(retry)
-      .mockReturnValueOnce(interrupted);
-    const fixture = TestBed.createComponent(StaysOverviewPage);
-    fixture.detectChanges();
-    const root = fixture.nativeElement as HTMLElement;
-    const scroll = vi.fn();
-    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
-      value: scroll,
-      configurable: true,
-    });
-    first.error(new Error('offline'));
-    fixture.detectChanges();
-    await fixture.whenStable();
-    expect(scroll).not.toHaveBeenCalled();
-    events.next(new Scroll(new NavigationEnd(1, '/stays', '/stays'), null, null));
-    fixture.detectChanges();
-    await fixture.whenStable();
-    expect(scroll).toHaveBeenCalledOnce();
-    expect(fixture.debugElement.query(By.directive(SectionHelp)).componentInstance.ready()).toBe(
-      false,
-    );
-    (root.querySelector('app-ui-state button') as HTMLButtonElement).click();
-    retry.error(new Error('still offline'));
-    fixture.detectChanges();
-    await fixture.whenStable();
-    expect(scroll).toHaveBeenCalledTimes(2);
-    (root.querySelector('app-ui-state button') as HTMLButtonElement).click();
-    fixture.componentInstance.cancelReveal();
-    interrupted.next({
-      items: [
-        {
-          id: 's',
-          status: 'RESERVED',
-          startAt: '2099-01-01T10:00:00',
-          endAt: '2099-01-02T10:00:00',
-          ownerId: 'o',
-          ownerName: 'Ada',
-          cats: [{ id: 'c', name: 'Milo' }],
-        },
-      ],
-      page: 0,
-      totalElements: 1,
-    });
-    fixture.detectChanges();
-    await fixture.whenStable();
-    expect(scroll).toHaveBeenCalledTimes(2);
-    expect(fixture.componentInstance.searchFilters().catId).toBe('c');
-    delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
-    navigation.mockRestore();
-    eventStream.mockRestore();
   });
 
   it('uses the states requested by a link without replacing the operator preference', () => {
@@ -1255,6 +1191,140 @@ describe('StaysOverviewPage server paging', () => {
       (kind === 'cat' ? child.catSelector() : child.ownerSelector())!.clear();
       f.componentInstance.applyFilters();
       expect(f.componentInstance.searchFilters()[kind === 'cat' ? 'catId' : 'ownerId']).toBeNull();
+    },
+  );
+  it('reveals verification failures and retries without moving a person who has interacted', async () => {
+    (TestBed.inject(ActivatedRoute).snapshot as { fragment: string }).fragment = 'verify-stay';
+    queryParams.next(convertToParamMap({ catId: 'c', dateFrom: '2099-01-01' }));
+    const events = new Subject<any>();
+    const router = TestBed.inject(Router);
+    const navigation = vi.spyOn(router, 'currentNavigation').mockReturnValue({ extras: {} } as any);
+    const eventStream = vi.spyOn(router, 'events', 'get').mockReturnValue(events);
+    const first = new Subject<any>();
+    const retry = new Subject<any>();
+    const interrupted = new Subject<any>();
+    api.getStayOverview
+      .mockReturnValueOnce(first)
+      .mockReturnValueOnce(retry)
+      .mockReturnValueOnce(interrupted);
+    const fixture = TestBed.createComponent(StaysOverviewPage);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const scroll = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      value: scroll,
+      configurable: true,
+    });
+    first.error(new Error('offline'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(scroll).not.toHaveBeenCalled();
+    events.next(new Scroll(new NavigationEnd(1, '/stays', '/stays'), null, null));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(fixture.debugElement.query(By.directive(SectionHelp)).componentInstance.ready()).toBe(
+      false,
+    );
+    (root.querySelector('app-ui-state button') as HTMLButtonElement).click();
+    retry.error(new Error('still offline'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(scroll).toHaveBeenCalledTimes(2);
+    (root.querySelector('app-ui-state button') as HTMLButtonElement).click();
+    fixture.componentInstance.cancelReveal();
+    interrupted.next({
+      items: [
+        {
+          id: 's',
+          status: 'RESERVED',
+          startAt: '2099-01-01T10:00:00',
+          endAt: '2099-01-02T10:00:00',
+          ownerId: 'o',
+          ownerName: 'Ada',
+          cats: [{ id: 'c', name: 'Milo' }],
+        },
+      ],
+      page: 0,
+      totalElements: 1,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(scroll).toHaveBeenCalledTimes(2);
+    expect(fixture.componentInstance.searchFilters().catId).toBe('c');
+    delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    navigation.mockRestore();
+    eventStream.mockRestore();
+  });
+
+  it.each([
+    { retry: false, interacted: false },
+    { retry: true, interacted: false },
+    { retry: false, interacted: true },
+    { retry: true, interacted: true },
+  ])(
+    'preserves only a pending verification on foreground replacement: $retry / $interacted',
+    async ({ retry, interacted }) => {
+      (TestBed.inject(ActivatedRoute).snapshot as { fragment: string }).fragment = 'verify-stay';
+      queryParams.next(convertToParamMap({ catId: 'c', dateFrom: '2099-01-01' }));
+      const held = new Subject<any>();
+      const replacement = new Subject<any>();
+      const item = {
+        id: 's',
+        status: 'RESERVED',
+        startAt: '2099-01-01T10:00:00',
+        endAt: '2099-01-02T10:00:00',
+        ownerId: 'o',
+        ownerName: 'Ada',
+        cats: [{ id: 'c', name: 'Milo' }],
+      };
+      const response = { items: [item], page: 0, totalElements: 1 };
+      if (retry) api.getStayOverview.mockReturnValueOnce(throwError(() => new Error('offline')));
+      api.getStayOverview
+        .mockReturnValueOnce(held)
+        .mockReturnValueOnce(replacement)
+        .mockReturnValue(of(response));
+      const visibilityState = vi
+        .spyOn(document, 'visibilityState', 'get')
+        .mockReturnValue('visible');
+      const scroll = vi.fn();
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+        value: scroll,
+        configurable: true,
+      });
+      try {
+        const fixture = TestBed.createComponent(StaysOverviewPage);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        if (retry) {
+          expect(scroll).toHaveBeenCalledOnce();
+          (fixture.nativeElement.querySelector('app-ui-state button') as HTMLButtonElement).click();
+          fixture.detectChanges();
+        }
+        expect(held.observed).toBe(true);
+        if (interacted)
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+        window.dispatchEvent(new Event('focus'));
+        expect(held.observed).toBe(false);
+        replacement.next(response);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(scroll).toHaveBeenCalledTimes((retry ? 1 : 0) + (interacted ? 0 : 1));
+        expect(document.activeElement).toBe(
+          interacted ? document.body : fixture.nativeElement.querySelector('.overview-list'),
+        );
+        window.dispatchEvent(new Event('blur'));
+        window.dispatchEvent(new Event('focus'));
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(scroll).toHaveBeenCalledTimes((retry ? 1 : 0) + (interacted ? 0 : 1));
+        expect(fixture.componentInstance.searchFilters().catId).toBe('c');
+        fixture.destroy();
+      } finally {
+        visibilityState.mockRestore();
+        delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      }
     },
   );
 });

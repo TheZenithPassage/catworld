@@ -107,6 +107,7 @@ export class StaysOverviewPage {
   readonly verificationEntry = this.route.snapshot.fragment === 'verify-stay';
   private verificationActive = this.verificationEntry;
   private revealPending = this.verificationEntry;
+  private retryFocus: Element | null = null;
   private navigationSettled = !this.router.currentNavigation();
   private returnRow = this.verificationEntry ? null : (this.route.snapshot.fragment ?? null);
   private readonly results = viewChild.required('results', { read: ElementRef<HTMLElement> });
@@ -293,8 +294,11 @@ export class StaysOverviewPage {
   @HostListener('document:focusin')
   cancelReveal(): void {
     this.revealPending = false;
+    this.retryFocus = null;
   }
   retry(): void {
+    const active = this.document.activeElement;
+    this.retryFocus = active && this.results().nativeElement.contains(active) ? active : null;
     this.revealPending = this.verificationActive;
     this.loadStays();
   }
@@ -304,15 +308,22 @@ export class StaysOverviewPage {
       () => {
         if (!this.revealPending || this.destroyed || id !== this.requestId) return;
         this.revealPending = false;
-        if (this.document.activeElement !== this.document.body) return;
-        this.results().nativeElement.scrollIntoView({ block: 'start', behavior: 'instant' });
+        const active = this.document.activeElement;
+        const retryFocus = this.retryFocus;
+        this.retryFocus = null;
+        if (active !== this.document.body && active !== retryFocus) return;
+        const result = this.results().nativeElement;
+        result.focus({ preventScroll: true });
+        result.scrollIntoView({ block: 'start', behavior: 'instant' });
       },
       { injector: this.injector },
     );
   }
   loadStays(page = this.requestedPage, refresh?: StayListRefresh): void {
     if (this.destroyed) return;
-    if (refresh) this.revealPending = false;
+    // A passive replacement inherits an unfinished explicit verification; it
+    // never starts one. Interaction can still cancel it while the read waits.
+    if (refresh === 'detail-update') this.revealPending = false;
     const keepResults = refresh !== undefined;
     const passive = refresh === 'scheduled' || refresh === 'focus';
     this.requestedPage = page;
