@@ -334,6 +334,155 @@ describe('PaymentActionDialog', () => {
     ).not.toBeNull();
   });
 
+  it.each(['register', 'edit'] as const)(
+    'focuses one explanation beside current amounts and returns to the %s draft after review',
+    async (mode) => {
+      const currentStay = signal({ ...stay, payments: [payment] });
+      const availability = signal<PaymentAvailability>(null);
+      const retryAvailability = vi.fn(() => availability.set('loading'));
+      const rejection = throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: 'Payment amount exceeds the current remaining amount',
+          }),
+      );
+      api.registerPayment.mockReturnValue(rejection);
+      api.editPayment.mockReturnValue(rejection);
+      const fixture = await createFixture({
+        stay: currentStay(),
+        currentStay,
+        mode,
+        payment,
+        availability,
+        retryAvailability,
+      });
+      const component = fixture.componentInstance;
+      component.setAmount('60000');
+      component.paymentDate.set('2026-12-15');
+      component.note.set('Nota de prueba');
+      component.reason.set('Motivo de prueba');
+      fixture.detectChanges();
+      const submit = fixture.nativeElement.querySelector(
+        'button[type=submit]',
+      ) as HTMLButtonElement;
+      submit.focus();
+      submit.click();
+      fixture.detectChanges();
+      currentStay.set({ ...currentStay(), agreedAmount: '60000', remainingAmount: '10000' });
+      availability.set(null);
+      fixture.detectChanges();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const review = fixture.nativeElement.querySelector('[data-payment-review]');
+      expect(document.activeElement).toBe(review.querySelector('[role=alert]'));
+      expect(review.textContent).toContain(component.text().stays.pricingPage.amountsChanged);
+      expect(review.textContent).toContain(
+        mode === 'register'
+          ? component.text().stays.payments.errors.registerOverpayment
+          : component.text().stays.payments.errors.editOverpayment,
+      );
+      expect(fixture.nativeElement.querySelectorAll('[role=alert]')).toHaveLength(1);
+      const button = review.querySelector('button') as HTMLButtonElement;
+      button.focus();
+      button.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(
+        fixture.nativeElement.querySelector('[name=paymentAmount]'),
+      );
+      expect(component.amount()).toBe('60000');
+      expect(component.note()).toBe('Nota de prueba');
+      expect(component.reason()).toBe('Motivo de prueba');
+      expect(api.registerPayment.mock.calls.length + api.editPayment.mock.calls.length).toBe(1);
+    },
+  );
+
+  it('does not steal focus from the draft when the balance read finishes', async () => {
+    const currentStay = signal({ ...stay, payments: [] });
+    const availability = signal<PaymentAvailability>(null);
+    const retryAvailability = vi.fn(() => availability.set('loading'));
+    api.registerPayment.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: 'Payment amount exceeds the current remaining amount',
+          }),
+      ),
+    );
+    const fixture = await createFixture({
+      stay: currentStay(),
+      currentStay,
+      mode: 'register',
+      availability,
+      retryAvailability,
+    });
+    fixture.componentInstance.setAmount('60000');
+    fixture.componentInstance.paymentDate.set('2026-12-15');
+    fixture.detectChanges();
+    const submit = fixture.nativeElement.querySelector('button[type=submit]') as HTMLButtonElement;
+    submit.focus();
+    submit.click();
+    fixture.detectChanges();
+    const note = fixture.nativeElement.querySelector('[name=paymentNote]') as HTMLTextAreaElement;
+    note.focus();
+    currentStay.set({ ...currentStay(), remainingAmount: '10000' });
+    availability.set(null);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(note);
+  });
+
+  it('focuses a failed balance read and its retry, then the updated review without resending', async () => {
+    const currentStay = signal({ ...stay, payments: [] });
+    const availability = signal<PaymentAvailability>(null);
+    const retryAvailability = vi.fn(() => availability.set('loading'));
+    api.registerPayment.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: 'Payment amount exceeds the current remaining amount',
+          }),
+      ),
+    );
+    const fixture = await createFixture({
+      stay: currentStay(),
+      currentStay,
+      mode: 'register',
+      availability,
+      retryAvailability,
+    });
+    fixture.componentInstance.setAmount('60000');
+    fixture.componentInstance.paymentDate.set('2026-12-15');
+    fixture.detectChanges();
+    const submit = fixture.nativeElement.querySelector('button[type=submit]') as HTMLButtonElement;
+    submit.focus();
+    submit.click();
+    fixture.detectChanges();
+    availability.set('failed');
+    fixture.detectChanges();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const failed = fixture.nativeElement.querySelector('[data-payment-refresh-failed]');
+    expect(document.activeElement).toBe(failed.querySelector('[role=alert]'));
+    expect(fixture.nativeElement.querySelector('[data-practice="payment-balances"]')).toBeNull();
+    const retry = failed.querySelector('button') as HTMLButtonElement;
+    retry.focus();
+    retry.click();
+    fixture.detectChanges();
+    currentStay.set({ ...currentStay(), remainingAmount: '10000' });
+    availability.set(null);
+    fixture.detectChanges();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('[data-payment-review] [role=alert]'),
+    );
+    expect(api.registerPayment).toHaveBeenCalledOnce();
+  });
+
   it('refreshes an overpayment rejection when editing without changing the draft', async () => {
     const currentStay = signal({ ...stay, payments: [payment] });
     const availability = signal<PaymentAvailability>(null);

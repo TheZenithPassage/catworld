@@ -53,6 +53,60 @@
         }
       </div>
     }
+    @switch (availability()) {
+      @case ('loading') {
+        <app-ui-state kind="loading" [message]="text().stays.pricingPage.refreshing" />
+      }
+      @case ('failed') {
+        <app-ui-state
+          data-payment-refresh-failed
+          kind="error"
+          [message]="
+            error()
+              ? error() + ' ' + text().stays.pricingPage.refreshFailed
+              : text().stays.pricingPage.refreshFailed
+          "
+          [actionLabel]="text().entityDetail.retry"
+          (actionTriggered)="retryAvailability()"
+        />
+      }
+      @case ('forbidden') {
+        <app-ui-state
+          data-payment-unavailable
+          kind="error"
+          [message]="text().stays.payments.errors.permission"
+        />
+      }
+      @default {
+        @if (paymentUnavailable()) {
+          <app-ui-state
+            data-payment-unavailable
+            kind="error"
+            [message]="text().stays.payments.targetChanged"
+          />
+        } @else if (stayChanged()) {
+          <app-ui-state
+            data-payment-unavailable
+            kind="error"
+            [message]="text().stays.pricingPage.agreementContextChanged"
+          />
+        } @else if (needsReview()) {
+          <app-ui-state
+            data-payment-review
+            kind="error"
+            [message]="
+              error()
+                ? error() + ' ' + text().stays.pricingPage.amountsChanged
+                : text().stays.pricingPage.amountsChanged
+            "
+            [actionLabel]="text().stays.pricingPage.reviewAmounts"
+            (actionTriggered)="reviewCurrentAmounts(visibleContext)"
+          />
+        } @else if (error(); as message) {
+          <app-ui-state kind="error" [message]="message" data-practice="payment-form-error" />
+        }
+      }
+    }
     @if (data.mode !== 'annul') {
       <div class="payment-entry">
         <mat-form-field
@@ -143,39 +197,6 @@
           <mat-error>{{ text().stays.payments.errors.reasonRequired }}</mat-error>
         }
       </mat-form-field>
-    }
-    @switch (availability()) {
-      @case ('loading') {
-        <app-ui-state kind="loading" [message]="text().stays.pricingPage.refreshing" />
-      }
-      @case ('failed') {
-        <app-ui-state
-          kind="error"
-          [message]="text().stays.pricingPage.refreshFailed"
-          [actionLabel]="text().entityDetail.retry"
-          (actionTriggered)="data.retryAvailability?.()"
-        />
-      }
-      @case ('forbidden') {
-        <app-ui-state kind="error" [message]="text().stays.payments.errors.permission" />
-      }
-      @default {
-        @if (paymentUnavailable()) {
-          <app-ui-state kind="error" [message]="text().stays.payments.targetChanged" />
-        } @else if (stayChanged()) {
-          <app-ui-state kind="error" [message]="text().stays.pricingPage.agreementContextChanged" />
-        } @else if (needsReview()) {
-          <app-ui-state
-            kind="error"
-            [message]="text().stays.pricingPage.amountsChanged"
-            [actionLabel]="text().stays.pricingPage.reviewAmounts"
-            (actionTriggered)="reviewCurrentAmounts(visibleContext)"
-          />
-        }
-      }
-    }
-    @if (error(); as message) {
-      <app-ui-state kind="error" [message]="message" data-practice="payment-form-error" />
     }
     @if (unconfirmedRegistration()) {
       <app-ui-state

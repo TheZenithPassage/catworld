@@ -1,9 +1,11 @@
 import { TemporalPicker } from '../../../../shared/temporal-picker/temporal-picker';
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   computed,
   DestroyRef,
+  ElementRef,
   effect,
   inject,
   signal,
@@ -85,11 +87,15 @@ export class PaymentActionDialog {
   private readonly dialogRef = inject(MatDialogRef<PaymentActionDialog, PaymentActionDialogResult>);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly dateField = viewChild(TemporalPicker);
   private confirmation?: MatDialogRef<DiscardChangesDialog, boolean>;
   readonly data = inject<PaymentActionDialogData>(MAT_DIALOG_DATA);
   private readonly i18n = inject(I18nService);
   private readonly feedback = new FormFeedback();
+  private retryHadFocus = false;
+  private submitHadFocus = false;
   readonly text = this.i18n.text;
   readonly currentStay = computed(() => this.data.currentStay?.() ?? this.data.stay);
   readonly currentPayment = computed(() =>
@@ -162,7 +168,31 @@ export class PaymentActionDialog {
 
   constructor() {
     effect(() => {
-      if (this.checkingRejectedBalance() && this.availability() === null) {
+      if (!this.checkingRejectedBalance()) return;
+      const state = this.availability();
+      if (state === 'failed' || state === 'forbidden' || state === null) {
+        const selector =
+          state === 'failed'
+            ? '[data-payment-refresh-failed] [role="alert"]'
+            : state === 'forbidden' || this.paymentUnavailable() || this.stayChanged()
+              ? '[data-payment-unavailable] [role="alert"]'
+              : this.needsReview()
+                ? '[data-payment-review] [role="alert"]'
+                : '[data-practice="payment-form-error"] [role="alert"]';
+        this.feedback.report(selector, () => {
+          const active = this.document.activeElement;
+          const shouldFocus =
+            (!!active &&
+              this.host.contains(active) &&
+              (active.matches('button[type="submit"]') ||
+                !!active.closest('[data-payment-refresh-failed]'))) ||
+            ((this.retryHadFocus || this.submitHadFocus) && active === this.document.body);
+          this.retryHadFocus = false;
+          this.submitHadFocus = false;
+          return shouldFocus;
+        });
+      }
+      if (state === null) {
         this.checkingRejectedBalance.set(false);
       }
     });
@@ -247,6 +277,11 @@ export class PaymentActionDialog {
     }
   }
 
+  retryAvailability(): void {
+    this.retryHadFocus = !!this.document.activeElement?.closest('[data-payment-refresh-failed]');
+    this.data.retryAvailability?.();
+  }
+
   reviewCurrentAmounts(visibleContext: string): void {
     if (
       this.availability() !== null ||
@@ -255,7 +290,17 @@ export class PaymentActionDialog {
       visibleContext !== this.currentContext()
     )
       return;
+    const active = this.document.activeElement;
+    const reviewing = !!active?.closest('[data-payment-review]');
     this.reviewedContext.set(visibleContext);
+    if (reviewing) {
+      this.feedback.report(
+        this.data.mode === 'annul' ? '[name="paymentReason"]' : '[name="paymentAmount"]',
+        () =>
+          this.document.activeElement === this.document.body ||
+          this.document.activeElement === active,
+      );
+    }
   }
 
   private stayDetails(stay: Stay): string {
@@ -282,6 +327,10 @@ export class PaymentActionDialog {
       this.feedback.revealFirstError();
       return;
     }
+    const active = this.document.activeElement;
+    this.submitHadFocus =
+      active === this.document.body ||
+      (!!active && this.host.contains(active) && active.matches('button[type="submit"]'));
     this.submitting.set(true);
     const payment = this.currentPayment();
     const submittedAmount = this.amount();
@@ -315,6 +364,10 @@ export class PaymentActionDialog {
       error: (error) => {
         this.submitting.set(false);
         this.expandForError.set(true);
+        const refreshBalance =
+          this.data.mode !== 'annul' &&
+          this.isOverpaymentRejection(error) &&
+          !!this.data.retryAvailability;
         if (registration && !this.data.practice && stayWriteOutcomeUnknown(error)) {
           this.unconfirmedRegistration.set(registration);
           this.feedback.report('[data-registration-outcome] [role="alert"]');
@@ -328,17 +381,15 @@ export class PaymentActionDialog {
           ) {
             this.amountRejection = submittedAmount;
           }
-          this.feedback.report(
-            '[data-practice="payment-form-error"] [role="alert"]',
-            () => !!this.error(),
-          );
+          if (!refreshBalance) {
+            this.feedback.report(
+              '[data-practice="payment-form-error"] [role="alert"]',
+              () => !!this.error(),
+            );
+          }
         }
         this.data.writeStateChange?.(false);
-        if (
-          this.data.mode !== 'annul' &&
-          this.isOverpaymentRejection(error) &&
-          this.data.retryAvailability
-        ) {
+        if (refreshBalance) {
           this.checkingRejectedBalance.set(true);
           this.data.retryAvailability?.();
         }
