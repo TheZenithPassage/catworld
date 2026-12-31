@@ -35,6 +35,11 @@
 
       @if (createError(); as error) {
         <p class="field-error" role="alert" tabindex="-1">{{ copy()[error] }}</p>
+        @if (error === 'createUnconfirmed' && !demoMode() && !practice?.active()) {
+          <a mat-stroked-button routerLink="/operations/tasks" target="_blank" rel="noopener">
+            {{ copy().reviewTasks }}
+          </a>
+        }
       }
     </fieldset>
   </mat-dialog-content>

@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { provideRouter } from '@angular/router';
 import { EMPTY, Subject } from 'rxjs';
 
 import { I18nService } from '../../../../core/i18n/i18n.service';
@@ -63,6 +64,7 @@ describe('OperationsTasksPage', () => {
       imports: [OperationsTasksPage],
       providers: [
         provideNoopAnimations(),
+        provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: EntityDetailDialogService, useValue: { open: openDetail } },
@@ -202,7 +204,15 @@ describe('OperationsTasksPage', () => {
       ownerId: null,
       catId: null,
     });
-    request.flush(task, { status: 201, statusText: 'Created' });
+    request.flush(null, { status: 404, statusText: 'Not Found' });
+    TestBed.tick();
+    expect(dialog.textContent).toContain('That cat, owner or stay is no longer available.');
+    expect(dialog.querySelector('a[target="_blank"]')).toBeNull();
+    expect(dialog.querySelector<HTMLTextAreaElement>('textarea')!.value).toContain(
+      'Prepare a clean carrier',
+    );
+    submit(dialog);
+    http.expectOne({ method: 'POST', url }).flush(task, { status: 201, statusText: 'Created' });
     await vi.waitFor(() => expect(overlay.querySelector('[role="dialog"]')).toBeNull());
     expectList([task]);
 
@@ -281,7 +291,10 @@ describe('OperationsTasksPage', () => {
     request.flush(null, { status: 500, statusText: 'Failed' });
     TestBed.tick();
     expect(dialog.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('Call the family');
-    expect(dialog.textContent).toContain('Could not create the task.');
+    expect(dialog.textContent).toContain('We could not confirm whether the task was created.');
+    const review = dialog.querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
+    expect(review.getAttribute('href')).toBe('/operations/tasks');
+    expect(review.textContent).toContain('Review tasks in another tab');
     expect(document.activeElement).toBe(dialog.querySelector('[role="alert"]'));
 
     submit(dialog);

@@ -26,6 +26,9 @@ export const OPERATIONS_TASKS_TRANSLATIONS = {
     create: 'Crear pendiente',
     cancel: 'Cancelar',
     createFailed: 'No se pudo crear el pendiente. Volvé a intentarlo.',
+    createUnconfirmed:
+      'No pudimos confirmar si se creó el pendiente. Revisá la lista actualizada antes de volver a intentarlo.',
+    reviewTasks: 'Revisar pendientes en otra pestaña',
     linkMissing: 'Ese gato, dueño o estadía ya no está disponible. Elegí otro o quitá el vínculo.',
     loading: 'Cargando pendientes…',
     loadFailed: 'No se pudieron cargar los pendientes.',
@@ -77,6 +80,9 @@ export const OPERATIONS_TASKS_TRANSLATIONS = {
     create: 'Create task',
     cancel: 'Cancel',
     createFailed: 'Could not create the task. Try again.',
+    createUnconfirmed:
+      'We could not confirm whether the task was created. Check the updated list before trying again.',
+    reviewTasks: 'Review tasks in another tab',
     linkMissing:
       'That cat, owner or stay is no longer available. Choose another or remove the link.',
     loading: 'Loading tasks…',
