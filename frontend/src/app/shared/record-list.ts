@@ -6,6 +6,23 @@ export class RecordList {
   constructor() {
     const region = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     const destroy = inject(DestroyRef);
+    const revealFocusedAction = (event: FocusEvent) => {
+      const target = event.target;
+      const header = region.querySelector('thead');
+      if (
+        !(target instanceof HTMLElement) ||
+        !target.matches('tbody :is(button, a, select)') ||
+        !header
+      )
+        return;
+      const action = target.getBoundingClientRect();
+      const heading = header.getBoundingClientRect();
+      if (heading.bottom > 0 && action.top < heading.bottom && action.bottom > heading.top) {
+        target.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
+      }
+    };
+    region.addEventListener('focusin', revealFocusedAction);
+    destroy.onDestroy(() => region.removeEventListener('focusin', revealFocusedAction));
     afterNextRender(() => {
       const table = region.querySelector('table');
       if (!table || typeof ResizeObserver === 'undefined') return;
